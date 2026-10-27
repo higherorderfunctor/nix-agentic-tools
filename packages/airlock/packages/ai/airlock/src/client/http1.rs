@@ -3,24 +3,22 @@
 //! task after hyper hands over the raw socket.
 use std::{convert::Infallible, io, os::fd::AsFd, sync::Arc, time::Duration};
 
-use http_body_util::Full;
+use http_body_util::{Either, Full};
 use hyper::{
-    Method, Request, Response,
-    body::{Bytes, Incoming},
-    server::conn::http1,
-    service::service_fn,
-    upgrade::OnUpgrade,
+    Method, Request, body::Incoming, server::conn::http1, service::service_fn, upgrade::OnUpgrade,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::{
     io::Interest,
     net::TcpStream,
-    sync::{Notify, mpsc},
+    sync::{Mutex, Notify, mpsc},
     time::Instant,
 };
 
 use crate::{
     client::{protocol::Prefixed, replies::Reply, until_first_request},
+    forward::Forwarder,
+    http::message::ProxyResponse,
     tunnel,
 };
 
@@ -31,18 +29,29 @@ pub(crate) async fn serve(socket: Prefixed, deadline: Instant, header_timeout: D
     // The service must return the `200` before the client socket is upgraded,
     // so it cannot run the relay itself. It sends the pending tunnel back here.
     let (sender, mut receiver) = mpsc::channel(1);
+    // Hyper calls its service through &self, even though HTTP/1 exchanges are serial.
+    let forwarder = Mutex::new(Forwarder::new());
     let started = Arc::new(Notify::new());
     let observed = Arc::clone(&started);
-    let service = service_fn(move |request| {
+    let service = service_fn(|request| {
         observed.notify_one();
-        handle(request, sender.clone())
+        handle(request, sender.clone(), &forwarder)
     });
     let connection = http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(header_timeout)
+        .half_close(true)
         .serve_connection(TokioIo::new(socket), service)
         .with_upgrades();
-    let Some(result) = until_first_request(&started, deadline, connection).await else {
+    // Hyper can stop reading while a pipelined request is buffered, so it would
+    // not see a reset.
+    let result = tokio::select! {
+        result = until_first_request(&started, deadline, connection) => result,
+        () = transport_error(&monitor) => return,
+    };
+    drop(forwarder);
+    drop(sender);
+    let Some(result) = result else {
         return;
     };
     if result.is_ok()
@@ -105,7 +114,8 @@ async fn open_tunnel(
 async fn handle(
     request: Request<Incoming>,
     sender: mpsc::Sender<PendingTunnel>,
-) -> Result<Response<Full<Bytes>>, Infallible> {
+    forwarder: &Mutex<Forwarder>,
+) -> Result<ProxyResponse, Infallible> {
     let reply = if request.method() == Method::CONNECT {
         match open_tunnel(request, tunnel::connect_deadline()).await {
             Err(error) => Reply::PrepareFailed(error),
@@ -119,8 +129,13 @@ async fn handle(
                 }
             }
         }
+    } else if request.uri().scheme().is_some() || request.uri().authority().is_some() {
+        match forwarder.lock().await.forward(request).await {
+            Ok(response) => return Ok(response.map(Either::Right)),
+            Err(error) => Reply::ForwardFailed(error),
+        }
     } else {
         Reply::route(request.method(), request.uri())
     };
-    Ok(reply.response().map(Full::new))
+    Ok(reply.response().map(|body| Either::Left(Full::new(body))))
 }

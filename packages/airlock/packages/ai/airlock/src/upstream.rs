@@ -4,9 +4,11 @@
 mod resolver;
 
 use crate::http::authority::{ConnectTarget, Host};
-use std::io;
+use std::{io, time::Duration};
 use thiserror::Error;
 use tokio::net::TcpStream;
+
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The stage that failed before a tunnel could reach its upstream.
 #[derive(Debug, Error)]

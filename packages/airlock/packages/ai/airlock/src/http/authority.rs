@@ -41,6 +41,8 @@ pub(crate) enum Host {
 pub(crate) enum TargetError {
     #[error("expected a bare authority without credentials")]
     NotBareAuthority,
+    #[error("expected an absolute HTTP target")]
+    NotHttpTarget,
     #[error("expected a decimal port")]
     NotDecimalPort,
     #[error(transparent)]
@@ -58,26 +60,46 @@ impl ConnectTarget {
 
     /// Check the request URI before upstream can resolve a name or open a socket.
     pub(crate) fn parse(uri: &Uri) -> Result<Self, TargetError> {
-        let authority = bare_authority(uri).ok_or(TargetError::NotBareAuthority)?;
+        if uri.scheme().is_some() || uri.path_and_query().is_some() {
+            return Err(TargetError::NotBareAuthority);
+        }
+        Self::from_authority(uri.authority().ok_or(TargetError::NotBareAuthority)?, None)
+    }
+
+    pub(crate) fn http(uri: &Uri) -> Result<(&Authority, Self), TargetError> {
+        let authority = uri
+            .authority()
+            .filter(|_| uri.scheme_str() == Some("http"))
+            .ok_or(TargetError::NotHttpTarget)?;
+        Ok((
+            authority,
+            Self::from_authority(authority, NonZeroU16::new(80))?,
+        ))
+    }
+
+    fn from_authority(
+        authority: &Authority,
+        default: Option<NonZeroU16>,
+    ) -> Result<Self, TargetError> {
+        if authority.as_str().contains('@') {
+            return Err(TargetError::NotBareAuthority);
+        }
         Ok(Self {
-            port: decimal_port(authority)?,
+            port: decimal_port(authority, default)?,
             host: Host::parse(authority.host())?,
         })
     }
 }
 
-/// `host()` omits credentials. Check the full URI before accepting its host.
-fn bare_authority(uri: &Uri) -> Option<&Authority> {
-    if uri.scheme().is_some() || uri.path_and_query().is_some() {
-        return None;
+fn decimal_port(
+    authority: &Authority,
+    default: Option<NonZeroU16>,
+) -> Result<NonZeroU16, TargetError> {
+    let suffix = &authority.as_str()[authority.host().len()..];
+    if suffix.is_empty() {
+        return default.ok_or(TargetError::NotDecimalPort);
     }
-    uri.authority()
-        .filter(|authority| !authority.as_str().contains('@'))
-}
-
-/// `port_u16()` accepts a leading plus sign, which CONNECT refuses.
-fn decimal_port(authority: &Authority) -> Result<NonZeroU16, TargetError> {
-    let port = authority.as_str()[authority.host().len()..]
+    let port = suffix
         .strip_prefix(':')
         .filter(|port| !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
         .ok_or(TargetError::NotDecimalPort)?;
@@ -128,6 +150,26 @@ fn valid_dns_label(label: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_port_and_implicit_path_targets_are_valid() {
+        for (uri, expected) in [
+            ("http://example.test", "example.test"),
+            ("http://example.test?query=1", "example.test"),
+            ("http://[::1]/", "::1"),
+        ] {
+            let (_, checked) = ConnectTarget::http(&uri.parse().unwrap()).unwrap();
+            let (host, port) = checked.into_parts();
+            assert_eq!(
+                match host {
+                    Host::Name(name) => name,
+                    Host::Address(ip) => ip.to_string(),
+                },
+                expected
+            );
+            assert_eq!(port, 80);
+        }
+    }
 
     #[test]
     fn dns_names_keep_the_root_dot_and_obey_both_length_limits() {
