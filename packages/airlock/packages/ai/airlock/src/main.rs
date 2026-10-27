@@ -1,23 +1,37 @@
 mod cli;
 
-use std::process::ExitCode;
+use std::{error::Error, process::ExitCode};
 
-use airlock::server;
+use airlock::{ca, server};
 use clap::Parser;
-use cli::{Cli, Command};
+use cli::{CaCommand, Cli, Command};
 
 fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("airlock: {error}");
+            // Messages leave their cause to the chain, so print each link once.
+            let mut message = error.to_string();
+            let mut cause = error.source();
+            while let Some(link) = cause {
+                message.push_str(&format!(": {link}"));
+                cause = link.source();
+            }
+            eprintln!("airlock: {message}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(cli: Cli) -> Result<(), String> {
+fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
-        Command::Serve { listen } => server::run(listen).map_err(|error| error.to_string()),
+        Command::Serve { listen } => Ok(server::run(listen)?),
+        Command::Ca {
+            command: CaCommand::Init { instance },
+        } => {
+            let base = ca::RuntimeBase::from_environment()?;
+            println!("{}", ca::init(&base, &instance)?.display());
+            Ok(())
+        }
     }
 }
