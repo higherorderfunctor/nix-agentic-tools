@@ -35,11 +35,19 @@ CLAUDE = {
 ZHIPUAI = {"code": 200, "data": {"level": "test-level", "limits": [
     {"unit": unit, "number": number, "percentage": 29, "nextResetTime": 1900000000123}
     for unit, number in [(3, 5), (6, 1)]]}}
-OPENCODE = {"usage": {
-    "rolling": {"status": "ok", "percent": 12.5, "resetsAt": "2030-03-17T17:46:40.000Z"},
-    "weekly": {"status": "rate-limited", "percent": 100, "resetsAt": "2030-03-17T17:46:40Z"},
-    "monthly": {"status": "ok", "percent": 40, "resetsAt": "2030-03-17T19:46:40+02:00"}}}
-ROUTES = ("claude", "codex")
+# Manager+ fixture: endpoint shapes from the pinned 1.14.10 source, synthetic values.
+MANAGER_STATUS = {"service": "cpa-manager-plus", "dbPath": "/usage.sqlite",
+                  "collector": {"collector": "running", "upstream": "http://127.0.0.1:8317",
+                                "mode": "auto", "transport": "http"}}
+PROXY_GROUP = {"base-url": "https://api.anthropic.com",
+               "keys": [{"api-key": "upstream-private-key", "auth_index": "idx-one"}]}
+ANALYTICS = {"generated_at_ms": 1,
+             "coverage": {"scope": "time_range", "mode": "mixed", "raw_complete": False,
+                          "core_aggregate_used": True, "raw_deleted_event_count": 0,
+                          "fidelity_limitations": []},
+             "model_stats": [{"model": "claude-fable-5-1", "calls": 27, "total_tokens": 2657502,
+                              "cost": 5.0}],
+             "summary": {"total_calls": 27, "total_cost": 5.0}}
 
 class UsageTests(unittest.TestCase):
     def setUp(self):
@@ -48,7 +56,7 @@ class UsageTests(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.helpers = {}
         header = f"#!{shutil.which('bash')}\nset -euETo pipefail\nshopt -s inherit_errexit 2>/dev/null || :\n"
-        for vendor in ["claude", "opencode", "zhipuai"]:
+        for vendor in ["claude", "codex", "zhipuai"]:
             helper = self.home / f"{vendor}-usage"
             helper.write_text(header + (SCRIPTS / "usage-cpa.sh").read_text() + "\n" + (SCRIPTS / f"{vendor}-usage.sh").read_text())
             helper.chmod(0o755)
@@ -58,7 +66,9 @@ class UsageTests(unittest.TestCase):
         self.files = [self.account("claude", "a"), self.account("codex", "b")]
         self.configs = {"claude": [], "openai-compatibility": []}
         self.requests = []
-        self.usage = copy.deepcopy({"claude": CLAUDE, "opencode": OPENCODE, "zhipuai": ZHIPUAI})
+        self.usage = copy.deepcopy({"claude": CLAUDE, "codex": CODEX, "zhipuai": ZHIPUAI})
+        self.resets = copy.deepcopy(CODEX_RESETS)
+        self.reset_failure = None
         self.management_redirect = None
         self.management_status = 200
         self.envelope = None
@@ -92,9 +102,19 @@ class UsageTests(unittest.TestCase):
                         self.send_error(404)
                         return
                 elif self.path == "/v0/management/api-call":
-                    vendor = ("cloudflare" if "api.cloudflare.com" in body["url"] else "zhipuai" if "api.z.ai" in body["url"] else "opencode" if "opencode.ai" in body["url"]
-                                  else "claude")
-                    response = owner.envelope or {"status_code": 200, "body": json.dumps(owner.usage[vendor])}
+                    if body["url"].endswith("/rate-limit-reset-credits"):
+                        if owner.reset_failure == "transport":
+                            self.close_connection = True
+                            return
+                        if owner.reset_failure == "management":
+                            self.send_error(503)
+                            return
+                        response = {"status_code": 503 if owner.reset_failure == "vendor" else 200,
+                                    "body": "private-response-body" if owner.reset_failure == "invalid_json" else json.dumps(owner.resets)}
+                    else:
+                        vendor = ("cloudflare" if "api.cloudflare.com" in body["url"] else "zhipuai" if "api.z.ai" in body["url"]
+                                  else "claude" if "anthropic.com" in body["url"] else "codex")
+                        response = owner.envelope or {"status_code": 200, "body": json.dumps(owner.usage[vendor])}
                 else:
                     self.send_error(404)
                     return
@@ -120,7 +140,7 @@ class UsageTests(unittest.TestCase):
 
     def run_helper(self, vendor, cpa=True, route=None, **overrides):
         env = self.env.copy()
-        routed = vendor in ("cloudflare", "opencode", "zhipuai")
+        routed = vendor in ("cloudflare", "zhipuai")
         route = route or ("claude" if routed else vendor)
         if cpa:
             env.update({f"DELEGATE_USAGE_CPA_{route.upper()}_URL": self.url,
@@ -206,9 +226,7 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
         path = self.secret_guard_path()
         self.configs["claude"] = [{"base-url": "https://api.z.ai/api/anthropic", "keys": [
             {"api-key": "upstream-private-key", "auth_index": "z1"}]}]
-        self.configs["codex"] = [{"base-url": "https://opencode.ai/inference/go/openai/v1", "keys": [
-            {"api-key": "upstream-private-key", "auth_index": "o1"}]}]
-        for vendor in ["claude", "opencode", "zhipuai"]:
+        for vendor in ["codex", "zhipuai"]:
             result = self.run_helper(vendor, PATH=path)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("upstream-private-key", result.stdout + result.stderr)
@@ -333,116 +351,71 @@ print({json.dumps(json.dumps(CLAUDE))})
         proxy["account"] = value["account"]
         self.assertEqual(value, proxy)
 
-    def test_opencode_transports_and_projection(self):
-        def group(key, index, base):
-            return {"base-url": base, "keys": [{"api-key": key, "auth_index": index}]}
-        go = "https://opencode.ai/inference/go"
-        # One Go key on every transport, plus keys that only look like Go.
-        self.configs = {"claude": [group("upstream-private-key", "g1", go + "/anthropic"),
-                                   group("zen-private-key", "zen", "https://opencode.ai/zen/v1")],
-                        "codex": [group("upstream-private-key", "g2", go + "/openai/v1")],
-                        "openai-compatibility": [group("upstream-private-key", "g3", go + "/openai/v1"),
-                                                 group("other-private-key", "evil", "https://opencode.ai.evil.test/inference/go/openai/v1"),
-                                                 group("prefix-private-key", "gox", "https://opencode.ai/inference/gox/v1")]}
-        for route in ROUTES:
-            with self.subTest(route=route):
-                self.requests.clear()
-                result = self.run_helper("opencode", route=route)
+    def test_codex_balances_and_expiring_resets_on_both_paths(self):
+        self.direct_codex()
+        for cpa, long_used, short_used, plan in [(True, 37, 7, "test-plan"), (False, 11, 8, None)]:
+            with self.subTest(cpa=cpa):
+                result = self.run_helper("codex", cpa=cpa)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                value = json.loads(result.stdout)
+                self.assertEqual(set(value["windows"]), {"7d", "5h"})
+                self.assertEqual(value["windows"]["5h"]["usedPercent"], short_used)
+                self.assertEqual(value["windows"]["7d"]["usedPercent"], long_used)
+                self.assertEqual(value["windows"]["7d"]["resetsAt"], RESET)
+                self.assertEqual(value["account"]["plan"], plan)
+                self.assertEqual(value["balances"], [{"kind": "credits", "remaining": 1234.5, "unit": "credits", "expiresAt": None}])
+                self.assertEqual(value["bonuses"], [
+                    {"kind": "rate_limit_reset", "count": 1, "expiresAt": RESET},
+                    {"kind": "rate_limit_reset", "count": 1, "expiresAt": "2030-03-17T17:47:40Z"}])
+
+    def test_codex_optional_windows_credits_and_duration_names(self):
+        common_windows = [(18000, "5h"), (120, "120s")]
+        for cpa in [True, False]:
+            for seconds, name in common_windows + ([(604800, "7d")] if cpa else []):
+                with self.subTest(cpa=cpa, seconds=seconds):
+                    if cpa:
+                        usage = self.usage["codex"]
+                        usage["rate_limit"]["primary_window"]["limit_window_seconds"] = seconds
+                        usage["rate_limit"]["secondary_window"] = None
+                        usage["credits"]["has_credits"] = False
+                        usage["rate_limit_reset_credits"] = None
+                        self.resets = {"credits": []}
+                    else:
+                        usage = copy.deepcopy(CODEX_DIRECT)
+                        usage["rateLimits"]["primary"]["windowDurationMins"] = seconds // 60
+                        usage["rateLimits"]["secondary"] = None
+                        usage["rateLimits"]["credits"]["hasCredits"] = False
+                        usage["rateLimitResetCredits"] = None
+                        self.direct_codex(usage)
+                    value = json.loads(self.run_helper("codex", cpa=cpa).stdout)
+                    self.assertEqual(set(value["windows"]), {name})
+                    self.assertEqual(value["balances"], [])
+                    self.assertEqual(value["bonuses"], [])
+        # A Codex body with no window at all is a shape regression, not an empty pool.
+        self.usage["codex"]["rate_limit"]["primary_window"] = None
+        result = self.run_helper("codex")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid vendor usage response", result.stderr)
+        usage["rateLimits"]["primary"] = None
+        self.direct_codex(usage)
+        result = self.run_helper("codex", cpa=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid codex usage response", result.stderr)
+
+    def test_codex_reset_details_fail_without_failing_usage(self):
+        for failure in ["transport", "management", "vendor", "invalid_json", "invalid_credits", "invalid_expiry"]:
+            with self.subTest(failure=failure):
+                self.reset_failure = failure
+                self.resets = {} if failure == "invalid_credits" else copy.deepcopy(CODEX_RESETS)
+                if failure == "invalid_expiry":
+                    self.resets["credits"][0]["expires_at"] = "invalid"
+                result = self.run_helper("codex")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, "")
-                if route == "claude":
-                    windows = json.loads(result.stdout)["windows"]
-                    # run_helper has already checked remainingPercent against usedPercent.
-                    projected = {name: {key: value for key, value in window.items() if key != "remainingPercent"}
-                                 for name, window in windows.items()}
-                    self.assertEqual(projected, {
-                        "5h": {"resetsAt": RESET, "status": "ok", "usedPercent": 12.5, "windowSeconds": 18000},
-                        "7d": {"resetsAt": RESET, "status": "rate-limited", "usedPercent": 100, "windowSeconds": 604800},
-                        "monthly": {"resetsAt": RESET, "status": "ok", "usedPercent": 40, "windowSeconds": 2419200}})
-                    self.assertEqual([path for _, path, _, _ in self.requests[:3]],
-                                     [f"/v8/management/config/api-keys/{surface}" for surface in ["claude", "codex", "openai-compatibility"]])
-                    call = self.requests[-1][3]
-                    self.assertEqual(call["auth_index"], "g1")
-                    self.assertEqual(call["url"], "https://opencode.ai/zen/go/v1/usage")
-                    self.assertEqual(call["header"]["Authorization"], "Bearer $TOKEN$")
-        # Only the Go surface counts: a key elsewhere on opencode.ai is not ambiguity.
-        for groups in [[group("upstream-private-key", "g1", go + "/anthropic"), group("different-private-key", "g2", go + "/openai/v1")],
-                       [group("upstream-private-key", "g1", "https://opencode.ai/zen/v1")]]:
-            self.configs = {"claude": groups}
-            result = self.run_helper("opencode")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("exactly one distinct key", result.stderr)
-            self.assertEqual(result.stdout, "")
-            self.assertNotIn("private-key", result.stderr)
-        self.configs = {"claude": [group("upstream-private-key", "g1", go + "/anthropic")]}
-        for envelope in [{"status_code": 200, "body": json.dumps({"usage": {"rolling": OPENCODE["usage"]["rolling"]}})},
-                         {"status_code": 200, "body": json.dumps({"usage": dict(OPENCODE["usage"], weekly={"status": "ok", "percent": "1", "resetsAt": "2030-03-17T17:46:40Z"})})},
-                         {"status_code": 200, "body": json.dumps({"usage": dict(OPENCODE["usage"], weekly={"status": 1, "percent": 1, "resetsAt": "2030-03-17T17:46:40Z"})})},
-                         {"status_code": 200, "body": json.dumps({"usage": dict(OPENCODE["usage"], weekly={"status": "ok", "percent": 1e999, "resetsAt": "2030-03-17T17:46:40Z"})}).replace("Infinity", "1e999")}]:
-            with self.subTest(envelope=envelope["body"][:40]):
-                self.envelope = envelope
-                result = self.run_helper("opencode")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("invalid vendor usage response", result.stderr)
-                self.assertEqual(result.stdout, "")
+                value = json.loads(result.stdout)
+                self.assertEqual(value["windows"]["7d"]["usedPercent"], 37)
+                self.assertEqual(value["bonuses"], [{"kind": "rate_limit_reset", "count": 2, "expiresAt": None}])
 
-    def test_opencode_durations_and_calendar_months(self):
-        self.configs["claude"] = [{"base-url": "https://opencode.ai/inference/go/anthropic",
-                                    "keys": [{"api-key": "duration-fixture", "auth_index": "g1"}]}]
-        usage = self.usage["opencode"]["usage"]
-        for reset, days in [("2032-03-01T00:00:00Z", 29),
-                            ("2030-05-01T00:00:00Z", 30), ("2030-02-01T00:00:00Z", 31),
-                            ("2030-01-01T00:00:00Z", 31), ("2030-03-31T00:00:00Z", 31),
-                            ("2030-03-01T01:00:00+01:00", 28)]:
-            with self.subTest(reset=reset):
-                usage["monthly"]["resetsAt"] = reset
-                result = self.run_helper("opencode")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(json.loads(result.stdout)["windows"]["monthly"]["windowSeconds"], days * 86400)
-        # Give each source a different duration and status; equal keys would let the last overwrite others.
-        usage["rolling"].update(windowSeconds=120, status="paused")
-        usage["weekly"].update(windowSeconds=18000, status="limited")
-        usage["monthly"].update(windowSeconds=604800, status="ready")
-        result = self.run_helper("opencode")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        windows = json.loads(result.stdout)["windows"]
-        self.assertEqual({name: (window["windowSeconds"], window["status"]) for name, window in windows.items()},
-                         {"120s": (120, "paused"), "5h": (18000, "limited"), "7d": (604800, "ready")})
-        # A supplied 30-day duration also wins over this reset's shorter calendar month.
-        usage["monthly"].update(windowSeconds=2592000)
-        result = self.run_helper("opencode")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        windows = json.loads(result.stdout)["windows"]
-        self.assertEqual(set(windows), {"120s", "5h", "monthly"})
-        self.assertEqual(windows["monthly"]["windowSeconds"], 2592000)
-
-    def test_direct_opencode_and_route(self):
-        executable = self.home / "bin/curl"
-        executable.parent.mkdir()
-        executable.write_text(f"#!{sys.executable}\n" + f'''import sys
-assert "Authorization: Bearer direct-opencode-key" in sys.stdin.read()
-assert "direct-opencode-key" not in " ".join(sys.argv)
-assert sys.argv[-1] == "https://opencode.ai/zen/go/v1/usage"
-print({json.dumps(json.dumps(OPENCODE))})
-''')
-        executable.chmod(0o755)
-        self.key.write_text("direct-opencode-key")
-        path = str(executable.parent) + os.pathsep + self.env["PATH"]
-        result = self.run_helper("opencode", cpa=False, OPENCODE_API_KEY_FILE=str(self.key), PATH=path)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["windows"]["monthly"]["remainingPercent"], 60)
-        self.assertNotIn("direct-opencode-key", result.stdout + result.stderr)
-        executable.write_text(f"#!{sys.executable}\nprint('private-response-body')\n")
-        result = self.run_helper("opencode", cpa=False, OPENCODE_API_KEY_FILE=str(self.key), PATH=path)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "")
-        self.assertEqual(result.stderr, "opencode-usage: invalid OpenCode Go usage response\n")
-        result = self.run_helper("opencode", cpa=False, PATH=path)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("OPENCODE_API_KEY_FILE", result.stderr)
-        result = subprocess.run([self.helpers["opencode"]], env=self.env, text=True, capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("expected route", result.stderr)
 
     def test_direct_transports_ignore_curlrc(self):
         # A user curlrc that turns on verbose and adds a local URL would print the
@@ -453,8 +426,7 @@ print({json.dumps(json.dumps(OPENCODE))})
         (self.home / ".claude/.credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "direct-private-key"}}))
         self.key.write_text("direct-private-key")
         offline = {"https_proxy": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1", "CURL_HOME": str(self.home)}
-        for vendor, extra in [("claude", {}), ("opencode", {"OPENCODE_API_KEY_FILE": str(self.key)}),
-                              ("zhipuai", {"ZAI_API_KEY_FILE": str(self.key)})]:
+        for vendor, extra in [("claude", {}), ("zhipuai", {"ZAI_API_KEY_FILE": str(self.key)})]:
             with self.subTest(vendor=vendor):
                 self.requests.clear()
                 result = self.run_helper(vendor, cpa=False, **offline, **extra)

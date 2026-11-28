@@ -23,16 +23,9 @@
     };
   usageScripts = {
     claude-usage = mkUsageScript "claude-usage" [pkgs.curl pkgs.jq] [../../scripts/claude-usage.sh];
-    codex-usage = (import ../../../chatgpt-codex/lib/default.nix).ai.chatgpt-codex.usageReader {
-      inherit pkgs;
-      inherit (pkgs.ai.generic) python-stack;
-    };
-    inherit (pkgs.ai.generic) openai-platform-usage;
-    opencode-usage = mkUsageScript "opencode-usage" [pkgs.curl pkgs.jq pkgs.python3] [../../scripts/opencode-usage.sh];
-    proxy-accounted-usage = (import ../../../cliproxyapi/lib/default.nix {inherit lib;}).ai.cliproxyapi.usageReader {
-      inherit pkgs;
-      inherit (pkgs.ai.generic) python-stack;
-    };
+    codex-usage = mkUsageScript "codex-usage" [pkgs.coreutils pkgs.curl pkgs.jq pkgs.python3] [../../scripts/codex-usage.sh];
+    inherit (pkgs.ai.generic) opencode-usage;
+    proxy-accounted-usage = mkUsageScript "proxy-accounted-usage" [pkgs.curl pkgs.jq pkgs.python3] [../../scripts/proxy-accounted-usage.sh];
     zhipuai-usage = mkUsageScript "zhipuai-usage" [pkgs.curl pkgs.jq pkgs.python3] [../../scripts/zhipuai-usage.sh];
   };
   rawDefaults = import ../../lib/defaults.nix {

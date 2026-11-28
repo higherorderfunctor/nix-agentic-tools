@@ -139,12 +139,20 @@ class BindingCLI(unittest.TestCase):
         args, kwargs = send.call_args
         self.assertEqual([*args, kwargs["headers"], kwargs["body"]], self.requests["direct"])
 
+    def test_invalid_vendor_body_is_not_printed(self):
+        self.key.write_text("fake-direct")
+        rolling = json.loads(self.body)["usage"]["rolling"]
+        for case, body in [("invalid JSON", b"fake-private-body"),
+                           ("rolling only", json.dumps({"usage": {"rolling": rolling}}).encode())]:
+            with self.subTest(case=case), patch("urllib3.request", return_value=HTTPResponse(status=200, body=body)):
+                self.invoke(["codex"], {"OPENCODE_API_KEY_FILE": str(self.key)}, "invalid OpenCode Go usage response")
+
     def test_binding_failures_do_not_fall_back_or_print_input(self):
         direct = {"OPENCODE_API_KEY_FILE": str(self.key)}
         self.key.write_text("fake-direct")
         for args, env, error in [([], direct, "expected route claude or codex"),
                                  (["fake-invalid"], direct, "expected route claude or codex"),
-                                 (["codex"], {}, "OpenCode Go key file unavailable"),
+                                 (["codex"], {}, "check OPENCODE_API_KEY_FILE for a readable, single-line Go key"),
                                  *[(["claude"], {**direct, "DELEGATE_USAGE_CPA_CLAUDE_" + field: "fake-value"},
                                     "incomplete proxy configuration") for field in ("URL", "MANAGEMENT_KEY_FILE")]]:
             with self.subTest(args=args, variables=sorted(env)), patch("urllib3.request") as send:
@@ -182,9 +190,13 @@ class BindingCLI(unittest.TestCase):
         self.expected.update(binding={"endpoint": url, "transport": "cpa"}, account={"auth_index": "first", "name": "first", "plan": None})
         def group(key, index, path):
             return {"base-url": "https://opencode.ai" + path, "keys": [{"api-key": key, "auth_index": index}]}
-        for route in ("claude", "codex"):
-            prefix = "DELEGATE_USAGE_CPA_" + route.upper() + "_"
-            env = {prefix + "URL": url, prefix + "MANAGEMENT_KEY_FILE": str(self.key)}
+        other_key = self.key.with_name("other-key")
+        other_key.write_text("fake-other-manager")
+        for route, other in (("claude", "codex"), ("codex", "claude")):
+            env = {}
+            for runtime, key in ((route, self.key), (other, other_key)):
+                prefix = "DELEGATE_USAGE_CPA_" + runtime.upper() + "_"
+                env.update({prefix + "URL": url, prefix + "MANAGEMENT_KEY_FILE": str(key)})
             configs.update(claude=[group("fake-shared", "first", "/inference/go")],
                            codex=[group("fake-shared", "second", "/inference/go/openai/v1"), group("fake-other", "wrong", "/inference/gox")])
             recorded.clear()
