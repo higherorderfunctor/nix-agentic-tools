@@ -44,7 +44,10 @@ class Projection(unittest.TestCase):
         self.measure(body)
         account = body["data"]["viewer"]["accounts"][0]
         account["aiInferenceAdaptiveGroups"][0]["sum"]["totalNeurons"] = 201
-        self.assertEqual(self.measure(body)["windows"]["daily"], {"state": "invalid", "reason": "invalid-utilization"})
+        self.assertEqual(self.measure(body)["windows"]["daily"], {
+            "state": "invalid", "reason": "invalid-utilization",
+            "reportedUsage": {"kind": "quantity", "used": 201, "limit": 200, "unit": "neurons"},
+        })
         groups = account["aiInferenceAdaptiveGroups"]
         account["aiInferenceAdaptiveGroups"] = []
         self.assertEqual(self.measure(body)["windows"]["daily"]["usedPercent"], 0)
@@ -85,9 +88,10 @@ class ProxyBinding(unittest.TestCase):
         self.requests = []
         self.group = {"base-url": f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT}/ai/run/model",
                       "keys": [{"api-key": "fake-upstream-key", "auth_index": "cf-one"}]}
-        self.groups = [self.group, {"base-url": "https://unrelated.invalid/v1", "keys": [
-            {"api-key": "fake-unrelated-key", "auth_index": "other"}]}]
-        self.status = 200
+        unrelated = {"base-url": "https://unrelated.invalid/v1", "keys": [
+            {"api-key": "fake-unrelated-key", "auth_index": "other"}]}
+        self.groups = [unrelated | {"base-url": ""}, self.group, unrelated]
+        self.status = self.vendor_status = 200
         self.vendor_body = (HERE / "input.json").read_text()
         owner = self
 
@@ -104,7 +108,7 @@ class ProxyBinding(unittest.TestCase):
                     self.send_header("Location", "/redirect-target")
                 self.end_headers()
                 if self.command == "POST":
-                    body = {"status_code": 200, "body": owner.vendor_body}
+                    body = {"status_code": owner.vendor_status, "body": owner.vendor_body}
                 else:
                     body = owner.groups if self.path.endswith("/passthrough") else []
                 self.wfile.write(json.dumps(body).encode())
@@ -199,10 +203,15 @@ class ProxyBinding(unittest.TestCase):
         self.assertEqual(self.requests, [])
 
     def test_http_failures_stop_at_first_request(self):
-        for self.status, settings, method in [(302, {"CLOUDFLARE_AUTH_INDEX": "cf-one"}, "POST"), (401, {}, "GET")]:
-            with self.subTest(status=self.status):
+        pinned = {"CLOUDFLARE_AUTH_INDEX": "cf-one"}
+        for self.status, self.vendor_status, settings, method, diagnostic in [
+            (302, 200, pinned, "POST", "management HTTP 302"),
+            (401, 200, {}, "GET", "management HTTP 401"),
+            (200, 401, pinned, "POST", "vendor HTTP 401"),
+        ]:
+            with self.subTest(diagnostic=diagnostic):
                 self.requests.clear()
-                self.assertEqual(self.invoke("claude", **settings), (1, "", f"usage: HTTP {self.status}\n"))
+                self.assertEqual(self.invoke("claude", **settings), (1, "", f"usage: {diagnostic}\n"))
                 self.assertEqual([r[0] for r in self.requests], [method])
 
     def test_private_non_json_vendor_body(self):
