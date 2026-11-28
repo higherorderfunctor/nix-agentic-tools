@@ -64,6 +64,7 @@
     rules.probe.text = "probe";
     shell = pkgs.bash;
     skills.probe = ../../packages/claude-code/checks/fixtures/claude-skills/skill-a;
+    worktrees.enable = true;
   };
   inherit (settingsProbes) requestFields resolvedSettingSample settingSample;
   # Permissions are policy-only, with no portable root input. An absence
@@ -507,6 +508,7 @@
             mcpServers.probe = fixture;
           };
           internal = {inherit sharedSurfaces;};
+          worktrees = {};
         };
       };
     warns = reason: field: fixture:

@@ -345,6 +345,34 @@ in {
   ruleModule = mkRuleModule {};
   kiroRuleModule = mkRuleModule {kiroNative = true;};
 
+  # Unresolved fields stay null so a default neither requests delivery nor
+  # replaces an inherited value. The normalized record supplies the defaults.
+  worktreeType = resolved:
+    lib.types.submodule {
+      options = lib.mapAttrs (_: field:
+        lib.mkOption (field
+          // lib.optionalAttrs (!resolved) {
+            type = lib.types.nullOr field.type;
+            default = null;
+          })) {
+        base = {
+          type = lib.types.enum ["cwd-upstream" "remote-default"];
+          default = "cwd-upstream";
+          description = "Use the session branch's upstream, or local HEAD when none is configured (including detached HEAD). Alternatively, use the remote's local symbolic default branch.";
+        };
+        enable = {
+          type = lib.types.bool;
+          default = false;
+          description = "Whether to configure workflow worktree setup for this runtime.";
+        };
+        location = {
+          type = lib.types.nonEmptyStr;
+          default = "../{{repo}}-worktrees";
+          description = "Worktree parent. Relative paths are anchored to the primary checkout, whose name replaces `{{repo}}`.";
+        };
+      };
+    };
+
   # ── Settings utilities ──────────────────────────────────────────────
 
   # Closed normalized settings shared by the root and every runtime whose

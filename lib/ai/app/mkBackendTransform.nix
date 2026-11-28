@@ -320,6 +320,15 @@
     skills = {
       type = lib.types.attrsOf lib.types.path;
     };
+    worktrees = {
+      type = aiCommon.worktreeType true;
+      default = lib.filterAttrs (_: value: value != null) (lib.mapAttrs (field: topValue:
+        aiCommon.resolveOverride {
+          inherit topValue;
+          cliValue = poolCfg.worktrees.${field};
+        })
+      config.ai.worktrees);
+    };
   };
   checkRecord = import ./checkRecord.nix {inherit lib;};
   # A nested launcher declares its harness switch beside its own options;
@@ -541,6 +550,10 @@
           Accepts a path literal or `{ path, filter? }`.
         '';
       };
+    }
+    // poolOption "worktrees" {
+      type = aiCommon.worktreeType false;
+      description = "Worktree setup overrides for ${appRecord.name}. Null fields inherit ai.worktrees.";
     };
   hasAgentsDir = supportsPool "agents";
   normalizedPool = name: neutral:
