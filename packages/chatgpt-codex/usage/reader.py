@@ -125,6 +125,7 @@ class ResetDetail(FrozenModel):
             row = cast(dict[str, object], value)
             if row.get("expires_at") is None:
                 return row | {"expires_at": row.get("expiresAt")}
+            return row
         return value
 
 

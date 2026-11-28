@@ -50,6 +50,20 @@ class Projection(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(TypeAdapter(reader.Measurement).dump_python(measurement, mode='json'), expected[path])
 
+    def test_single_short_meter_and_absent_windows(self):
+        for limits, primary, secondary, duration, value, project in [
+            (self.inputs['app']['rateLimits'], 'primary', 'secondary', 'windowDurationMins', 2,
+             lambda: reader.project_app(reader.AppUsage.model_validate(self.inputs['app']))),
+            (self.inputs['wham']['rate_limit'], 'primary_window', 'secondary_window', 'limit_window_seconds', 120, self.wham),
+        ]:
+            with self.subTest(duration=duration):
+                limits[primary][duration] = value
+                limits[secondary] = None
+                self.assertEqual(set(project().windows), {'120s'})
+                limits[primary] = None
+                with self.assertRaisesRegex(ValueError, 'missing Codex windows'):
+                    project()
+
     def test_optional_wallet_preserves_windows(self):
         for path, limits, flag, project in [
             ('app', self.inputs['app']['rateLimits'], 'hasCredits', lambda: reader.project_app(reader.AppUsage.model_validate(self.inputs['app']))),
@@ -155,7 +169,8 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
 
             def do_GET(self):
                 self.answer({'files': [{'provider': 'codex', 'account_type': 'oauth', 'auth_index': index,
-                                        'name': 'private-label', 'disabled': index == 'disabled'}
+                                        'name': 'private-label', 'disabled': index == 'disabled',
+                                        'id_token': {'chatgpt_account_id': 'account-' + index}}
                                        for index in ('fixture-a', 'fixture-b', 'disabled')]})
 
             def do_POST(self):
@@ -187,7 +202,8 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
                         self.assertLess(time.monotonic() - started, 1, 'reader missed the runner deadline waiting for reset details')
                     self.assertEqual(status, int(error is not None))
                     self.assertEqual(err.getvalue(), f'usage: {error}\n' if error else '')
-                    self.assertEqual(requests, expected_requests[:1] if error else expected_requests)
+                    with self.subTest(wire="requests"):
+                        self.assertEqual(requests, expected_requests[:1] if error else expected_requests)
                     if error:
                         self.assertEqual(out.getvalue(), '')
                     else:
