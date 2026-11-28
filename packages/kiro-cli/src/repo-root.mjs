@@ -5,8 +5,11 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+// Local Git queries for the checkout and base used by `session-prompts.mjs`.
 const gitPath = fileURLToPath(new URL("./session-git", import.meta.url));
 const exec = promisify(execFile);
+const timeout = 10000;
+let localEnvNames;
 const unsafePathMessage =
   "checkout path contains a line break or control character";
 
@@ -17,12 +20,24 @@ class UnsafeCheckoutPath extends Error {}
 const lineBreakOrControl = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 async function git(directory, ...args) {
-  const env = { ...process.env, GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" };
-  for (const name of ["GIT_COMMON_DIR", "GIT_DIR", "GIT_WORK_TREE"])
+  // Git can list these names without opening a repository or reading its config.
+  localEnvNames ??= (
+    await exec(gitPath, ["rev-parse", "--local-env-vars"], {
+      timeout,
+    })
+  ).stdout
+    .trim()
+    .split("\n");
+  const env = { ...process.env };
+  for (const name of [
+    ...localEnvNames,
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_NAMESPACE",
+  ])
     delete env[name];
   const { stdout } = await exec(gitPath, ["-C", directory, ...args], {
-    env,
-    timeout: 10000,
+    env: { ...env, GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" },
+    timeout,
   });
   return stdout.replace(/\n$/, "");
 }
@@ -37,7 +52,7 @@ const revParse = async (cwd, ...args) =>
 // non-git directories, bare repositories, separate Git directories and
 // submodules have no primary checkout to name. A line break or control
 // character in a checkout path throws "checkout path contains a line break or
-// control character". Caller: `session-prompts.mjs`.
+// control character". Callers: `session-prompts.mjs`.
 export async function repoRoot(cwd) {
   try {
     const [common, gitDir, top, unexpectedLine] = await revParse(
@@ -76,13 +91,15 @@ export async function repoRoot(cwd) {
   }
 }
 
+// A quiet lookup's exit status 1 means no value; other Git errors still fail.
 function gitOptional(cwd, ...args) {
   return git(cwd, ...args).catch((error) => {
     if (error.code !== 1) throw error;
   });
 }
 
-// Resolve a local commit for the session prompt without guessing or fetching refs.
+// Resolve the session directory's base for the given mode, without fetching.
+// Returns a local `{ oid }` or `{ reason }` for an unresolvable ref.
 export async function worktreeBase(cwd, mode) {
   const head = await gitOptional(cwd, "symbolic-ref", "-q", "HEAD");
   const branch = head?.match(/^refs\/heads\/(.+)$/)?.[1];
@@ -92,19 +109,21 @@ export async function worktreeBase(cwd, mode) {
   if (mode === "remote-default") {
     const configured = await config("remote");
     const remotes = (await git(cwd, "remote")).split("\n");
+    if (configured && configured !== "." && !remotes.includes(configured))
+      return { reason: "the configured branch remote does not exist" };
     const fallback = remotes.includes("origin")
       ? "origin"
       : remotes.length === 1 && remotes[0];
     const remote = configured && configured !== "." ? configured : fallback;
-    if (!remote || !remotes.includes(remote))
-      throw new Error("Kiro: no remote for remote-default");
+    if (!remote)
+      return { reason: "no remote can be selected for remote-default" };
     ref = await gitOptional(
       cwd,
       "symbolic-ref",
       "-q",
       `refs/remotes/${remote}/HEAD`,
     );
-    if (!ref) throw new Error("Kiro: missing local symbolic remote HEAD");
+    if (!ref) return { reason: "missing local symbolic remote HEAD" };
   } else if ((await config("merge")) !== undefined) ref = "@{upstream}";
   const oid = await gitOptional(
     cwd,
@@ -113,8 +132,9 @@ export async function worktreeBase(cwd, mode) {
     "--verify",
     `${ref}^{commit}`,
   );
-  if (!oid) throw new Error(`Kiro: ${ref} does not resolve to a local commit`);
-  return oid;
+  return oid
+    ? { oid }
+    : { reason: `${ref} does not resolve to a local commit` };
 }
 
 // Mustache has no escape for `{{`, so each inserted `{` is printed by swapping

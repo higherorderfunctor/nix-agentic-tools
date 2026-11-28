@@ -15,9 +15,9 @@ value; unedited prompts and every byte outside the literals stay as they were.
 
 A replacement that names `{{primary}}` or `{{repo}}` cannot be settled at build
 time, because those come from each session's checkout. Its edit is validated like
-the rest, but instead of being spliced it becomes an `[original, replacement]`
-fragment in `prompt-fragments.json`, as do the tagged worktree setup edits, and the two readers of the prompts call
-`src/session-prompts.mjs` to apply it per session before Kiro renders the text.
+the rest, but instead of being spliced it becomes a fragment in
+`prompt-fragments.json`, as do the tagged worktree setup edits. The two prompt
+readers call `src/session-prompts.mjs` to apply these edits before rendering.
 """
 
 import argparse
