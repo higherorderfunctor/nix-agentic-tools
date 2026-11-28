@@ -119,7 +119,9 @@ class BindingRequests(unittest.TestCase):
         """Compare complete observations and application requests for direct and both manager routes."""
         reply = json.loads((FIXTURES / "input.json").read_text())
         requests = json.loads((FIXTURES / "expected-requests.json").read_text())
-        group = [{"base-url": "https://api.z.ai/api/anthropic", "keys": [{"api-key": "fake-upstream", "auth_index": "z1"}]}]
+        def groups(index):
+            return [{"base-url": "https://api.z.ai/api/anthropic", "keys": [{"api-key": "fake-upstream", "auth_index": index}]},
+                    {"base-url": "https://api.z.ai.example.test", "keys": [{"api-key": "fake-unrelated", "auth_index": "other"}]}]
         for route, collections in [("claude", ()), ("claude", ("claude", "openai-compatibility")),
                                    ("claude", ("codex",)), ("codex", ("openai-compatibility",))]:
             mode = "cpa" if collections else "direct"
@@ -135,7 +137,7 @@ class BindingRequests(unittest.TestCase):
                     prefix = f"DELEGATE_USAGE_CPA_{route.upper()}_"
                     env[prefix + "URL"] = self.url
                     env[prefix + "MANAGEMENT_KEY_FILE"] = str(self.manager_key)
-                    self.responses.extend(group if surface in collections else []
+                    self.responses.extend(groups("z1" if surface == collections[0] else "duplicate-index") if surface in collections else []
                                           for surface in ("claude", "codex", "openai-compatibility"))
                     self.responses.append({"status_code": 200, "body": json.dumps(reply)})
                     expected["account"].update(auth_index="z1", name="z1")
