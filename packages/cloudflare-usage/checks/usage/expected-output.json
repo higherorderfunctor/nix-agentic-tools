@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "pool": "cloudflare",
+  "observedAt": "2026-12-31T23:59:59Z",
+  "account": { "auth_index": "cf-one", "name": "cf-one", "plan": null },
+  "binding": { "endpoint": "http://localhost/", "transport": "cpa" },
+  "windows": {
+    "daily": {
+      "state": "observed",
+      "usedPercent": 12.5,
+      "remainingPercent": 87.5,
+      "resetsAt": "2027-01-01T00:00:00Z",
+      "windowSeconds": 86400,
+      "enforced": null,
+      "status": null
+    }
+  },
+  "balances": [],
+  "bonuses": [],
+  "accountedSpend": null,
+  "slotStates": {
+    "accountedSpend": { "state": "unsupported" },
+    "credits": { "state": "unsupported" },
+    "grants": { "state": "unsupported" },
+    "resetInventory": { "state": "unsupported" }
+  }
+}
