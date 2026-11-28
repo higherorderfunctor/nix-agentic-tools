@@ -12,7 +12,7 @@
         "usable": null
       }
     ],
-    "resets": "codex-reset-details-unavailable",
+    "resets": "reset-details-unavailable",
     "windows": {
       "5h": {
         "state": "observed",

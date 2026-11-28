@@ -10,6 +10,7 @@
       "url": "https://chatgpt.com/backend-api/wham/usage",
       "header": {
         "Authorization": "Bearer $TOKEN$",
+        "Chatgpt-Account-Id": "account-fixture-b",
         "Content-Type": "application/json",
         "User-Agent": "codex-tui"
       }
@@ -25,6 +26,7 @@
       "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
       "header": {
         "Authorization": "Bearer $TOKEN$",
+        "Chatgpt-Account-Id": "account-fixture-b",
         "Content-Type": "application/json",
         "User-Agent": "codex-tui"
       }

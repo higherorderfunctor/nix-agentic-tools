@@ -36,11 +36,22 @@
       "usable": null
     }
   ],
-  "bonuses": [],
+  "bonuses": [
+    {
+      "kind": "anonymous-reset",
+      "expiresAt": "2090-03-17T17:46:40.987654Z",
+      "quantity": 1
+    },
+    {
+      "kind": "anonymous-reset",
+      "expiresAt": "2090-03-17T17:46:40.987654Z",
+      "quantity": 1
+    }
+  ],
   "slotStates": {
     "accountedSpend": { "state": "unsupported" },
     "credits": { "state": "observed" },
     "grants": { "state": "unsupported" },
-    "resetInventory": { "state": "unsupported" }
+    "resetInventory": { "state": "observed" }
   }
 }
