@@ -322,6 +322,7 @@ Temporarily unclassified supporting packages live in the split-ready
 | `pnpm_10` | Fast, disk-space-efficient JavaScript package manager (10.x) |
 | `pnpm_11` | Fast, disk-space-efficient JavaScript package manager (11.x) |
 | `pnpm_12` | Fast, disk-space-efficient JavaScript package manager (12.x) |
+| `zhipuai-usage` | Read z.ai plan usage directly or through CPA |
 
 ```bash
 nix build .#dns-root-hints

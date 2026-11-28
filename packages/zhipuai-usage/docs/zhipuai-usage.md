@@ -1,0 +1,21 @@
+# z.ai usage
+
+Run `zhipuai-usage claude` or `zhipuai-usage codex` to print the plan and quota
+windows for that runtime. The command prints one credential-usage envelope. An
+unused window can have no reset time; an active window must have one.
+
+For CPA, set `DELEGATE_USAGE_CPA_<ROUTE>_URL` and
+`DELEGATE_USAGE_CPA_<ROUTE>_MANAGEMENT_KEY_FILE`, where `<ROUTE>` is `CLAUDE` or
+`CODEX`. Discovery must find one distinct key for `https://api.z.ai` across the
+Claude, Codex and OpenAI-compatible collections. The bash reader matched the
+hostname alone; the new reader also matches the scheme and port. A key
+registered under a nondefault port no longer matches. Use a management key file
+containing one key with at most one trailing newline.
+
+If neither CPA setting is present for the requested route, the reader uses
+`ZAI_API_KEY_FILE` directly. `ZAI_API_BASE` overrides the direct request base.
+An incomplete CPA pair or failed discovery never falls back to the direct key.
+
+Unlike the bash reader, the direct route ignores proxy environment variables
+such as `HTTPS_PROXY` and `ALL_PROXY`. It connects to the endpoint itself. If
+your network requires a proxy, configure CPA with access to z.ai instead.
