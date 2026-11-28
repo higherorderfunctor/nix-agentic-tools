@@ -180,6 +180,11 @@ def patch(bundle, facts, edits):
         quotes = {"StringLiteral": (b'"', b"'"), "NoSubstitutionTemplateLiteral": (b"`",)}.get(fact.kind, ())
         if not 0 <= fact.start < fact.end - 1 < len(bundle) or literal[:1] not in quotes or literal[-1:] != literal[:1]:
             errors.append(f"leaf {name}: the extracted fact does not match the bundle")
+    for (a, left), (b, right) in itertools.combinations(facts.items(), 2):
+        if left.start < right.end and right.start < left.end:
+            errors.append(f"leaves {a} and {b}: literal spans overlap")
+    if errors:
+        return None, errors
     ids = [edit.id for edit in edits]
     errors += [f"{name}: named by more than one edit" for name in sorted(set(ids)) if ids.count(name) > 1]
     chosen = []

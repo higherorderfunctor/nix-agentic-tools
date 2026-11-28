@@ -39,8 +39,8 @@ PATH_RULE = (
     "Step agents' cwd is that root, so the writing step and the check agree. "
     "A `fileCheck.path` that never resolves spins the loop to `maxIterations`."
 )
-# Measured on the pinned release: gate-file sites, whole removed paragraph length, and lines the creator tweak may touch.
-GATE_SITES, PARAGRAPH_LENGTH, REWRITTEN_LINES = 4, 663, 2
+# Measured on the pinned release: gate-file sites and whole removed paragraph length.
+GATE_SITES, PARAGRAPH_LENGTH = 4, 663
 
 
 def outside_literals(bundle, facts):
@@ -53,6 +53,10 @@ def outside_literals(bundle, facts):
 
 
 assert text[creator].count(gate) == GATE_SITES, "the creator no longer names the gate file at the expected sites"
+# Keep all vendor bytes outside the two authored instructions and four example paths.
+stock_rule, = (line for line in text[creator].split("\n") if line.startswith("5. **"))
+stock_sentence = GATE_SENTENCE.replace("workspace-relative path, the one `fileCheck.path` checks,", "absolute path")
+expected_creator = text[creator].replace(gate, relative_gate).replace(stock_rule, PATH_RULE).replace(stock_sentence, GATE_SENTENCE)
 for kas in (stock_kas, patched_kas):
     for name, body in text.items():
         shipped = Path(kas, "share/kiro/vendorSteering", f"{name}.txt").read_bytes()
@@ -71,7 +75,8 @@ def check_cli_anchor_drift(root):
     # Mutate the selected literal and its fact together; the other prompts stay stock.
     src, facts_file, dst = (root / name for name in ("in.js", "facts.json", "out.js"))
     command = [sys.executable, patcher_path, str(src), str(facts_file)]
-    command += [str(dst), *(arg for name in patcher.TWEAKS for arg in ("--replace", name))]
+    exports = root / "refused-exports"
+    command += [str(dst), "--export-leaves", str(exports), *(arg for name in patcher.TWEAKS for arg in ("--replace", name))]
     for edits in patcher.TWEAKS.values():
         for edit in edits:
             selected = original[edit.leaf]
@@ -106,6 +111,7 @@ def check_cli_anchor_drift(root):
                 assert diagnostic in result.stderr.splitlines(), label
                 assert dst.read_bytes() == b"untouched", label
                 assert src.read_bytes() == data, label
+                assert not any(exports.glob("*")), (label, "a rejected selection exported prompt text")
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -121,18 +127,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert outside_literals(result, facts) == outside_literals(stock, original), f"{label}: bytes outside the prompts changed"
         assert now[planner] == text[planner], f"{label}: the planner changed"
         if rewrite:
-            for edit in patcher.TWEAKS["relativeFileCheckPaths"]:
-                assert edit.match not in now[creator], (label, edit.id)
-            changed = [
-                (was, line)
-                for was, line in zip(text[creator].replace(gate, relative_gate).split("\n"), now[creator].split("\n"))
-                if was != line
-            ]
-            assert len(changed) == REWRITTEN_LINES, f"{label}: {len(changed)} creator lines differ from the expected rewrite"
-            for instruction in (GATE_SENTENCE, PATH_RULE):
-                assert now[creator].count(instruction) == 1, f"{label}: an authored creator instruction is not present exactly once"
-            assert now[creator].count(relative_gate) == GATE_SITES, f"{label}: the relative gate path is not at exactly the example sites"
-            assert now[creator].count("\n") == text[creator].count("\n") and gate not in now[creator], label
+            assert now[creator] == expected_creator, f"{label}: creator rewrite has extra, missing or changed text"
         else:
             assert now[creator] == text[creator], f"{label}: the creator changed"
         if strip:

@@ -40,16 +40,16 @@ OUTPUT = "console.log(JSON.stringify([s,t,u]))"
 SPAN = "héllo é A\n"
 # Replacement text that must survive as the same JavaScript string value in every literal kind.
 NASTY = "é😀 it's \"new\" `b` ${c} $ {y} \\n\n\r\u2028"
-EDITS = {
-    "match spanning an escape and a continuation": ("s", "joined", NASTY),
-    "template backtick, dollar and brace": ("t", "` and ${ kept", NASTY),
-    "template text after an unchanged dollar": ("t", " tail", "{y"),
-    "match across a template CRLF": ("t", "tail\nend", "T"),
-    "exact encoding beside unselected CRLF and NUL": ("u", "only", "new"),
-    "double-quoted string": ("u", "only", NASTY),
-    "match after a non-ASCII prefix": ("s", "é A", "E"),
-    "span edit with its pinned digest": ("s", "héllo", "H"),
-}
+EDITS = (
+    ("match spanning an escape and a continuation", Edit("x", "s", "joined", NASTY), None),
+    ("template backtick, dollar and brace", Edit("x", "t", "` and ${ kept", NASTY), None),
+    ("template text after an unchanged dollar", Edit("x", "t", " tail", "{y"), None),
+    ("match across a template CRLF", Edit("x", "t", "tail\nend", "T"), None),
+    ("exact encoding beside unselected CRLF and NUL", Edit("x", "u", "only", "new"), br'"joined \"u\" new-u"'),
+    ("double-quoted string", Edit("x", "u", "only", NASTY), None),
+    ("match after a non-ASCII prefix", Edit("x", "s", "é A", "E"), None),
+    ("span edit with its pinned digest", Edit("x", "s", "héllo", "H", "A\n", hashlib.sha256(SPAN.encode()).hexdigest()), None),
+)
 
 
 def run(edits, facts=FACTS):
@@ -61,16 +61,16 @@ class PatchTests(unittest.TestCase):
         return json.loads(subprocess.check_output(["node", "-e", bundle.decode() + OUTPUT]))
 
     def test_edits_round_trip_through_node_and_leave_other_bytes(self):
-        for label, (leaf, match, replace) in EDITS.items():
+        for label, edit, expected_literal in EDITS:
             with self.subTest(label):
-                spanned = {"until": "A\n", "sha256": hashlib.sha256(SPAN.encode()).hexdigest()} if label.startswith("span") else {}
-                trailer = b"\r\n\x00sibling" if label.startswith("exact encoding") else b""
-                result, errors = patcher.patch(BUNDLE + trailer, FACTS, [Edit("x", leaf, match, replace, **spanned)])
+                leaf = edit.leaf
+                trailer = b"\r\n\x00sibling" if expected_literal is not None else b""
+                result, errors = patcher.patch(BUNDLE + trailer, FACTS, [edit])
                 self.assertEqual(errors, [])
-                if trailer:
-                    self.assertEqual(result, BUNDLE[: FACTS["u"].start] + br'"joined \"u\" new-u"' + b";\n" + trailer)
+                if expected_literal is not None:
+                    self.assertEqual(result, BUNDLE[: FACTS[leaf].start] + expected_literal + BUNDLE[FACTS[leaf].end :] + trailer)
                     continue
-                expected = {**TEXTS, leaf: TEXTS[leaf].replace(SPAN if spanned else match, replace, 1)}
+                expected = {**TEXTS, leaf: TEXTS[leaf].replace(SPAN if edit.until else edit.match, edit.replace, 1)}
                 self.assertEqual(self.evaluate(result), [expected[name] for name in "stu"])
                 fact = FACTS[leaf]
                 self.assertEqual(result[: fact.start], BUNDLE[: fact.start])
@@ -116,6 +116,10 @@ class PatchTests(unittest.TestCase):
             with self.subTest(label):
                 drifted = patcher.prompt_leaves({**RAW_FACTS, "s": {**RAW_FACTS["s"], **change}})
                 self.assertEqual(run([], drifted), (None, ["leaf s: the extracted fact does not match the bundle"]))
+
+    def test_edit_cannot_change_an_unselected_leaf_sharing_its_literal(self):
+        aliased = {**FACTS, "u": FACTS["s"]}
+        self.assertEqual(run([Edit("e", "s", "héllo", "new")], aliased), (None, ["leaves s and u: literal spans overlap"]))
 
     def test_missing_kind_names_the_leaf_instead_of_descending_into_fields(self):
         with self.assertRaisesRegex(ValueError, "leaf nested.s: missing or invalid kind"):
