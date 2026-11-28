@@ -8,8 +8,7 @@
 }: patches: let
   inherit (pkgs) lib;
   vu = import ./packaging.nix;
-  # `patches` is the manifest `lib/mkKiro.nix` builds: `{}` when nothing is edited,
-  # else `replace` (built-in tweak names) and/or `prompts` (consumer entries).
+  # package.nix passes the normalized manifest; an empty one uses the stock name.
   selected = patches != {};
   prompts = patches.prompts or {};
   replace = patches.replace or [];

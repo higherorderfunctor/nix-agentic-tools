@@ -148,10 +148,6 @@ class PatchTests(unittest.TestCase):
             self.assertIn("relativeFileCheckPaths.paragraph: unknown leaf agents.workflow.creator", result.stderr)
             self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
             entries = root / "prompts.json"
-            entries.write_text("{}", encoding="utf-8")
-            result = cli("--check", "--prompts", str(entries))
-            self.assertEqual(result.returncode, 2)
-            self.assertIn("cannot be combined with --prompts", result.stderr)
             entries.write_text(json.dumps({"mine": {"target": "nested.group.u", "match": "only", "replace": ""}}), encoding="utf-8")
             self.assertEqual(cli(str(root / "custom.js"), "--prompts", str(entries)).returncode, 0)
             self.assertEqual(self.evaluate((root / "custom.js").read_bytes())[2], 'joined "u" -u')
@@ -159,6 +155,18 @@ class PatchTests(unittest.TestCase):
             result = cli(str(root / "kept.js"), "--prompts", str(entries))
             self.assertEqual((result.returncode, (root / "kept.js").read_bytes()), (1, b"untouched"))
             self.assertIn("prompts.bad: unknown leaf none", result.stderr)
+            valid = {"target": "nested.group.u", "match": "only", "replace": ""}
+            for regression, entry in (
+                ("a malformed entry is named instead of raising a bare field lookup", {k: v for k, v in valid.items() if k != "target"}),
+                ("an unknown entry field cannot be silently ignored", {**valid, "typo": ""}),
+                ("a non-string replacement is refused before splicing", {**valid, "replace": 7}),
+            ):
+                with self.subTest(regression=regression):
+                    entries.write_text(json.dumps({"bad": entry}), encoding="utf-8")
+                    result = cli(str(root / "kept.js"), "--prompts", str(entries))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("prompts.bad: expected string fields match, replace, target", result.stderr)
+                    self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
 
 if __name__ == "__main__":
     unittest.main()

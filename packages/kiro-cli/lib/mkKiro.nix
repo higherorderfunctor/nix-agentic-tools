@@ -900,12 +900,7 @@
     then throw "ai.kiro.cli.tweaks and ai.kiro.cli.prompts require a package exposing passthru.withBundlePatches (use this flake's kiro-cli package)."
     else package.withBundlePatches patches;
 
-  # The one manifest of KAS prompt edits, read by the package selector, the
-  # managed-dispatch decision, the null-package warning and the passthru
-  # assertion: `{}` when nothing is edited (an empty `prompts` counts as
-  # nothing), else `replace` (enabled `ai.kiro.cli.tweaks`, named as the
-  # patcher's TWEAKS keys) and/or `prompts` (`ai.kiro.cli.prompts` entries,
-  # placeholders left for the session to fill).
+  # resolvePackage selects the package variant from these module options.
   tweakNames = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
   bundlePatchesOf = cfg:
     packaging.normalizeBundlePatches {
@@ -1421,7 +1416,7 @@ in
           default = {};
           example.heading = {
             match = "# Workflow Orchestration";
-            replace = "# Workflow Orchestration\n\nPrimary checkout: {{primary}}";
+            replace = "# Workflow Orchestration\n\nFollow the project workflow.";
             target = "workflow.orchestration";
           };
           description = ''

@@ -221,6 +221,14 @@ def export_leaves(facts, directory):
         (directory / f"{name}.txt").write_text(fact.text, encoding="utf-8")
 
 
+def custom_edit(key, entry):
+    """Parse one public manifest entry without exposing its text in diagnostics."""
+    fields = {"match", "replace", "target"}
+    if not isinstance(entry, dict) or entry.keys() != fields or not all(isinstance(value, str) for value in entry.values()):
+        raise ValueError(f"prompts.{key}: expected string fields match, replace, target")
+    return Edit(f"prompts.{key}", entry["target"], entry["match"], entry["replace"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -234,7 +242,7 @@ def main():
     try:
         facts = prompt_leaves(json.loads(args.facts.read_text(encoding="utf-8")))
         entries = json.loads(args.prompts.read_text(encoding="utf-8")) if args.prompts else {}
-        custom = [Edit(f"prompts.{key}", entry["target"], entry["match"], entry["replace"]) for key, entry in sorted(entries.items())]
+        custom = [custom_edit(key, entry) for key, entry in sorted(entries.items())]
         result, errors = patch(args.source.read_bytes(), facts, [edit for name in names for edit in TWEAKS[name]] + custom)
         for error in errors:
             print(f"FAIL: kiro-bundle-patch: {error}", file=sys.stderr)

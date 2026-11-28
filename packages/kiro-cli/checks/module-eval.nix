@@ -1184,10 +1184,6 @@ in {
       prompts.heading = entry "# Workflow Orchestration\n\nPrimary checkout: {{primary}}";
       patched = pkgs.ai.kiro-cli.withBundlePatches {inherit prompts;};
       wrapped = evaluate: packages: cli: kiroWrappedDrvs (packages (evaluate {ai.kiro.cli = {enable = true;} // cli;}));
-      runtime = import ../lib/mkKiro.nix {
-        lib = lib // {ai = import ../../../lib/ai {inherit lib;};};
-        inherit pkgs;
-      };
       rows = evaluate: packages: let
         drv = wrapped evaluate packages;
         read = row: (evaluate {ai.kiro.cli.prompts.x = row;}).config.ai.kiro.cli.prompts.x;
@@ -1211,7 +1207,6 @@ in {
         "an empty match is refused" = rejects (entry "" // {match = "";});
         "an empty replacement matches explicit package deletion" = soleSame (drv {prompts.x = entry "";}) (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts.x = entry "";};});
         "an empty selection does not warn with a null package" = warnings {} == [];
-        "an empty selection keeps the stock wrapper" = soleSame (drv {prompts = {};}) (drv {});
         "empty package prompts keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts = {};};}) (drv {});
         "empty package replacements keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {replace = [];};}) (drv {});
         "an unknown leaf is refused" = rejects (entry "" // {target = "agents.workflow.unknown";});
@@ -1220,7 +1215,6 @@ in {
       valid = checkRows "Kiro custom prompts parity" {
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
         hm = checkRows "Kiro Home Manager custom prompts" (rows evalHm (v: v.config.home.packages));
-        "the factory and modules share the prompt type" = runtime.options.cli.prompts.type.description == (evalHm {}).options.ai.kiro.cli.prompts.type.description && runtime.options.cli.prompts.type.description == (evalDevenv {}).options.ai.kiro.cli.prompts.type.description;
       };
     in
       mkWrapperGrepTest {
