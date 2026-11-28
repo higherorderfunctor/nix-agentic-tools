@@ -1363,30 +1363,70 @@ in {
         asserts != [] && (builtins.head asserts).assertion == true
     );
 
-    # Use actual extracted flags: the fixture cannot override patchability.
+    # Check refusal directly because the pinned facts need not include an
+    # unpatchable rollout. Check module wiring against the real facts separately.
     module-kiro-rollout-rejects-unpatchable = mkTest "kiro-rollout-rejects-unpatchable" (let
-      needsPatch = name: (import ../extract/rollout-coverage.nix).needsPatch (kiroFact "rolloutStates.${name}");
-      names = lib.filter needsPatch (kiroFact "rolloutFeatures");
-      unpatchable = builtins.head (lib.filter (name: !(kiroFact "rolloutPatchability.${name}.patchable")) names);
-      patchable = builtins.head (lib.filter (name: kiroFact "rolloutPatchability.${name}.patchable") names);
-      check = evaluate: let
-        evaluateFeatures = features:
-          evaluate {
+      rolloutPatchabilityAssertion = import ../lib/rolloutPatchabilityAssertion.nix;
+      refuses = name: item:
+        !item.assertion
+        && lib.hasInfix "ai.kiro.cli.features.${name}.enable" item.message
+        && lib.hasInfix "rolloutPatchability.${name}.patchable" item.message;
+      checkCase = caseName: {
+        accepted,
+        enabled ? true,
+        needsPatch ? true,
+        patchable,
+      }: let
+        name = "probe";
+        item = rolloutPatchabilityAssertion name {inherit enabled needsPatch patchable;};
+      in
+        lib.assertMsg (
+          if accepted
+          then item.assertion
+          else refuses name item
+        ) "Unexpected rollout patchability assertion for ${caseName}";
+      cases = {
+        disabled-unpatchable = {
+          accepted = true;
+          enabled = false;
+          patchable = false;
+        };
+        enabled-patchable = {
+          accepted = true;
+          patchable = true;
+        };
+        enabled-unpatchable = {
+          accepted = false;
+          patchable = false;
+        };
+        no-patch-needed = {
+          accepted = true;
+          needsPatch = false;
+          patchable = false;
+        };
+      };
+      inherit (import ../extract/rollout-coverage.nix) needsPatch;
+      restrictedRollouts = lib.filter (name: needsPatch (kiroFact "rolloutStates.${name}")) (kiroFact "rolloutFeatures");
+      patchability = lib.partition (name: kiroFact "rolloutPatchability.${name}.patchable") restrictedRollouts;
+      patchable = patchability.right;
+      unpatchable = patchability.wrong;
+      checkPin = backend: evaluate: let
+        assertionsFor = names:
+          (evaluate {
             ai.kiro.cli = {
               enable = true;
-              inherit features;
+              features = lib.genAttrs names (_: {enable = true;});
             };
-          };
-        refused = evaluateFeatures {${unpatchable}.enable = true;};
-        accepted = evaluateFeatures {
-          ${patchable}.enable = true;
-          ${unpatchable}.enable = false;
-        };
+          }).config.assertions;
+        refused = assertionsFor unpatchable;
       in
-        lib.any (item: !item.assertion && lib.hasInfix "ai.kiro.cli.features.${unpatchable}.enable" item.message && lib.hasInfix "rolloutPatchability.${unpatchable}.patchable" item.message) refused.config.assertions
-        && lib.all (item: item.assertion) accepted.config.assertions;
+        lib.assertMsg (lib.all (item: item.assertion) (assertionsFor patchable)) "${backend} refused patchable pinned rollouts"
+        && lib.all (name: lib.assertMsg (lib.any (refuses name) refused) "${backend} did not refuse unpatchable pinned rollout ${name}") unpatchable;
     in
-      lib.all check [evalHm evalDevenv]);
+      lib.all (result: result) (lib.mapAttrsToList checkCase cases)
+      && lib.assertMsg (patchable != []) "Expected a patchable pinned rollout that needs a patch"
+      && checkPin "Home Manager" evalHm
+      && checkPin "devenv" evalDevenv);
 
     module-kiro-rollout-needs-patch = mkTest "kiro-rollout-needs-patch" (let
       inherit (import ../extract/rollout-coverage.nix) needsPatch;

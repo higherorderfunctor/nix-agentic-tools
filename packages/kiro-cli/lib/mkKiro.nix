@@ -54,6 +54,7 @@
 
   rolloutCoverage = import ../extract/rollout-coverage.nix;
   rolloutFeatures = kiroFact "rolloutFeatures";
+  rolloutPatchabilityAssertion = import ./rolloutPatchabilityAssertion.nix;
   enabledRolloutFeatures = cfg:
     lib.filter (name: cfg.cli.features.${name}.enable) rolloutFeatures;
   effectiveRolloutFeatures = cfg:
@@ -708,10 +709,12 @@
       message = "ai.kiro.cli.${name}.enable is on but ai.kiro.cli.features.${feature}.enable is explicitly false";
     })
     friendlyRolloutFeatures
-    ++ map (name: {
-      assertion = !cfg.cli.features.${name}.enable || !rolloutCoverage.needsPatch (kiroFact "rolloutStates.${name}") || kiroFact "rolloutPatchability.${name}.patchable";
-      message = "ai.kiro.cli.features.${name}.enable: the pinned rollout entry is not patchable (extracted rolloutPatchability.${name}.patchable is false); the patcher would refuse this manifest entry.";
-    })
+    ++ map (name:
+      rolloutPatchabilityAssertion name {
+        enabled = cfg.cli.features.${name}.enable;
+        needsPatch = rolloutCoverage.needsPatch (kiroFact "rolloutStates.${name}");
+        patchable = kiroFact "rolloutPatchability.${name}.patchable";
+      })
     rolloutFeatures
     # One charset check over every hook FILE, whichever surface produced it:
     # `hooksJson` keys and typed records' file keys become `<name>.json`, which
