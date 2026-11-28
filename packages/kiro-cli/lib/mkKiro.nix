@@ -712,7 +712,6 @@
     ++ rolloutPatchabilityAssertions {
       inherit kiroFact rolloutFeatures;
       inherit (cfg.cli) features;
-      inherit (rolloutCoverage) needsPatch;
     }
     # One charset check over every hook FILE, whichever surface produced it:
     # `hooksJson` keys and typed records' file keys become `<name>.json`, which

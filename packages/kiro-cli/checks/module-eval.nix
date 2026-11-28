@@ -1363,12 +1363,14 @@ in {
         asserts != [] && (builtins.head asserts).assertion == true
     );
 
-    # Synthetic facts exercise refusal even on an all-patchable pin. Both
-    # backends must also include the rollout assertions for the real pin.
+    # Synthetic facts cover the helper's refusal decision even on an
+    # all-patchable pin. The real pin covers the module wiring: both backends
+    # must accept and carry an assertion for every patchable rollout, and must
+    # refuse any unpatchable rollout once a pin contains one.
     module-kiro-rollout-rejects-unpatchable = mkTest "kiro-rollout-rejects-unpatchable" (let
       rolloutPatchabilityAssertions = import ../lib/rolloutPatchabilityAssertions.nix;
       inherit (import ../extract/rollout-coverage.nix) needsPatch;
-      namesRollout = name: item:
+      isAssertionFor = name: item:
         lib.hasInfix "ai.kiro.cli.features.${name}.enable" item.message
         && lib.hasInfix "rolloutPatchability.${name}.patchable" item.message;
       syntheticCases = {
@@ -1378,7 +1380,7 @@ in {
           enable = false;
           patchable = false;
         };
-        # Catch reusing the first rollout's patchability for every rollout.
+        # Valid control beside synthetic-enabled-unpatchable.
         synthetic-enabled-patchable = {
           accepted = true;
           patchable = true;
@@ -1400,13 +1402,12 @@ in {
         rolloutStates = lib.mapAttrs (_: case: {treatment_percent = case.treatmentPercent or 0;}) syntheticCases;
       };
       syntheticAssertions = rolloutPatchabilityAssertions {
-        inherit needsPatch;
         features = lib.mapAttrs (_: case: {enable = case.enable or true;}) syntheticCases;
         kiroFact = path: lib.getAttrFromPath (lib.splitString "." path) syntheticFacts;
         rolloutFeatures = builtins.attrNames syntheticCases;
       };
       matchesExpectedRolloutAssertion = name: case:
-        lib.assertMsg (lib.any (item: namesRollout name item && item.assertion == case.accepted) syntheticAssertions)
+        lib.assertMsg (lib.any (item: isAssertionFor name item && item.assertion == case.accepted) syntheticAssertions)
         "Unexpected rollout patchability assertion for ${name}";
       restrictedRollouts = lib.filter (name: needsPatch (kiroFact "rolloutStates.${name}")) (kiroFact "rolloutFeatures");
       patchability = lib.partition (name: kiroFact "rolloutPatchability.${name}.patchable") restrictedRollouts;
@@ -1421,17 +1422,16 @@ in {
               enable = true;
             };
           }).config.assertions;
-        features = enableRollouts patchableRollouts;
-        accepted = assertionsFor features;
-        expected = rolloutPatchabilityAssertions {
-          inherit features kiroFact needsPatch;
-          rolloutFeatures = patchableRollouts;
-        };
-        refused = assertionsFor (enableRollouts unpatchableRollouts);
+        patchableAssertions = assertionsFor (enableRollouts patchableRollouts);
+        unpatchableAssertions = assertionsFor (enableRollouts unpatchableRollouts);
+        carriesAssertionFor = name:
+          lib.assertMsg (lib.any (isAssertionFor name) patchableAssertions) "${backend} omitted the rollout assertion for ${name}";
+        refuses = name:
+          lib.assertMsg (lib.any (item: isAssertionFor name item && !item.assertion) unpatchableAssertions) "${backend} did not refuse unpatchable pinned rollout ${name}";
       in
-        lib.assertMsg (lib.all (item: item.assertion) accepted) "${backend} refused patchable pinned rollouts"
-        && lib.all (item: lib.assertMsg (lib.any (actual: actual.message == item.message) accepted) "${backend} omitted the rollout assertion: ${item.message}") expected
-        && lib.all (name: lib.assertMsg (lib.any (item: namesRollout name item && !item.assertion) refused) "${backend} did not refuse unpatchable pinned rollout ${name}") unpatchableRollouts;
+        lib.assertMsg (lib.all (item: item.assertion) patchableAssertions) "${backend} refused patchable pinned rollouts"
+        && lib.all carriesAssertionFor patchableRollouts
+        && lib.all refuses unpatchableRollouts;
     in
       lib.all lib.id (lib.mapAttrsToList matchesExpectedRolloutAssertion syntheticCases)
       && lib.assertMsg (patchableRollouts != []) "Expected a patchable pinned rollout that needs a patch"
