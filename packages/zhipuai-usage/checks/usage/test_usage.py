@@ -1,5 +1,10 @@
 """Run the checkout Reader against offline z.ai replies and an independent envelope golden."""
 
+from contextlib import redirect_stderr, redirect_stdout
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from io import StringIO
+from tempfile import TemporaryDirectory
+from threading import Thread
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -15,8 +20,9 @@ from credential_usage.transport import HttpResponse, Transport
 FIXTURES = Path(__file__).resolve().parent
 OWNER = FIXTURES.parents[1]
 sys.path.insert(0, str(OWNER))
-from usage import reader
+from usage import cli, reader
 
+assert Path(cli.__file__).resolve() == OWNER / "usage/cli.py"
 assert Path(reader.__file__).resolve() == OWNER / "usage/reader.py"
 
 
@@ -60,6 +66,98 @@ class Projection(unittest.TestCase):
                 target[path[-1]] = value
                 with self.assertRaisesRegex(ValueError, reason):
                     self.observe(reply)
+
+
+class BindingRequests(unittest.TestCase):
+    """Drive the checkout CLI against a loopback recorder with only synthetic credentials."""
+
+    def recorder(self, requests, responses):
+        """Record traffic separately for each loopback endpoint."""
+        class Recorder(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                wire_defaults = {"accept-encoding", "content-length", "host", "user-agent"}
+                requests.append(dict(method=self.command, path=self.path, body=json.loads(body) if body else None,
+                                     headers={k: v for k, v in self.headers.items() if k.lower() not in wire_defaults}))
+                self.send_response(200 if responses else 404)
+                self.end_headers()
+                self.wfile.write(json.dumps(responses.pop(0) if responses else None).encode())
+
+            do_POST = do_GET
+
+        server = HTTPServer(("127.0.0.1", 0), Recorder)
+        self.addCleanup(server.server_close)
+        Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}"
+
+    def setUp(self):
+        self.requests, self.responses, self.other_requests = [], [], []
+        self.url = self.recorder(self.requests, self.responses)
+        self.other_url = self.recorder(self.other_requests, [])
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.env = {"ZAI_API_BASE": self.url + "/custom", "ZAI_API_KEY_FILE": str(directory / "direct")}
+        (directory / "direct").write_text("fake-direct\n")
+        self.manager_key = directory / "manager"
+        self.manager_key.write_text("fake-manager\n")
+
+        self.other_key = directory / "other-manager"
+        self.other_key.write_text("fake-other-manager\n")
+
+    def invoke(self, args, overrides):
+        """Collect both CLI streams; errors must not disclose a secret either."""
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            status = cli.main(args, self.env | overrides, lambda: datetime(2030, 1, 1, tzinfo=UTC))
+        for secret in ("fake-upstream", "fake-manager", "fake-other-manager", "fake-direct"):
+            self.assertNotIn(secret, out.getvalue() + err.getvalue())
+        return status, out.getvalue(), err.getvalue()
+
+    def test_bound_requests_and_attribution(self):
+        """Compare complete observations and application requests for direct and both manager routes."""
+        reply = json.loads((FIXTURES / "input.json").read_text())
+        requests = json.loads((FIXTURES / "expected-requests.json").read_text())
+        group = [{"base-url": "https://api.z.ai/api/anthropic", "keys": [{"api-key": "fake-upstream", "auth_index": "z1"}]}]
+        for route, collections in [("claude", ()), ("claude", ("claude", "openai-compatibility")),
+                                   ("claude", ("codex",)), ("codex", ("openai-compatibility",))]:
+            mode = "cpa" if collections else "direct"
+            with self.subTest(route=route, collections=collections):
+                self.requests.clear()
+                self.responses.clear()
+                expected = json.loads((FIXTURES / "expected-output.json").read_text())
+                expected["binding"] = {"endpoint": self.url + "/", "transport": mode}
+                other = "codex" if route == "claude" else "claude"
+                env = {f"DELEGATE_USAGE_CPA_{other.upper()}_URL": self.other_url,
+                       f"DELEGATE_USAGE_CPA_{other.upper()}_MANAGEMENT_KEY_FILE": str(self.other_key)}
+                if mode == "cpa":
+                    prefix = f"DELEGATE_USAGE_CPA_{route.upper()}_"
+                    env[prefix + "URL"] = self.url
+                    env[prefix + "MANAGEMENT_KEY_FILE"] = str(self.manager_key)
+                    self.responses.extend(group if surface in collections else []
+                                          for surface in ("claude", "codex", "openai-compatibility"))
+                    self.responses.append({"status_code": 200, "body": json.dumps(reply)})
+                    expected["account"].update(auth_index="z1", name="z1")
+                else:
+                    self.responses.append(reply)
+                status, out, err = self.invoke([route], env)
+                self.assertEqual(self.other_requests, [])
+                self.assertEqual((status, err), (0, ""))
+                self.assertEqual(json.loads(out), expected)
+                self.assertEqual(self.requests, requests[mode])
+
+    def test_bad_route_or_binding_never_uses_direct_key(self):
+        """A usable direct key must not rescue an invalid positional, partial pair or empty discovery."""
+        prefix = "DELEGATE_USAGE_CPA_CLAUDE_"
+        for args, pair, error in [([], {}, "expected route claude or codex"),
+                                  (["claude"], {"URL": self.url}, "incomplete z.ai proxy configuration"),
+                                  (["claude"], {"MANAGEMENT_KEY_FILE": str(self.manager_key)}, "incomplete z.ai proxy configuration"),
+                                  (["claude"], {"URL": self.url, "MANAGEMENT_KEY_FILE": str(self.manager_key)}, "z.ai proxy requires one matching key")]:
+            with self.subTest(pair=pair):
+                overrides = {prefix + key: value for key, value in pair.items()}
+                self.assertEqual(self.invoke(args, overrides), (1, "", f"usage: {error}\n"))
+                self.assertFalse(any(request["headers"].get("Authorization") == "Bearer fake-direct" for request in self.requests))
 
 
 if __name__ == "__main__":
