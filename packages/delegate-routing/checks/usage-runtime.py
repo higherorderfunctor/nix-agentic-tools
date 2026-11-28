@@ -32,29 +32,6 @@ CLAUDE = {
               "limit": {"amount_minor": 20000, "currency": "USD", "exponent": 2}},
     "promo_credits": None,
 }
-CODEX = {
-    "plan_type": "test-plan",
-    "rate_limit": {"primary_window": {"used_percent": 37, "reset_at": 1900000000, "limit_window_seconds": 604800},
-                   "secondary_window": {"used_percent": 7, "reset_at": 1900000000, "limit_window_seconds": 18000}},
-    "credits": {"has_credits": True, "balance": "1234.5000000000"},
-    "rate_limit_reset_credits": {"available_count": 2},
-}
-CODEX_DIRECT = {
-    "rateLimits": {
-        "planType": "ignored-direct-plan",
-        "primary": {"usedPercent": 11, "resetsAt": 1900000000, "windowDurationMins": 10080},
-        "secondary": {"usedPercent": 8, "resetsAt": 1900000000, "windowDurationMins": 300},
-        "credits": {"hasCredits": True, "balance": "1234.5000000000"},
-    },
-    "rateLimitResetCredits": {"availableCount": 2, "credits": [
-        {"status": "available", "expiresAt": 1900000000},
-        {"status": "available", "expiresAt": 1900000060},
-    ]},
-}
-CODEX_RESETS = {"available_count": 2, "credits": [
-    {"status": "available", "expires_at": "2030-03-17T17:46:40.987654Z"},
-    {"status": "available", "expires_at": "2030-03-17T18:47:40+01:00"},
-]}
 ZHIPUAI = {"code": 200, "data": {"level": "test-level", "limits": [
     {"unit": unit, "number": number, "percentage": 29, "nextResetTime": 1900000000123}
     for unit, number in [(3, 5), (6, 1)]]}}
@@ -85,7 +62,7 @@ class UsageTests(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.helpers = {}
         header = f"#!{shutil.which('bash')}\nset -euETo pipefail\nshopt -s inherit_errexit 2>/dev/null || :\n"
-        for vendor in ["claude", "codex", "opencode", "zhipuai"]:
+        for vendor in ["claude", "opencode", "zhipuai"]:
             helper = self.home / f"{vendor}-usage"
             helper.write_text(header + (SCRIPTS / "usage-cpa.sh").read_text() + "\n" + (SCRIPTS / f"{vendor}-usage.sh").read_text())
             helper.chmod(0o755)
@@ -99,9 +76,7 @@ class UsageTests(unittest.TestCase):
         self.files = [self.account("claude", "a"), self.account("codex", "b")]
         self.configs = {"claude": [], "openai-compatibility": []}
         self.requests = []
-        self.usage = copy.deepcopy({"claude": CLAUDE, "codex": CODEX, "opencode": OPENCODE, "zhipuai": ZHIPUAI})
-        self.resets = copy.deepcopy(CODEX_RESETS)
-        self.reset_failure = None
+        self.usage = copy.deepcopy({"claude": CLAUDE, "opencode": OPENCODE, "zhipuai": ZHIPUAI})
         self.management_redirect = None
         self.management_status = 200
         self.envelope = None
@@ -142,19 +117,9 @@ class UsageTests(unittest.TestCase):
                         self.send_error(404)
                         return
                 elif self.path == "/v0/management/api-call":
-                    if body["url"].endswith("/rate-limit-reset-credits"):
-                        if owner.reset_failure == "transport":
-                            self.close_connection = True
-                            return
-                        if owner.reset_failure == "management":
-                            self.send_error(503)
-                            return
-                        response = {"status_code": 503 if owner.reset_failure == "vendor" else 200,
-                                    "body": "private-response-body" if owner.reset_failure == "invalid_json" else json.dumps(owner.resets)}
-                    else:
-                        vendor = ("cloudflare" if "api.cloudflare.com" in body["url"] else "zhipuai" if "api.z.ai" in body["url"] else "opencode" if "opencode.ai" in body["url"]
-                                  else "claude" if "anthropic.com" in body["url"] else "codex")
-                        response = owner.envelope or {"status_code": 200, "body": json.dumps(owner.usage[vendor])}
+                    vendor = ("cloudflare" if "api.cloudflare.com" in body["url"] else "zhipuai" if "api.z.ai" in body["url"] else "opencode" if "opencode.ai" in body["url"]
+                                  else "claude")
+                    response = owner.envelope or {"status_code": 200, "body": json.dumps(owner.usage[vendor])}
                 else:
                     self.send_error(404)
                     return
@@ -239,26 +204,6 @@ class UsageTests(unittest.TestCase):
     def assert_utc(self, value):
         self.assertRegex(value, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
-
-    def direct_codex(self, usage=None):
-        # The real direct helper must still initialize app-server and request the
-        # rate limit, even after the CPA account list gives no matching login.
-        executable = self.home / "bin/codex"
-        executable.parent.mkdir(exist_ok=True)
-        fixture = self.home / "codex-response.json"
-        fixture.write_text(json.dumps(CODEX_DIRECT if usage is None else usage))
-        executable.write_text(f"#!{sys.executable}\n" + f"fixture = {str(fixture)!r}\n" + '''import json, sys
-for line in sys.stdin:
-    message = json.loads(line)
-    if message.get("id") == 1:
-        assert message["method"] == "initialize"
-        print(json.dumps({"id": 1, "result": {}}), flush=True)
-    elif message.get("id") == 2:
-        assert message["method"] == "account/rateLimits/read"
-        print(json.dumps({"id": 2, "result": json.load(open(fixture))}), flush=True)
-''')
-        executable.chmod(0o755)
-        self.env["PATH"] = str(executable.parent) + os.pathsep + self.env["PATH"]
 
     def proxy_command(self, *extra, now="1793707200000", day="1", zone="UTC", limit="100"):
         return ["--provider", "claude", "--base-url", "https://api.anthropic.com",
@@ -608,39 +553,20 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
         window = json.loads(result.stdout)["windows"]["monthly"]
         self.assertGreaterEqual(window["windowSeconds"], 28 * 86400)
 
-    def test_vendor_requests_and_multiple_accounts(self):
-        self.files.append(self.account("codex", "c", id_token={"chatgpt_account_id": "account-c"}))
-        self.files.append(dict(self.account("codex", "disabled"), disabled=True))
-        self.files.append(dict(self.account("codex", "api-key"), account_type="api_key"))
-        # Pin each API call so duplicate requests cannot stand in for a missing account or reset detail.
-        usage = "https://chatgpt.com/backend-api/wham/usage"
-        credits = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"
-        for vendor, expected, calls in [
-            ("claude", ["a"], [("a", "https://api.anthropic.com/api/oauth/usage", None)]),
-            ("codex", ["b", "c"], [("b", usage, None), ("b", credits, None),
-                                  ("c", usage, "account-c"), ("c", credits, "account-c")]),
-        ]:
-            with self.subTest(vendor=vendor):
-                self.requests.clear()
-                result = self.run_helper(vendor)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stderr, "")
-                values = [json.loads(block) for block in result.stdout.replace("}\n{", "}\0{").split("\0")]
-                self.assertEqual([item["account"]["auth_index"] for item in values], expected)
-                self.assertEqual([(m, path) for m, path, _, _ in self.requests],
-                                 [("GET", "/v0/management/auth-files")]
-                                 + [("POST", "/v0/management/api-call")] * len(calls))
-                for _, _, headers, _ in self.requests:
-                    self.assertEqual(headers["Authorization"], f"Bearer {SECRET}")
-                captured = []
-                for _, _, _, body in self.requests[1:]:
-                    self.assertEqual(body["header"]["Authorization"], "Bearer $TOKEN$")
-                    self.assertEqual(body["method"], "GET")
-                    captured.append((body["auth_index"], body["url"], body["header"].get("Chatgpt-Account-Id")))
-                self.assertEqual(captured, calls)
-                if vendor == "claude":
-                    self.assertEqual(values[0]["windows"]["5h"]["usedPercent"], 23)
-                    self.assertEqual(self.requests[1][3]["header"]["anthropic-beta"], "oauth-2025-04-20")
+    def test_claude_oauth_request(self):
+        result = self.run_helper("claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        value = json.loads(result.stdout)
+        self.assertEqual(value["account"]["auth_index"], "a")
+        self.assertEqual(value["windows"]["5h"]["usedPercent"], 23)
+        self.assertEqual([(m, path) for m, path, _, _ in self.requests],
+                         [("GET", "/v0/management/auth-files"), ("POST", "/v0/management/api-call")])
+        for _, _, headers, _ in self.requests:
+            self.assertEqual(headers["Authorization"], f"Bearer {SECRET}")
+        self.assertEqual(self.requests[1][3], {
+            "auth_index": "a", "method": "GET", "url": "https://api.anthropic.com/api/oauth/usage",
+            "header": {"Authorization": "Bearer $TOKEN$", "Content-Type": "application/json", "anthropic-beta": "oauth-2025-04-20"}})
 
     def test_keys_never_reach_tool_arguments_or_environment(self):
         path = self.secret_guard_path()
@@ -648,18 +574,10 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
             {"api-key": "upstream-private-key", "auth_index": "z1"}]}]
         self.configs["codex"] = [{"base-url": "https://opencode.ai/inference/go/openai/v1", "keys": [
             {"api-key": "upstream-private-key", "auth_index": "o1"}]}]
-        for vendor in ["codex", "opencode", "zhipuai"]:
+        for vendor in ["claude", "opencode", "zhipuai"]:
             result = self.run_helper(vendor, PATH=path)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("upstream-private-key", result.stdout + result.stderr)
-
-    def test_configured_missing_login_does_not_fall_back_to_direct_codex(self):
-        self.direct_codex()
-        self.files = []
-        result = self.run_helper("codex")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("no enabled codex login", result.stderr)
-        self.assertEqual(result.stdout, "")
 
     def test_zhipuai_transports(self):
         def group(key, index, host="api.z.ai"):
@@ -780,72 +698,6 @@ print({json.dumps(json.dumps(CLAUDE))})
         proxy = json.loads(self.run_helper("claude").stdout)
         proxy["account"] = value["account"]
         self.assertEqual(value, proxy)
-
-    def test_codex_balances_and_expiring_resets_on_both_paths(self):
-        self.direct_codex()
-        for cpa, long_used, short_used, plan in [(True, 37, 7, "test-plan"), (False, 11, 8, None)]:
-            with self.subTest(cpa=cpa):
-                result = self.run_helper("codex", cpa=cpa)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                value = json.loads(result.stdout)
-                self.assertEqual(set(value["windows"]), {"7d", "5h"})
-                self.assertEqual(value["windows"]["5h"]["usedPercent"], short_used)
-                self.assertEqual(value["windows"]["7d"]["usedPercent"], long_used)
-                self.assertEqual(value["windows"]["7d"]["resetsAt"], RESET)
-                self.assertEqual(value["account"]["plan"], plan)
-                self.assertEqual(value["balances"], [{"kind": "credits", "remaining": 1234.5, "unit": "credits", "expiresAt": None}])
-                self.assertEqual(value["bonuses"], [
-                    {"kind": "rate_limit_reset", "count": 1, "expiresAt": RESET},
-                    {"kind": "rate_limit_reset", "count": 1, "expiresAt": "2030-03-17T17:47:40Z"}])
-
-    def test_codex_optional_windows_credits_and_duration_names(self):
-        common_windows = [(18000, "5h"), (120, "120s")]
-        for cpa in [True, False]:
-            for seconds, name in common_windows + ([(604800, "7d")] if cpa else []):
-                with self.subTest(cpa=cpa, seconds=seconds):
-                    if cpa:
-                        usage = self.usage["codex"]
-                        usage["rate_limit"]["primary_window"]["limit_window_seconds"] = seconds
-                        usage["rate_limit"]["secondary_window"] = None
-                        usage["credits"]["has_credits"] = False
-                        usage["rate_limit_reset_credits"] = None
-                        self.resets = {"credits": []}
-                    else:
-                        usage = copy.deepcopy(CODEX_DIRECT)
-                        usage["rateLimits"]["primary"]["windowDurationMins"] = seconds // 60
-                        usage["rateLimits"]["secondary"] = None
-                        usage["rateLimits"]["credits"]["hasCredits"] = False
-                        usage["rateLimitResetCredits"] = None
-                        self.direct_codex(usage)
-                    value = json.loads(self.run_helper("codex", cpa=cpa).stdout)
-                    self.assertEqual(set(value["windows"]), {name})
-                    self.assertEqual(value["balances"], [])
-                    self.assertEqual(value["bonuses"], [])
-        # A Codex body with no window at all is a shape regression, not an empty pool.
-        self.usage["codex"]["rate_limit"]["primary_window"] = None
-        result = self.run_helper("codex")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("invalid vendor usage response", result.stderr)
-        usage["rateLimits"]["primary"] = None
-        self.direct_codex(usage)
-        result = self.run_helper("codex", cpa=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("invalid codex usage response", result.stderr)
-
-    def test_codex_reset_details_fail_without_failing_usage(self):
-        for failure in ["transport", "management", "vendor", "invalid_json", "invalid_credits", "invalid_expiry"]:
-            with self.subTest(failure=failure):
-                self.reset_failure = failure
-                self.resets = {} if failure == "invalid_credits" else copy.deepcopy(CODEX_RESETS)
-                if failure == "invalid_expiry":
-                    self.resets["credits"][0]["expires_at"] = "invalid"
-                result = self.run_helper("codex")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stderr, "")
-                value = json.loads(result.stdout)
-                self.assertEqual(value["windows"]["7d"]["usedPercent"], 37)
-                self.assertEqual(value["bonuses"], [{"kind": "rate_limit_reset", "count": 2, "expiresAt": None}])
-
 
     def test_opencode_transports_and_projection(self):
         def group(key, index, base):
@@ -999,7 +851,7 @@ print({json.dumps(json.dumps(OPENCODE))})
         for expected, status, envelope, raw in cases:
             with self.subTest(expected=expected):
                 self.management_status, self.envelope, self.raw = status, envelope, raw
-                result = self.run_helper("codex")
+                result = self.run_helper("claude")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected, result.stderr)
                 self.assertNotIn("private-response-body", result.stdout + result.stderr)
@@ -1009,17 +861,17 @@ print({json.dumps(json.dumps(OPENCODE))})
     def test_key_and_transport_errors(self):
         for content in ["", "line\nbreak", "line\rbreak"]:
             self.key.write_text(content)
-            result = self.run_helper("codex")
+            result = self.run_helper("claude")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("single line", result.stderr)
         self.key.unlink()
-        result = self.run_helper("codex")
+        result = self.run_helper("claude")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cannot read", result.stderr)
         self.key.write_text(SECRET)
         self.server.shutdown()
         self.server.server_close()
-        result = self.run_helper("codex")
+        result = self.run_helper("claude")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("management request failed", result.stderr)
 
