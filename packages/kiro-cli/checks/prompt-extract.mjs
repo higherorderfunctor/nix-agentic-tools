@@ -7,12 +7,12 @@ import path from "node:path";
 // Checks extract/prompts.mjs on a synthetic bundle shaped like the engine's
 // (lazy initializer writes, an aliased agent id, shadowed bindings, decoys, a
 // non-ASCII prefix) and then on the pinned real bundle.
-// Usage: `node prompt-extract.mjs <typescript> <acp-server.js> [<prompts.mjs>]`;
+// Usage: `node prompt-extract.mjs <acp-server.js> <typescript> [<prompts.mjs>]`;
 // the extractor defaults to its sibling in the source tree, and the Nix check
 // passes it explicitly because the check file alone is copied to the store.
 const [
-  typescript,
   pinnedPath,
+  typescript,
   extractor = path.join(import.meta.dirname, "../extract/prompts.mjs"),
 ] = process.argv.slice(2);
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "prompt-extract-"));
@@ -24,7 +24,10 @@ const run = (bundle, ...flags) => {
     maxBuffer: 1 << 26,
   });
 };
-const facts = (outcome) => (outcome.status ? {} : JSON.parse(outcome.stdout));
+const facts = (outcome) =>
+  outcome.status === 0 ? JSON.parse(outcome.stdout) : {};
+const factAt = (tree, key) =>
+  key.split(".").reduce((node, part) => node?.[part], tree);
 
 const creator = "agents.workflow.creator";
 const planner = "agents.workflow.planner";
@@ -65,8 +68,13 @@ const expect = (name, ok, detail) => ok || failures.push(`${name}: ${detail}`);
 const found = facts(run(good));
 expect(
   "fixture keys",
-  Object.keys(found).sort().join() === Object.keys(expected).sort().join(),
-  Object.keys(found).join(),
+  Object.keys(found).sort().join() === "agents,workflow" &&
+    Object.keys(found.agents ?? {}).join() === "workflow" &&
+    Object.keys(found.agents?.workflow ?? {})
+      .sort()
+      .join() === "creator,planner" &&
+    Object.keys(found.workflow ?? {}).join() === "orchestration",
+  "unexpected fact tree",
 );
 for (const [key, [kind, text]] of Object.entries(expected)) {
   const start = Buffer.from(good).indexOf(raw[key]);
@@ -74,8 +82,8 @@ for (const [key, [kind, text]] of Object.entries(expected)) {
   const want = JSON.stringify({ end, kind, start, text });
   expect(
     key,
-    JSON.stringify(found[key]) === want,
-    `got ${JSON.stringify(found[key])}`,
+    JSON.stringify(factAt(found, key)) === want,
+    `got ${JSON.stringify(factAt(found, key))}`,
   );
 }
 
@@ -84,13 +92,13 @@ for (const [key, [kind, text]] of Object.entries(expected)) {
 // committed facts carry instead of vendor text.
 const digested = facts(run(good, "--digest"));
 for (const [key, [kind, text]] of Object.entries(expected)) {
-  const { end, start } = found[key];
+  const { end, start } = factAt(found, key) ?? {};
   const sha256 = createHash("sha256").update(text).digest("hex");
   expect(
     `${key} digest`,
-    JSON.stringify(digested[key]) ===
+    JSON.stringify(factAt(digested, key)) ===
       JSON.stringify({ end, kind, sha256, start }),
-    `got ${JSON.stringify(digested[key])}`,
+    `got ${JSON.stringify(factAt(digested, key))}`,
   );
 }
 
@@ -99,16 +107,16 @@ for (const [key, [kind, text]] of Object.entries(expected)) {
 const notStatic = "not one static string";
 const table = "var table";
 const binding = { [creator]: "Cr", [orchestration]: "Orch", [planner]: "Pl" };
-const refuse = (key, reason, label, ...edits) => ({
+const row = (key, reason, label, ...edits) => ({
   edits,
   key,
   label,
   reason,
 });
-const accept = (label, ...edits) => refuse(creator, null, label, ...edits);
+const accept = (label, ...edits) => row(creator, null, label, ...edits);
 const beforeTable = (code) => [table, `${code};${table}`];
 const withLiteral = (key, label, replacement) =>
-  refuse(key, notStatic, label, [
+  row(key, notStatic, label, [
     `${binding[key]}=${raw[key]}`,
     `${binding[key]}=${replacement}`,
   ]);
@@ -116,12 +124,12 @@ const dropCr = [",Cr,Pl,Id,Orch;", ",Pl,Id,Orch;"];
 const dropCrWrite = [`Cr=${raw[creator]};`, ""];
 const creatorTable = 'var table=[["other",Orch],[Id,Cr],["wf-planner",Pl]];';
 const cases = [
-  refuse(creator, "0 registration rows", "no creator row", ["[Id,Cr],", ""]),
-  refuse(creator, "0 registration rows", "no creator id", [
+  row(creator, "0 registration rows", "no creator row", ["[Id,Cr],", ""]),
+  row(creator, "0 registration rows", "no creator id", [
     'Id="wf-workflow-creator";',
     "",
   ]),
-  refuse(creator, notStatic, "second write in a declaration", [
+  row(creator, notStatic, "second write in a declaration", [
     "Cr,Pl,",
     'Cr="late",Pl,',
   ]),
@@ -142,49 +150,65 @@ const cases = [
     "for(Cr in dyn()){}",
     "for([other,...Cr] of dyn()){}",
     "var [Cr]=dyn()",
-    "for(var [Cr] of dyn()){}",
+    "for(var Cr of dyn()){}",
   ].map((write) =>
-    refuse(creator, notStatic, `write ${write}`, beforeTable(write)),
+    row(creator, notStatic, `write ${write}`, beforeTable(write)),
   ),
   // The only write is a default inside a destructuring target fed by `dyn()`.
-  refuse(creator, notStatic, "only write is a target default", dropCrWrite, [
+  row(creator, notStatic, "only write is a target default", dropCrWrite, [
     table,
     `[Cr="creator"]=dyn();${table}`,
   ]),
-  refuse(planner, "2 registration rows", "second planner row", [
+  row(planner, "2 registration rows", "second planner row", [
     table,
     `var again=[["wf-planner",Pl]];${table}`,
   ]),
-  refuse(planner, notStatic, "alias cycle", [
+  row(planner, notStatic, "alias cycle", [
     '["wf-planner",Pl]];',
     '["wf-planner",Cy]];var Cy=Dy,Dy=Cy;',
   ]),
   withLiteral(planner, "template substitution", "`${x}`"),
   withLiteral(planner, "tagged template", "tag`x`"),
-  refuse(
-    "bundle",
-    "uses with",
-    "with statement",
-    beforeTable("with({}){Cr=1}"),
-  ),
-  refuse(
+  row("bundle", "uses with", "with statement", beforeTable("with({}){Cr=1}")),
+  row("bundle", "calls eval", "direct eval", beforeTable('eval("Cr=dyn()")')),
+  row(
     "bundle",
     "calls eval",
-    "direct eval",
-    beforeTable('eval("Cr=dyn()")'),
+    "parenthesized direct eval",
+    beforeTable('(eval)("Cr=dyn()")'),
   ),
-  refuse("bundle", "not valid JavaScript", "syntax error", [
+  row("bundle", "not valid JavaScript", "syntax error", [
     '["wf-planner",Pl]];',
     '["wf-planner",Pl]];)',
   ]),
-  refuse(orchestration, "0 headed literals", "heading removed", [
+  row(orchestration, "0 headed literals", "heading removed", [
     '"# Workflow Orchestration',
     '"# Other',
   ]),
-  refuse(orchestration, "2 headed literals", "second heading", [
+  row(orchestration, "2 headed literals", "second heading", [
     table,
     `var more="# Workflow Orchestration\\n";${table}`,
   ]),
+  withLiteral(
+    orchestration,
+    "heading in concatenation",
+    `${raw[orchestration]}+"suffix"`,
+  ),
+  withLiteral(
+    orchestration,
+    "heading as call argument",
+    `wrap(${raw[orchestration]})`,
+  ),
+  row(orchestration, notStatic, "nested heading assignment in concatenation", [
+    `Orch=${raw[orchestration]}`,
+    `var inner;Orch=(inner=${raw[orchestration]})+"suffix"`,
+  ]),
+  row(
+    orchestration,
+    notStatic,
+    "append after heading assignment",
+    beforeTable('Orch+="suffix"'),
+  ),
   withLiteral(
     orchestration,
     "heading template substitution",
@@ -195,7 +219,7 @@ const cases = [
     "heading tagged template",
     "tag`# Workflow Orchestration\\n`",
   ),
-  refuse(
+  row(
     creator,
     notStatic,
     "for-in head with initializer",
@@ -205,11 +229,11 @@ const cases = [
     ],
     dropCrWrite,
   ),
-  refuse(creator, notStatic, "parameter beside var", dropCr, dropCrWrite, [
+  row(creator, notStatic, "parameter beside var", dropCr, dropCrWrite, [
     creatorTable,
     `function f(Cr){var Cr=${raw[creator]};${creatorTable}}`,
   ]),
-  refuse(creator, notStatic, "function beside var", [
+  row(creator, notStatic, "function beside var", [
     table,
     "function Cr(){}var table",
   ]),
@@ -241,7 +265,7 @@ for (const { edits, key, label, reason } of cases) {
           outcome.stderr.includes(`${key}: `) &&
           outcome.stderr.includes(reason)
         : outcome.status === 0 &&
-          facts(outcome)[creator]?.text === expected[creator][1]),
+          factAt(facts(outcome), creator)?.text === expected[creator][1]),
     outcome
       ? `status ${outcome.status}, stderr ${outcome.stderr.trim()}`
       : "an edit does not apply to the valid bundle",
@@ -260,7 +284,7 @@ const anchors = {
   [orchestration]: "# Workflow Orchestration\n",
 };
 for (const [key, anchor] of Object.entries(anchors)) {
-  const { end, start, text } = real[key] ?? {};
+  const { end, start, text } = factAt(real, key) ?? {};
   expect(
     `pinned ${key}`,
     text?.startsWith(anchor) &&
@@ -269,12 +293,6 @@ for (const [key, anchor] of Object.entries(anchors)) {
     "anchor or span mismatch",
   );
 }
-expect(
-  "pinned distinct",
-  new Set(Object.values(real).map((fact) => fact.text)).size === 3,
-  "bodies are not three distinct texts",
-);
-
 fs.rmSync(scratch, { recursive: true });
 if (failures.length) {
   process.stderr.write(`${failures.join("\n")}\n`);

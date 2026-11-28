@@ -1,24 +1,11 @@
-import fs from "node:fs";
-import { createRequire } from "node:module";
 import vm from "node:vm";
+import { parseBundle } from "./bundle.mjs";
 
-const require = createRequire(import.meta.url);
-const ts = require(process.argv[3]);
-const source = fs.readFileSync(process.argv[2], "utf8");
-const file = ts.createSourceFile(
-  "tui.js",
-  source,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.JS,
-);
+const { file, ts } = parseBundle("tui.js");
 
 function fail(message) {
   throw new Error(`kiro-extract: ${message}`);
 }
-
-if (file.parseDiagnostics.length)
-  fail("the TUI bundle is not valid JavaScript");
 
 // Bun's CommonJS bytecode build wraps the entire JavaScript module in one
 // parenthesized function. Its body, not the file, is the module's top level.

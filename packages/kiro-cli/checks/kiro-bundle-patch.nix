@@ -63,7 +63,7 @@ in {
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        node ${./prompt-extract.mjs} ${pkgs.typescript_5}/lib/node_modules/typescript ${server package.kas} ${../extract/prompts.mjs}
+        node ${./prompt-extract.mjs} ${server package.kas} ${pkgs.typescript_5}/lib/node_modules/typescript ${../extract}/prompts.mjs
         touch "$out"
       '';
     # Real release data on BOTH native builders, never a user cache or final

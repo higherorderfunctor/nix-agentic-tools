@@ -238,32 +238,24 @@ rec {
   # The script validates their shapes, evaluates the two settings expressions,
   # and tests the selected merge against isolated fixtures in a VM. It never
   # executes the full vendor bundle.
-  kiroSettingsExtractScript = pkgs:
-    pkgs.writeShellScript "kiro-settings-extract" ''
+  kiroSettingsExtractScript = pkgs: bundleExtractor pkgs "settings" [];
+
+  bundleExtractor = pkgs: name: flags:
+    pkgs.writeShellScript "kiro-${name}-extract" ''
       set -euETo pipefail
       shopt -s inherit_errexit 2>/dev/null || :
-      exec ${pkgs.nodejs}/bin/node ${../extract/settings.mjs} "$1" ${pkgs.typescript_5}/lib/node_modules/typescript
+      exec ${pkgs.nodejs}/bin/node ${../extract}/${name}.mjs "$1" ${pkgs.typescript_5}/lib/node_modules/typescript ${pkgs.lib.escapeShellArgs flags}
     '';
 
   # TypeScript locates the engine's frozen hook-trigger map by content and
   # asserts its shape; emits `hookTriggers` (canonical) and
   # `hookTriggerAliases` (alias -> canonical).
-  kiroHookTriggersExtractScript = pkgs:
-    pkgs.writeShellScript "kiro-hook-triggers-extract" ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      exec ${pkgs.nodejs}/bin/node ${../extract/hook-triggers.mjs} "$1" ${pkgs.typescript_5}/lib/node_modules/typescript
-    '';
+  kiroHookTriggersExtractScript = pkgs: bundleExtractor pkgs "hook-triggers" [];
 
   # TypeScript locates the three workflow prompts in the engine bundle; emits
-  # `{ <fact key>: { end, kind, sha256, start } }`. Digests and byte spans only:
-  # the vendor text is never written to a fact (see docs/launcher-argv.md).
-  kiroPromptFactsExtractScript = pkgs:
-    pkgs.writeShellScript "kiro-prompt-facts-extract" ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      exec ${pkgs.nodejs}/bin/node ${../extract/prompts.mjs} "$1" ${pkgs.typescript_5}/lib/node_modules/typescript --digest
-    '';
+  # nested facts with end, kind, sha256 and start. Digests and byte spans only:
+  # the vendor text is never written to a fact (see docs/workflow-gating.md).
+  kiroPromptFactsExtractScript = pkgs: bundleExtractor pkgs "prompts" ["--digest"];
 
   # embedded-kas.py's flags for a release whose CPU is `architecture`; shared
   # by `mkKiroExtract` and ./kas.nix.
@@ -307,7 +299,7 @@ rec {
       --argjson prompts "$promptsJson" \
       --argjson rollout "$rolloutJson" \
       --argjson settings "$settingsJson" \
-      '{agents: {workflow: {creator: $prompts["agents.workflow.creator"], planner: $prompts["agents.workflow.planner"]}}, hookTriggerAliases: $hooks.hookTriggerAliases, hookTriggers: $hooks.hookTriggers, rolloutFeatures: $rollout.rolloutFeatures, rolloutPatchability: $rollout.rolloutPatchability, rolloutStates: $rollout.rolloutStates, settingKeys: $settings.settingKeys, workflow: {orchestration: $prompts["workflow.orchestration"]}, workspaceOverridableSettings: $settings.workspaceOverridableSettings}' > "$out"
+      '$prompts + {hookTriggerAliases: $hooks.hookTriggerAliases, hookTriggers: $hooks.hookTriggers, rolloutFeatures: $rollout.rolloutFeatures, rolloutPatchability: $rollout.rolloutPatchability, rolloutStates: $rollout.rolloutStates, settingKeys: $settings.settingKeys, workspaceOverridableSettings: $settings.workspaceOverridableSettings}' > "$out"
   '';
 
   # The option tables of `kiro-cli --help`, `chat --help` and `acp --help`

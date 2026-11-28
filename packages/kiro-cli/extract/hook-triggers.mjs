@@ -1,5 +1,4 @@
-import fs from "node:fs";
-import { createRequire } from "node:module";
+import { parseBundle } from "./bundle.mjs";
 
 // The v3 engine's hook-trigger vocabulary is one frozen map in the KAS bundle:
 // every canonical trigger maps to itself and every alias (v2 camelCase names,
@@ -10,23 +9,11 @@ import { createRequire } from "node:module";
 // that platform's release; `checks/kiro-cli-extracted.nix` runs it on synthetic
 // bundles. The JSON printed supplies the `hookTriggers` (canonical) and
 // `hookTriggerAliases` (alias -> canonical) keys of that platform's raw.
-const require = createRequire(import.meta.url);
-const ts = require(process.argv[3]);
-const source = fs.readFileSync(process.argv[2], "utf8");
-const file = ts.createSourceFile(
-  "acp-server.js",
-  source,
-  ts.ScriptTarget.Latest,
-  true,
-  ts.ScriptKind.JS,
-);
+const { file, ts } = parseBundle("acp-server.js");
 
 function fail(message) {
   throw new Error(`kiro-extract: ${message}`);
 }
-
-if (file.parseDiagnostics.length)
-  fail("the KAS engine bundle is not valid JavaScript");
 
 // The decoded name, so `SessionStart:` and `"SessionStart":` are one key.
 function keyName(property) {
