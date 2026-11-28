@@ -7,6 +7,7 @@ no vendor text.
 Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas>`.
 """
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -19,7 +20,8 @@ spec = importlib.util.spec_from_file_location("patcher", patcher_path)
 patcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patcher)
 stock = Path(stock_path).read_bytes()
-original = json.loads(Path(facts_path).read_text(encoding="utf-8"))
+original_tree = json.loads(Path(facts_path).read_text(encoding="utf-8"))
+original = patcher.prompt_leaves(original_tree)
 server = "node_modules/@kiro/agent/dist/server/acp-server.js"
 text = {name: fact["text"] for name, fact in original.items()}
 planner, creator, orchestration = "agents.workflow.planner", "agents.workflow.creator", "workflow.orchestration"
@@ -74,7 +76,7 @@ def check_cli_anchor_drift(root):
         ("apply without partial write", [str(dst), *(arg for name in patcher.TWEAKS for arg in ("--replace", name))]),
     )
     src.write_bytes(stock)
-    facts_file.write_text(json.dumps(original), encoding="utf-8")
+    facts_file.write_text(json.dumps(original_tree), encoding="utf-8")
     # Give --check a writable input and a real successful selection.
     subprocess.run(command + modes[0][1], check=True, capture_output=True)
     assert src.read_bytes() == stock
@@ -90,14 +92,15 @@ def check_cli_anchor_drift(root):
                 literal = json.dumps(replacement).encode()
                 delta = len(literal) - (end - start)
                 data = stock[:start] + literal + stock[end:]
-                facts = {name: dict(fact) for name, fact in original.items()}
+                tree = copy.deepcopy(original_tree)
+                facts = patcher.prompt_leaves(tree)
                 for fact in facts.values():
                     for key in ("start", "end"):
                         if fact[key] >= end:
                             fact[key] += delta
                 facts[edit.leaf]["text"] = replacement
                 src.write_bytes(data)
-                facts_file.write_text(json.dumps(facts), encoding="utf-8")
+                facts_file.write_text(json.dumps(tree), encoding="utf-8")
                 diagnostic = f"FAIL: kiro-bundle-patch: {edit.id}: expected exactly one match in {edit.leaf}, found {count}"
                 for mode, args in modes:
                     label = (mode, regression, edit.id)
@@ -116,7 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not errors, errors
         path.write_bytes(result)
         subprocess.run(["node", "--check", str(path)], check=True)
-        facts = json.loads(subprocess.run([extractor, str(path)], check=True, capture_output=True, text=True).stdout)
+        facts = patcher.prompt_leaves(json.loads(subprocess.run([extractor, str(path)], check=True, capture_output=True, text=True).stdout))
         now = {name: fact["text"] for name, fact in facts.items()}
         assert outside_literals(result, facts) == outside_literals(stock, original), f"{label}: bytes outside the prompts changed"
         assert now[planner] == text[planner], f"{label}: the planner changed"

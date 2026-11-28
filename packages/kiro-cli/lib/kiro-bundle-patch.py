@@ -20,6 +20,7 @@ import itertools
 import json
 from pathlib import Path
 import sys
+from typing import TypedDict, cast
 
 CREATOR = "agents.workflow.creator"
 ORCHESTRATION = "workflow.orchestration"
@@ -127,6 +128,34 @@ def select(edit, text):
     return start, end
 
 
+class PromptLeaf(TypedDict):
+    end: int
+    kind: str
+    start: int
+    text: str
+
+
+def prompt_leaves(tree) -> dict[str, PromptLeaf]:
+    """Index the extractor's text-mode records by their dotted paths."""
+    leaves = {}
+
+    def visit(node, path):
+        if not isinstance(node, dict) or not node:
+            raise ValueError("expected nested text-mode prompt facts")
+        if "kind" in node:
+            if not path or not all(isinstance(node.get(key), typ) for key, typ in PromptLeaf.__annotations__.items()):
+                raise ValueError("invalid text-mode prompt leaf")
+            leaves[".".join(path)] = cast(PromptLeaf, node)
+        else:
+            for key, child in node.items():
+                if not key.isidentifier():
+                    raise ValueError("invalid prompt fact key")
+                visit(child, (*path, key))
+
+    visit(tree, ())
+    return leaves
+
+
 def patch(bundle, facts, edits):
     """Return (patched bytes, []) or (None, errors); validation completes before any splice."""
     errors = []
@@ -182,7 +211,7 @@ def main():
         parser.error("--check writes nothing, so it cannot be combined with --export-leaves")
     names = list(TWEAKS) if args.check else sorted(set(args.replace))
     try:
-        facts = json.loads(args.facts.read_text(encoding="utf-8"))
+        facts = prompt_leaves(json.loads(args.facts.read_text(encoding="utf-8")))
         result, errors = patch(args.source.read_bytes(), facts, [edit for name in names for edit in TWEAKS[name]])
         for error in errors:
             print(f"FAIL: kiro-bundle-patch: {error}", file=sys.stderr)

@@ -117,14 +117,14 @@ class PatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "in.js").write_bytes(BUNDLE)
-            (root / "facts.json").write_text(json.dumps(FACTS), encoding="utf-8")
+            (root / "facts.json").write_text(json.dumps({"nested": {"group": FACTS}}), encoding="utf-8")
 
             def cli(*args):
                 return subprocess.run([sys.executable, patcher.__file__, str(root / "in.js"), str(root / "facts.json"), *args], capture_output=True, text=True)
 
             self.assertEqual(cli(str(root / "stock.js"), "--export-leaves", str(root / "out")).returncode, 0)
             self.assertEqual((root / "stock.js").read_bytes(), BUNDLE)
-            self.assertEqual({p.name: p.read_text(encoding="utf-8") for p in (root / "out").iterdir()}, {f"{n}.txt": t for n, t in TEXTS.items()})
+            self.assertEqual({p.name: p.read_text(encoding="utf-8") for p in (root / "out").iterdir()}, {f"nested.group.{n}.txt": t for n, t in TEXTS.items()})
             result = cli("--check", "--export-leaves", str(root / "checked"))
             self.assertEqual(result.returncode, 2)
             self.assertFalse((root / "checked").exists())
