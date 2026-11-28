@@ -5,15 +5,17 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from math import floor
+import re
 from typing import Annotated, Self
 
 from credential_usage.envelope import (
-    Account, Binding, Envelope, Instant, ObservedWindow, Percent, SlotStates, Unsupported, Window,
+    Account, Binding, Envelope, Instant, InvalidWindow, ObservedWindow, SlotStates, Unsupported, Window,
 )
 from credential_usage.transport import FrozenModel, HttpRequest, Transport
 from pydantic import BeforeValidator, Field, HttpUrl, ValidateAs, model_validator
 
-USAGE_URL = HttpUrl("https://opencode.ai/zen/go/v1/usage")
+VENDOR = HttpUrl("https://opencode.ai")
+USAGE_URL = HttpUrl(f"{VENDOR}zen/go/v1/usage")
 FIVE_HOURS = 5 * 3600
 WEEK = 7 * 86400
 
@@ -42,13 +44,15 @@ def normalize_epoch_reset(value: object) -> object:
             return datetime.fromtimestamp(floor(value), UTC)
         except (OverflowError, OSError, ValueError):
             raise ValueError("reset outside UTC calendar") from None
+    if isinstance(value, str) and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})", value):
+        raise ValueError("invalid reset timestamp")
     return value
 
 
 class Meter(FrozenModel):
     """Validate one wire reading before publishing its used and remaining shares."""
 
-    percent: Percent
+    percent: Annotated[float, Field(allow_inf_nan=False)]
     resetsAt: Annotated[Instant, BeforeValidator(normalize_epoch_reset)] | None = None
     status: str
     windowSeconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
@@ -60,14 +64,17 @@ class Meter(FrozenModel):
             raise ValueError("used meter needs a reset")
         return self
 
-    def observed(self, fallback_seconds: int | None) -> ObservedWindow:
+    def named_window(self, fallback_seconds: int | None) -> tuple[str, Window]:
         """Prefer the vendor's duration, deriving it only when the response omits it."""
         seconds = self.windowSeconds or fallback_seconds
         if seconds is None:
             if self.resetsAt is None:
                 raise ValueError("monthly meter needs a duration or reset")
             seconds = calendar_month_seconds(self.resetsAt)
-        return ObservedWindow(
+        name = meter_name(seconds)
+        if not 0 <= self.percent <= 100:
+            return name, InvalidWindow(state="invalid", reason="invalid-utilization")
+        return name, ObservedWindow(
             state="observed", enforced=None, remainingPercent=100 - self.percent,
             resetsAt=self.resetsAt.replace(microsecond=0) if self.resetsAt is not None else None,
             status=self.status, usedPercent=self.percent, windowSeconds=seconds,
@@ -77,13 +84,13 @@ class Meter(FrozenModel):
 class Usage(FrozenModel):
     """Require all three vendor meters before attributing any allowance to the account."""
 
-    monthly: Annotated[ObservedWindow, ValidateAs(Meter, lambda m: m.observed(None))]
-    rolling: Annotated[ObservedWindow, ValidateAs(Meter, lambda m: m.observed(FIVE_HOURS))]
-    weekly: Annotated[ObservedWindow, ValidateAs(Meter, lambda m: m.observed(WEEK))]
+    monthly: Annotated[tuple[str, Window], ValidateAs(Meter, lambda m: m.named_window(None))]
+    rolling: Annotated[tuple[str, Window], ValidateAs(Meter, lambda m: m.named_window(FIVE_HOURS))]
+    weekly: Annotated[tuple[str, Window], ValidateAs(Meter, lambda m: m.named_window(WEEK))]
 
     def windows(self) -> dict[str, Window]:
         """Keep the last reading for a shared duration, in the baseline's meter order."""
-        return {meter_name(w.windowSeconds): w for w in (self.rolling, self.weekly, self.monthly)}
+        return dict((self.rolling, self.weekly, self.monthly))
 
 
 class UsageResponse(FrozenModel):
