@@ -1,7 +1,7 @@
 """Compare both vendor projections and isolate partial inventory from allowance."""
 
 from contextlib import ExitStack, redirect_stdout, redirect_stderr
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -78,7 +78,7 @@ class Projection(unittest.TestCase):
                     self.assertEqual(set(measured.windows), {'5h', '7d'})
 
     def test_missing_separate_details_uses_only_complete_embedded_inventory(self):
-        self.assertEqual(self.wham(details_available=False).resets, 'codex-reset-details-unavailable')
+        self.assertEqual(self.wham(details_available=False).resets, 'reset-details-unavailable')
         self.inputs['wham']['rate_limit_reset_credits'].update(self.inputs['details'])
         self.assertEqual(self.wham(details_available=False).resets, [datetime.fromisoformat('2090-03-17T17:46:40.987654Z')])
 
@@ -87,7 +87,7 @@ class Projection(unittest.TestCase):
         body = json.dumps(self.inputs['wham'])
         embedded = [datetime.fromisoformat('2090-03-17T17:46:40.987654Z')]
         for details, expected in [('{}', embedded), ('not json', embedded), ('{"credits":null}', embedded),
-                                  ('{"credits":[{"expires_at":"invalid"}]}', 'codex-reset-details-unavailable')]:
+                                  ('{"credits":[{"expires_at":"invalid"}]}', 'reset-details-unavailable')]:
             with self.subTest(details=details):
                 self.assertEqual(reader.project_wham(body, details, NOW).resets, expected)
 
@@ -110,7 +110,7 @@ class Projection(unittest.TestCase):
                 rows[0] = original | patch
                 measured = self.wham()
                 rows[0] = original
-                self.assertEqual(measured.resets, 'codex-reset-' + reason if reason else [])
+                self.assertEqual(measured.resets, 'reset-' + reason if reason else [])
                 self.assertEqual(set(measured.windows), {'5h', '7d'})
 
 
@@ -151,8 +151,9 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
     def test_pinned_missing_and_ambiguous_logins(self):
         self.assertEqual(Path(cli.__file__).resolve(), SOURCE / 'cli.py')
         inputs = json.loads((HERE / 'input.json').read_text())
+        # Two eligible lots can share an expiry without being the same lot.
+        inputs["details"]["credits"].append(inputs["details"]["credits"][1])
         requests = []
-        slow_details = False
         class Endpoint(BaseHTTPRequestHandler):
             def log_message(self, *args): pass
 
@@ -160,9 +161,11 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
                 requests.append([self.command, self.path, self.headers['Authorization'], body])
                 self.send_response(200)
                 self.end_headers()
-                if self.command == "POST" and slow_details and body["url"].endswith("reset-credits"):
-                    time.sleep(2)
                 try:
+                    if self.command == "POST" and deadline_mode and body["url"].endswith("reset-credits"):
+                        for _ in range(20):
+                            self.wfile.write(b" ")
+                            time.sleep(0.1)
                     self.wfile.write(json.dumps(value).encode())
                 except BrokenPipeError:
                     pass
@@ -170,7 +173,7 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
             def do_GET(self):
                 self.answer({'files': [{'provider': 'codex', 'account_type': 'oauth', 'auth_index': index,
                                         'name': 'private-label', 'disabled': index == 'disabled',
-                                        'id_token': {'chatgpt_account_id': 'account-' + index}}
+                                        'id_token': {'chatgpt_account_id': 'account-' + index} if has_account_id else {}}
                                        for index in ('fixture-a', 'fixture-b', 'disabled')]})
 
             def do_POST(self):
@@ -178,8 +181,7 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
                 reply = inputs['wham'] if body['url'].endswith('/usage') else inputs['details']
                 self.answer({'status_code': 200, 'body': json.dumps(reply)}, body)
 
-        expected_requests = json.loads((HERE / 'expected-requests.json').read_text())
-        with HTTPServer(('127.0.0.1', 0), Endpoint) as server, TemporaryDirectory() as tmp, ExitStack() as cleanup:
+        with ThreadingHTTPServer(('127.0.0.1', 0), Endpoint) as server, TemporaryDirectory() as tmp, ExitStack() as cleanup:
             worker = Thread(target=server.serve_forever, daemon=True)
             worker.start()
             cleanup.callback(worker.join)
@@ -187,27 +189,48 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
             url = f'http://127.0.0.1:{server.server_port}/'
             key = Path(tmp) / 'key'
             key.write_text('fixture-key')
-            for pin, error, slow_details in [('fixture-b', None, False), ('fixture-b', None, True),
-                                             (None, 'ambiguous credentials', False), ('disabled', 'no matching credential', False)]:
-                with self.subTest(pin=pin, slow_details=slow_details):
-                    settings = {'endpoint': url, 'managementKeyFile': str(key), 'pin': pin, 'policy': {'timeout': 5}}
+            for pin, error, deadline_mode, has_account_id, applicable_count, unknown_reason in [
+                ('fixture-b', None, None, True, 2, None),
+                ('fixture-b', None, None, True, None, 'reset-applicability-unknown'),
+                ('fixture-b', None, None, True, 4, 'reset-eligibility-unknown'),
+                ('fixture-b', None, None, True, 0, None),
+                ('fixture-b', None, 'runner', True, 2, 'reset-details-unavailable'),
+                ('fixture-b', None, 'standalone', False, 2, 'reset-details-unavailable'),
+                (None, 'ambiguous credentials', None, True, 2, None),
+                ('disabled', 'no matching credential', None, True, 2, None),
+            ]:
+                with self.subTest(pin=pin, deadline_mode=deadline_mode, applicable_count=applicable_count):
+                    summary = inputs['wham']['rate_limit_reset_credits']
+                    if applicable_count is None:
+                        summary.pop('applicable_available_count', None)
+                    else:
+                        summary['applicable_available_count'] = applicable_count
+                    settings = {'endpoint': url, 'managementKeyFile': str(key), 'pin': pin, 'policy': {'timeout': 0.4 if deadline_mode == 'standalone' else 5}}
                     env = {'CODEX_USAGE_CPA_BINDING': json.dumps(settings), 'PATH': tmp}
-                    if slow_details:
+                    if deadline_mode == 'runner':
                         env['CREDENTIAL_USAGE_READER_TIMEOUT'] = '1'
                     requests.clear()
                     with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
                         started = time.monotonic()
                         status = cli.main(env, lambda: NOW)
-                    if slow_details:
-                        self.assertLess(time.monotonic() - started, 1, 'reader missed the runner deadline waiting for reset details')
+                    if deadline_mode:
+                        self.assertLess(time.monotonic() - started, 1, 'reader missed its deadline waiting for reset details')
                     self.assertEqual(status, int(error is not None))
                     self.assertEqual(err.getvalue(), f'usage: {error}\n' if error else '')
                     with self.subTest(wire="requests"):
-                        self.assertEqual(requests, expected_requests[:1] if error else expected_requests)
+                        expected_wire = json.loads((HERE / 'expected-requests.json').read_text())
+                        if not has_account_id:
+                            for post in expected_wire[1:]:
+                                del post[3]['header']['Chatgpt-Account-Id']
+                        self.assertEqual(requests, expected_wire[:1] if error else expected_wire)
                     if error:
                         self.assertEqual(out.getvalue(), '')
                     else:
                         expected = json.loads((HERE / 'expected-envelope.json').read_text())
+                        if unknown_reason or applicable_count == 0:
+                            expected['bonuses'] = []
+                        if unknown_reason:
+                            expected['slotStates']['resetInventory'] = {'state': 'unknown', 'reason': unknown_reason}
                         expected['binding']['endpoint'] = url
                         self.assertEqual(json.loads(out.getvalue()), expected)
 
