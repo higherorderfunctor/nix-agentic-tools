@@ -1,0 +1,33 @@
+[
+  ["GET", "/v0/management/auth-files", "Bearer fixture-key", null],
+  [
+    "POST",
+    "/v0/management/api-call",
+    "Bearer fixture-key",
+    {
+      "auth_index": "fixture-b",
+      "method": "GET",
+      "url": "https://chatgpt.com/backend-api/wham/usage",
+      "header": {
+        "Authorization": "Bearer $TOKEN$",
+        "Content-Type": "application/json",
+        "User-Agent": "codex-tui"
+      }
+    }
+  ],
+  [
+    "POST",
+    "/v0/management/api-call",
+    "Bearer fixture-key",
+    {
+      "auth_index": "fixture-b",
+      "method": "GET",
+      "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+      "header": {
+        "Authorization": "Bearer $TOKEN$",
+        "Content-Type": "application/json",
+        "User-Agent": "codex-tui"
+      }
+    }
+  ]
+]
