@@ -1,0 +1,129 @@
+{
+  "common": {
+    "account": {
+      "auth_index": null,
+      "name": null,
+      "plan": null
+    },
+    "binding": {
+      "endpoint": "https://api.anthropic.com/",
+      "transport": "direct"
+    },
+    "observedAt": "2026-01-01T00:00:00Z",
+    "pool": "claude",
+    "schemaVersion": 1,
+    "windows": {
+      "5h": {
+        "state": "observed",
+        "enforced": null,
+        "remainingPercent": 100,
+        "resetsAt": null,
+        "status": null,
+        "usedPercent": 0,
+        "windowSeconds": 18000
+      },
+      "7d": {
+        "state": "missing",
+        "reason": "meter-unreported"
+      }
+    },
+    "bonuses": [],
+    "balances": [
+      {
+        "kind": "credit",
+        "expiresAt": null,
+        "unit": "USD",
+        "scope": null,
+        "funding": "promotional",
+        "amount": 1.23
+      },
+      {
+        "kind": "credit",
+        "expiresAt": null,
+        "unit": "USD",
+        "scope": null,
+        "funding": "purchased",
+        "amount": 4.56
+      }
+    ],
+    "slotStates": {
+      "credits": {
+        "state": "observed"
+      },
+      "grants": {
+        "state": "unknown",
+        "reason": "grants-unavailable"
+      },
+      "resetInventory": {
+        "state": "unsupported"
+      }
+    }
+  },
+  "cases": {
+    "extra-usage-off": {
+      "accountedSpend": null,
+      "spendState": {
+        "state": "unsupported"
+      },
+      "usable": false
+    },
+    "headroom": {
+      "accountedSpend": {
+        "currency": "BHD",
+        "source": "claude-extra-usage",
+        "limit": {
+          "amount": 100,
+          "currency": "BHD"
+        },
+        "cost": 1.275
+      },
+      "spendState": {
+        "state": "observed"
+      },
+      "usable": true
+    },
+    "limit-reached": {
+      "accountedSpend": {
+        "currency": "BHD",
+        "source": "claude-extra-usage",
+        "limit": {
+          "amount": 100,
+          "currency": "BHD"
+        },
+        "cost": 100
+      },
+      "spendState": {
+        "state": "observed"
+      },
+      "usable": false
+    },
+    "off-with-unreadable-switch": {
+      "accountedSpend": null,
+      "spendState": {
+        "state": "unsupported"
+      },
+      "usable": false
+    },
+    "unreadable-switch": {
+      "accountedSpend": null,
+      "spendState": {
+        "state": "unsupported"
+      },
+      "usable": null
+    },
+    "unreported": {
+      "accountedSpend": null,
+      "spendState": {
+        "state": "unsupported"
+      },
+      "usable": null
+    },
+    "user-disabled": {
+      "accountedSpend": null,
+      "spendState": {
+        "state": "unsupported"
+      },
+      "usable": false
+    }
+  }
+}
