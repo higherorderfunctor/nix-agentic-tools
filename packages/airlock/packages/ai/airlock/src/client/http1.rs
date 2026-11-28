@@ -5,7 +5,7 @@ use std::{convert::Infallible, io, os::fd::AsFd, sync::Arc, time::Duration};
 
 use http_body_util::Full;
 use hyper::{
-    Method, Request, Response, StatusCode,
+    Method, Request, Response,
     body::{Bytes, Incoming},
     server::conn::http1,
     service::service_fn,
@@ -20,13 +20,8 @@ use tokio::{
 };
 
 use crate::{
-    client::{
-        protocol::Prefixed,
-        replies::{response, route},
-        until_first_request,
-    },
+    client::{protocol::Prefixed, replies::Reply, until_first_request},
     tunnel,
-    upstream::CONNECT_TIMEOUT,
 };
 
 pub(crate) async fn serve(socket: Prefixed, deadline: Instant, header_timeout: Duration) {
@@ -94,10 +89,11 @@ impl PendingTunnel {
     }
 }
 
+/// Prepare the upstream before registering the pending upgrade with hyper.
 async fn open_tunnel(
     mut request: Request<Incoming>,
     deadline: Instant,
-) -> Result<PendingTunnel, (StatusCode, &'static str)> {
+) -> Result<PendingTunnel, tunnel::PrepareError> {
     let upstream = tunnel::prepare(request.uri(), deadline).await?;
     Ok(PendingTunnel {
         upgrade: hyper::upgrade::on(&mut request),
@@ -105,24 +101,26 @@ async fn open_tunnel(
     })
 }
 
+/// Hand accepted tunnels to the connection task and return the HTTP/1 reply.
 async fn handle(
     request: Request<Incoming>,
     sender: mpsc::Sender<PendingTunnel>,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
-    if request.method() == Method::CONNECT {
-        let deadline = Instant::now() + CONNECT_TIMEOUT;
-        let pending = match open_tunnel(request, deadline).await {
-            Ok(pending) => pending,
-            Err((status, body)) => return Ok(response(status, body)),
-        };
-        if sender.send(pending).await.is_err() {
-            return Ok(response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "tunnel connection closed\n",
-            ));
+    let reply = if request.method() == Method::CONNECT {
+        match open_tunnel(request, tunnel::connect_deadline()).await {
+            Err(error) => Reply::PrepareFailed(error),
+            Ok(pending) => {
+                if sender.send(pending).await.is_ok() {
+                    Reply::TunnelAccepted
+                } else {
+                    // The connection normally owns the receiver throughout this call. If it
+                    // is gone, no relay can run: refuse the tunnel instead of panicking.
+                    Reply::TunnelClosed
+                }
+            }
         }
-        return Ok(response(StatusCode::OK, ""));
-    }
-    let (status, body) = route(request.method(), request.uri());
-    Ok(response(status, body))
+    } else {
+        Reply::route(request.method(), request.uri())
+    };
+    Ok(reply.response().map(Full::new))
 }

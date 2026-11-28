@@ -13,7 +13,7 @@ use h2::{
     RecvStream, SendStream,
     server::{Connection, SendResponse},
 };
-use hyper::{Method, Request, Response, StatusCode, body::Bytes};
+use hyper::{Method, Request, Response, body::Bytes};
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     sync::Notify,
@@ -22,13 +22,8 @@ use tokio::{
 };
 
 use crate::{
-    client::{
-        protocol::Prefixed,
-        replies::{response, route},
-        until_first_request,
-    },
+    client::{protocol::Prefixed, replies::Reply, until_first_request},
     tunnel,
-    upstream::CONNECT_TIMEOUT,
 };
 
 const MAX_STREAMS: usize = 32;
@@ -77,13 +72,13 @@ async fn accept_streams(mut connection: Connection<Prefixed, Bytes>, started: &N
     jobs.shutdown().await;
 }
 
+/// Send a local reply or keep an accepted CONNECT stream open for its relay.
 async fn handle(request: Request<RecvStream>, mut respond: SendResponse<Bytes>) {
     if request.method() != Method::CONNECT {
-        let (status, body) = route(request.method(), request.uri());
-        let _ = reply(&mut respond, status, body);
+        let _ = send_reply(&mut respond, Reply::route(request.method(), request.uri()));
         return;
     }
-    let deadline = Instant::now() + CONNECT_TIMEOUT;
+    let deadline = tunnel::connect_deadline();
     let prepared = tokio::select! {
         biased;
         _ = poll_fn(|cx| respond.poll_reset(cx)) => return,
@@ -91,12 +86,12 @@ async fn handle(request: Request<RecvStream>, mut respond: SendResponse<Bytes>) 
     };
     let upstream = match prepared {
         Ok(upstream) => upstream,
-        Err((status, body)) => {
-            let _ = reply(&mut respond, status, body);
+        Err(error) => {
+            let _ = send_reply(&mut respond, Reply::PrepareFailed(error));
             return;
         }
     };
-    let Ok(send) = respond.send_response(Response::new(()), false) else {
+    let Ok(send) = send_reply(&mut respond, Reply::TunnelAccepted) else {
         return;
     };
     let send = Arc::new(Mutex::new(send));
@@ -110,17 +105,20 @@ async fn handle(request: Request<RecvStream>, mut respond: SendResponse<Bytes>) 
     }
 }
 
-fn reply(
+/// A text reply ends with its DATA frame. CONNECT success has no text and
+/// leaves the stream open for tunnel DATA instead.
+fn send_reply(
     respond: &mut SendResponse<Bytes>,
-    status: StatusCode,
-    body: &'static str,
-) -> Result<(), h2::Error> {
-    let (head, _) = response(status, body).into_parts();
-    let mut send = respond.send_response(Response::from_parts(head, ()), body.is_empty())?;
+    reply: Reply,
+) -> Result<SendStream<Bytes>, h2::Error> {
+    let opens_tunnel = reply.opens_tunnel();
+    let (head, body) = reply.response().into_parts();
+    let end_on_headers = !opens_tunnel && body.is_empty();
+    let mut send = respond.send_response(Response::from_parts(head, ()), end_on_headers)?;
     if !body.is_empty() {
-        send.send_data(Bytes::from_static(body.as_bytes()), true)?;
+        send.send_data(body, true)?;
     }
-    Ok(())
+    Ok(send)
 }
 
 /// One CONNECT stream as a byte stream: reads take the client's DATA frames,
