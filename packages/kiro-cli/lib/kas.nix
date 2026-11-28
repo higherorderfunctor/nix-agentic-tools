@@ -12,6 +12,7 @@
   selected = patches != {};
   prompts = patches.prompts or {};
   replace = patches.replace or [];
+  sessionRoots = patches.sessionRoots or [];
   promptsFile = pkgs.writeText "kiro-prompt-edits.json" (builtins.toJSON prompts);
 in
   pkgs.stdenvNoCC.mkDerivation {
@@ -38,6 +39,10 @@ in
         --export-leaves "$out/share/kiro/vendorSteering" \
         ${lib.optionalString (prompts != {}) "--prompts ${promptsFile} --session-fill ${../src}"} \
         ${lib.concatMapStringsSep " " (name: "--replace ${lib.escapeShellArg name}") (lib.sort builtins.lessThan (lib.unique replace))}
+      ${lib.optionalString (sessionRoots != []) ''
+        node ${../src/patch-session-roots.mjs} "$server" ${pkgs.typescript_5}/lib/node_modules/typescript
+        cp ${../src/additional-roots.mjs} "$(dirname "$server")/additional-roots.mjs"
+      ''}
       node --check "$server" >/dev/null 2>&1 || { status=$?; echo "node --check exited $status" >&2; exit "$status"; }
       runHook postInstall
     '';

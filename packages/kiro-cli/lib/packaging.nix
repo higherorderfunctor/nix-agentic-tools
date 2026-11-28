@@ -6,6 +6,7 @@ rec {
   normalizeBundlePatches = {
     prompts ? {},
     replace ? [],
+    sessionRoots ? [],
     ...
   } @ patches:
   # tryEval can catch this assertion, but not an unexpected-function-argument error.
