@@ -40,7 +40,7 @@ PATH_RULE = (
     "A `fileCheck.path` that never resolves spins the loop to `maxIterations`."
 )
 # Measured on the pinned release: gate-file sites and whole removed paragraph length.
-GATE_SITES, PARAGRAPH_LENGTH = 4, 663
+GATE_SITE_COUNT, PARAGRAPH_LENGTH = 4, 663
 
 
 def outside_literals(bundle, facts):
@@ -52,7 +52,7 @@ def outside_literals(bundle, facts):
     return b"".join([*pieces, bundle[cursor:]])
 
 
-assert text[creator].count(gate) == GATE_SITES, "the creator no longer names the gate file at the expected sites"
+assert text[creator].count(gate) == GATE_SITE_COUNT, "the creator no longer names the gate file at the expected sites"
 # Keep all vendor bytes outside the two authored instructions and four example paths.
 stock_rule, = (line for line in text[creator].split("\n") if line.startswith("5. **"))
 stock_sentence = GATE_SENTENCE.replace("workspace-relative path, the one `fileCheck.path` checks,", "absolute path")
