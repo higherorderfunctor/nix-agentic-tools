@@ -1426,8 +1426,12 @@ in
             entry, never the vendor text. Entries are checked against the
             original text, so one edit never sees another's replacement. An
             empty set adds no edits; enabled tweaks still apply. `{{primary}}`
-            and `{{repo}}` are not resolved by the build or evaluation and stay
-            in the text as written; filling them per session is separate work.
+            and `{{repo}}` are filled per session from the session's working
+            directory, before Kiro renders the prompt: the primary checkout
+            (also from a linked worktree) and its name. A session outside one
+            ordinary repository keeps the original text for each entry that
+            uses them. Such an entry must select an agent's body, not its
+            front matter.
             Enabling any entry overrides an inherited `KIRO_KAS_SERVER_PATH`.
           '';
         };
