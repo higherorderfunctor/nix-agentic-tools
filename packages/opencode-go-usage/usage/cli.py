@@ -47,7 +47,7 @@ def bound_account(route: str, env: Mapping[str, str]) -> BoundAccount:
         if not key or "\n" in key or "\r" in key:
             raise ValueError
     except (KeyError, OSError, ValueError):
-        raise RequestFailure("OpenCode Go key file unavailable") from None
+        raise RequestFailure("check OPENCODE_API_KEY_FILE for a readable, single-line Go key") from None
     return BoundAccount(DirectHttp(VENDOR, SecretStr(key), deadline=deadline), Binding(endpoint=VENDOR, transport="direct"),
                         Account(auth_index=None, name=None, plan=None))
 
