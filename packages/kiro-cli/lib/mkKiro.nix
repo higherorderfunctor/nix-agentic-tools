@@ -1304,8 +1304,9 @@ in
                       type = lib.types.nullOr (lib.types.listOf lib.types.nonEmptyStr);
                       default = null;
                       description = ''
-                        Directories added to every session's roots, so Kiro may read
-                        them and its tools see them as workspace roots. Strings, not
+                        Extra workspace roots for new and resumed sessions. A fork with
+                        a cwd uses only its request roots; without a cwd it uses its
+                        parent's supplied roots. Use strings, not
                         Nix paths. The global and the project file both contribute;
                         lists add to the roots the client sends. A relative global
                         entry resolves beside `settings/cli.json` under `KIRO_HOME`

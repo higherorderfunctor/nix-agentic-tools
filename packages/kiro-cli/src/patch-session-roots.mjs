@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 // Routes the KAS bundle's session roots through `additional-roots.mjs`, in
 // place. Input: the bundle and the TypeScript library. `lib/kas.nix` runs it
 // at build time when `chat.additionalDirectories` is configured. It finds the
-// four places by AST, never by minified name, and refuses the build when a
+// sites by AST, never by minified name, and refuses the build when a
 // release has moved one: where a session's workspace paths are derived, where
 // the MCP configuration reader takes a session's roots, where a workflow step
-// is created or loaded with its saved roots, and where a cold session is loaded
-// on demand from its saved roots.
+// is created or loaded and its ACP request built, and where metadata is saved
+// and restored on demand.
 const [path, typescript] = process.argv.slice(2);
 const ts = createRequire(import.meta.url)(typescript);
 const source = readFileSync(path, "utf8");
@@ -34,31 +34,40 @@ function only(predicate, what) {
   return found[0];
 }
 const text = (node) => node.getText(file);
-const callee = (node, name) =>
-  ts.isCallExpression(node) && text(node.expression) === name;
+// Identify the naming wrapper from the two registrations of the stable vendor
+// name, then require the same wrapper around the host's arrow functions.
+const isRegistration = (n) =>
+  ts.isCallExpression(n) &&
+  ts.isIdentifier(n.expression) &&
+  n.arguments.length === 2 &&
+  ts.isStringLiteral(n.arguments[1]);
+const resolverRegistrations = nodes.filter(
+  (n) =>
+    isRegistration(n) &&
+    ts.isIdentifier(n.arguments[0]) &&
+    n.arguments[1].text === "resolveWorkspacePaths",
+);
+const wrappers = new Set(resolverRegistrations.map((n) => n.expression.text));
+if (wrappers.size !== 1)
+  throw new Error("session-roots: expected one registration helper");
 const edits = [];
 const insert = (at, code) => edits.push({ start: at, end: at, code });
-// Kiro registers each host function as `name: a(async (...) => {...}, "name")`.
+// Kiro registers each host function as `name: helper(async (...) => {...}, "name")`.
 const hostFunction = (name) =>
   only(
     (n) =>
       ts.isPropertyAssignment(n) &&
       text(n.name) === name &&
-      callee(n.initializer, "a"),
+      isRegistration(n.initializer) &&
+      wrappers.has(n.initializer.expression.text) &&
+      n.initializer.arguments[1].text === name,
     `${name} host function`,
   ).initializer.arguments[0];
 
-// Kiro registers each function by name: `a(<function>, "resolveWorkspacePaths")`. Two functions share
-// that name; the one wanted returns `[cwd, ...hostRoots]` from a request.
+// Two functions register as resolveWorkspacePaths; only one returns the
+// request cwd followed by host roots.
 const registered = new Set(
-  nodes
-    .filter(
-      (n) =>
-        callee(n, "a") &&
-        ts.isStringLiteral(n.arguments[1]) &&
-        n.arguments[1].text === "resolveWorkspacePaths",
-    )
-    .map((n) => text(n.arguments[0])),
+  resolverRegistrations.map((n) => text(n.arguments[0])),
 );
 const returnsRoots = (n) => {
   const last = n.body?.statements.at(-1);
@@ -131,10 +140,10 @@ const stepFunction = (name, count, ...reads) => {
     throw new Error(`session-roots: unexpected shape of ${name}`);
   return { body: fn.body, params: params.map(text) };
 };
-const stepPatch = (body, cwd, options) =>
+const stepPatch = (body, cwd, options, guard = "") =>
   insert(
     body.getStart(file) + 1,
-    `${options}=__nixRoots.stepOptions(${cwd},${options},this.host);`,
+    `${guard}${options}=__nixRoots.stepOptions(${cwd},${options},this.host);`,
   );
 const create = stepFunction("createWorkflowStepSession", 1, [
   0,
@@ -145,8 +154,61 @@ const load = stepFunction("loadStepSession", 5, [
   4,
   ["additionalDirectories", "ownerSessionId"],
 ]);
-stepPatch(load.body, load.params[1], load.params[4]);
+// A resident step does not load a new workspace. Its owner may already be cold.
+stepPatch(
+  load.body,
+  load.params[1],
+  load.params[4],
+  `if(!this.host.getSession(${load.params[0]}))`,
+);
 
+// The server translates both step factory requests into ordinary ACP requests.
+// Mark those exact objects; client metadata is not a workflow-role signal.
+for (const [label, role] of [
+  ["buildCreateServerSessionRequest", "role"],
+  ["buildLoadServerSessionRequest", "withoutRecord?.role"],
+]) {
+  const registration = only(
+    (n) =>
+      isRegistration(n) &&
+      wrappers.has(n.expression.text) &&
+      n.arguments[1].text === label,
+    label,
+  );
+  const builder = only(
+    (n) =>
+      ts.isFunctionDeclaration(n) &&
+      ts.isSourceFile(n.parent) &&
+      n.name?.text === registration.arguments[0].text,
+    `${label} declaration`,
+  );
+  const result = builder.body.statements.at(-1).expression;
+  const params = result.properties?.find(
+    (p) => p.name?.text === "params",
+  )?.initializer;
+  if (!params || !ts.isObjectLiteralExpression(params))
+    throw new Error(`session-roots: missing ${label} params`);
+  insert(
+    params.getStart(file),
+    `__nixRoots.serverParams(${text(builder.parameters[0].name)}.${role},`,
+  );
+  insert(params.end, ")");
+}
+// Keep provenance beside the vendor record, not in a process-local cache. Both
+// supported bundles preserve extension keys inside the record's _meta object.
+const metadata = only(
+  (n) =>
+    ts.isObjectLiteralExpression(n) &&
+    n.properties.some(
+      (p) => ts.isSpreadAssignment(p) && p.expression.name?.text === "metadata",
+    ) &&
+    ["schemaVersion", "dataModelVersion", "lastModifiedAt"].every((key) =>
+      n.properties.some((p) => p.name?.getText() === key),
+    ),
+  "session metadata write",
+);
+insert(metadata.getStart(file), "__nixRoots.tagSavedRecord(");
+insert(metadata.end, ")");
 // An on-demand load starts from the roots saved with the session.
 const onDemand = only(
   (n) =>
@@ -158,12 +220,9 @@ const onDemand = only(
 const saved = text(onDemand.parameters[1]);
 insert(
   onDemand.body.getStart(file) + 1,
-  `${saved}=__nixRoots.savedRoots(${saved});`,
+  `${saved}=__nixRoots.savedRoots(${saved},await this.host.loadPersistedSessionMessagingRecord(${text(onDemand.parameters[0])},${saved}));`,
 );
 
-// Static imports hoist, so the line sits below the bundle's shebang.
-const top = source.startsWith("#!") ? source.indexOf("\n") + 1 : 0;
-insert(top, 'import*as __nixRoots from"./additional-roots.mjs";\n');
 let patched = source;
 for (const { start, end, code } of edits.toSorted(
   (a, b) => b.start - a.start || b.end - a.end,

@@ -57,34 +57,39 @@ not a devenv-scope problem, it was unusable.
 ### Additional directories
 
 `ai.kiro.cli.native.settings.chat.additionalDirectories` is a list of strings,
-not Nix paths. Kiro 3.6.2 has no such key, so a patched KAS bundle reads it from
-the global `cli.json` and the project one, on both backends, and adds each entry
-to the session's roots after the ones the client sends. A relative global entry
-resolves beside the global file, a project entry from the session's cwd. A root
-already in the list under another spelling is skipped, first spelling first.
-Settings are read again for each new request, so a cold load sees edits and one
-request never sees two answers. A non-array, empty or non-string entry refuses
-the session; a relative root from the client is still refused by Kiro.
+not Nix paths. The native 3.7.1 settings list has no such key, so a patched KAS
+bundle reads it from the global `cli.json` and the project one, on both
+backends, and adds each entry to the session's roots after the ones the client
+sends. A relative global entry resolves beside the global file, a project entry
+from the session's cwd. A root already in the list under another spelling is
+skipped, first spelling first. Settings are read again for each new request, so
+a cold load sees edits and one request never sees two answers. A non-array,
+empty or non-string entry refuses the session; a relative root from the client
+is still refused by Kiro.
 
 A configured root is membership and nothing else. Kiro's default policy allows
 `fs_read ./**` and allows no write, so writes there still prompt. Its
 `.kiro/settings/mcp.json` is not read: the MCP reader receives the cwd and the
-client's roots only (a root that is both configured and sent by the client is
-treated as configured; the derivation that adds the roots also records which are
-configured, so a later settings edit cannot reclassify them; an array the
+client's roots only. A root that is both configured and sent by the client is
+treated as configured. The derivation that adds the roots also records which are
+configured, so a later settings edit cannot reclassify them. An array the
 derivation did not make, such as a copy, withholds every root ever configured in
-the process and every root configured now). A workflow step must have its cwd
+the process and every root configured now. A workflow step must have its cwd
 held by its owning session and keeps only the extra roots that session holds; it
-refuses to start when its owner is absent or not loaded.
+refuses to start when its named owner is not loaded. An ownerless step keeps
+only its cwd. Loading a resident step does not require its owner to be loaded.
 `src/patch-session-roots.mjs` finds these sites by AST and refuses the build
 when a release moves one; `kiro-additional-roots` runs the vendor functions
 involved. A session loaded on demand (a workflow wake or a send-message to a
-cold session) keeps only its saved cwd, so a root since removed from the
-settings cannot return as a client root; the roots the settings still list are
-added afresh, and extra roots a client sent are not restored on that path. Fork
-takes its roots from the request or the live parent, never from the saved
-record, so it needs no check. Not measured: how the vendor applies the relative
-read allow under an added root. With the key unset the stock bundle runs.
+cold session) restores its client roots and re-reads settings. A saved record
+carries client root spellings in `_meta`. Older records without this field keep
+only their cwd: a removed configured root is indistinguishable from a client
+root there. A fork with a cwd uses the request roots without adding configured
+roots. Without a cwd it takes the supplied parent roots, not the saved record.
+Not measured: how the vendor applies the relative read allow under an added
+root. An explicit permission rule can independently grant a write. Loading a
+consumer permissions file is outside this check. With the key unset the stock
+bundle runs.
 
 A project's `.kiro/settings/cli.json` may add any directory, and no guard checks
 it: entries in a repository's own settings file are trusted like the rest of

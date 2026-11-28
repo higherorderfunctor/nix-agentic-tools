@@ -33,9 +33,13 @@ import sys
 CREATOR = "agents.workflow.creator"
 ORCHESTRATION = "workflow.orchestration"
 PLACEHOLDER = re.compile(r"\{\{(?:primary|repo)\}\}")
-SESSION_MODULES = ("repo-root.mjs", "session-prompts.mjs")
-# Static imports hoist, so the line sits below the bundle's shebang.
-SESSION_IMPORT = b'import{fillAgentDefinition as __kiroFillAgent,fillPrompt as __kiroFillPrompt}from"./session-prompts.mjs";\n'
+def install_runtime(bundle, src, destination, entry, bindings, dependencies=()):
+    """Install a runtime module and import it immediately after the shebang."""
+    for module in (*dependencies, entry):
+        shutil.copy(src / module, destination.parent / module)
+    top = bundle.index(b"\n") + 1 if bundle.startswith(b"#!") else 0
+    return bundle[:top] + f'import{bindings}from"./{entry}";\n'.encode() + bundle[top:]
+
 
 
 @dataclass(frozen=True)
@@ -306,8 +310,7 @@ def hook_readers(bundle, orchestration_binding, table):
     session state in hand. Variable names are minified and change per release; the
     registered function name and the async method name do not, so they locate the sites.
     """
-    top = bundle.index(b"\n") + 1
-    splices = [(top, top, SESSION_IMPORT)]
+    splices = []
     if any(key != ORCHESTRATION for key in table):
         registered = once(bundle, rb'[\w$]+\(([\w$]+),"subagentPrompt"\)', "subagentPrompt registration")
         header = once(bundle, rb"async function " + re.escape(registered[1]) + rb"\(([\w$]+),[\w$]+,([\w$]+)\)\{", "subagentPrompt function")
@@ -362,6 +365,7 @@ def main():
     parser.add_argument("--prompts", type=Path, help="JSON object of consumer edits: {key: {target, match, replace}}")
     parser.add_argument("--replace", action="append", choices=TWEAKS, default=[])
     parser.add_argument("--session-fill", type=Path, help="directory of the session fill modules, installed beside the destination when an entry needs them")
+    parser.add_argument("--roots-runtime", type=Path, help="directory containing the configured-roots runtime")
     args = parser.parse_args()
     names = sorted(set(args.replace))
     try:
@@ -395,9 +399,10 @@ def main():
             if not git:
                 raise ValueError("session prompt fill requires git")
             (args.destination.parent / "session-git").symlink_to(Path(git).resolve())
-            for module in SESSION_MODULES:
-                shutil.copy(args.session_fill / module, args.destination.parent / module)
+            result = install_runtime(result, args.session_fill, args.destination, "session-prompts.mjs", "{fillAgentDefinition as __kiroFillAgent,fillPrompt as __kiroFillPrompt}", ("repo-root.mjs",))
             (args.destination.parent / "prompt-fragments.json").write_text(json.dumps(table), encoding="utf-8")
+        if args.roots_runtime:
+            result = install_runtime(result, args.roots_runtime, args.destination, "additional-roots.mjs", "*as __nixRoots ")
         args.destination.write_bytes(result)
     except (KeyError, OSError, TypeError, ValueError) as exc:
         print(f"FAIL: kiro-bundle-patch: {exc}", file=sys.stderr)

@@ -68,6 +68,13 @@ function canonical(path) {
 // One answer per request object, because Kiro derives the same session's paths
 // several times and a settings edit between two calls must not split them.
 const derived = new WeakMap();
+// Kiro's server creates a fresh ACP request after stepOptions filters the
+// roots. Mark that actual object so a second derivation cannot add them back.
+const stepRequests = new WeakSet();
+export function serverParams(role, params) {
+  if (role === "workflow-step") stepRequests.add(params);
+  return params;
+}
 // The configured identities of each array `withConfiguredRoots` returned, so the
 // MCP seam learns which roots are configured from the derivation that made
 // them, not from settings read again later.
@@ -84,7 +91,7 @@ export function withConfiguredRoots(request, paths) {
     const configured = configuredRoots(paths[0]);
     const seen = new Set(paths.map(canonical));
     const added = [];
-    for (const root of configured) {
+    for (const root of stepRequests.has(request) ? [] : configured) {
       const key = canonical(root);
       if (!seen.has(key)) {
         seen.add(key);
@@ -117,12 +124,11 @@ export function mcpRoots(paths) {
 
 // A workflow step's options with the roots its owner holds. The step's cwd must
 // be one of them; its extra roots are kept only when the owner holds them. A
-// step whose owner is absent or not loaded refuses, because its saved roots
-// would otherwise stand in for the authority the owner has to give.
+// step with no owner keeps its cwd only. A named owner must hold the cwd.
 export function stepOptions(workspacePath, options, host) {
   const owner = options?.ownerSessionId;
-  const ownerPaths =
-    owner === undefined ? undefined : host.getSession(owner)?.workspacePaths;
+  if (owner === undefined) return { ...options, additionalDirectories: [] };
+  const ownerPaths = host.getSession(owner)?.workspacePaths;
   if (!ownerPaths) fail(`workflow owner ${owner} is not loaded`);
   const held = new Set(ownerPaths.map(canonical));
   if (typeof workspacePath !== "string" || !held.has(canonical(workspacePath)))
@@ -135,8 +141,26 @@ export function stepOptions(workspacePath, options, host) {
   };
 }
 
-// The roots an on-demand load may take from a session's saved record. Nothing
-// vouches for them: a root the settings once added is saved as if a client had
-// sent it, so only the cwd survives and the load derives the current
-// configured roots afresh.
-export const savedRoots = (paths) => paths.slice(0, 1);
+// The metadata schema preserves extension keys under _meta. Save the client
+// spellings, not canonical paths recalculated after symlinks/settings change.
+const clientRootsKey = "nixAgenticToolsClientRoots";
+export function tagSavedRecord(record) {
+  const paths = record.workspacePaths;
+  const previous = record._meta?.[clientRootsKey];
+  const known =
+    Array.isArray(previous) && !configuredOf.has(paths)
+      ? savedRoots(paths, record)
+      : paths;
+  return {
+    ...record,
+    _meta: { ...record._meta, [clientRootsKey]: mcpRoots(known).slice(1) },
+  };
+}
+// Intersect with the actual saved list: metadata cannot introduce a new root.
+// Old records carry no provenance; only the cwd is unambiguous there.
+export function savedRoots(paths, record) {
+  const clients = record?._meta?.[clientRootsKey];
+  return paths.filter(
+    (root, i) => i === 0 || (Array.isArray(clients) && clients.includes(root)),
+  );
+}

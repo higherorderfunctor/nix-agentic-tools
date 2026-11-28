@@ -1192,24 +1192,27 @@ in {
             valid = entry "";
             expected = "";
           };
-        warnings = entries:
+        warnings = cli:
           (evaluate {
-            ai.kiro.cli = {
-              enable = true;
-              package = null;
-              prompts = entries;
-            };
+            ai.kiro.cli =
+              {
+                enable = true;
+                package = null;
+              }
+              // cli;
           }).config.warnings;
+        inertWarning = option: ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.${option}. Unset them or set ai.kiro.cli.package."];
       in {
         "a custom selection forks the stock wrapper" = soleFork (drv {inherit prompts;}) (drv {});
         "a custom selection matches the explicit package manifest" = soleSame (drv {inherit prompts;}) (drv {package = patched;});
         "an empty match is refused" = rejects (entry "" // {match = "";});
         "an empty replacement matches explicit package deletion" = soleSame (drv {prompts.x = entry "";}) (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts.x = entry "";};});
-        "an empty selection does not warn with a null package" = warnings {} == [];
+        "an empty selection does not warn with a null package" = warnings {prompts = {};} == [];
         "empty package prompts keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts = {};};}) (drv {});
         "empty package replacements keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {replace = [];};}) (drv {});
         "an unknown leaf is refused" = rejects (entry "" // {target = "agents.workflow.unknown";});
-        "a populated selection warns with a null package" = warnings prompts == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.prompts. Unset them or set ai.kiro.cli.package."];
+        "configured additional directories warn with a null package" = warnings {native.settings.chat.additionalDirectories = ["/extra"];} == inertWarning "native.settings.chat.additionalDirectories";
+        "a populated selection warns with a null package" = warnings {inherit prompts;} == inertWarning "prompts";
       };
       valid = checkRows "Kiro custom prompts parity" {
         "a misspelled factory key cannot select a managed server with no edits" = !(builtins.tryEval (pkgs.ai.kiro-cli.withBundlePatches {prompt = prompts;}).kas.drvPath).success;

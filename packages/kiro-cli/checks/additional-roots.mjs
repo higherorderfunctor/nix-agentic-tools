@@ -30,10 +30,6 @@ const stockSource = read(pinned);
 const patchBundle = (source, name) => {
   const file = at(name, "acp-server.js");
   write(file, source);
-  fs.copyFileSync(
-    path.join(src, "additional-roots.mjs"),
-    at(name, "additional-roots.mjs"),
-  );
   execFileSync(process.execPath, [
     path.join(src, "patch-session-roots.mjs"),
     file,
@@ -43,11 +39,13 @@ const patchBundle = (source, name) => {
   return read(file);
 };
 const patchedSource = patchBundle(stockSource, "patched");
-const roots = await import(pathToFileURL(at("patched/additional-roots.mjs")));
+const roots = await import(
+  pathToFileURL(path.join(src, "additional-roots.mjs"))
+);
 
 // The one node of `source` that `pick` accepts, as text.
 const trees = new Map();
-const find = (source, pick) => {
+const matches = (source, pick) => {
   if (!trees.has(source))
     trees.set(
       source,
@@ -61,14 +59,17 @@ const find = (source, pick) => {
     );
   const found = [];
   (function walk(node) {
-    if (pick(node)) found.push(node.getText());
+    if (pick(node)) found.push(node);
     ts.forEachChild(node, walk);
   })(trees.get(source));
-  assert.equal(found.length, 1, "one vendor anchor");
-  return found[0];
+  return found;
 };
-const fn = (source, name) =>
-  find(source, (n) => ts.isFunctionDeclaration(n) && n.name?.text === name);
+const one = (rows, label) => {
+  assert.equal(rows.length, 1, label);
+  return rows[0];
+};
+const find = (source, pick) =>
+  one(matches(source, pick), "one vendor anchor").getText();
 const method = (source, name, arity) =>
   find(
     source,
@@ -77,27 +78,119 @@ const method = (source, name, arity) =>
       n.name.getText() === name &&
       n.parameters.length === arity,
   );
-const assigned = (pattern) =>
-  find(
-    stockSource,
-    (n) =>
-      ts.isBinaryExpression(n) &&
-      n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      pattern.test(n.getText()),
-  ).replace(/^\w+=/, "");
-const run = (code, extra = {}) =>
-  vm.runInNewContext(code, {
-    __nixRoots: roots,
-    Qm: path,
-    uH: path,
-    kn: class extends Error {},
-    ...extra,
+const registered = (source, label, select = () => true) => {
+  const names = new Set(
+    matches(
+      source,
+      (n) =>
+        ts.isCallExpression(n) &&
+        n.arguments[1]?.text === label &&
+        ts.isIdentifier(n.arguments[0]),
+    ).map((n) => n.arguments[0].text),
+  );
+  return one(
+    matches(
+      source,
+      (n) =>
+        ts.isFunctionDeclaration(n) &&
+        ts.isSourceFile(n.parent) &&
+        names.has(n.name?.text) &&
+        select(n),
+    ),
+    label,
+  );
+};
+const bindingOf = (name) =>
+  one(
+    matches(
+      stockSource,
+      (n) =>
+        (ts.isVariableDeclaration(n) &&
+          n.name.getText() === name &&
+          n.initializer) ||
+        (ts.isBinaryExpression(n) &&
+          n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          n.left.getText() === name),
+    ),
+    `definition of ${name}`,
+  );
+const initializer = (n) => n.initializer ?? n.right;
+// Bind each slice in isolation. Only unresolved references need doubles; the
+// operation at the reference, not the release's spelling, selects the double.
+const run = (code) => {
+  const file = ts.createSourceFile(
+    "slice.js",
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const opts = { allowJs: true, noLib: true, noResolve: true };
+  const program = ts.createProgram(["slice.js"], opts, {
+    ...ts.createCompilerHost(opts),
+    getSourceFile: (name) => (name === "slice.js" ? file : undefined),
   });
-const data = (code, extra) => JSON.parse(run(`JSON.stringify(${code})`, extra));
+  const checker = program.getTypeChecker();
+  const env = { __nixRoots: roots };
+  const visit = (n) => {
+    if (
+      ts.isIdentifier(n) &&
+      !(n.text in env) &&
+      !(n.text in globalThis) &&
+      !checker.getSymbolAtLocation(n)
+    ) {
+      const p = n.parent;
+      if (ts.isPropertyAccessExpression(p) && p.expression === n) {
+        if (["isAbsolute", "join"].includes(p.name.text)) env[n.text] = path;
+        if (p.name.text === "warn") env[n.text] = { warn() {} };
+      } else if (
+        ts.isPropertyAssignment(p) &&
+        p.initializer === n &&
+        ["schemaVersion", "dataModelVersion"].includes(p.name.text)
+      )
+        env[n.text] = 1;
+      else if (ts.isNewExpression(p) && p.expression === n) env[n.text] = Error;
+      else if (ts.isCallExpression(p)) {
+        if (p.expression === n)
+          env[n.text] =
+            p.arguments[0] && ts.isArrowFunction(p.arguments[0])
+              ? (f) => f
+              : p.arguments[0]?.name?.text === "mcpServers"
+                ? (v) => v ?? {}
+                : () => ({});
+        else if (p.expression.name?.text === "join")
+          env[n.text] = initializer(bindingOf(n.text)).text;
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return vm.runInNewContext(code, env);
+};
+const contains = (node, predicate) =>
+  predicate(node) ||
+  ts.forEachChild(node, (child) => contains(child, predicate));
 const derive = (source) => {
-  const name = /function (\w+)\(t,e\)\{if\(e\)return\[\];/.exec(stockSource)[1];
+  const resolver = registered(
+    source,
+    "resolveWorkspacePaths",
+    (n) =>
+      n.parameters.length === 2 &&
+      contains(
+        n.body,
+        (child) =>
+          ts.isPropertyAccessExpression(child) &&
+          child.name.text === "additionalDirectories",
+      ),
+  );
   return run(
-    `${["e6n", "RWe"].map((n) => fn(stockSource, n)).join(";")};${fn(source, name)};${name}`,
+    [
+      ...["validateDirectoryList", "validateAdditionalDirectories"].map(
+        (label) => registered(stockSource, label).getText(),
+      ),
+      resolver.getText(),
+      resolver.name.text,
+    ].join(";"),
   );
 };
 // The patched array itself carries its provenance; compare copies by value.
@@ -174,7 +267,6 @@ for (const [root, name] of [
 const opened = [];
 const vendor = run(
   `({${method(patchedSource, "setWorkspacePaths", 3)},${method(stockSource, "readWorkspaceFiles", 3)}})`,
-  { Ncn: path, FHr: "mcp.json", $Hr: (v) => v ?? {} },
 );
 const self = {
   items: { openSession: (_id, paths) => opened.push(paths) },
@@ -215,18 +307,23 @@ assert.deepEqual(opened, [[repo, hostRoot]]);
 
 // Workflow steps: both host functions run beside stubs that capture the request
 // they would hand to the session factory. The owner must hold the cwd, extra
-// roots the owner lacks are dropped, and an absent or unloaded owner refuses.
-const stepHost = (ownerPaths) => {
+// roots the owner lacks are dropped. A named but unloaded owner refuses.
+const stepHost = (ownerPaths, resident) => {
   const requests = [];
   const record = async (request) => requests.push(request);
   return {
     requests,
     self: {
+      bindStepToRun() {},
       host: {
-        bindStepToRun() {},
+        messageStore: { async loadSession() {} },
         createServerSession: record,
         getSession: (id) =>
-          id === "o" ? { workspacePaths: ownerPaths } : undefined,
+          id === "o"
+            ? { workspacePaths: ownerPaths }
+            : id === "s"
+              ? resident
+              : undefined,
         loadServerSession: record,
         adoptDelegatedMcp() {},
       },
@@ -235,12 +332,6 @@ const stepHost = (ownerPaths) => {
       stepSessionSettings() {},
     },
   };
-};
-const stepStubs = {
-  GOs: () => ({}),
-  NUe: () => ({}),
-  mGe: () => ({}),
-  zTr() {},
 };
 const stepFunctions = (source) =>
   run(
@@ -252,10 +343,9 @@ const stepFunctions = (source) =>
         ),
       )
       .join(",")}}})`,
-    { ...stepStubs, a: (f) => f },
   );
 const startStep = async (stepFunctions, call, ownerPaths, saved) => {
-  const { requests, self } = stepHost(ownerPaths);
+  const { requests, self } = stepHost(ownerPaths, saved.resident);
   const functions = stepFunctions.call(self);
   const meta = { workflowId: "w", workflowName: "n", nodeId: "i" };
   const agent = { definition: { id: "g" } };
@@ -309,9 +399,31 @@ const stepCases = [
     { cwd: repo, extras: [hostRoot], owner: "x" },
     /not loaded/,
   ],
-  ["no owner", held, { cwd: repo, extras: [hostRoot] }, /not loaded/],
+  [
+    "ownerless step preserves cwd but not extras",
+    held,
+    { cwd: repo, extras: [hostRoot] },
+    [{ workspacePath: repo }],
+  ],
 ];
-for (const call of ["create", "load"]) {
+for (const [call, builderName] of [
+  ["create", "buildCreateServerSessionRequest"],
+  ["load", "buildLoadServerSessionRequest"],
+]) {
+  const builder = registered(patchedSource, builderName);
+  const factory = run(`${builder.getText()};${builder.name.text}`);
+  const { params } = factory({
+    agentDefinition: { id: "g" },
+    workspacePath: repo,
+    ...(call === "create"
+      ? { role: "workflow-step" }
+      : { withoutRecord: { role: "workflow-step" } }),
+  });
+  assert.deepEqual(
+    patched(params, false),
+    [repo],
+    `${call}: ACP derivation does not re-add configured roots to a workflow step`,
+  );
   const patchedSteps = stepFunctions(patchedSource);
   for (const [name, ownerPaths, saved, expected] of stepCases) {
     const outcome = startStep(patchedSteps, call, ownerPaths, saved);
@@ -319,20 +431,89 @@ for (const call of ["create", "load"]) {
       await assert.rejects(outcome, expected, `${call}: ${name}`);
     else assert.deepEqual(await outcome, expected, `${call}: ${name}`);
   }
+  // Positive control: an ownerless request actually reaches the stock factory with extras.
   assert.deepEqual(
     await startStep(stepFunctions(stockSource), call, held, stepCases[5][2]),
     [{ workspacePath: repo, additionalDirectories: [hostRoot] }],
     `${call}: stock forwards saved roots unchecked`,
   );
 }
-// A release that renames the creation parameter still patches correctly.
-const renamed = find(
-  stockSource,
-  (n) =>
-    ts.isPropertyAssignment(n) &&
-    n.name.getText() === "createWorkflowStepSession",
+assert.deepEqual(
+  await startStep(stepFunctions(patchedSource), "load", undefined, {
+    cwd: repo,
+    owner: "o",
+    resident: { workspacePaths: [repo] },
+  }),
+  [],
+  "resident step runs without reloading its cold owner",
 );
-const rename = (text) => text.replace(/(?<![\w$]|(?<!\.)\.)e(?![\w$])/g, "zq");
+// Stop at the persistence boundary: the second directory lookup is for the
+// child. Distinct saved, parent and request paths reveal which one won.
+const forkNode = one(
+  matches(
+    patchedSource,
+    (n) =>
+      ts.isMethodDeclaration(n) &&
+      n.name.getText() === "forkSession" &&
+      contains(
+        n.body,
+        (child) =>
+          ts.isPropertyAccessExpression(child) &&
+          child.expression.kind === ts.SyntaxKind.ThisKeyword &&
+          child.name.text === "loadParentSession",
+      ),
+  ),
+  "persistent fork",
+);
+const fork = run(`({${forkNode.getText()}})`).forkSession;
+const stop = new Error("captured fork");
+const forkPaths = [];
+await assert.rejects(
+  fork.call(
+    {
+      async loadParentSession() {
+        return { metadata: { workspacePaths: [outside] }, messages: [] };
+      },
+      persistence: {
+        toolOutputsDir(_id, paths) {
+          forkPaths.push([...paths]);
+          if (forkPaths.length === 2) throw stop;
+        },
+      },
+    },
+    {
+      cwd: repo,
+      additionalDirectories: [hostRoot],
+      parentWorkspacePaths: [globalRoot],
+    },
+  ),
+  (e) => e === stop,
+);
+assert.deepEqual(
+  forkPaths[1],
+  [repo, hostRoot],
+  "fork with cwd takes request roots, not configured, parent or saved roots",
+);
+// A release that renames the creation parameter still patches correctly.
+const registration = one(
+  matches(
+    stockSource,
+    (n) =>
+      ts.isPropertyAssignment(n) &&
+      n.name.getText() === "createWorkflowStepSession",
+  ),
+  "step registration",
+);
+const renamed = registration.getText();
+const parameter = registration.initializer.arguments[0].parameters[0].name.text;
+const rename = (text) =>
+  text.replace(
+    new RegExp(
+      `(?<![\\w$]|(?<!\\.)\\.)${parameter.replaceAll("$", "\\$")}(?![\\w$])`,
+      "g",
+    ),
+    "zq",
+  );
 assert.notEqual(rename(renamed), renamed);
 const renamedSteps = stepFunctions(
   patchBundle(stockSource.replace(renamed, rename(renamed)), "renamed"),
@@ -341,40 +522,83 @@ assert.deepEqual(
   await startStep(renamedSteps, "create", held, stepCases[0][2]),
   stepCases[0][3],
 );
-// A cold load takes the saved cwd and none of the saved extras, so a revoked configured root cannot come back as a client root.
-const coldLoad = (source) => {
+// Persist through the injected metadata constructor and a JSON round trip. A
+// client root survives while a configured root removed before reload does not.
+const writeSite = one(
+  matches(
+    patchedSource,
+    (n) =>
+      ts.isCallExpression(n) && n.expression.name?.text === "tagSavedRecord",
+  ),
+  "saved record",
+);
+const recordArg = writeSite.arguments[0];
+const spread = recordArg.properties.find(ts.isSpreadAssignment).expression
+  .expression.text;
+const saveRecord = run(`(${spread})=>${writeSite.getText()}`);
+const savedRecord = JSON.parse(
+  JSON.stringify(saveRecord({ metadata: { workspacePaths: effective } })),
+);
+const coldLoad = async (source, record = savedRecord) => {
   const loaded = [];
-  const vendor = run(`({${method(source, "loadSessionOnDemand", 2)}})`, {
-    b: { warn() {} },
-  });
-  vendor.loadSessionOnDemand.call(
-    { host: { loadSession: (r) => loaded.push(r), getSession() {} } },
+  const vendor = run(`({${method(source, "loadSessionOnDemand", 2)}})`);
+  await vendor.loadSessionOnDemand.call(
+    {
+      host: {
+        async loadPersistedSessionMessagingRecord() {
+          return record;
+        },
+        loadSession: (r) => loaded.push(r),
+        getSession() {},
+      },
+    },
     "s",
-    [repo, repoRoot],
+    record.workspacePaths,
   );
   return loaded[0].additionalDirectories;
 };
+// Positive control: the vendor forwards the saved extras before the patch filters them.
 assert.deepEqual(
-  coldLoad(stockSource),
-  [repoRoot],
+  await coldLoad(stockSource),
+  [...effective].slice(1),
   "stock reloads saved roots",
 );
-assert.deepEqual(coldLoad(patchedSource), []);
+assert.deepEqual(
+  await coldLoad(patchedSource),
+  [hostRoot],
+  "cold load restores only saved client roots after settings change",
+);
+assert.deepEqual(
+  await coldLoad(patchedSource, { workspacePaths: effective }),
+  [],
+  "a legacy record with no provenance cannot resurrect revoked roots",
+);
 assert.equal(
   patchedSource.match(/__nixRoots\.\w+/g).length,
-  5,
-  "five sites, no others",
+  8,
+  "eight sites, no others",
 );
 
 // Writes: Kiro's default policy allows reading under the roots and allows no write, so membership still prompts.
-const readRule = data(
-  `(${assigned(/^\w+=\{capability:"fs_read",match:\["\.\/\*\*"\]/)})`,
+const defaultBuilder = registered(stockSource, "buildDefaultAgentPolicy");
+const defaultName =
+  defaultBuilder.body.statements[0].thenStatement.expression.text;
+const policyExpr = initializer(bindingOf(defaultName));
+const elements = policyExpr.properties.find((p) => p.name.text === "rules")
+  .initializer.elements;
+const policy = JSON.parse(
+  run(
+    `JSON.stringify((()=>{${elements
+      .flatMap((n) => {
+        const ref = ts.isSpreadElement(n) ? n.expression : n;
+        return ts.isIdentifier(ref)
+          ? [`const ${ref.text}=${initializer(bindingOf(ref.text)).getText()};`]
+          : [];
+      })
+      .join("")}return ${policyExpr.getText()}})())`,
+  ),
 );
-const shell = data(assigned(/^\w+=\[\{capability:"shell",match:\["pwd"/));
-const policy = data(
-  `(${find(stockSource, (n) => ts.isVariableDeclaration(n) && /^\w+=\{rules:\[SBn,\.\.\.hGe,/.test(n.getText())).replace(/^\w+=/, "")})`,
-  { SBn: readRule, hGe: shell },
-);
+const readRule = policy.rules.find((r) => r.capability === "fs_read");
 assert.deepEqual(readRule, {
   capability: "fs_read",
   match: ["./**"],
@@ -385,5 +609,75 @@ assert.deepEqual([...new Set(policy.rules.map((r) => r.capability))].sort(), [
   "shell",
   "web_fetch",
 ]);
+// Exercise the vendor filesystem evaluator and its rule selection. The fixture
+// uses an ordinary absolute file, no symlinks, ignore files or policy presets.
+// Exact path matching is sufficient for the explicit allow below.
+const policyFunctions = [
+  "decidingRules",
+  "expandCapability",
+  "getEffectiveCapability",
+  "isAbsolutePath",
+  "ruleDecision",
+  "strongestDecision",
+].map((label) => registered(stockSource, label));
+const expand = policyFunctions[1];
+const aliases =
+  expand.body.statements[0].declarationList.declarations[0].initializer
+    .expression.text;
+const aliasTable = initializer(bindingOf(aliases));
+const dependencies = aliasTable.properties.flatMap((p) => {
+  const ref = p.initializer;
+  return ts.isIdentifier(ref)
+    ? [`const ${ref.text}=${initializer(bindingOf(ref.text)).getText()};`]
+    : [];
+});
+const evaluator = run(
+  `${dependencies.join("")}const ${aliases}=${aliasTable.getText()};${policyFunctions.map((n) => n.getText()).join(";")};({${[
+    ["evaluateFilesystem", 5],
+    ["findMatchingFilesystemRules", 2],
+    ["mostRestrictive", 1],
+  ]
+    .map(([name, arity]) => method(stockSource, name, arity))
+    .join(",")}})`,
+);
+const evaluateWrite = (filename, extra = []) =>
+  evaluator.evaluateFilesystem.call(
+    {
+      ...evaluator,
+      policyLoaded: true,
+      workspaceCount: effective.length,
+      ignoreEvaluators: [],
+      rules: [...policy.rules, ...extra].map((rule) => ({
+        rule,
+        source: "user",
+      })),
+      spelledPathViews: (value) => ({
+        canonicalPath: value,
+        absolutePath: value,
+        lexicalAbsolutePath: value,
+      }),
+      isFilesystemPathCaseInsensitive: () => false,
+      isSymlinkEscape: () => false,
+      matchesKiroignore: () => false,
+      matchFilesystemPathGlob: (views, pattern) =>
+        path.matchesGlob(views.absolutePath, pattern),
+    },
+    "fs_write",
+    filename,
+    repoRoot,
+  ).effect;
+const addedFile = path.join(repoRoot, "file");
+assert.equal(
+  evaluateWrite(addedFile),
+  "ask",
+  "membership alone is not a write allow",
+);
+assert.equal(
+  evaluateWrite(addedFile, [
+    { capability: "fs_write", match: [addedFile], effect: "allow" },
+  ]),
+  "allow",
+  "an explicit allow for this file is not lost on an added root",
+);
 fs.rmSync(tmp, { force: true, recursive: true });
 console.log("PASS: additional roots");

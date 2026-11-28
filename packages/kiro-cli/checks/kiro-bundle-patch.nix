@@ -13,6 +13,7 @@
   tweaked = package.withBundlePatches promptPatches;
   patched = package.withBundlePatches (promptPatches
     // {
+      prompts.heading = promptPatches.prompts.heading // {replace = "${marker} {{repo}}";};
       sessionRoots = ["additionalDirectories"];
     });
   wrap = package:
@@ -67,6 +68,11 @@ in {
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
+        server=${server patched.kas}
+        for module in additional-roots session-prompts; do
+          test -s "$(dirname "$server")/$module.mjs"
+          grep -Fq "from\"./$module.mjs\"" "$server"
+        done
         python3 ${./kas-dispatch.py} ${variants} ${./kas-smoke.py}
         touch "$out"
       '';
