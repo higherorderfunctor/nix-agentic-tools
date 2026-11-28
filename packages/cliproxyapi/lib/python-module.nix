@@ -15,5 +15,5 @@ python-stack.pkgs.toPythonModule (pkgs.runCommand "cliproxyapi-usage" {} ''
   shopt -s inherit_errexit 2>/dev/null || :
   package="$out/${python-stack.sitePackages}/cliproxyapi/usage"
   mkdir -p "$package" # bare-commands: ok (runCommand builder PATH)
-  cp ${../usage}/transport.py ${../usage}/py.typed "$package/" # bare-commands: ok (runCommand builder PATH)
+  cp ${../usage}/{accounting.py,py.typed,transport.py} "$package/" # bare-commands: ok (runCommand builder PATH)
 '')

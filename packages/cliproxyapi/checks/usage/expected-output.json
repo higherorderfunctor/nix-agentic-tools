@@ -1,1 +1,31 @@
-{ "cost": 5, "currency": "USD", "source": "cpa-manager-plus" }
+{
+  "schemaVersion": 1,
+  "pool": "fixture-pool",
+  "observedAt": "2026-11-03T12:00:00Z",
+  "account": { "auth_index": null, "name": "fixture-account", "plan": null },
+  "binding": { "transport": "cpa", "endpoint": "http://manager.invalid/" },
+  "accountedSpend": {
+    "cost": 5,
+    "currency": "USD",
+    "source": "cpa-manager-plus"
+  },
+  "windows": {
+    "monthly": {
+      "state": "observed",
+      "enforced": null,
+      "usedPercent": 100,
+      "remainingPercent": 0,
+      "resetsAt": "2026-12-01T07:00:00Z",
+      "status": "estimated",
+      "windowSeconds": 2595600
+    }
+  },
+  "balances": [],
+  "bonuses": [],
+  "slotStates": {
+    "accountedSpend": { "state": "observed" },
+    "credits": { "state": "unsupported" },
+    "grants": { "state": "unsupported" },
+    "resetInventory": { "state": "unsupported" }
+  }
+}

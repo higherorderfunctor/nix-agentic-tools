@@ -1,0 +1,21 @@
+[
+  ["GET", "/status", null],
+  [
+    "POST",
+    "/v0/management/monitoring/analytics",
+    {
+      "from_ms": 1793512800000,
+      "to_ms": 1793707200000,
+      "time_zone": "America/Denver",
+      "filters": {
+        "auth_indices": ["fixture-new", "fixture-old"],
+        "include_failed": true
+      },
+      "include": {
+        "summary": true,
+        "summary_profile": "compact",
+        "model_stats": true
+      }
+    }
+  ]
+]

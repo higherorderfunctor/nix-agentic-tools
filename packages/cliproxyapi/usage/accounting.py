@@ -109,19 +109,26 @@ class Analytics(FrozenModel):
         return self.summary.total_cost
 
 
-def read_accounted_spend(instance: CpaInstance, query: AccountingQuery) -> AccountedSpend:
-    """Return the running collector's USD estimate, skipping the empty interval at reset."""
+class RunningCollector:
+    """Verify collection before a Reader discovers credentials or accepts a USD estimate."""
+
+    def __init__(self, instance: CpaInstance):
+        try:
+            status = ManagerStatus.model_validate_json(instance.call("status").body)
+        except ValidationError:
+            raise RequestFailure("invalid status response") from None
+        if status.collector.collector != "running":
+            raise RequestFailure("collector is not running")
+        self.instance = instance
+
+
+def read_accounted_spend(collector: RunningCollector, query: AccountingQuery) -> AccountedSpend:
+    """Return the selected credentials' USD estimate, skipping the empty interval at reset."""
     if query.from_ms > query.to_ms:
         raise RequestFailure("invalid accounting interval")
-    try:
-        status = ManagerStatus.model_validate_json(instance.call("status").body)
-    except ValidationError:
-        raise RequestFailure("invalid status response") from None
-    if status.collector.collector != "running":
-        raise RequestFailure("collector is not running")
     cost = 0.0
     if query.from_ms < query.to_ms:
-        reply = instance.call("v0/management/monitoring/analytics", query.model_dump_json())
+        reply = collector.instance.call("v0/management/monitoring/analytics", query.model_dump_json())
         try:
             cost = Analytics.model_validate_json(reply.body).estimated_cost()
         except ValidationError:
