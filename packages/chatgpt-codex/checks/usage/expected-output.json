@@ -1,0 +1,72 @@
+{
+  "app": {
+    "plan": null,
+    "balances": [
+      {
+        "kind": "credit",
+        "amount": 17.25,
+        "expiresAt": null,
+        "funding": "unknown",
+        "scope": null,
+        "unit": "credits",
+        "usable": null
+      }
+    ],
+    "resets": "codex-reset-details-unavailable",
+    "windows": {
+      "5h": {
+        "state": "observed",
+        "enforced": null,
+        "remainingPercent": 90,
+        "resetsAt": "2030-03-17T17:46:40Z",
+        "status": null,
+        "usedPercent": 10,
+        "windowSeconds": 18000
+      },
+      "7d": {
+        "state": "observed",
+        "enforced": null,
+        "remainingPercent": 75,
+        "resetsAt": "2030-03-17T17:46:40Z",
+        "status": null,
+        "usedPercent": 25,
+        "windowSeconds": 604800
+      }
+    }
+  },
+  "wham": {
+    "plan": "fixture",
+    "balances": [
+      {
+        "kind": "credit",
+        "amount": 1234.5,
+        "expiresAt": null,
+        "funding": "unknown",
+        "scope": null,
+        "unit": "credits",
+        "usable": null
+      }
+    ],
+    "resets": ["2090-03-17T17:46:40.987654Z"],
+    "windows": {
+      "5h": {
+        "state": "observed",
+        "enforced": null,
+        "remainingPercent": 75,
+        "resetsAt": "2030-03-17T17:46:40Z",
+        "status": null,
+        "usedPercent": 25,
+        "windowSeconds": 18000
+      },
+      "7d": {
+        "state": "observed",
+        "enforced": null,
+        "remainingPercent": 60,
+        "resetsAt": "2030-03-17T17:46:40Z",
+        "status": null,
+        "usedPercent": 40,
+        "windowSeconds": 604800
+      }
+    }
+  }
+}
