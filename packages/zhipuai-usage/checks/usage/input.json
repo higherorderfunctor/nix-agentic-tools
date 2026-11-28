@@ -1,0 +1,17 @@
+{
+  "code": 200,
+  "data": {
+    "level": "test-level",
+    "limits": [
+      { "unit": 3, "number": 2, "percentage": 0, "nextResetTime": null },
+      {
+        "unit": 6,
+        "number": 2,
+        "percentage": 29,
+        "nextResetTime": 1900000000123
+      },
+      { "unit": 1.0 },
+      {}
+    ]
+  }
+}
