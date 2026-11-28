@@ -45,7 +45,7 @@ def main(argv: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
         parser.error("argument --pool: expected a nonblank name")
     try:
         deadline = reader_deadline(env)
-        http = DirectHttp(endpoint, admin_key(args.admin_key_file), deadline=deadline)
+        http = DirectHttp(endpoint, admin_key(args.admin_key_file), deadline=deadline, bound_standalone_calls=True)
         result = read_costs(http, endpoint, clock(), args.reset_day or 1, args.pool, args.limit)
     except RequestFailure as error:
         print(f"usage: {error}", file=sys.stderr)
