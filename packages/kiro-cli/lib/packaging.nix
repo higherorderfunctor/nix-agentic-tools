@@ -7,6 +7,7 @@ rec {
     prompts ? {},
     replace ? [],
     sessionRoots ? false,
+    worktrees ? {},
     ...
   } @ patches:
   # tryEval can catch this assertion, but not an unexpected-function-argument error.

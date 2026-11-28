@@ -23,13 +23,13 @@
   routingEdit = routed.prompts.allowWorktreeCreation;
   routedKas =
     (package.withBundlePatches {
-      inherit replace;
+      replace = builtins.attrNames (pkgs.lib.filterAttrs (_: enabled: enabled) routed.tweaks);
+      prompts.allowWorktreeCreation = assert routingEdit.enable; {inherit (routingEdit) match replace target;};
       prompts.heading = {
         target = "workflow.orchestration";
         match = heading;
         replace = heading + "\n" + marker;
       };
-      prompts.allowWorktreeCreation = assert routingEdit.enable; removeAttrs routingEdit ["enable"];
     }).kas;
   # Per-session prompt fill and session roots together, so both runtime
   # modules and their imports land in one server.

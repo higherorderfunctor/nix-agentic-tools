@@ -54,7 +54,7 @@ def outside_literals(bundle, facts):
 # Keep all vendor bytes outside the two authored instructions and four example paths.
 stock_rule, = (line for line in text[creator].split("\n") if line.startswith("5. **"))
 stock_sentence = GATE_SENTENCE.replace("workspace-relative path, the one `fileCheck.path` checks,", "absolute path")
-expected_creator = text[creator].replace(gate, relative_gate).replace(stock_rule, PATH_RULE).replace(stock_sentence, GATE_SENTENCE)
+creator_only_text = text[creator].replace(gate, relative_gate).replace(stock_rule, PATH_RULE).replace(stock_sentence, GATE_SENTENCE)
 def check_cli_anchor_drift(root):
     # Use the real prompt facts so each built-in match can fail independently.
     # Mutate the selected literal and its fact together; the other prompts stay stock.
@@ -111,10 +111,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not errors, errors
     creator_only, errors = patcher.patch(stock, original, patcher.TWEAKS["relativeFileCheckPaths"])
     assert not errors, errors
-    for label, result in (
-        ("stock", unedited),
-        ("creator-only", creator_only),
-        ("delegate-routing", Path(patched_kas, server).read_bytes()),
+    for label, result, expected_creator, expected_orchestration in (
+        ("stock", unedited, text[creator], text[orchestration]),
+        ("creator-only", creator_only, creator_only_text, text[orchestration]),
+        ("delegate-routing", Path(patched_kas, server).read_bytes(), creator_only_text, text[orchestration].replace(WORKTREE_PROHIBITION, "", 1).replace("\n", "\n" + marker + "\n", 1)),
     ):
         path.write_bytes(result)
         syntax = subprocess.run(["node", "--check", str(path)], capture_output=True)
@@ -123,15 +123,8 @@ with tempfile.TemporaryDirectory() as tmp:
         now = {name: fact.text for name, fact in facts.items()}
         assert outside_literals(result, facts) == outside_literals(stock, original), f"{label}: bytes outside the prompts changed"
         assert now[planner] == text[planner], f"{label}: the planner changed"
-        if label != "stock":
-            assert now[creator] == expected_creator, f"{label}: creator rewrite has extra, missing or changed text"
-        else:
-            assert now[creator] == text[creator], f"{label}: the creator changed"
-        expected = text[orchestration]
-        if label == "delegate-routing":
-            heading, body = expected.replace(WORKTREE_PROHIBITION, "", 1).split("\n", 1)
-            expected = heading + "\n" + marker + "\n" + body
-        assert now[orchestration] == expected, f"{label}: orchestration does not match the expected edit"
+        assert now[creator] == expected_creator, f"{label}: the creator changed"
+        assert now[orchestration] == expected_orchestration, f"{label}: orchestration does not match the expected edit"
         assert (result == stock) == (label == "stock"), f"{label}: stock bytes must stay identical only with no edits"
     check_cli_anchor_drift(Path(tmp))
 print("PASS: stock, creator-only and delegate-routing selections match independent expectations")
