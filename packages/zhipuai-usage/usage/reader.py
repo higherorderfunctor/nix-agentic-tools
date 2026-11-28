@@ -2,9 +2,9 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import HttpUrl, JsonValue, PositiveInt, field_validator
+from pydantic import HttpUrl, JsonValue, PositiveInt, field_validator, model_validator
 
 from credential_usage.envelope import Account, Binding, Envelope, Name, ObservedWindow, Percent, SlotStates, Unsupported, Window
 from credential_usage.transport import FrozenModel, HttpRequest, Transport
@@ -21,10 +21,15 @@ class QuotaLimit(FrozenModel):
     percentage: Percent
     nextResetTime: int | None = None
 
-    def window(self) -> ObservedWindow:
-        """Translate the vendor's unit count and millisecond clock to envelope units."""
+    @model_validator(mode="after")
+    def require_started_reset(self) -> Self:
+        """Reject a started allowance without its reset before projecting the plan."""
         if self.nextResetTime is None and self.percentage != 0:
             raise ValueError("started z.ai limit has no reset")
+        return self
+
+    def window(self) -> ObservedWindow:
+        """Translate the vendor's unit count and millisecond clock to envelope units."""
         reset = None
         if self.nextResetTime is not None:
             try:
@@ -57,8 +62,11 @@ class PlanQuota(FrozenModel):
         """Select measured units before checking their quota fields; other rows have no quota contract."""
         if not isinstance(limits, list):
             return limits
-        return [row for row in limits if isinstance(row, dict)
+        supported: list[JsonValue] = [row for row in limits if isinstance(row, dict)
                 and isinstance(unit := row.get("unit"), (int, float)) and unit in SECONDS_PER_UNIT]
+        if not supported:
+            raise ValueError("no supported z.ai limits")
+        return supported
 
     def windows(self) -> dict[str, Window]:
         """Return only measured quotas; an unsupported inventory is not an observation."""
@@ -66,8 +74,6 @@ class PlanQuota(FrozenModel):
         for limit in self.limits:
             window = limit.window()
             windows[window_name(int(window.windowSeconds))] = window
-        if not windows:
-            raise ValueError("no supported z.ai limits")
         return windows
 
 
