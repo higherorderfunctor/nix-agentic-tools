@@ -1,4 +1,4 @@
-"""Check captures and retry timing at the runner's process boundary.
+"""Check published envelope facts and retry timing at the runner's process boundary.
 
 The Nix check imports the installed package. Local runs use its checkout path.
 """
@@ -14,7 +14,10 @@ PACKAGE = Path(__file__).resolve().parents[2] / "python"
 if PACKAGE.is_dir():
     sys.path.insert(0, str(PACKAGE))
 
+from pydantic import ValidationError
+
 from credential_usage import runner
+from credential_usage.envelope import AccountedSpend, Envelope, InvalidWindow, Unknown
 
 
 class TestRunner(unittest.TestCase):
@@ -76,6 +79,70 @@ class TestRunner(unittest.TestCase):
             ("fails", 3.5), ("sleep", 0.75), ("fails", 3.5), ("sleep", 0.75), ("fails", 3.5),
             ("sibling", 3.5),
         ])
+
+
+class TestEnvelope(unittest.TestCase):
+    def test_reported_usage_is_evidence_not_a_pacing_share(self) -> None:
+        window = {"state": "invalid", "reason": "invalid-utilization"}
+        percent = {"kind": "percent", "used": 101}
+        quantity = {"kind": "quantity", "used": 201, "limit": 200, "unit": "neurons"}
+        self.assertEqual(InvalidWindow.model_validate(window).model_dump(), window)
+        rounded_together = quantity | {"limit": 2**55 - 1, "used": 2**55 + 1}
+        for meter in (percent, percent | {"used": -1}, quantity, rounded_together):
+            with self.subTest(meter=meter):
+                wire = window | {"reportedUsage": meter}
+                self.assertEqual(InvalidWindow.model_validate(wire).model_dump(), wire)
+        for meter, reason, message in (
+            (percent, "invalid-reset", "requires invalid utilization"),
+            (percent | {"used": 0}, window["reason"], "less than 0"),
+            (percent | {"used": 100}, window["reason"], "greater than 100"),
+            (percent | {"used": float("inf")}, window["reason"], "finite number"),
+            (quantity | {"limit": 0}, window["reason"], "greater than 0"),
+            (quantity | {"used": float("inf")}, window["reason"], "finite number"),
+            (quantity | {"used": 200}, window["reason"], "must exceed its limit"),
+        ):
+            with self.subTest(meter=meter, reason=reason), self.assertRaisesRegex(ValidationError, message):
+                InvalidWindow.model_validate(window | {"reason": reason, "reportedUsage": meter})
+
+    def test_spend_retains_full_cost_and_actual_interval(self) -> None:
+        spend = {"cost": 12, "currency": "USD", "source": "analytics"}
+        limit = {"amount": 10, "currency": "USD"}
+        interval = {"startsAt": "2026-01-01T01:00:00+01:00", "endsAt": "2026-01-01T00:00:00Z"}
+        self.assertEqual(AccountedSpend.model_validate(spend).model_dump(), spend)
+        wire = spend | {"limit": limit, "interval": interval}
+        later = interval | {"endsAt": "2026-01-02T00:00:00Z"}
+        nonempty = AccountedSpend.model_validate(spend | {"interval": later}).model_dump(mode="json")
+        self.assertEqual(nonempty["interval"]["endsAt"], "2026-01-02T00:00:00Z")
+        actual = AccountedSpend.model_validate(wire).model_dump(mode="json")
+        self.assertEqual(actual, wire | {"interval": dict.fromkeys(interval, "2026-01-01T00:00:00Z")})
+        for patch, message in (
+            ({"interval": interval | {"endsAt": "2025-12-31T23:59:59Z"}}, "ends before it starts"),
+            ({"limit": limit | {"currency": "EUR"}}, "currencies must match"),
+            ({"limit": limit | {"amount": 0}}, "greater than 0"),
+            ({"limit": limit | {"amount": float("inf")}}, "finite number"),
+        ):
+            with self.subTest(patch=patch), self.assertRaisesRegex(ValidationError, message):
+                AccountedSpend.model_validate(wire | patch)
+
+    def test_anonymous_lots_need_observed_reset_inventory(self) -> None:
+        lot = {"kind": "anonymous-reset", "expiresAt": None, "quantity": 1}
+        dated = lot | {"expiresAt": "2026-02-01T00:00:00Z"}
+        slots = dict.fromkeys(("accountedSpend", "credits", "grants"), {"state": "unsupported"})
+        wire = {
+            "schemaVersion": 1, "account": dict.fromkeys(("auth_index", "name", "plan")),
+            "binding": {"endpoint": "https://usage.test", "transport": "direct"},
+            "observedAt": "2026-01-01T00:00:00Z", "pool": "test",
+            "windows": {"monthly": {"state": "missing", "reason": "meter-unreported"}},
+            "accountedSpend": None, "balances": [], "bonuses": [lot, dated],
+            "slotStates": slots | {"resetInventory": {"state": "observed"}},
+        }
+        self.assertEqual(Envelope.model_validate(wire).model_dump(mode="json")["bonuses"], [lot, dated])
+        for reason in ("reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown"):
+            state = {"state": "unknown", "reason": reason}
+            with self.subTest(reason=reason):
+                self.assertEqual(Unknown.model_validate(state).model_dump(), state)
+                with self.assertRaisesRegex(ValidationError, "bonus requires an observed inventory"):
+                    Envelope.model_validate(wire | {"slotStates": slots | {"resetInventory": state}})
 
 
 if __name__ == "__main__":

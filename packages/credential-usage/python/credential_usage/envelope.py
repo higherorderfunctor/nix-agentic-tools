@@ -56,7 +56,11 @@ Instant = Annotated[
 Name = Annotated[str, Field(pattern=r"\S")]
 Percent = Annotated[float, Field(ge=0, le=100)]
 Quantity = Annotated[int, Field(ge=0)]
-SlotReason = Literal["grants-unavailable", "prepaid-organization-unknown", "prepaid-unavailable"]
+PositiveAmount = Annotated[float, Field(gt=0)]
+SlotReason = Literal[
+    "grants-unavailable", "prepaid-organization-unknown", "prepaid-unavailable",
+    "reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown",
+]
 Scope = Literal["account"] | Annotated[list[Name], Field(min_length=1)] | None
 WindowId = Annotated[str, Field(pattern=r"^[^:\s]+(:[^:\s][^:]*)?$")]
 
@@ -101,12 +105,44 @@ class ObservedWindow(ContractModel):
         return self
 
 
+class ReportedPercent(ContractModel):
+    """Preserve a vendor percentage outside the pacing scale without clamping it."""
+
+    kind: Literal["percent"]
+    used: Annotated[float, Field(lt=0)] | Annotated[float, Field(gt=100)]
+
+
+class ReportedQuantity(ContractModel):
+    """Preserve both raw meter readings rather than dividing by a tiny allowance."""
+
+    kind: Literal["quantity"]
+    limit: Annotated[int, Field(gt=0)] | PositiveAmount
+    unit: Name
+    used: int | float
+
+    @model_validator(mode="after")
+    def exceeds_limit(self) -> Self:
+        if self.used <= self.limit:
+            raise ValueError("reported quantity must exceed its limit")
+        return self
+
+
+ReportedUsage = Annotated[ReportedPercent | ReportedQuantity, Field(discriminator="kind")]
+
+
 class InvalidWindow(ContractModel):
     """Keep a measured zero when the window duration or reset is invalid."""
 
     state: Literal["invalid"]
     reason: Literal["conflicting-meter", "invalid-duration", "invalid-reset", "invalid-utilization"]
     remainingPercent: Annotated[float, Field(ge=0, le=0)] | MISSING = MISSING
+    reportedUsage: ReportedUsage | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def usage_requires_invalid_utilization(self) -> Self:
+        if self.reportedUsage is not MISSING and self.reason != "invalid-utilization":
+            raise ValueError("reported usage requires invalid utilization")
+        return self
 
     @model_validator(mode="after")
     def zero_requires_invalid_timing(self) -> Self:
@@ -197,12 +233,48 @@ class ResetLot(ContractModel):
     quantity: Quantity
 
 
+class AnonymousResetLot(ContractModel):
+    """Publish an expiring reset count when the vendor supplies no handle."""
+
+    kind: Literal["anonymous-reset"]
+    expiresAt: Instant | None
+    quantity: Quantity
+
+
+class SpendInterval(ContractModel):
+    """Report the actual query range, including an empty range at reset."""
+
+    startsAt: Instant
+    endsAt: Instant
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.startsAt > self.endsAt:
+            raise ValueError("spend interval ends before it starts")
+        return self
+
+
+class SpendLimit(ContractModel):
+    """Keep the configured budget's denomination for comparison with the measured cost."""
+
+    amount: PositiveAmount
+    currency: Name
+
+
 class AccountedSpend(ContractModel):
     """Attribute an observed cost to its source and currency."""
 
     cost: Annotated[float, Field(ge=0)]
     currency: Name
     source: Name
+    interval: SpendInterval | MISSING = MISSING
+    limit: SpendLimit | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def matching_currency(self) -> Self:
+        if self.limit is not MISSING and self.limit.currency != self.currency:
+            raise ValueError("spend and limit currencies must match")
+        return self
 
 
 class Envelope(ContractModel):
@@ -219,7 +291,7 @@ class Envelope(ContractModel):
     ]
     accountedSpend: AccountedSpend | None
     balances: list[CreditLot]
-    bonuses: list[Annotated[Grant | ResetLot, Field(discriminator="kind")]]
+    bonuses: list[Annotated[AnonymousResetLot | Grant | ResetLot, Field(discriminator="kind")]]
     slotStates: SlotStates
 
     @model_validator(mode="after")

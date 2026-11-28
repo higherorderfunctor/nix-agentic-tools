@@ -59,12 +59,23 @@ def reader_deadline(environ: Mapping[str, str]) -> float | None:
     return time.monotonic() + left if math.isfinite(left) else None
 
 
+FailureSource = Literal["management", "vendor"]
+
+
 class RequestFailure(Exception):
     """Readers can report the failure message and inspect an HTTP status without a body."""
 
-    def __init__(self, reason: str, status: int | None = None):
+    def __init__(self, reason: str, status: int | None = None, *, source: FailureSource | None = None):
         super().__init__(reason)
         self.status = status
+        self.source = source
+
+    def safe_message(self) -> str:
+        """Identify the HTTP boundary without quoting a server response."""
+        if self.status is None:
+            return str(self)
+        prefix = f"{self.source} " if self.source else ""
+        return f"{prefix}HTTP {self.status}"
 
 
 class HttpResponse(FrozenModel):
@@ -73,10 +84,10 @@ class HttpResponse(FrozenModel):
     status_code: Annotated[int, Field(ge=100, le=599)]
     body: str
 
-    def checked(self) -> Self:
+    def checked(self, *, source: FailureSource | None = None) -> Self:
         """Discard private response bodies when reporting an unsuccessful request."""
         if not 200 <= self.status_code < 300:
-            raise RequestFailure(f"HTTP {self.status_code}", self.status_code)
+            raise RequestFailure(f"HTTP {self.status_code}", self.status_code, source=source)
         return self
 
 
@@ -114,6 +125,7 @@ class DirectHttp:
     token: SecretStr
     policy: HttpPolicy = HttpPolicy()
     deadline: float | None = None
+    bound_standalone_calls: bool = False
 
     def request_timeout(self) -> float:
         """Return how long the next request may wait, or refuse it once the deadline is too close."""
@@ -127,7 +139,7 @@ class DirectHttp:
     def request(self, request: HttpRequest) -> HttpResponse:
         """Send the request and wait no longer than its timeout, retries included."""
         budget = self.request_timeout()
-        if self.deadline is None:
+        if self.deadline is None and not self.bound_standalone_calls:
             return self.send(request, budget)
         # A name lookup or a trickling reply ignores the socket timeout, so this thread keeps time.
         reply: Future[HttpResponse] = Future()

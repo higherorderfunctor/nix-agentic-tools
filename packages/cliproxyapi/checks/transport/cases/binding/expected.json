@@ -32,6 +32,7 @@
     "disabled pin refused": [["accounts"], "no matching credential"],
     "duplicate keys": [["claude", "codex", "two"], "success"],
     "malformed auth files": [["accounts"], "invalid CPA discovery response"],
+    "invalid collection URL": [["claude"], "invalid CPA discovery response"],
     "invalid reply": [["accounts", "two"], "invalid CPA api-call response"],
     "management HTTP failure": [["accounts", "two"], "HTTP 503"],
     "mixed sources skip I/O": [[], "conflicting CPA discovery sources"],

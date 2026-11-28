@@ -18,7 +18,7 @@ supplies the transport. The consumer turns Reader output into decisions.
   on one origin.
 - `python/credential_usage/envelope.py` is the contract a Reader prints: one
   `Envelope` per account and capture. See "The envelope" below.
-- `checks/runner` holds the process suite.
+- `checks/runner` checks envelope validation and process outcomes.
 - `lib/default.nix` exposes the Python module builder as
   `lib.ai.credential-usage.pythonModule`.
 
@@ -41,6 +41,14 @@ A Reader prints one JSON `Envelope` on stdout for one account. Its fields:
   `observed`, `unknown` with a reason, or `unsupported`. Only an observed slot
   can carry entries or claim empty, so a failed read never looks like zero.
 
+An `invalid-utilization` window may retain the vendor's `reportedUsage`: a
+`percent` with its out-of-range `used` value, or a `quantity` with `used`,
+`limit` and `unit`. Neither is a pacing share. Reset lots without a vendor
+handle use `kind: anonymous-reset`; unknown reset inventory distinguishes
+applicability, eligibility and unavailable details. `accountedSpend` may include
+a positive `limit` (`amount` and matching `currency`) and the actual query
+`interval` (`startsAt`, `endsAt`, equal for an empty range).
+
 The models reject unknown fields, NaN and infinities, and timestamps without an
 offset. Types are the contract: a Reader that builds an `Envelope` it can't
 validate fails in strict Pyright or at construction, not in a consumer. Reset
@@ -55,7 +63,8 @@ exports that timeout to the Reader as `CREDENTIAL_USAGE_READER_TIMEOUT`.
 left, less half a second to print. A request with no time left fails at once. So
 an optional read that stalls reports its slot `unknown`, and the windows already
 read still print. Per-request timeouts default to 10 s, no longer than the
-runner's deadline.
+runner's deadline. Standalone callers can set `bound_standalone_calls=True` to
+give each request its own wall-clock timeout, even for a trickling response.
 
 ## Consumers
 
