@@ -107,7 +107,7 @@ def read_budget(instance: CpaInstance, args: Options) -> Envelope:
     filters = credential_filter(instance, args)
     query = AccountingQuery(from_ms=round(start.timestamp() * 1000), to_ms=round(now.timestamp() * 1000),
                             time_zone=args.time_zone, filters=filters)
-    spend = read_accounted_spend(collector, query)
+    spend = read_accounted_spend(collector, query, args.limit)
     percent = spend.cost / args.limit * 100
     if not isfinite(percent):
         raise RequestFailure("used percent is not finite")
@@ -144,7 +144,7 @@ def main(argv: Sequence[str], env: Mapping[str, str]) -> int:
         print(json.dumps({"count": error.count, "reason": "unpriced-models"}))
         print(f"usage: proxy {error}", file=sys.stderr)
     except RequestFailure as error:
-        print(f"usage: proxy {error}", file=sys.stderr)
+        print(f"usage: proxy {error.safe_message()}", file=sys.stderr)
     except (ValueError, OSError, ZoneInfoNotFoundError, OverflowError):
         print("usage: proxy invalid configuration or clock", file=sys.stderr)
     else:

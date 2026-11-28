@@ -1,11 +1,12 @@
 """Read Manager+ spend for a Reader's selected credentials and interval; never publish model names."""
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError
 
 from cliproxyapi.usage.transport import CpaInstance
-from credential_usage.envelope import AccountedSpend, Name
+from credential_usage.envelope import AccountedSpend, Name, SpendInterval, SpendLimit
 from credential_usage.transport import FrozenModel, RequestFailure
 
 
@@ -122,7 +123,7 @@ class RunningCollector:
         self.instance = instance
 
 
-def read_accounted_spend(collector: RunningCollector, query: AccountingQuery) -> AccountedSpend:
+def read_accounted_spend(collector: RunningCollector, query: AccountingQuery, usd_limit: float) -> AccountedSpend:
     """Return the selected credentials' USD estimate, skipping the empty interval at reset."""
     if query.from_ms > query.to_ms:
         raise RequestFailure("invalid accounting interval")
@@ -133,4 +134,9 @@ def read_accounted_spend(collector: RunningCollector, query: AccountingQuery) ->
             cost = Analytics.model_validate_json(reply.body).estimated_cost()
         except ValidationError:
             raise RequestFailure("invalid analytics response") from None
-    return AccountedSpend(cost=cost, currency="USD", source="cpa-manager-plus")
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    limit = SpendLimit(amount=usd_limit, currency="USD")
+    return AccountedSpend(
+        cost=cost, currency=limit.currency, source="cpa-manager-plus", limit=limit,
+        interval=SpendInterval(startsAt=epoch + timedelta(milliseconds=query.from_ms), endsAt=epoch + timedelta(milliseconds=query.to_ms)),
+    )
