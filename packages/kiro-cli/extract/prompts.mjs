@@ -88,7 +88,7 @@ try {
         ts.isStringLiteral(name) &&
         name.text === "parseBundledAgents"
       )
-        parsers.push(symbolOf(fn));
+        parsers.push(fn);
       const callee = ts.skipParentheses(node.expression);
       if (ts.isIdentifier(callee) && callee.text === "eval")
         fail("bundle", "the bundle calls eval");
@@ -166,17 +166,13 @@ try {
     ...(digestOnly ? {} : { text: literal.text }),
   });
 
-  // Besides registration, the bundle only projects the table's IDs with
-  // table.map(([id]) => id). Any other use could change or expose a row.
-  function projectsIds(id) {
-    const access = id.parent,
-      call = access.parent;
+  // Both table.map(([id]) => id) and the release's filtered registrations
+  // pass only the first cell to their callback body, never the row or table.
+  function readsIds(call, method) {
     if (
-      !ts.isPropertyAccessExpression(access) ||
-      access.expression !== id ||
-      access.name.text !== "map" ||
       !ts.isCallExpression(call) ||
-      call.expression !== access ||
+      !ts.isPropertyAccessExpression(call.expression) ||
+      call.expression.name.text !== method ||
       call.arguments.length !== 1
     )
       return false;
@@ -184,6 +180,7 @@ try {
     if (!ts.isArrowFunction(fn) || fn.parameters.length !== 1) return false;
     const [param] = fn.parameters;
     if (
+      param.dotDotDotToken ||
       param.initializer ||
       !ts.isArrayBindingPattern(param.name) ||
       param.name.elements.length !== 1
@@ -195,23 +192,37 @@ try {
       !item.initializer &&
       !item.dotDotDotToken &&
       ts.isIdentifier(item.name) &&
-      ts.isIdentifier(fn.body) &&
-      symbolOf(item.name) === symbolOf(fn.body)
+      (method === "filter" ||
+        (ts.isIdentifier(fn.body) && symbolOf(item.name) === symbolOf(fn.body)))
     );
   }
-  const registrationTables = (
-    parsers.length === 1 ? (occurrences.get(parsers[0]) ?? []) : []
+  const registrations = (
+    parsers.length === 1 ? (occurrences.get(symbolOf(parsers[0])) ?? []) : []
   ).flatMap((fn) => {
     const call = fn.parent;
     if (
-      !ts.isCallExpression(call) ||
-      call.expression !== fn ||
-      call.arguments.length !== 1
+      fn === parsers[0] ||
+      (ts.isFunctionDeclaration(call) && call.name === fn)
     )
       return [];
+    if (!ts.isCallExpression(call) || call.expression !== fn)
+      return fail("registration", "unsupported parser use");
     const [arg] = call.arguments;
-    if (!ts.isIdentifier(arg)) return [];
-    const symbol = symbolOf(arg),
+    if (call.arguments.length === 1) {
+      if (ts.isIdentifier(arg)) return [{ id: arg, filtered: false }];
+      // The release also registers filtered rows from a non-workflow table.
+      if (
+        arg &&
+        readsIds(arg, "filter") &&
+        ts.isIdentifier(arg.expression.expression)
+      )
+        return [{ id: arg.expression.expression, filtered: true }];
+    }
+    return fail("registration", "unsupported parser argument");
+  });
+  const registrationReads = new Set(registrations.map(({ id }) => id));
+  const registrationRows = registrations.flatMap(({ id, filtered }) => {
+    const symbol = symbolOf(id),
       table = soleWrittenValue(symbol);
     if (
       !table ||
@@ -220,28 +231,34 @@ try {
         (row) => ts.isArrayLiteralExpression(row) && row.elements.length === 2,
       )
     )
-      return [];
-    return occurrences
-      .get(symbol)
-      .every(
-        (id) =>
-          id === arg ||
-          (ts.isVariableDeclaration(id.parent) && id.parent.name === id) ||
-          (id.parent === table.parent && id.parent.left === id) ||
-          projectsIds(id),
-      )
-      ? [table]
-      : [];
+      fail("registration", "expected one static table of pairs");
+    if (
+      !occurrences
+        .get(symbol)
+        .every(
+          (id) =>
+            registrationReads.has(id) ||
+            (ts.isVariableDeclaration(id.parent) && id.parent.name === id) ||
+            (id.parent === table.parent && id.parent.left === id) ||
+            (id.parent.expression === id && readsIds(id.parent.parent, "map")),
+        )
+    )
+      fail("registration", "unsupported table use");
+    return table.elements.map((row) => {
+      const id = staticLiteral(row.elements[0]);
+      if (!id) fail("registration", "unresolved agent id");
+      return { id: id.text, body: row.elements[1], filtered };
+    });
   });
 
   // Resolve the sole registration for an agent id to its static body or name the missing fact.
   function agentBody(agentId, factKey) {
-    const rows = registrationTables
-      .flatMap((table) => [...table.elements])
-      .filter((row) => staticLiteral(row.elements[0])?.text === agentId);
+    const rows = registrationRows.filter(({ id }) => id === agentId);
+    if (rows.some(({ filtered }) => filtered))
+      fail(factKey, "workflow row in filtered registration");
     if (rows.length !== 1)
       fail(factKey, `${rows.length} registration rows for ${agentId}`);
-    const body = staticLiteral(rows[0].elements[1]);
+    const body = staticLiteral(rows[0].body);
     return body ?? fail(factKey, `${agentId} body is not one static string`);
   }
 

@@ -126,8 +126,18 @@ const dropCr = [",Cr,Pl,Id,Orch;", ",Pl,Id,Orch;"];
 const dropCrWrite = [`Cr=${raw[creator]};`, ""];
 const creatorTable = 'var table=[[Id,Cr],["wf-planner",Pl]];parser(table);';
 const cases = [
+  row(
+    "registration",
+    "unsupported parser argument",
+    "extra dynamic table",
+    beforeTable("parser(makeTable())"),
+  ),
+  row("registration", "unresolved agent id", "extra unresolved row", [
+    "[Id,Cr],",
+    "[unknown(),Cr],[Id,Cr],",
+  ]),
   ...["table=makeTable()", "table[0][1]=makePrompt()"].map((write) =>
-    row(creator, "0 registration rows", write, [
+    row("registration", "expected one static table of pairs", write, [
       "parser(table);",
       `parser(table);${write};`,
     ]),
@@ -141,7 +151,7 @@ const cases = [
     'text:Orch+"suffix"',
   ]),
   row(creator, "0 registration rows", "no creator row", ["[Id,Cr],", ""]),
-  row(creator, "0 registration rows", "no creator id", [
+  row("registration", "unresolved agent id", "no creator id", [
     'Id="wf-workflow-creator";',
     "",
   ]),
@@ -215,6 +225,14 @@ const cases = [
     "heading as call argument",
     `wrap(${raw[orchestration]})`,
   ),
+  row(orchestration, notStatic, "assignment passed to call", [
+    `Orch=${raw[orchestration]}`,
+    `consume(Orch=${raw[orchestration]})`,
+  ]),
+  row(orchestration, notStatic, "compound heading assignment", [
+    "Orch=",
+    "Orch+=",
+  ]),
   row(orchestration, notStatic, "nested heading assignment in concatenation", [
     `Orch=${raw[orchestration]}`,
     `var inner;Orch=(inner=${raw[orchestration]})+"suffix"`,
