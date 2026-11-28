@@ -1,0 +1,47 @@
+{
+  "cpa": [
+    [
+      "GET",
+      "/v8/management/config/api-keys/claude",
+      "Bearer fake-manager",
+      "application/json",
+      null
+    ],
+    [
+      "GET",
+      "/v8/management/config/api-keys/codex",
+      "Bearer fake-manager",
+      "application/json",
+      null
+    ],
+    [
+      "GET",
+      "/v8/management/config/api-keys/openai-compatibility",
+      "Bearer fake-manager",
+      "application/json",
+      null
+    ],
+    [
+      "POST",
+      "/v0/management/api-call",
+      "Bearer fake-manager",
+      "application/json",
+      {
+        "auth_index": "first",
+        "method": "GET",
+        "url": "https://opencode.ai/zen/go/v1/usage",
+        "header": {
+          "Accept": "application/json",
+          "Authorization": "Bearer $TOKEN$",
+          "Content-Type": "application/json"
+        }
+      }
+    ]
+  ],
+  "direct": [
+    "GET",
+    "https://opencode.ai/zen/go/v1/usage",
+    { "Accept": "application/json", "Authorization": "Bearer fake-direct" },
+    null
+  ]
+}
