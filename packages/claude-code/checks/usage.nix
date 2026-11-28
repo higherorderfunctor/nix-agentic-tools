@@ -12,6 +12,7 @@ in {
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
     pyright --project ${../usage} --pythonpath "$(command -v python3)"
+    PYTHONPATH=${../usage} python3 -B ${./usage}/test_extra_usage.py
     test -x ${reader}/bin/claude-usage
     touch "$out"
   '';

@@ -6,18 +6,18 @@ from math import floor
 from string import ascii_lowercase, ascii_uppercase
 from typing import Annotated, Literal
 
-from pydantic import AliasPath, BeforeValidator, Field, HttpUrl, JsonValue, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
+from pydantic import MISSING, AliasPath, BeforeValidator, Field, HttpUrl, JsonValue, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
 
 from credential_usage.envelope import (
-    Account, Binding, CreditLot, Envelope, Grant, Instant, InvalidWindow, MissingWindow, Name, Observed, ObservedWindow,
-    Percent, Quantity, Scope, SlotStates, Unknown, Unsupported, Window,
+    Account, AccountedSpend, Binding, CreditLot, Envelope, Grant, Instant, InvalidWindow, MissingWindow, Name, Observed, ObservedWindow,
+    Percent, Quantity, Scope, SlotStates, SpendLimit, Unknown, Unsupported, Window,
 )
 from credential_usage.transport import FrozenModel, HttpRequest, RequestFailure, Transport
 
 
 VENDOR = HttpUrl("https://api.anthropic.com")
 PROFILE_URL = HttpUrl("https://api.anthropic.com/api/oauth/profile")
-USAGE_URL = HttpUrl("https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1")
+USAGE_URL = HttpUrl("https://api.anthropic.com/api/oauth/usage?cedar_ember=1")
 ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
 
 
@@ -31,6 +31,7 @@ def invalid_as(fallback: object) -> WrapValidator:
     return WrapValidator(validate)
 
 
+ReportedSwitch = Annotated[bool | None, invalid_as(None)]
 Used = Annotated[Percent | None, invalid_as(None)]
 Reset = Annotated[Instant | None | Literal["invalid"], invalid_as("invalid")]
 
@@ -71,7 +72,7 @@ class Limit(Meter):
     display_name: Annotated[str | None, Field(pattern=r"^[^:\s][^:]*$"), invalid_as(None)] = Field(
         default=None, validation_alias=AliasPath("scope", "model", "display_name")
     )
-    is_active: Annotated[bool | None, invalid_as(None)] = None
+    is_active: ReportedSwitch = None
     severity: Annotated[str | None, invalid_as(None)] = None
 
 
@@ -136,15 +137,66 @@ class GrantInventory(VendorResponse):
     weekly_resets_at: Instant | None = None
 
 
+class ExtraUsage(VendorResponse):
+    """Read the account switches that can prevent spending prepaid credit."""
+
+    is_enabled: ReportedSwitch = None
+    spend_limit_reached: ReportedSwitch = None
+    user_disabled: ReportedSwitch = None
+
+
+class Money(VendorResponse):
+    """Read vendor money with its own scale instead of assuming cents."""
+
+    amount_minor: Quantity
+    currency: Name
+    exponent: Quantity
+
+    @property
+    def amount(self) -> float:
+        """Convert the vendor's minor units into the envelope's currency units."""
+        return float(f"{self.amount_minor}e-{self.exponent}")
+
+
+class Spend(VendorResponse):
+    """Read the extra-usage meter's monthly cost and cap in their reported currencies."""
+
+    limit: Annotated[Money | None, invalid_as(None)] = None
+    used: Annotated[Money | None, invalid_as(None)] = None
+
+    def accounted_spend(self) -> AccountedSpend | None:
+        """Publish measured cost with a comparable positive cap, without guessing a reset date."""
+        if self.used is None:
+            return None
+        limit = MISSING
+        currency = self.used.currency
+        if self.limit and self.limit.currency == currency and self.limit.amount > 0:
+            limit = SpendLimit(amount=self.limit.amount, currency=currency)
+        return AccountedSpend(cost=self.used.amount, currency=currency, source="claude-extra-usage", limit=limit)
+
+
 class Usage(VendorResponse):
     """Parse the primary reply once, keeping null optional meters distinct from malformed ones."""
 
     cedar_ember: Annotated[GrantInventory | None, invalid_as(None)] = None
+    extra_usage: Annotated[ExtraUsage | None, invalid_as(None)] = None
+    spend: Annotated[Spend | None, invalid_as(None)] = None
     five_hour: ReportedMeter = None
     seven_day: ReportedMeter = None
     seven_day_opus: ReportedMeter = None
     seven_day_sonnet: ReportedMeter = None
     limits: Annotated[list[Annotated[Limit, BeforeValidator(limit_object_or_empty)]] | None, invalid_as(None)] = []
+
+    def credit_usable(self) -> bool | None:
+        """An explicit block prevents spending; every switch must agree before promising credit."""
+        extra = self.extra_usage
+        if extra is None:
+            return None
+        if extra.is_enabled is False or extra.user_disabled is True or extra.spend_limit_reached is True:
+            return False
+        if extra.is_enabled is True and extra.user_disabled is False and extra.spend_limit_reached is False:
+            return True
+        return None
 
     def windows(self) -> dict[str, Window]:
         """Publish expected rows even when absent and include each reported optional scope."""
@@ -155,7 +207,7 @@ class Usage(VendorResponse):
             if not any(meter is not None and meter.utilization is not None for meter in meters):
                 raise RequestFailure("invalid claude usage response")
             limits = []
-        elif not self.model_fields_set.difference({"cedar_ember"}):
+        elif not self.model_fields_set.difference({"cedar_ember", "extra_usage", "spend"}):
             raise RequestFailure("invalid claude usage response")
         weekly_status = next((limit.severity for limit in limits if limit.kind == "weekly_all"), None)
         missing = MissingWindow(state="missing", reason="meter-unreported")
@@ -194,11 +246,11 @@ class Tranche(VendorResponse):
     expires_at: VendorExpiry | None = None
     remaining_amount_minor_units: Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
-    def credit_lot(self, funding: Literal["promotional", "purchased"]) -> CreditLot:
+    def credit_lot(self, funding: Literal["promotional", "purchased"], usable: bool | None) -> CreditLot:
         """Keep each funding source and expiry attached to its own balance."""
         return CreditLot(
             kind="credit", amount=self.remaining_amount_minor_units / 100, expiresAt=self.expires_at,
-            funding=funding, scope=None, unit=self.currency, usable=None,
+            funding=funding, scope=None, unit=self.currency, usable=usable,
         )
 
 
@@ -209,7 +261,7 @@ class Prepaid(VendorResponse):
     tranches: list[Tranche]
 
 
-def read_credits(get_body: Callable[[HttpUrl], str]) -> tuple[list[CreditLot], Observed | Unknown]:
+def read_credits(get_body: Callable[[HttpUrl], str], usable: bool | None) -> tuple[list[CreditLot], Observed | Unknown]:
     """Fetch the bound account's wallet and distinguish an unknown organization from a failed balance."""
     try:
         profile = Profile.model_validate_json(get_body(PROFILE_URL))
@@ -221,8 +273,8 @@ def read_credits(get_body: Callable[[HttpUrl], str]) -> tuple[list[CreditLot], O
     except (RequestFailure, ValidationError):
         return [], Unknown(state="unknown", reason="prepaid-unavailable")
     return [
-        *(lot.credit_lot("promotional") for lot in prepaid.promo_tranches),
-        *(lot.credit_lot("purchased") for lot in prepaid.tranches),
+        *(lot.credit_lot("promotional", usable) for lot in prepaid.promo_tranches),
+        *(lot.credit_lot("purchased", usable) for lot in prepaid.tranches),
     ], Observed(state="observed")
 
 
@@ -244,18 +296,19 @@ def read_usage(
         raise RequestFailure("claude usage request failed") from None
     usage = Usage.model_validate_json(body)
     windows = usage.windows()
-    balances, credits = read_credits(get_body)
+    balances, credits = read_credits(get_body, usage.credit_usable())
+    spend = usage.spend.accounted_spend() if usage.spend else None
     inventory = usage.cedar_ember
     unsupported = Unsupported(state="unsupported")
     return Envelope(
         schemaVersion=1, account=account, binding=binding, observedAt=clock(), pool="claude",
-        windows=windows, accountedSpend=None, balances=balances,
+        windows=windows, accountedSpend=spend, balances=balances,
         bonuses=[
             grant.public_grant(inventory.eligible, inventory.weekly_resets_at)
             for grant in inventory.grants
         ] if inventory else [],
         slotStates=SlotStates(
-            accountedSpend=unsupported, credits=credits, resetInventory=unsupported,
+            accountedSpend=Observed(state="observed") if spend else unsupported, credits=credits, resetInventory=unsupported,
             grants=Observed(state="observed") if inventory else Unknown(state="unknown", reason="grants-unavailable"),
         ),
     )

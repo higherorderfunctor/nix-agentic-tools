@@ -1,0 +1,113 @@
+{
+  "profile": {
+    "organization": {
+      "uuid": "test-org"
+    }
+  },
+  "prepaid": {
+    "promo_tranches": [
+      {
+        "currency": "USD",
+        "remaining_amount_minor_units": 123
+      }
+    ],
+    "tranches": [
+      {
+        "currency": "USD",
+        "remaining_amount_minor_units": 456
+      }
+    ]
+  },
+  "usage": {
+    "five_hour": {
+      "utilization": 0
+    }
+  },
+  "cases": {
+    "extra-usage-off": {
+      "extra_usage": {
+        "is_enabled": false,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": {
+        "enabled": true
+      }
+    },
+    "headroom": {
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": {
+        "limit": {
+          "amount_minor": 10000,
+          "currency": "BHD",
+          "exponent": 2
+        },
+        "used": {
+          "amount_minor": 1275,
+          "currency": "BHD",
+          "exponent": 3
+        },
+        "severity": "normal"
+      }
+    },
+    "limit-reached": {
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": true,
+        "user_disabled": false
+      },
+      "spend": {
+        "enabled": true,
+        "limit": {
+          "amount_minor": 10000,
+          "currency": "BHD",
+          "exponent": 2
+        },
+        "used": {
+          "amount_minor": 100000,
+          "currency": "BHD",
+          "exponent": 3
+        },
+        "severity": "normal"
+      }
+    },
+    "off-with-unreadable-switch": {
+      "extra_usage": {
+        "is_enabled": false,
+        "spend_limit_reached": false,
+        "user_disabled": "unknown"
+      },
+      "spend": {
+        "enabled": true
+      }
+    },
+    "unreadable-switch": {
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": "unknown"
+      },
+      "spend": {
+        "enabled": true
+      }
+    },
+    "unreported": {
+      "extra_usage": null,
+      "spend": null
+    },
+    "user-disabled": {
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": true
+      },
+      "spend": {
+        "enabled": true
+      }
+    }
+  }
+}

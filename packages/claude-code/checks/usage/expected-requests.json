@@ -1,0 +1,29 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
+    "headers": {
+      "anthropic-beta": "oauth-2025-04-20",
+      "User-Agent": "test-reader"
+    },
+    "body": null
+  },
+  {
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/profile",
+    "headers": {
+      "anthropic-beta": "oauth-2025-04-20",
+      "User-Agent": "test-reader"
+    },
+    "body": null
+  },
+  {
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/organizations/test-org/prepaid/credits",
+    "headers": {
+      "anthropic-beta": "oauth-2025-04-20",
+      "User-Agent": "test-reader"
+    },
+    "body": null
+  }
+]
