@@ -4,7 +4,7 @@ Each selection is patched in process, re-extracted by the real extractor, and co
 original prompts under rules written here: which lines may differ, what must disappear, and how
 much text is removed. The selected edits themselves are never the oracle. Failure messages carry
 no vendor text.
-Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas>`.
+Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas> <custom marker>`.
 """
 
 import copy
@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 
-patcher_path, stock_path, facts_path, extractor, stock_kas, patched_kas = sys.argv[1:]
+patcher_path, stock_path, facts_path, extractor, stock_kas, patched_kas, marker = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("patcher", patcher_path)
 patcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patcher)
@@ -139,6 +139,10 @@ with tempfile.TemporaryDirectory() as tmp:
             assert now[orchestration] == text[orchestration], f"{label}: the orchestration changed"
         assert (result == stock) == (not names), f"{label}: stock bytes must stay identical only with no tweaks"
         if rewrite and strip:
-            assert Path(patched_kas, server).read_bytes() == result, "packaged selection differs from the two selected tweaks"
+            # In the installed literal the authored line follows the orchestration heading.
+            leaf = facts[orchestration]
+            newline = result.index(b"\\n", leaf.start, leaf.end)
+            expected = result[:newline] + b"\\n" + marker.encode() + result[newline:]
+            assert Path(patched_kas, server).read_bytes() == expected, "packaged tweaks lost the authored orchestration edit or changed other bytes"
     check_cli_anchor_drift(Path(tmp))
 print("PASS: four vendor selections match independent expectations; real patched package matches")

@@ -1172,9 +1172,8 @@ in {
 
     # One `ai.kiro.cli.prompts` definition serves the lib factory, Home Manager and
     # devenv. Each backend's wrapper must equal the one built from the literal
-    # manifest below. Explicitly empty module and package selections must keep
-    # the stock wrapper, and a custom-only selection must dispatch to its
-    # own server with `--set`, which an inherited server path cannot override.
+    # manifest below. Empty package selections keep the stock wrapper; a custom-only
+    # selection uses `--set` so an inherited path cannot override its server.
     module-kiro-custom-prompts-parity = let
       entry = replace: {
         inherit replace;
@@ -1213,6 +1212,7 @@ in {
         "a populated selection warns with a null package" = warnings prompts == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.prompts. Unset them or set ai.kiro.cli.package."];
       };
       valid = checkRows "Kiro custom prompts parity" {
+        "a misspelled factory key cannot select a managed server with no edits" = !(builtins.tryEval (pkgs.ai.kiro-cli.withBundlePatches {prompt = prompts;}).kas.drvPath).success;
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
         hm = checkRows "Kiro Home Manager custom prompts" (rows evalHm (v: v.config.home.packages));
       };

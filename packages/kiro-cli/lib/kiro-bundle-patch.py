@@ -242,8 +242,16 @@ def main():
     try:
         facts = prompt_leaves(json.loads(args.facts.read_text(encoding="utf-8")))
         entries = json.loads(args.prompts.read_text(encoding="utf-8")) if args.prompts else {}
-        custom = [custom_edit(key, entry) for key, entry in sorted(entries.items())]
+        if not isinstance(entries, dict):
+            raise ValueError("--prompts: expected a manifest object")
+        custom, field_errors = [], []
+        for key, entry in sorted(entries.items()):
+            try:
+                custom.append(custom_edit(key, entry))
+            except ValueError as exc:
+                field_errors.append(str(exc))
         result, errors = patch(args.source.read_bytes(), facts, [edit for name in names for edit in TWEAKS[name]] + custom)
+        errors = field_errors + errors
         for error in errors:
             print(f"FAIL: kiro-bundle-patch: {error}", file=sys.stderr)
         if errors:
