@@ -33,7 +33,7 @@ in
       python3 ${./kiro-bundle-patch.py} "$server" "$TMPDIR/prompt-leaves.json" "$server" \
         --export-leaves "$out/share/kiro/vendorSteering" \
         ${lib.concatMapStringsSep " " (name: "--replace ${lib.escapeShellArg name}") (lib.sort builtins.lessThan (lib.unique replace))}
-      node --check "$server"
+      node --check "$server" >/dev/null 2>&1 || { status=$?; echo "node --check exited $status" >&2; exit "$status"; }
       runHook postInstall
     '';
     meta = {

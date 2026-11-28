@@ -14,13 +14,12 @@ value; unedited prompts and every byte outside the literals stay as they were.
 """
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import itertools
 import json
 from pathlib import Path
 import sys
-from typing import TypedDict, cast
 
 CREATOR = "agents.workflow.creator"
 ORCHESTRATION = "workflow.orchestration"
@@ -40,6 +39,10 @@ class Edit:
     replace: str
     until: str = ""
     sha256: str = ""
+
+    def __post_init__(self):
+        if bool(self.until) != bool(self.sha256):
+            raise ValueError(f"{self.id}: until and sha256 must be supplied together")
 
 
 GATE_FILE = "/repo/.agents/tasks/fix-throttle/review.json"
@@ -65,37 +68,41 @@ RELATIVE_PARAGRAPH = (
 )
 # Built-in edits keyed by their `ai.kiro.cli.tweaks` option name; each id is `<tweak>.<edit>`.
 TWEAKS = {
-    "relativeFileCheckPaths": tuple(sorted((
-        Edit(
-            "relativeFileCheckPaths.gate-sentence",
-            CREATOR,
-            "names the gate file's absolute path in its prompt",
-            "names the gate file's workspace-relative path, the one `fileCheck.path` checks, in its prompt",
+    name: tuple(replace(edit, id=f"{name}.{edit.id}") for edit in sorted(edits, key=lambda edit: edit.id))
+    for name, edits in {
+        "relativeFileCheckPaths": (
+            Edit(
+                "gate-sentence",
+                CREATOR,
+                "names the gate file's absolute path in its prompt",
+                "names the gate file's workspace-relative path, the one `fileCheck.path` checks, in its prompt",
+            ),
+            Edit(
+                "paragraph",
+                CREATOR,
+                "5. **Every path is absolute**",
+                RELATIVE_PARAGRAPH,
+                until="Tell worktree steps to use `git -C <absolute worktree>`.",
+                sha256="c4db123d14e3eeb577edcc007c45d69fcc04ecd225534abd119db4b6ce703719",
+            ),
+            *(
+                Edit(name, CREATOR, site % GATE_FILE, site % RELATIVE_GATE_FILE)
+                for name, site in GATE_SITES.items()
+            ),
         ),
-        Edit(
-            "relativeFileCheckPaths.paragraph",
-            CREATOR,
-            "5. **Every path is absolute**",
-            RELATIVE_PARAGRAPH,
-            until="Tell worktree steps to use `git -C <absolute worktree>`.",
-            sha256="c4db123d14e3eeb577edcc007c45d69fcc04ecd225534abd119db4b6ce703719",
+        "stripVendorWorktreeSteering": (
+            Edit(
+                "worktree-paragraph",
+                ORCHESTRATION,
+                "When a task should run in a worktree, say so",
+                "",
+                until="Do not create the worktree yourself.\n\n",
+                sha256="79084f434d7078db84ce489c5b06756effd0fffa5014dc8ddbe45e20e64467b6",
+            ),
         ),
-        *(
-            Edit(f"relativeFileCheckPaths.{name}", CREATOR, site % GATE_FILE, site % RELATIVE_GATE_FILE)
-            for name, site in GATE_SITES.items()
-        ),
-    ), key=lambda edit: edit.id)),
-    "stripVendorWorktreeSteering": (
-        Edit(
-            "stripVendorWorktreeSteering.worktree-paragraph",
-            ORCHESTRATION,
-            "When a task should run in a worktree, say so",
-            "",
-            until="Do not create the worktree yourself.\n\n",
-            sha256="79084f434d7078db84ce489c5b06756effd0fffa5014dc8ddbe45e20e64467b6",
-        ),
-    ),
+    }.items()
 }
+
 
 def occurrences(text, needle):
     """Start offsets of every occurrence of a non-empty needle, overlapping ones included."""
@@ -106,29 +113,34 @@ def occurrences(text, needle):
     return found
 
 
-def select(edit, text):
-    """Return the edit's (start, end) in the decoded text, or an error naming the edit."""
+class SelectionError(ValueError):
+    pass
+
+
+def select(edit, text) -> tuple[int, int]:
+    """Return the edit's (start, end) in the decoded text, or raise an error naming the edit."""
     def miscount(what, found):
-        return f"{edit.id}: expected exactly one {what} in {edit.leaf}, found {found}"
+        return SelectionError(f"{edit.id}: expected exactly one {what} in {edit.leaf}, found {found}")
 
     starts = occurrences(text, edit.match)
     if len(starts) != 1:
-        return miscount("match", len(starts))
+        raise miscount("match", len(starts))
     start = starts[0]
     if not edit.until:
         return start, start + len(edit.match)
     ends = occurrences(text, edit.until)
     if len(ends) != 1:
-        return miscount("end anchor", len(ends))
+        raise miscount("end anchor", len(ends))
     end = ends[0] + len(edit.until)
     if ends[0] < start + len(edit.match):
-        return f"{edit.id}: the end anchor does not follow the match"
+        raise SelectionError(f"{edit.id}: the end anchor does not follow the match")
     if hashlib.sha256(text[start:end].encode()).hexdigest() != edit.sha256:
-        return f"{edit.id}: the selected text differs from its pinned digest"
+        raise SelectionError(f"{edit.id}: the selected text differs from its pinned digest")
     return start, end
 
 
-class PromptLeaf(TypedDict):
+@dataclass(frozen=True)
+class PromptLeaf:
     end: int
     kind: str
     start: int
@@ -140,12 +152,16 @@ def prompt_leaves(tree) -> dict[str, PromptLeaf]:
     leaves = {}
 
     def visit(node, path):
+        name = ".".join(path) or "<root>"
         if not isinstance(node, dict) or not node:
-            raise ValueError("expected nested text-mode prompt facts")
-        if "kind" in node:
-            if not path or not all(isinstance(node.get(key), typ) for key, typ in PromptLeaf.__annotations__.items()):
-                raise ValueError("invalid text-mode prompt leaf")
-            leaves[".".join(path)] = cast(PromptLeaf, node)
+            raise ValueError(f"leaf {name}: expected text-mode prompt facts")
+        if any(key in node for key in PromptLeaf.__annotations__):
+            for key, typ in PromptLeaf.__annotations__.items():
+                if type(node.get(key)) is not typ:
+                    raise ValueError(f"leaf {name}: missing or invalid {key}")
+            if not path:
+                raise ValueError("expected nested text-mode prompt facts")
+            leaves[name] = PromptLeaf(**{key: node[key] for key in PromptLeaf.__annotations__})
         else:
             for key, child in node.items():
                 if not key.isidentifier():
@@ -160,19 +176,22 @@ def patch(bundle, facts, edits):
     """Return (patched bytes, []) or (None, errors); validation completes before any splice."""
     errors = []
     for name, fact in facts.items():
-        literal = bundle[fact["start"] : fact["end"]]
-        if literal[:1] not in (b'"', b"'", b"`") or literal[-1:] != literal[:1]:
+        literal = bundle[fact.start : fact.end]
+        quotes = {"StringLiteral": (b'"', b"'"), "NoSubstitutionTemplateLiteral": (b"`",)}.get(fact.kind, ())
+        if not 0 <= fact.start < fact.end - 1 < len(bundle) or literal[:1] not in quotes or literal[-1:] != literal[:1]:
             errors.append(f"leaf {name}: the extracted fact does not match the bundle")
     ids = [edit.id for edit in edits]
     errors += [f"{name}: named by more than one edit" for name in sorted(set(ids)) if ids.count(name) > 1]
     chosen = []
     for edit in edits:
         fact = facts.get(edit.leaf)
-        selection = select(edit, fact["text"]) if fact else f"{edit.id}: unknown leaf {edit.leaf}"
-        if isinstance(selection, str):
-            errors.append(selection)
-        else:
-            chosen.append((edit, *selection))
+        if fact is None:
+            errors.append(f"{edit.id}: unknown leaf {edit.leaf}")
+            continue
+        try:
+            chosen.append((edit, *select(edit, fact.text)))
+        except SelectionError as exc:
+            errors.append(str(exc))
     for (a, a_start, a_end), (b, b_start, b_end) in itertools.combinations(chosen, 2):
         if a.leaf == b.leaf and a_start < b_end and b_start < a_end:
             errors.append(f"{a.id} and {b.id}: selections intersect in {a.leaf}")
@@ -180,12 +199,12 @@ def patch(bundle, facts, edits):
         return None, errors
     texts = {}
     for edit, start, end in sorted(chosen, key=lambda item: item[1], reverse=True):
-        text = texts.get(edit.leaf, facts[edit.leaf]["text"])
+        text = texts.get(edit.leaf, facts[edit.leaf].text)
         texts[edit.leaf] = text[:start] + edit.replace + text[end:]
     patched = bundle
-    for name in sorted(texts, key=lambda name: facts[name]["start"], reverse=True):
+    for name in sorted(texts, key=lambda name: facts[name].start, reverse=True):
         fact = facts[name]
-        patched = patched[: fact["start"]] + json.dumps(texts[name], ensure_ascii=True).encode() + patched[fact["end"] :]
+        patched = patched[: fact.start] + json.dumps(texts[name], ensure_ascii=True).encode() + patched[fact.end :]
     return patched, []
 
 
@@ -193,23 +212,18 @@ def export_leaves(facts, directory):
     """Write each original prompt, unescaped, to `<directory>/<leaf>.txt`."""
     directory.mkdir(parents=True, exist_ok=True)
     for name, fact in facts.items():
-        (directory / f"{name}.txt").write_text(fact["text"], encoding="utf-8")
+        (directory / f"{name}.txt").write_text(fact.text, encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("facts", type=Path, help="text-mode output of extract/prompts.mjs for the source")
-    parser.add_argument("destination", nargs="?", type=Path)
-    parser.add_argument("--check", action="store_true", help="validate every built-in edit; write nothing")
+    parser.add_argument("destination", type=Path)
     parser.add_argument("--export-leaves", type=Path, help="directory for the original prompts as text")
     parser.add_argument("--replace", action="append", choices=TWEAKS, default=[])
     args = parser.parse_args()
-    if not args.check and args.destination is None:
-        parser.error("destination is required unless --check is set")
-    if args.check and args.export_leaves:
-        parser.error("--check writes nothing, so it cannot be combined with --export-leaves")
-    names = list(TWEAKS) if args.check else sorted(set(args.replace))
+    names = sorted(set(args.replace))
     try:
         facts = prompt_leaves(json.loads(args.facts.read_text(encoding="utf-8")))
         result, errors = patch(args.source.read_bytes(), facts, [edit for name in names for edit in TWEAKS[name]])
@@ -219,10 +233,7 @@ def main():
             return 1
         if args.export_leaves:
             export_leaves(facts, args.export_leaves)
-        if args.check:
-            print("PASS: " + ", ".join(names) + " edits each select one unchanged span")
-        else:
-            args.destination.write_bytes(result)
+        args.destination.write_bytes(result)
     except (OSError, ValueError) as exc:
         print(f"FAIL: kiro-bundle-patch: {exc}", file=sys.stderr)
         return 1

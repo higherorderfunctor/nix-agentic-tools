@@ -27,13 +27,14 @@ PROMPTS = {
     "u": ('"', 'joined \\"u\\" only-u', 'joined "u" only-u'),
 }
 BUNDLE = "var prefix='é😀';\n".encode()
-FACTS = {}
+RAW_FACTS = {}
 for name, (quote, raw, text) in PROMPTS.items():
     BUNDLE += f"var {name}=".encode()
-    FACTS[name] = {"start": len(BUNDLE), "kind": "NoSubstitutionTemplateLiteral" if quote == "`" else "StringLiteral", "text": text}
+    RAW_FACTS[name] = {"start": len(BUNDLE), "kind": "NoSubstitutionTemplateLiteral" if quote == "`" else "StringLiteral", "text": text}
     BUNDLE += f"{quote}{raw}{quote}".encode()
-    FACTS[name]["end"] = len(BUNDLE)
+    RAW_FACTS[name]["end"] = len(BUNDLE)
     BUNDLE += b";\n"
+FACTS = patcher.prompt_leaves(RAW_FACTS)
 TEXTS = {name: text for name, (_, _, text) in PROMPTS.items()}
 OUTPUT = "console.log(JSON.stringify([s,t,u]))"
 SPAN = "héllo é A\n"
@@ -44,6 +45,7 @@ EDITS = {
     "template backtick, dollar and brace": ("t", "` and ${ kept", NASTY),
     "template text after an unchanged dollar": ("t", " tail", "{y"),
     "match across a template CRLF": ("t", "tail\nend", "T"),
+    "exact encoding beside unselected CRLF and NUL": ("u", "only", "new"),
     "double-quoted string": ("u", "only", NASTY),
     "match after a non-ASCII prefix": ("s", "é A", "E"),
     "span edit with its pinned digest": ("s", "héllo", "H"),
@@ -62,21 +64,18 @@ class PatchTests(unittest.TestCase):
         for label, (leaf, match, replace) in EDITS.items():
             with self.subTest(label):
                 spanned = {"until": "A\n", "sha256": hashlib.sha256(SPAN.encode()).hexdigest()} if label.startswith("span") else {}
-                result, errors = run([Edit("x", leaf, match, replace, **spanned)])
+                trailer = b"\r\n\x00sibling" if label.startswith("exact encoding") else b""
+                result, errors = patcher.patch(BUNDLE + trailer, FACTS, [Edit("x", leaf, match, replace, **spanned)])
                 self.assertEqual(errors, [])
+                if trailer:
+                    self.assertEqual(result, BUNDLE[: FACTS["u"].start] + br'"joined \"u\" new-u"' + b";\n" + trailer)
+                    continue
                 expected = {**TEXTS, leaf: TEXTS[leaf].replace(SPAN if spanned else match, replace, 1)}
                 self.assertEqual(self.evaluate(result), [expected[name] for name in "stu"])
                 fact = FACTS[leaf]
-                self.assertEqual(result[: fact["start"]], BUNDLE[: fact["start"]])
-                tail = len(BUNDLE) - fact["end"]
-                self.assertEqual(result[len(result) - tail :], BUNDLE[fact["end"] :])
-
-    def test_edit_preserves_unselected_crlf_and_nul_bytes(self):
-        trailer = b"\r\n\x00sibling"
-        bundle = BUNDLE + trailer
-        result, errors = patcher.patch(bundle, FACTS, [Edit("chosen", "u", "only", "new")])
-        self.assertEqual(errors, [])
-        self.assertEqual(result, BUNDLE[: FACTS["u"]["start"]] + br'"joined \"u\" new-u"' + b";\n" + trailer)
+                self.assertEqual(result[: fact.start], BUNDLE[: fact.start])
+                tail = len(BUNDLE) - fact.end
+                self.assertEqual(result[len(result) - tail :], BUNDLE[fact.end :])
 
     def test_adjacent_edits_apply_once_by_original_offsets(self):
         result, errors = run([Edit("b", "s", "é A", "héllo "), Edit("a", "s", "héllo ", "é A")])
@@ -110,14 +109,28 @@ class PatchTests(unittest.TestCase):
                 result, errors = run(edits)
                 self.assertIsNone(result)
                 self.assertEqual(errors, expected)
-        drifted = {**FACTS, "s": {**FACTS["s"], "end": FACTS["s"]["end"] - 1}}
-        self.assertEqual(run([], drifted), (None, ["leaf s: the extracted fact does not match the bundle"]))
+        for label, change in {
+            "truncated literal": {"end": FACTS["s"].end - 1},
+            "template kind on quoted string": {"kind": "NoSubstitutionTemplateLiteral"},
+        }.items():
+            with self.subTest(label):
+                drifted = patcher.prompt_leaves({**RAW_FACTS, "s": {**RAW_FACTS["s"], **change}})
+                self.assertEqual(run([], drifted), (None, ["leaf s: the extracted fact does not match the bundle"]))
+
+    def test_missing_kind_names_the_leaf_instead_of_descending_into_fields(self):
+        with self.assertRaisesRegex(ValueError, "leaf nested.s: missing or invalid kind"):
+            patcher.prompt_leaves({"nested": {"s": {k: v for k, v in RAW_FACTS["s"].items() if k != "kind"}}})
+
+    def test_span_edits_cannot_ignore_or_omit_a_digest(self):
+        for until, sha256 in (("end", ""), ("", "digest")):
+            with self.subTest(until=until), self.assertRaisesRegex(ValueError, "x: until and sha256"):
+                Edit("x", "s", "start", "new", until, sha256)
 
     def test_cli_keeps_stock_bytes_exports_leaves_and_never_half_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "in.js").write_bytes(BUNDLE)
-            (root / "facts.json").write_text(json.dumps({"nested": {"group": FACTS}}), encoding="utf-8")
+            (root / "facts.json").write_text(json.dumps({"nested": {"group": RAW_FACTS}}), encoding="utf-8")
 
             def cli(*args):
                 return subprocess.run([sys.executable, patcher.__file__, str(root / "in.js"), str(root / "facts.json"), *args], capture_output=True, text=True)
@@ -125,20 +138,11 @@ class PatchTests(unittest.TestCase):
             self.assertEqual(cli(str(root / "stock.js"), "--export-leaves", str(root / "out")).returncode, 0)
             self.assertEqual((root / "stock.js").read_bytes(), BUNDLE)
             self.assertEqual({p.name: p.read_text(encoding="utf-8") for p in (root / "out").iterdir()}, {f"nested.group.{n}.txt": t for n, t in TEXTS.items()})
-            result = cli("--check", "--export-leaves", str(root / "checked"))
-            self.assertEqual(result.returncode, 2)
-            self.assertFalse((root / "checked").exists())
             (root / "kept.js").write_bytes(b"untouched")
-            for args in (["--check"], [str(root / "kept.js"), "--replace", "relativeFileCheckPaths"]):
-                result = cli(*args)
-                self.assertEqual(result.returncode, 1)
-                self.assertIn("relativeFileCheckPaths.paragraph: unknown leaf agents.workflow.creator", result.stderr)
+            result = cli(str(root / "kept.js"), "--replace", "relativeFileCheckPaths")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("relativeFileCheckPaths.paragraph: unknown leaf agents.workflow.creator", result.stderr)
             self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
-
-    def test_builtin_ids_are_namespaced_by_their_tweak(self):
-        for tweak, edits in patcher.TWEAKS.items():
-            self.assertTrue(all(edit.id.startswith(f"{tweak}.") for edit in edits))
-
 
 if __name__ == "__main__":
     unittest.main()

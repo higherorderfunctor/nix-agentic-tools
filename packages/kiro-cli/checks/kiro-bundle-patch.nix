@@ -77,7 +77,6 @@ in {
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
         ${extractPrompts} ${server package.kas} > stock-leaves.json
-        python3 ${../lib/kiro-bundle-patch.py} ${server package.kas} stock-leaves.json --check
         python3 ${./kas-vendor-patches.py} ${../lib/kiro-bundle-patch.py} ${server package.kas} stock-leaves.json \
           ${extractPrompts} ${package.kas} ${patched.kas}
         python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server patched.kas}

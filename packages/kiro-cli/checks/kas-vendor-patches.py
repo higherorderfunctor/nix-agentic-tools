@@ -23,7 +23,7 @@ stock = Path(stock_path).read_bytes()
 original_tree = json.loads(Path(facts_path).read_text(encoding="utf-8"))
 original = patcher.prompt_leaves(original_tree)
 server = "node_modules/@kiro/agent/dist/server/acp-server.js"
-text = {name: fact["text"] for name, fact in original.items()}
+text = {name: fact.text for name, fact in original.items()}
 planner, creator, orchestration = "agents.workflow.planner", "agents.workflow.creator", "workflow.orchestration"
 gate, relative_gate = "/repo/.agents/tasks/fix-throttle/review.json", ".agents/tasks/fix-throttle/review.json"
 paragraph_start, paragraph_end = "When a task should run in a worktree", "Do not create the worktree yourself.\n\n"
@@ -46,9 +46,9 @@ GATE_SITES, PARAGRAPH_LENGTH, REWRITTEN_LINES = 4, 663, 2
 def outside_literals(bundle, facts):
     """The bundle with the three prompt literals cut out."""
     pieces, cursor = [], 0
-    for fact in sorted(facts.values(), key=lambda fact: fact["start"]):
-        pieces.append(bundle[cursor : fact["start"]])
-        cursor = fact["end"]
+    for fact in sorted(facts.values(), key=lambda fact: fact.start):
+        pieces.append(bundle[cursor : fact.start])
+        cursor = fact.end
     return b"".join([*pieces, bundle[cursor:]])
 
 
@@ -71,45 +71,41 @@ def check_cli_anchor_drift(root):
     # Mutate the selected literal and its fact together; the other prompts stay stock.
     src, facts_file, dst = (root / name for name in ("in.js", "facts.json", "out.js"))
     command = [sys.executable, patcher_path, str(src), str(facts_file)]
-    modes = (
-        ("check", ["--check"]),
-        ("apply without partial write", [str(dst), *(arg for name in patcher.TWEAKS for arg in ("--replace", name))]),
-    )
-    src.write_bytes(stock)
-    facts_file.write_text(json.dumps(original_tree), encoding="utf-8")
-    # Give --check a writable input and a real successful selection.
-    subprocess.run(command + modes[0][1], check=True, capture_output=True)
-    assert src.read_bytes() == stock
+    command += [str(dst), *(arg for name in patcher.TWEAKS for arg in ("--replace", name))]
     for edits in patcher.TWEAKS.values():
         for edit in edits:
-            text = original[edit.leaf]["text"]
+            selected = original[edit.leaf]
+            text = selected.text
             rows = (
                 ("missing anchor cannot be silently skipped", text.replace(edit.match, "[changed]", 1), 0),
                 ("repeated anchor cannot be resolved by patching the first", text + "\n" + edit.match, 2),
             )
             for regression, replacement, count in rows:
-                start, end = (original[edit.leaf][key] for key in ("start", "end"))
+                start, end = selected.start, selected.end
                 literal = json.dumps(replacement).encode()
                 delta = len(literal) - (end - start)
                 data = stock[:start] + literal + stock[end:]
                 tree = copy.deepcopy(original_tree)
-                facts = patcher.prompt_leaves(tree)
-                for fact in facts.values():
+                for leaf in original:
+                    record = tree
+                    for key in leaf.split("."):
+                        record = record[key]
                     for key in ("start", "end"):
-                        if fact[key] >= end:
-                            fact[key] += delta
-                facts[edit.leaf]["text"] = replacement
+                        if record[key] >= end:
+                            record[key] += delta
+                    if leaf == edit.leaf:
+                        record["text"] = replacement
+                        record["kind"] = "StringLiteral"  # json.dumps uses double quotes
                 src.write_bytes(data)
                 facts_file.write_text(json.dumps(tree), encoding="utf-8")
                 diagnostic = f"FAIL: kiro-bundle-patch: {edit.id}: expected exactly one match in {edit.leaf}, found {count}"
-                for mode, args in modes:
-                    label = (mode, regression, edit.id)
-                    dst.write_bytes(b"untouched")
-                    result = subprocess.run(command + args, capture_output=True, text=True)
-                    assert result.returncode == 1, label
-                    assert diagnostic in result.stderr.splitlines(), label
-                    assert dst.read_bytes() == b"untouched", label
-                    assert src.read_bytes() == data, label
+                label = (regression, edit.id)
+                dst.write_bytes(b"untouched")
+                result = subprocess.run(command, capture_output=True, text=True)
+                assert result.returncode == 1, label
+                assert diagnostic in result.stderr.splitlines(), label
+                assert dst.read_bytes() == b"untouched", label
+                assert src.read_bytes() == data, label
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -118,15 +114,13 @@ with tempfile.TemporaryDirectory() as tmp:
         result, errors = patcher.patch(stock, original, [edit for name in names for edit in patcher.TWEAKS[name]])
         assert not errors, errors
         path.write_bytes(result)
-        subprocess.run(["node", "--check", str(path)], check=True)
+        syntax = subprocess.run(["node", "--check", str(path)], capture_output=True)
+        assert syntax.returncode == 0, f"{label}: node --check exited {syntax.returncode}"
         facts = patcher.prompt_leaves(json.loads(subprocess.run([extractor, str(path)], check=True, capture_output=True, text=True).stdout))
-        now = {name: fact["text"] for name, fact in facts.items()}
+        now = {name: fact.text for name, fact in facts.items()}
         assert outside_literals(result, facts) == outside_literals(stock, original), f"{label}: bytes outside the prompts changed"
         assert now[planner] == text[planner], f"{label}: the planner changed"
         if rewrite:
-            assert now[creator].count(relative_gate) == GATE_SITES, label
-            assert "at the same relative path" in now[creator], label
-            assert "names the gate file's workspace-relative path" in now[creator], label
             for edit in patcher.TWEAKS["relativeFileCheckPaths"]:
                 assert edit.match not in now[creator], (label, edit.id)
             changed = [

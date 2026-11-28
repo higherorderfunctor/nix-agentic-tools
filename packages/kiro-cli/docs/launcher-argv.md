@@ -391,16 +391,18 @@ into named edits on one prompt's decoded text, ids like
 own prompt (overlapping occurrences count), whole-paragraph edits also pin the
 digest of the selected text, and no two edits may intersect. Any failure refuses
 the whole build before output is written and names the edits, never vendor text.
+
 The extractor already decoded each prompt, so edits apply to that text and the
 bundle bytes of each edited prompt's literal, quotes included, are replaced by
 the new text as a double-quoted JSON string, which JavaScript reads as the same
 value. Unedited prompts and every byte outside the literals stay as they were,
-so a stock bundle is byte-identical. Every KAS output, patched or not, also
-ships the three original prompts as `share/kiro/vendorSteering/<leaf>.txt`;
-nothing reads them at evaluation. The independent CI drift check requires every
-built-in edit to match real vendor data on each platform even when a consumer
-disables it, and compares each of the four selections with expectations written
-in the check.
+so a stock bundle is byte-identical.
+
+Every KAS output, patched or not, also ships the three original prompts as
+`share/kiro/vendorSteering/<leaf>.txt`; nothing reads them at evaluation. The
+independent CI drift check requires every built-in edit to match real vendor
+data on each platform even when a consumer disables it, and compares each of the
+four selections with expectations written in the check.
 
 All tweaks still default off. Delegate routing supplies `mkDefault true` for
 workflow tweaks only on its reached managed workflow CLI; explicit false wins.

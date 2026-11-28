@@ -901,8 +901,7 @@
         replace = enabledTweaks cfg;
       };
 
-  # `ai.kiro.cli.tweaks` each select one fixed-text bundle replacement; the
-  # names are the patcher's TWEAKS keys.
+  # Each option selects the named group of scoped prompt edits in TWEAKS.
   tweakNames = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
   enabledTweaks = cfg: lib.filter (name: cfg.cli.tweaks.${name}) tweakNames;
 
