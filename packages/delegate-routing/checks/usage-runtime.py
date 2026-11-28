@@ -32,27 +32,24 @@ CLAUDE = {
               "limit": {"amount_minor": 20000, "currency": "USD", "exponent": 2}},
     "promo_credits": None,
 }
-ZHIPUAI = {"code": 200, "data": {"level": "test-level", "limits": [
-    {"unit": unit, "number": number, "percentage": 29, "nextResetTime": 1900000000123}
-    for unit, number in [(3, 5), (6, 1)]]}}
+
+
 class UsageTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
-        self.helpers = {}
         header = f"#!{shutil.which('bash')}\nset -euETo pipefail\nshopt -s inherit_errexit 2>/dev/null || :\n"
-        for vendor in ["claude", "zhipuai"]:
-            helper = self.home / f"{vendor}-usage"
-            helper.write_text(header + (SCRIPTS / "usage-cpa.sh").read_text() + "\n" + (SCRIPTS / f"{vendor}-usage.sh").read_text())
-            helper.chmod(0o755)
-            self.helpers[vendor] = str(helper)
+        helper = self.home / "claude-usage"
+        helper.write_text(header + (SCRIPTS / "usage-cpa.sh").read_text() + "\n" + (SCRIPTS / "claude-usage.sh").read_text())
+        helper.chmod(0o755)
+        self.helpers = {"claude": str(helper)}
         self.key = self.home / "management-key"
         self.key.write_text(SECRET + "\n")
         self.files = [self.account("claude", "a"), self.account("codex", "b")]
         self.configs = {"claude": [], "openai-compatibility": []}
         self.requests = []
-        self.usage = copy.deepcopy({"claude": CLAUDE, "zhipuai": ZHIPUAI})
+        self.usage = copy.deepcopy({"claude": CLAUDE})
         self.management_redirect = None
         self.management_status = 200
         self.envelope = None
@@ -86,8 +83,7 @@ class UsageTests(unittest.TestCase):
                         self.send_error(404)
                         return
                 elif self.path == "/v0/management/api-call":
-                    vendor = ("cloudflare" if "api.cloudflare.com" in body["url"] else "zhipuai" if "api.z.ai" in body["url"]
-                                  else "claude")
+                    vendor = "cloudflare" if "api.cloudflare.com" in body["url"] else "claude"
                     response = owner.envelope or {"status_code": 200, "body": json.dumps(owner.usage[vendor])}
                 else:
                     self.send_error(404)
@@ -114,7 +110,7 @@ class UsageTests(unittest.TestCase):
 
     def run_helper(self, vendor, cpa=True, route=None, **overrides):
         env = self.env.copy()
-        routed = vendor in ("cloudflare", "zhipuai")
+        routed = vendor == "cloudflare"
         route = route or ("claude" if routed else vendor)
         if cpa:
             env.update({f"DELEGATE_USAGE_CPA_{route.upper()}_URL": self.url,
@@ -198,83 +194,9 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
 
     def test_keys_never_reach_tool_arguments_or_environment(self):
         path = self.secret_guard_path()
-        self.configs["claude"] = [{"base-url": "https://api.z.ai/api/anthropic", "keys": [
-            {"api-key": "upstream-private-key", "auth_index": "z1"}]}]
-        for vendor in ["claude", "zhipuai"]:
-            result = self.run_helper(vendor, PATH=path)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertNotIn("upstream-private-key", result.stdout + result.stderr)
-
-    def test_zhipuai_transports(self):
-        def group(key, index, host="api.z.ai"):
-            return {"base-url": f"https://{host}/api/anthropic", "keys": [{"api-key": key, "auth_index": index}]}
-        self.configs = {"claude": [group("upstream-private-key", "z1")],
-                        "openai-compatibility": [group("upstream-private-key", "z2"), group("other-private-key", "evil", "api.z.ai.evil.test")]}
-        result = self.run_helper("zhipuai")
+        result = self.run_helper("claude", PATH=path)
         self.assertEqual(result.returncode, 0, result.stderr)
-        value = json.loads(result.stdout)
-        self.assertEqual(set(value["windows"]), {"5h", "7d"})
-        self.assertEqual(value["account"], {"auth_index": "z1", "name": "z1", "plan": "test-level"})
-        self.assertEqual(value["balances"], [])
-        self.assertEqual(value["bonuses"], [])
-        self.assertEqual(self.requests[-1][3]["auth_index"], "z1")
-        self.assertEqual(self.requests[-1][3]["header"]["Authorization"], "Bearer $TOKEN$")
-        for surface in ["claude", "openai-compatibility"]:
-            with self.subTest(surface=surface):
-                self.configs = {}
-                self.configs[surface] = [group("upstream-private-key", "only")]
-                result = self.run_helper("zhipuai", route="codex")
-                self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_direct_zhipuai_and_route(self):
-        executable = self.home / "bin/curl"
-        executable.parent.mkdir()
-        executable.write_text(f"#!{sys.executable}\n" + f'''import sys
-assert "Authorization: Bearer direct-zhipuai-key" in sys.stdin.read()
-assert "/api/monitor/usage/quota/limit" in sys.argv[-1]
-print({json.dumps(json.dumps(ZHIPUAI))})
-''')
-        executable.chmod(0o755)
-        self.key.write_text("direct-zhipuai-key")
-        result = self.run_helper("zhipuai", cpa=False, ZAI_API_KEY_FILE=str(self.key), PATH=str(executable.parent) + os.pathsep + self.env["PATH"])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        value = json.loads(result.stdout)
-        self.assertEqual(value["windows"]["5h"]["remainingPercent"], 71)
-        self.assertEqual(value["account"], {"auth_index": None, "name": None, "plan": "test-level"})
-        result = subprocess.run([self.helpers["zhipuai"]], env=self.env, text=True, capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("expected route", result.stderr)
-
-    def test_zhipuai_duration_names_follow_unit_and_number(self):
-        self.configs["claude"] = [{"base-url": "https://api.z.ai/api/anthropic",
-                                    "keys": [{"api-key": "duration-fixture", "auth_index": "z1"}]}]
-        for unit, number, name in [(3, 1, "3600s"), (6, 2, "1209600s")]:
-            with self.subTest(unit=unit, number=number):
-                self.usage["zhipuai"]["data"]["limits"] = [
-                    {"unit": unit, "number": number, "percentage": 29, "nextResetTime": 1900000000123}]
-                result = self.run_helper("zhipuai")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                windows = json.loads(result.stdout)["windows"]
-                self.assertEqual(set(windows), {name})
-
-    def test_zhipuai_unstarted_window_has_no_reset(self):
-        self.configs["claude"] = [{"base-url": "https://api.z.ai/api/anthropic",
-                                    "keys": [{"api-key": "unstarted-fixture", "auth_index": "z1"}]}]
-        self.usage["zhipuai"]["data"]["limits"] = [
-            {"unit": 3, "number": 5, "percentage": 0},
-            {"unit": 6, "number": 1, "percentage": 18, "nextResetTime": 1900000000123}]
-        result = self.run_helper("zhipuai")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        windows = json.loads(result.stdout)["windows"]
-        unstarted = windows["5h"]
-        self.assertIsNone(unstarted["resetsAt"])
-        self.assertIsNone(unstarted["status"])
-        self.assertEqual(unstarted["windowSeconds"], 18000)
-        self.assertEqual(windows["7d"]["resetsAt"], RESET)
-        self.usage["zhipuai"]["data"]["limits"][0]["percentage"] = 4
-        result = self.run_helper("zhipuai")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("invalid vendor usage response", result.stderr)
+        self.assertNotIn("upstream-private-key", result.stdout + result.stderr)
 
     def test_claude_windows_spend_and_optional_promo(self):
         value = json.loads(self.run_helper("claude").stdout)
@@ -332,15 +254,11 @@ print({json.dumps(json.dumps(CLAUDE))})
         (self.home / ".curlrc").write_text(f"verbose\nurl = \"{self.url}/curlrc-probe\"\n")
         (self.home / ".claude").mkdir()
         (self.home / ".claude/.credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "direct-private-key"}}))
-        self.key.write_text("direct-private-key")
         offline = {"https_proxy": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1", "CURL_HOME": str(self.home)}
-        for vendor, extra in [("claude", {}), ("zhipuai", {"ZAI_API_KEY_FILE": str(self.key)})]:
-            with self.subTest(vendor=vendor):
-                self.requests.clear()
-                result = self.run_helper(vendor, cpa=False, **offline, **extra)
-                self.assertIn("curl: (7)", result.stderr)
-                self.assertNotIn("direct-private-key", result.stdout + result.stderr)
-                self.assertEqual(self.requests, [])
+        result = self.run_helper("claude", cpa=False, **offline)
+        self.assertIn("curl: (7)", result.stderr)
+        self.assertNotIn("direct-private-key", result.stdout + result.stderr)
+        self.assertEqual(self.requests, [])
 
     def test_partial_configuration(self):
         for missing, env in [

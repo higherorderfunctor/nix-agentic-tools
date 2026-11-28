@@ -33,7 +33,7 @@
       inherit pkgs;
       inherit (pkgs.ai.generic) python-stack;
     };
-    zhipuai-usage = mkUsageScript "zhipuai-usage" [pkgs.curl pkgs.jq pkgs.python3] [../../scripts/zhipuai-usage.sh];
+    inherit (pkgs.ai.generic) zhipuai-usage;
   };
   rawDefaults = import ../../lib/defaults.nix {
     inherit lib;
