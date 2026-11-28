@@ -1225,6 +1225,36 @@ in {
         absentNeedles = ["KIRO_KAS_SERVER_PATH-"];
       };
 
+    # `chat.additionalDirectories` on both backends: the listed strings reach
+    # cli.json, a nonempty list forks the wrapper (the patched bundle), unset or
+    # `[]` leaves the stock one, a Nix path is refused, and devenv's project-file
+    # guard admits the key it would refuse for a global-only setting.
+    module-kiro-additional-directories = mkTest "kiro-additional-directories" (
+      let
+        listed = ["/srv/shared" "../sibling"];
+        config = native: {ai.kiro.cli = {enable = true;} // native;};
+        withRoots = roots: config {native.settings.chat.additionalDirectories = roots;};
+        rows = evaluate: packages: let
+          drv = value: kiroWrappedDrvs (packages (evaluate value));
+          readRoots = roots: (evaluate (withRoots roots)).config.ai.kiro.cli.native.settings.chat.additionalDirectories;
+        in {
+          "a Nix path is rejected rather than coerced" = rejectsChange readRoots {
+            valid = listed;
+            invalid = [./relative];
+            expected = listed;
+          };
+          "the configured strings reach cli.json" = (kiroCliSettings (evaluate (withRoots listed)))."chat.additionalDirectories" == listed;
+          "the empty list keeps the stock wrapper" = soleSame (drv (withRoots [])) (drv (config {}));
+          "the nonempty list forks the stock wrapper" = soleFork (drv (withRoots listed)) (drv (config {}));
+        };
+      in
+        checkRows "Kiro additional directories" {
+          "devenv admits the workspace setting" = builtins.all (a: a.assertion) (evalDevenv (withRoots listed)).config.assertions;
+          "devenv options and wrapper" = checkRows "Kiro devenv additional directories" (rows evalDevenv (v: v.config.packages));
+          "Home Manager options and wrapper" = checkRows "Kiro Home Manager additional directories" (rows evalHm (v: v.config.home.packages));
+        }
+    );
+
     # `trustedMcpTools` lowers to v3 allow rules in permissions.yaml, the only
     # trust KAS reads, and Home Manager is the only backend that declares it:
     # the YAML generator's store path changes if an entry is dropped or

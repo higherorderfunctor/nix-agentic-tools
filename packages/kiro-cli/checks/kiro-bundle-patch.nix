@@ -2,15 +2,19 @@
   package = pkgs.ai.kiro-cli;
   heading = "# Workflow Orchestration";
   marker = "[authored package check]";
-  patched = package.withBundlePatches {
+  promptPatches = {
     prompts.heading = {
       target = "workflow.orchestration";
       match = heading;
       replace = heading + "\n" + marker;
     };
     replace = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
-    sessionRoots = ["additionalDirectories"];
   };
+  tweaked = package.withBundlePatches promptPatches;
+  patched = package.withBundlePatches (promptPatches
+    // {
+      sessionRoots = ["additionalDirectories"];
+    });
   wrap = package:
     (import ../lib/wrapPackage.nix {
       inherit pkgs;
@@ -108,8 +112,8 @@ in {
         shopt -s inherit_errexit 2>/dev/null || :
         ${extractPrompts} ${server package.kas} > stock-leaves.json
         python3 ${./kas-vendor-patches.py} ${../lib/kiro-bundle-patch.py} ${server package.kas} stock-leaves.json \
-          ${extractPrompts} ${package.kas} ${patched.kas} ${pkgs.lib.escapeShellArg marker}
-        python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server patched.kas}
+          ${extractPrompts} ${package.kas} ${tweaked.kas} ${pkgs.lib.escapeShellArg marker}
+        python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server tweaked.kas}
         touch "$out"
       '';
   };
