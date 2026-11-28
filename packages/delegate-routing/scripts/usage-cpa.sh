@@ -15,7 +15,7 @@ declare -rA delegate_usage_api_keys=(
 # All usage techniques and the runtime fixtures read this common schema.
 # shellcheck disable=SC2329 # usage_cpa can also call it by name as its projector.
 usage_project() {
-	jq -ce --arg vendor "$1" --argjson account "${2:-null}" --argjson resets "${3:-null}" '
+	jq -ce --arg vendor "$1" --argjson account "${2:-null}" '
     def utc:
       if type == "number" then floor | todateiso8601 else
         (capture("^(?<date>.{19})(?:\\.[0-9]+)?(?<zone>Z|[+-][0-9]{2}:[0-9]{2})$") // error("usage timestamp"))
@@ -46,13 +46,6 @@ usage_project() {
     def named_window($seconds; $scope; $used; $reset; $status):
       {key: (($seconds | duration) + (if $scope == null then "" else ":" + $scope end)),
        value: window($seconds; $used; $reset; $status)};
-    def bonuses($count):
-      if .credits != null then
-        [.credits[] | {kind: "rate_limit_reset", count: 1,
-                        expiresAt: ((.expires_at // .expiresAt) | if . == null then null else utc end)}]
-      elif ($count // 0) > 0 then
-        [{kind: "rate_limit_reset", count: $count, expiresAt: null}]
-      else [] end;
     if type != "object" then error("usage body") else . end
     | {pool: $vendor,
        account: {auth_index: ($account.auth_index // null),
@@ -81,22 +74,6 @@ usage_project() {
                  unit: .limit.currency, expiresAt: null}],
             bonuses: [.promo_credits | select(type == "object") | select(.count | type == "number")
               | {kind: "promo_credits", count: .count, expiresAt: null}]
-          }
-      elif $vendor == "codex" then
-        (.rate_limit // .rateLimits // error("codex usage")) as $limits
-        | ($limits.credits // .credits) as $credits
-        | (.rate_limit_reset_credits // .rateLimitResetCredits) as $reset
-        | $base + {
-            account: ($base.account + {plan: (.plan_type // null)}),
-            windows: ([($limits.primary_window // $limits.primary), ($limits.secondary_window // $limits.secondary)]
-              | map(select(. != null)
-                  | named_window((.limit_window_seconds // (.windowDurationMins * 60)); null;
-                      (.used_percent // .usedPercent); (.reset_at // .resetsAt); null))
-              | if . == [] then error("codex windows") else from_entries end),
-            balances: [$credits | select(.has_credits // .hasCredits // false)
-              | {kind: "credits", remaining: (.balance | tonumber), unit: "credits", expiresAt: null}],
-            bonuses: (try (($resets // $reset) | bonuses($reset.available_count // $reset.availableCount))
-              catch (null | bonuses($reset.available_count // $reset.availableCount)))
           }
       elif $vendor == "cloudflare" then
         $base + {windows: {daily: window(86400; .percent; .reset; null)}}
@@ -161,7 +138,7 @@ EOF_CPA
 # Optional arguments: request builder (account JSON on stdin), projector (same
 # arguments as usage_project), and an explicit CPA auth index to skip discovery.
 usage_cpa() {
-	local vendor=$1 files accounts account request envelope vendor_status body result resets reset_request
+	local vendor=$1 files accounts account request envelope vendor_status body result
 	local delegate_usage_cpa_url delegate_usage_cpa_key_file url_variable key_variable
 	local route=${2:-$vendor} request_builder=${3:-} projector=${4:-usage_project}
 	url_variable="DELEGATE_USAGE_CPA_${route^^}_URL"
@@ -233,16 +210,12 @@ except (AttributeError, TypeError, ValueError):
       auth_index: $account.auth_index,
       method: "GET",
       url: (if $vendor == "claude" then $claude_url
-            elif $vendor == "codex" then "https://chatgpt.com/backend-api/wham/usage"
             elif $vendor == "opencode" then $opencode_url
             else $zhipuai_url end),
       header: ({Authorization: "Bearer $TOKEN$", "Content-Type": "application/json"} +
         if $vendor == "claude" then {"anthropic-beta": $claude_beta}
         elif $vendor == "zhipuai" then {"Accept-Language": "en-US,en"}
-        elif $vendor == "opencode" then {Accept: "application/json"}
-        else {"User-Agent": "codex-tui"} +
-          if ($account.id_token.chatgpt_account_id // "") != ""
-          then {"Chatgpt-Account-Id": $account.id_token.chatgpt_account_id} else {} end end)
+        else {Accept: "application/json"} end)
     }' 2>/dev/null) || usage_cpa_error 'invalid account metadata'
 		fi
 		envelope=$(usage_cpa_request POST api-call "$request") || exit 1
@@ -254,18 +227,7 @@ except (AttributeError, TypeError, ValueError):
 			usage_cpa_error "vendor HTTP $vendor_status"
 		fi
 		body=$(jq -r '.body' <<<"$envelope")
-		resets=null
-		if [[ $vendor == codex ]]; then
-			reset_request=$(jq -c '.url = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"' <<<"$request")
-			# Expiry details are optional; the usage response still supplies the count.
-			if envelope=$(usage_cpa_request POST api-call "$reset_request" 2>/dev/null); then
-				resets=$(jq -ce '
-          select(.status_code >= 200 and .status_code < 300) | .body | fromjson
-          | select(.credits | type == "array")
-        ' <<<"$envelope" 2>/dev/null) || resets=null
-			fi
-		fi
-		if ! result=$("$projector" "$vendor" "$account" "$resets" <<<"$body"); then
+		if ! result=$("$projector" "$vendor" "$account" <<<"$body"); then
 			usage_cpa_error 'invalid vendor usage response'
 		fi
 		jq . <<<"$result"
