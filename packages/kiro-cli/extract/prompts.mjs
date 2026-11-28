@@ -228,7 +228,14 @@ try {
       !table ||
       !ts.isArrayLiteralExpression(table) ||
       !table.elements.every(
-        (row) => ts.isArrayLiteralExpression(row) && row.elements.length === 2,
+        (row) =>
+          ts.isArrayLiteralExpression(row) &&
+          row.elements.length === 2 &&
+          // A spread or a hole changes the runtime cell count.
+          row.elements.every(
+            (cell) =>
+              !ts.isSpreadElement(cell) && !ts.isOmittedExpression(cell),
+          ),
       )
     )
       fail("registration", "expected one static table of pairs");

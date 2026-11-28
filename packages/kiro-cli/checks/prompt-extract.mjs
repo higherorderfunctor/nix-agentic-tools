@@ -136,6 +136,15 @@ const cases = [
     "[Id,Cr],",
     "[unknown(),Cr],[Id,Cr],",
   ]),
+  ...[
+    ["spread cell in a registration row", '["unrelated",...[]],'],
+    ["hole in a registration row", '["unrelated",,],'],
+  ].map(([name, extra]) =>
+    row("registration", "expected one static table of pairs", name, [
+      "[Id,Cr],",
+      extra + "[Id,Cr],",
+    ]),
+  ),
   ...["table=makeTable()", "table[0][1]=makePrompt()"].map((write) =>
     row("registration", "expected one static table of pairs", write, [
       "parser(table);",
