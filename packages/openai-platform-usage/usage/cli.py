@@ -3,6 +3,7 @@
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
+from math import isfinite
 import os
 from pathlib import Path
 import sys
@@ -29,9 +30,15 @@ def main(argv: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
     """Print the complete observation on success, or a public reason on stderr on failure."""
     parser = argparse.ArgumentParser(prog="openai-platform-usage")
     parser.add_argument("--admin-key-file", required=True, type=Path)
+    parser.add_argument("--limit", type=float, metavar="USD", help="monthly USD allowance; requires --reset-day")
     parser.add_argument("--pool", required=True)
-    parser.add_argument("--reset-day", required=True, type=int, choices=range(1, 29))
+    parser.add_argument("--reset-day", type=int, choices=range(1, 29))
     args = parser.parse_args(argv)
+    if args.limit is not None:
+        if not isfinite(args.limit) or args.limit <= 0:
+            parser.error("--limit must be a finite positive USD amount")
+        if args.reset_day is None:
+            parser.error("--limit requires --reset-day")
     try:
         TypeAdapter(Name).validate_python(args.pool)
     except ValidationError:
@@ -39,7 +46,7 @@ def main(argv: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
     try:
         deadline = reader_deadline(env)
         http = DirectHttp(endpoint, admin_key(args.admin_key_file), deadline=deadline)
-        result = read_costs(http, endpoint, clock(), args.reset_day, args.pool)
+        result = read_costs(http, endpoint, clock(), args.reset_day or 1, args.pool, args.limit)
     except RequestFailure as error:
         print(f"usage: {error}", file=sys.stderr)
         return 1

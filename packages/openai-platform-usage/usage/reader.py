@@ -1,4 +1,4 @@
-"""The Platform CLI reads organization costs into a spend-only usage envelope."""
+"""The Platform CLI reads organization costs into spend and an optional grant estimate."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, DecimalException, Inexact, localcontext
@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from credential_usage.envelope import (
-    Account, AccountedSpend, Binding, Envelope, MissingWindow, Observed, SlotStates, Unsupported,
+    Account, AccountedSpend, Binding, Envelope, MissingWindow, Observed, ObservedWindow, SlotStates, Unsupported,
 )
 from credential_usage.transport import DirectHttp, FrozenModel, HttpRequest, RequestFailure
 from pydantic import Field, HttpUrl
@@ -100,8 +100,20 @@ def organization_spend(http: DirectHttp, endpoint: HttpUrl, start: int, end: int
     return AccountedSpend(cost=cost, currency=(currency or "usd").upper(), source="organization.costs")
 
 
-def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset_day: int, pool: str) -> Envelope:
-    """Read all costs since the configured reset; a spend total says nothing about allowance."""
+def monthly_window(start: datetime, spend: AccountedSpend, limit: float | None) -> MissingWindow | ObservedWindow:
+    """Estimate the unused share of a declared USD grant; costs alone give no allowance."""
+    if limit is None:
+        return MissingWindow(state="missing", reason="meter-unreported")
+    if spend.currency != "USD":
+        raise RequestFailure("cannot compare non-USD costs to a USD limit")
+    reset = (start.replace(day=1) + timedelta(days=31)).replace(day=start.day)
+    used = min(spend.cost, limit) / limit * 100
+    return ObservedWindow(state="observed", enforced=None, status="estimated", usedPercent=used,
+                          remainingPercent=100 - used, resetsAt=reset, windowSeconds=(reset - start).total_seconds())
+
+
+def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset_day: int, pool: str, limit: float | None = None) -> Envelope:
+    """Read all costs since the configured reset; compare with a grant only if the consumer declared one."""
     start = billing_start(observed_at, reset_day)
     spend = organization_spend(http, endpoint, int(start.timestamp()), int(observed_at.timestamp()))
     unsupported = Unsupported(state="unsupported")
@@ -112,7 +124,7 @@ def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset
         account=Account(auth_index=None, name=None, plan=None),
         binding=Binding(transport="direct", endpoint=endpoint),
         accountedSpend=spend,
-        windows={"monthly": MissingWindow(state="missing", reason="meter-unreported")},
+        windows={"monthly": monthly_window(start, spend, limit)},
         balances=[],
         bonuses=[],
         slotStates=SlotStates(
