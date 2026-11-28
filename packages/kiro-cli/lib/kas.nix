@@ -34,7 +34,7 @@ in
       # Facts come from the ORIGINAL bytes: the patcher validates every edit against
       # them, then splices once. The original prompts ship under share/ whatever is selected.
       ${vu.kiroPromptFactsExtractScript pkgs} "$server" > "$TMPDIR/prompt-leaves.json"
-      python3 ${./kiro-bundle-patch.py} "$server" "$TMPDIR/prompt-leaves.json" "$server" \
+      ${lib.optionalString (prompts != {}) "PATH=${lib.makeBinPath [pkgs.git]}:$PATH"} python3 ${./kiro-bundle-patch.py} "$server" "$TMPDIR/prompt-leaves.json" "$server" \
         --export-leaves "$out/share/kiro/vendorSteering" \
         ${lib.optionalString (prompts != {}) "--prompts ${promptsFile} --session-fill ${../src}"} \
         ${lib.concatMapStringsSep " " (name: "--replace ${lib.escapeShellArg name}") (lib.sort builtins.lessThan (lib.unique replace))}

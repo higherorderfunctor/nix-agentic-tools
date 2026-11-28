@@ -7,8 +7,12 @@ import { fillPlaceholders, repoRoot } from "./repo-root.mjs";
 // it where Kiro reads the three workflow prompts, before Kiro renders them. The
 // fill is per call, from the session's own directory, so no checkout is
 // remembered across sessions; edits without placeholders were applied at build.
-const fragments = JSON.parse(
-  readFileSync(new URL("./prompt-fragments.json", import.meta.url), "utf8"),
+const fragments = new Map(
+  Object.entries(
+    JSON.parse(
+      readFileSync(new URL("./prompt-fragments.json", import.meta.url), "utf8"),
+    ),
+  ),
 );
 
 // The prompt with each fragment's original swapped for its filled replacement.
@@ -16,7 +20,7 @@ const fragments = JSON.parse(
 // fragment. Fragments are located first and spliced from the end, so a
 // replacement is never searched for the next original.
 export async function fillPrompt(key, text, cwd, templated = false) {
-  const entries = fragments[key] ?? [];
+  const entries = fragments.get(key) ?? [];
   const root = cwd && entries.length ? await repoRoot(cwd) : undefined;
   if (!root) return text;
   return entries
@@ -40,7 +44,7 @@ export async function fillPrompt(key, text, cwd, templated = false) {
 // (Kiro's `subagentPrompt` argument, which names the session workspace). Kiro
 // then renders the prompt as a template only when the agent supports it.
 export async function fillAgentDefinition(definition, context) {
-  if (!fragments[definition.id]) return definition;
+  if (!fragments.has(definition.id)) return definition;
   const cwd = context.defaultPromptWorkspace().listWorkspaceFolders().folders[0]
     ?.uri.fsPath;
   const templated = Boolean(

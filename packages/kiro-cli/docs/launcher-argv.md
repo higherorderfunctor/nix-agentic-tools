@@ -424,20 +424,24 @@ tweaks' checks, including no overlap with a tweak's edit.
 manifest on both backends, the empty selections against stock, and the
 custom-only dispatch.
 
-`{{primary}}` and `{{repo}}` in a `replace` are filled once per session, from
-the session's working directory, before Kiro renders the prompt. `{{primary}}`
-is the primary checkout, also from a linked worktree, and `{{repo}}` is its
-directory name. Spaced forms such as `{{ primary }}` are not filled by this
-feature. A session with no such checkout (not a git directory, a bare
-repository, a separate Git directory or a submodule) keeps the original text for
-every entry that uses a placeholder; entries without placeholders always apply.
-Nothing is remembered between sessions. Kiro still renders its own `{{...}}`
-variables. Inserted paths stay literal even when they contain braces. A
-`{{primary}}` or `{{repo}}` entry must select text that appears once in what
+`{{primary}}` and `{{repo}}` in a `replace` are filled from the session's
+working directory when Kiro reads the prompt, before it renders it.
+`{{primary}}` is the primary checkout, also from a linked worktree, and
+`{{repo}}` is its directory name. Spaced forms such as `{{ primary }}` are not
+filled by this feature. A session with no such checkout (not a git directory, a
+bare repository, a separate Git directory or a submodule) keeps the original
+text for every entry that uses a placeholder; entries without placeholders
+always apply. Nothing is remembered between sessions. Kiro still renders its own
+`{{...}}` variables. Inserted paths stay literal even when they contain braces.
+A `{{primary}}` or `{{repo}}` entry must select text that appears once in what
 Kiro reads: an agent's body without front matter and trimmed, after the other
 entries are applied. The build refuses it otherwise, and refuses a Mustache
 delimiter change in that text or in the replacement (`{{=`, with or without
-spaces after the braces).
+spaces after the braces). Session edits on agents require plain YAML front
+matter. The build checks both agent callers and the presence of the
+workspace-folder path read, not that the read belongs to a particular callback.
+For the mode reader it checks the session argument and its `workspacePaths`
+field read.
 
 All tweaks still default off. Delegate routing supplies `mkDefault true` for
 workflow tweaks only on its reached managed workflow CLI; explicit false wins.

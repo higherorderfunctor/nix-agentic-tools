@@ -1,4 +1,5 @@
 // cspell:ignore nongit untemplated
+import { ok, rejects } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -274,6 +275,9 @@ try {
     path.join(scratch, "sep.git"),
   );
   git(primary, "submodule", "add", "-q", odd, "sub");
+  // A registered submodule with its own .git directory, before Git absorbs it.
+  git(primary, "clone", "-q", odd, "old");
+  git(primary, "submodule", "add", "-q", odd, "old");
   // [label, session cwd, the root it must resolve to]; a cwd without one keeps the original text.
   const sessions = [
     ["primary checkout", primary, primary],
@@ -315,6 +319,20 @@ try {
     promptContext: context,
   });
 
+  expect(
+    "unknown agent named like an Object property keeps its prompt",
+    (await agent(
+      { id: "hasOwnProperty", prompt: "original" },
+      undefined,
+      workspace(primary),
+    )) === "original",
+  );
+  expect(
+    "old-form submodule is not an ordinary checkout",
+    fs.statSync(path.join(primary, "old/.git")).isDirectory() &&
+      (await steering(path.join(primary, "old"), after[orchestration].text)) ===
+        after[orchestration].text,
+  );
   for (const [leaf, { agentId: id }] of Object.entries(facts).filter(
     ([, fact]) => fact.agentId,
   )) {
@@ -378,6 +396,17 @@ try {
       expected(base, entries[`${orchestration}-session`].match, linkedRoot),
   );
   delete process.env.GIT_DIR;
+  const savedPath = process.env.PATH;
+  try {
+    process.env.PATH = scratch;
+    ok(
+      (await steering(primary, base)) ===
+        expected(base, entries[`${orchestration}-session`].match, primary),
+      "managed fill ignores caller PATH",
+    );
+  } finally {
+    process.env.PATH = savedPath;
+  }
   expect(
     "literal siblings apply at build time",
     base.includes("LITERAL") && !stock.includes("LITERAL"),
@@ -400,6 +429,14 @@ try {
         ".listWorkspaceFolders().folders[0]?.uri.fsPatX",
       ),
       "workspace folder path read",
+    ],
+    [
+      "the mode caller no longer reads workspacePaths on the same session",
+      source.replace(
+        /(async runAdmittedPrompt\([\s\S]*?)\.workspacePaths\.length/,
+        "$1.workspacePathX.length",
+      ),
+      "caller does not supply a session with workspacePaths",
     ],
     [
       "the mode reader receives a different session",
@@ -432,6 +469,20 @@ try {
       },
       "prompts.x",
       "Mustache delimiters",
+    ],
+    [
+      "literal sibling switches the agent to tagged YAML front matter",
+      {
+        x: entries["agents.workflow.creator-session"],
+        sibling: {
+          target: "agents.workflow.creator",
+          match: facts["agents.workflow.creator"].text.slice(0, 10),
+          replace:
+            "---yaml\n" + facts["agents.workflow.creator"].text.slice(4, 10),
+        },
+      },
+      "agents.workflow.creator",
+      "unsupported front matter",
     ],
     [
       "front matter selection",
@@ -518,6 +569,12 @@ try {
       run.stderr.slice(0, 200),
     );
   }
+  fs.unlinkSync(path.join(out, "session-git"));
+  await rejects(
+    steering(primary, base),
+    { code: "ENOENT" },
+    "a missing managed git must not look like no checkout",
+  );
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
 }

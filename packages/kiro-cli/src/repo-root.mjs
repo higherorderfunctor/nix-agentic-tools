@@ -1,8 +1,11 @@
+// cspell:ignore superproject
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+const gitPath = fileURLToPath(new URL("./session-git", import.meta.url));
 const exec = promisify(execFile);
 
 async function revParse(directory, ...args) {
@@ -10,7 +13,7 @@ async function revParse(directory, ...args) {
   for (const name of ["GIT_COMMON_DIR", "GIT_DIR", "GIT_WORK_TREE"])
     delete env[name];
   const { stdout } = await exec(
-    "git",
+    gitPath,
     ["-C", directory, "rev-parse", ...args],
     { env, timeout: 10000 },
   );
@@ -39,6 +42,7 @@ export async function repoRoot(cwd) {
     const [primaryTop, unexpectedPrimaryLine] = await revParse(
       primary,
       "--show-toplevel",
+      "--show-superproject-working-tree",
     );
     const [realGit, realTop, realPrimaryTop] = await Promise.all(
       [gitDir, top, primaryTop].map((path) => realpath(path)),
@@ -50,7 +54,8 @@ export async function repoRoot(cwd) {
       realPrimaryTop === primary
       ? { primary, repo: basename(primary) }
       : undefined;
-  } catch {
+  } catch (error) {
+    if (error.path === gitPath) throw error;
     return undefined;
   }
 }

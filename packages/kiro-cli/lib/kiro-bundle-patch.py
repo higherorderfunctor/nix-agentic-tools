@@ -242,19 +242,8 @@ def patch(bundle, facts, edits):
     return patched, []
 
 
-def front_matter(text):
-    """The leading `---` block of an agent prompt, or an empty string."""
-    end = text.find("\n---\n", 4) if text.startswith("---\n") else -1
-    return text[: end + 5] if end >= 0 else ""
-
-
 # What JavaScript's `String.prototype.trim` strips; Python's `str.strip()` differs at the margins.
 JS_SPACE = "".join(map(chr, (*range(9, 14), 32, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF)))
-
-
-def reader_text(leaf, text):
-    """The text the readers search: steering as written, an agent prompt as Kiro registers it (front matter removed, trimmed)."""
-    return text if leaf == ORCHESTRATION else text[len(front_matter(text)) :].strip(JS_SPACE)
 
 
 # Mustache skips JavaScript whitespace after `{{`, so `{{ =<% %>=}}` changes delimiters too.
@@ -264,9 +253,14 @@ SET_DELIMITERS = re.compile(r"\{\{[" + re.escape(JS_SPACE) + "]*=")
 def session_refusals(edit, selected, text):
     """Errors for a per-session edit the readers could not find again.
 
-    `text` is the leaf after the build-time edits; the readers must find the match once in `reader_text`.
+    `text` is the leaf after the build-time edits; the readers must find the match once in the reader body.
     """
-    body = reader_text(edit.leaf, text)
+    body = text
+    if edit.leaf != ORCHESTRATION:
+        end = text.find("\n---", 4)
+        if not text.startswith("---\n") or end < 0 or not text.startswith("\n---\n", end):
+            return [f"{edit.id}: unsupported front matter in {edit.leaf}; expected a plain YAML block"]
+        body = text[end + 5 :].strip(JS_SPACE)
     if SET_DELIMITERS.search(edit.replace) or SET_DELIMITERS.search(body):
         return [f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} entry cannot share its reader text with a change to Mustache delimiters ({{{{=)"]
     if len(occurrences(body, selected)) != 1:
@@ -388,6 +382,10 @@ def main():
         if table:
             binding = binding_name(source, facts[ORCHESTRATION]) if ORCHESTRATION in table else None
             result = hook_readers(result, binding, table)
+            git = shutil.which("git")
+            if not git:
+                raise ValueError("session prompt fill requires git")
+            (args.destination.parent / "session-git").symlink_to(Path(git).resolve())
             for module in SESSION_MODULES:
                 shutil.copy(args.session_fill / module, args.destination.parent / module)
             (args.destination.parent / "prompt-fragments.json").write_text(json.dumps(table), encoding="utf-8")
