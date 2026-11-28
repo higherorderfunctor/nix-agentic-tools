@@ -1173,6 +1173,9 @@ in {
     # devenv. Each backend's wrapper must equal the one built from the literal
     # manifest below. Empty package selections keep the stock wrapper; a custom-only
     # selection uses `--set` so an inherited path cannot override its server.
+    # Disabled entries are dropped: only-disabled equals stock, a disabled entry
+    # beside an active one equals the active one alone, and a null package with
+    # only disabled entries stays silent.
     module-kiro-custom-prompts-parity = let
       entry = replace: {
         inherit replace;
