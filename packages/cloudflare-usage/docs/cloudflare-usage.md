@@ -23,17 +23,14 @@ trusted configuration and use HTTPS for remote instances. Management redirects
 are refused and ambient HTTP proxy settings are ignored. Credentials and account
 IDs are never printed, persisted, or passed in argv.
 
-The vendor script composes with delegate-routing's `usage-cpa.sh` through its
-`mkUsageScript` builder. That helper owns management authentication, runtime
-pair validation, in-memory credential discovery, api-call envelope handling, and
-the common `usage_project` output schema. Discovery reads the v8 management
-`config/api-keys/claude`, `codex`, `openai-compatibility`, and `passthrough`
-collections. Missing collections (404) follow the shared helper's
-empty-collection behavior. Credentials match hostname exactly
-`api.cloudflare.com` and path `/client/v4` or a descendant on a segment
-boundary. The Jev/OpenCode base is ignored. Duplicate keys count once; exactly
-one distinct key with an auth index must remain. `CLOUDFLARE_AUTH_INDEX` can
-select a credential explicitly.
+The Python reader uses the shared CPA transport. Unless you set
+`CLOUDFLARE_AUTH_INDEX`, it searches the v8 management `config/api-keys/claude`,
+`codex`, `openai-compatibility`, and `passthrough` collections. A missing
+collection (404) is empty. Discovery now requires the HTTPS origin
+`https://api.cloudflare.com` and path `/client/v4` or a descendant on a segment
+boundary. The former shell reader also matched HTTP and nondefault ports. An
+unrelated Jev/OpenCode base does not match. Duplicate keys count once; exactly
+one distinct key with an auth index must remain.
 
 CPA sends `Bearer $TOKEN$` through management `api-call` to
 `https://api.cloudflare.com/client/v4/graphql`. The Cloudflare key stays at CPA;
@@ -42,18 +39,21 @@ request is made. The token must be authorized to read Workers AI analytics; the
 reader cannot infer its permissions or the daily entitlement. Live Cloudflare
 query/response compatibility has not been measured here.
 
-Output uses pool `cloudflare`, the selected CPA auth index as account
-name/index, null plan, empty balances/bonuses, and one `daily` window of 86400
-seconds. Reset is next midnight UTC from the same clock snapshot as the query
-date. Used percentage is neurons divided by the configured limit times 100;
-remaining percentage is 100 minus used percentage, following the shared
-projector. An empty analytics group list means zero usage. GraphQL errors,
-account mismatch, invalid neurons, and failures at either HTTP layer fail
-without printing server payloads.
+The command prints one version-1 credential-usage envelope. It names pool
+`cloudflare`, the selected auth index (as both account name and index), the CPA
+binding, and the invocation start time. Plan is null. Balances and bonuses are
+empty; credits, grants, accounted spend and reset inventory are unsupported.
 
-CI reuses `packages/delegate-routing/checks/usage-runtime.py`'s local CPA
-fixture for success, Jev exclusion, ambiguity, empty usage, representative
-errors, token substitution, proxy bypass, redirect refusal, and secret handling.
-It runs the packaged executable and a source composition with argv probes. The
-unchanged structure check verifies the public executable and actual routing
-inventory. Neither check contacts Cloudflare.
+The `daily` window lasts 86400 seconds. The query date and next midnight UTC
+both come from the invocation start, even if discovery crosses midnight. Used
+percentage is neurons divided by the configured limit times 100; remaining
+percentage is 100 minus used percentage. An empty group list means zero usage.
+Usage above the entitlement now yields an `invalid-utilization` window instead
+of negative remaining capacity. GraphQL errors, an account mismatch, invalid
+neurons and errors at either HTTP layer fail without printing server payloads.
+
+The owner check runs the checkout CLI against a local CPA endpoint and compares
+the complete request sequence and output with separate expected files. CI also
+type-checks the reader and invokes the public executable. The structure check
+verifies Cloudflare stays out of routing pools and usage techniques. None of
+these checks contacts Cloudflare.
