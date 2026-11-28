@@ -144,18 +144,24 @@ class CpaInstance:
             return UnknownBinding.AMBIGUOUS
         return CpaTransport(self, discovery_base, *next(iter(distinct.values())))
 
+    def key_collection(self, surface: str) -> HttpResponse | None:
+        """Fetch one provider collection; Manager+ returns 404 for an absent collection."""
+        try:
+            return self.call(f"v8/management/config/api-keys/{surface}")
+        except RequestFailure as error:
+            if error.status == 404:
+                return None
+            raise
+
     def endpoint_keys(
         self, discovery_base: HttpUrl, surfaces: tuple[str, ...]
     ) -> Iterable[ConfiguredKey]:
         """Yield keys at the discovery base path or below it on the same origin."""
         prefix = (discovery_base.path or "").rstrip("/") + "/"
         for surface in surfaces:
-            try:
-                response = self.call(f"v8/management/config/api-keys/{surface}")
-            except RequestFailure as error:
-                if error.status == 404:
-                    continue
-                raise
+            response = self.key_collection(surface)
+            if response is None:
+                continue
             for group in key_groups.validate_json(response.body, strict=True):
                 base = group.base_url
                 if (
