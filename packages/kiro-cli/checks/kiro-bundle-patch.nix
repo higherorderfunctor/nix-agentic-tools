@@ -82,7 +82,7 @@ in {
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
         node ${./session-prompts.mjs} ${server package.kas} ${pkgs.typescript_5}/lib/node_modules/typescript \
-          ${../lib/kiro-bundle-patch.py} ${../extract/prompts.mjs} ${../src}
+          ${../lib/kiro-bundle-patch.py} ${../extract}/prompts.mjs ${../src}
         touch "$out"
       '';
     # Real release data on BOTH native builders, never a user cache or final

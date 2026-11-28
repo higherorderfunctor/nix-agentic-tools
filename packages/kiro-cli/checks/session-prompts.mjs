@@ -33,7 +33,7 @@ const extract = (bundle) =>
       maxBuffer: 1 << 26,
     }),
   );
-const patch = (name, entries) => {
+const patch = (name, entries, source = pinned) => {
   const out = path.join(scratch, name);
   fs.mkdirSync(out);
   fs.writeFileSync(path.join(scratch, `${name}.json`), JSON.stringify(entries));
@@ -41,7 +41,7 @@ const patch = (name, entries) => {
     "python3",
     [
       patcher,
-      pinned,
+      source,
       path.join(scratch, "facts.json"),
       path.join(out, "acp-server.js"),
       "--prompts",
@@ -87,13 +87,16 @@ const repo = (name) => (
 );
 
 try {
-  const facts = extract(pinned);
-  fs.writeFileSync(path.join(scratch, "facts.json"), JSON.stringify(facts));
+  const tree = extract(pinned);
+  fs.writeFileSync(path.join(scratch, "facts.json"), JSON.stringify(tree));
+  const leaves = (node, path = []) =>
+    "text" in node
+      ? [[path.join("."), node]]
+      : Object.entries(node).flatMap(([key, child]) =>
+          leaves(child, [...path, key]),
+        );
+  const facts = Object.fromEntries(leaves(tree));
   const orchestration = "workflow.orchestration";
-  const agentIds = {
-    "agents.workflow.creator": "wf-workflow-creator",
-    "agents.workflow.planner": "wf-planner",
-  };
   // A 24-character window at or after `from` that has no braces or newlines and occurs once.
   const window = (text, from) => {
     for (let at = from; at < text.length; at++) {
@@ -116,7 +119,7 @@ try {
     entries[`${leaf}-literal`] = {
       target: leaf,
       match: window(text, from + 500),
-      replace: "LITERAL",
+      replace: `LITERAL-${leaf}`,
     };
   }
   const { out, run } = patch("filled", entries);
@@ -130,7 +133,7 @@ try {
     true,
     ts.ScriptKind.JS,
   );
-  const after = extract(patched);
+
   const module = await import(path.join(out, "session-prompts.mjs"));
 
   // The readers, found as the vendor names them, not as the patcher does.
@@ -142,6 +145,16 @@ try {
     })(within);
     return found;
   };
+  // Read the actual patched literals; their steering use is no longer the stock extractor shape.
+  const after = Object.fromEntries(
+    Object.keys(facts).map((leaf) => [
+      leaf,
+      find(
+        (node) =>
+          ts.isStringLiteral(node) && node.text.includes(`LITERAL-${leaf}`),
+      ),
+    ]),
+  );
   const named = (name) => (node) => node.name?.text === name;
   const registered = find(
     (n) => ts.isCallExpression(n) && n.arguments[1]?.text === "subagentPrompt",
@@ -172,7 +185,8 @@ try {
   ).expression.text;
   const session = method.parameters[0].name.text;
   // Kiro's own registration (its `trim` of the text after the front matter) and
-  // Mustache render, evaluated from the bundle; only the YAML reader is stubbed.
+  // Mustache render, evaluated from the bundle; the YAML reader is stubbed. The scope below maps
+  // other unresolved identifiers to identity functions.
   let registration = find(
     (n) =>
       ts.isPropertyAssignment(n) &&
@@ -301,9 +315,14 @@ try {
     promptContext: context,
   });
 
-  for (const [leaf, id] of Object.entries(agentIds)) {
+  for (const [leaf, { agentId: id }] of Object.entries(facts).filter(
+    ([, fact]) => fact.agentId,
+  )) {
     const body = agentBody(after[leaf].text);
-    for (const [label, cwd, root] of sessions)
+    // Only the registered ID and trimmed body differ for the planner.
+    for (const [label, cwd, root] of leaf === "agents.workflow.planner"
+      ? sessions.filter(([, cwd]) => cwd === braced)
+      : sessions)
       expect(
         `${id}: ${label}`,
         (await agent(
@@ -364,8 +383,56 @@ try {
     base.includes("LITERAL") && !stock.includes("LITERAL"),
   );
 
+  // Same-width changes preserve all extracted byte spans. One moved caller must
+  // refuse even though the other caller (and unrelated workspace reads) remain.
+  const source = fs.readFileSync(pinned, "utf8");
+  const drift = path.join(scratch, "drift.js");
+  for (const [label, changed, reason] of [
+    [
+      "one agent caller lost its workspace",
+      source.replace("defaultPromptWorkspace:", "renamedPromptWorkspace:"),
+      "callers do not supply defaultPromptWorkspace",
+    ],
+    [
+      "the workspace folder path changed",
+      source.replace(
+        ".listWorkspaceFolders().folders[0]?.uri.fsPath",
+        ".listWorkspaceFolders().folders[0]?.uri.fsPatX",
+      ),
+      "workspace folder path read",
+    ],
+    [
+      "the mode reader receives a different session",
+      source.replace(
+        /(this\.createDefinitionForMode\()([\w$]+),/,
+        (_, prefix, arg) => `${prefix}${"_".repeat(arg.length)},`,
+      ),
+      "caller does not supply a session with workspacePaths",
+    ],
+  ]) {
+    fs.writeFileSync(drift, changed);
+    const { run } = patch(`drift-${label}`, entries, drift);
+    expect(
+      label,
+      run.status === 1 && run.stderr.includes(reason),
+      "build did not refuse the changed reader contract",
+    );
+  }
+
   const duplicate = entries[`${orchestration}-literal`].match;
   const refused = [
+    [
+      "literal sibling changes the reader delimiters",
+      {
+        x: entries[`${orchestration}-session`],
+        sibling: {
+          ...entries[`${orchestration}-literal`],
+          replace: "{{=<% %>=}}",
+        },
+      },
+      "prompts.x",
+      "Mustache delimiters",
+    ],
     [
       "front matter selection",
       {
@@ -376,6 +443,7 @@ try {
         },
       },
       "prompts.x",
+      "must select text that appears once",
     ],
     [
       "delimiter change beside a placeholder",
@@ -387,6 +455,7 @@ try {
         },
       },
       "prompts.x",
+      "Mustache delimiters",
     ],
     [
       "spaced delimiter change beside a placeholder",
@@ -398,6 +467,7 @@ try {
         },
       },
       "prompts.x",
+      "Mustache delimiters",
     ],
     [
       "BOM-spaced delimiter change beside a placeholder",
@@ -409,6 +479,7 @@ try {
         },
       },
       "prompts.x",
+      "Mustache delimiters",
     ],
     [
       "match touching the trimmed end",
@@ -420,6 +491,7 @@ try {
         },
       },
       "prompts.x",
+      "must select text that appears once",
     ],
     [
       "duplicated match",
@@ -432,14 +504,16 @@ try {
         b: entries[`${orchestration}-session`],
       },
       "prompts.b",
+      "must select text that appears once",
     ],
   ];
-  for (const [label, bad, name] of refused) {
+  for (const [label, bad, name, reason] of refused) {
     const { run } = patch(`bad-${label.replace(/\W/g, "")}`, bad);
     expect(
       label,
       run.status === 1 &&
         run.stderr.includes(name) &&
+        run.stderr.includes(reason) &&
         !run.stderr.includes(duplicate),
       run.stderr.slice(0, 200),
     );

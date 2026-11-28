@@ -32,10 +32,6 @@ import sys
 
 CREATOR = "agents.workflow.creator"
 ORCHESTRATION = "workflow.orchestration"
-PLANNER = "agents.workflow.planner"
-# What the session fill looks a prompt up by: the agent id Kiro registers it under,
-# or the leaf name for the steering block.
-SESSION_KEYS = {CREATOR: "wf-workflow-creator", PLANNER: "wf-planner", ORCHESTRATION: ORCHESTRATION}
 PLACEHOLDER = re.compile(r"\{\{(?:primary|repo)\}\}")
 SESSION_MODULES = ("repo-root.mjs", "session-prompts.mjs")
 # Static imports hoist, so the line sits below the bundle's shebang.
@@ -169,6 +165,11 @@ class PromptLeaf:
     text: str
 
 
+@dataclass(frozen=True)
+class AgentLeaf(PromptLeaf):
+    agentId: str
+
+
 def prompt_leaves(tree) -> dict[str, PromptLeaf]:
     """Index the extractor's text-mode records by their dotted paths."""
     leaves = {}
@@ -183,7 +184,8 @@ def prompt_leaves(tree) -> dict[str, PromptLeaf]:
                     raise ValueError(f"leaf {name}: missing or invalid {key}")
             if not path:
                 raise ValueError("expected nested text-mode prompt facts")
-            leaves[name] = PromptLeaf(**{key: node[key] for key in PromptLeaf.__annotations__})
+            fields = {key: node[key] for key in PromptLeaf.__annotations__}
+            leaves[name] = AgentLeaf(**fields, agentId=node["agentId"]) if isinstance(node.get("agentId"), str) else PromptLeaf(**fields)
         else:
             for key, child in node.items():
                 if not key.isidentifier():
@@ -264,9 +266,10 @@ def session_refusals(edit, selected, text):
 
     `text` is the leaf after the build-time edits; the readers must find the match once in `reader_text`.
     """
-    if SET_DELIMITERS.search(edit.replace):
-        return [f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} replacement cannot also change Mustache delimiters ({{{{=)"]
-    if len(occurrences(reader_text(edit.leaf, text), selected)) != 1:
+    body = reader_text(edit.leaf, text)
+    if SET_DELIMITERS.search(edit.replace) or SET_DELIMITERS.search(body):
+        return [f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} entry cannot share its reader text with a change to Mustache delimiters ({{{{=)"]
+    if len(occurrences(body, selected)) != 1:
         return [f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} replacement must select text that appears once in what Kiro reads of {edit.leaf} (an agent's trimmed body, after the other edits)"]
     return []
 
@@ -276,7 +279,10 @@ def session_fragments(facts, edits):
     table = {}
     for edit in sorted((edit for edit in edits if edit.per_session), key=lambda edit: edit.id):
         start, end = select(edit, facts[edit.leaf].text)
-        table.setdefault(SESSION_KEYS[edit.leaf], []).append([facts[edit.leaf].text[start:end], edit.replace])
+        leaf = facts[edit.leaf]
+        if edit.leaf != ORCHESTRATION and not isinstance(leaf, AgentLeaf):
+            raise ValueError(f"{edit.id}: missing registered agent id for {edit.leaf}")
+        table.setdefault(leaf.agentId if isinstance(leaf, AgentLeaf) else edit.leaf, []).append([facts[edit.leaf].text[start:end], edit.replace])
     return table
 
 
@@ -302,12 +308,21 @@ def hook_readers(bundle, orchestration_binding, table):
     if any(key != ORCHESTRATION for key in table):
         registered = once(bundle, rb'[\w$]+\(([\w$]+),"subagentPrompt"\)', "subagentPrompt registration")
         header = once(bundle, rb"async function " + re.escape(registered[1]) + rb"\(([\w$]+),[\w$]+,([\w$]+)\)\{", "subagentPrompt function")
+        calls = list(re.finditer(rb"await " + re.escape(registered[1]) + rb"\(", bundle))
+        context = rb"[\w$]+,(?:[\w$]+|void 0),\{registry:[\w$.]+,defaultPromptWorkspace:[\w$]+\(\(\)=>[\w$]+\.workspace\b"
+        if len(calls) != 2 or not all(re.match(context, bundle[call.end():call.end() + 256]) for call in calls):
+            raise ValueError("subagentPrompt callers do not supply defaultPromptWorkspace")
+        once(bundle, rb"\.listWorkspaceFolders\(\)\.folders\[0\]\?\.uri\.fsPath", "workspace folder path read")
         splices.append((header.end(), header.end(), b"%s=await __kiroFillAgent(%s,%s);" % (header[1], header[1], header[2])))
     if ORCHESTRATION in table:
         site = once(bundle, rb"\{text:" + re.escape(orchestration_binding) + rb',kind:"kiro"\}', "orchestration steering block")
         method = once(bundle, rb"async createDefinitionForMode\(([\w$]+)[,)]", "createDefinitionForMode")
         if not 0 < site.start() - method.end() < 2048:
             raise ValueError("the orchestration steering block is not inside createDefinitionForMode")
+        call = once(bundle, rb"this\.createDefinitionForMode\(([\w$]+),", "createDefinitionForMode call")
+        caller = once(bundle, rb"async runAdmittedPrompt\([\w$]+,[\w$]+,([\w$]+),", "runAdmittedPrompt caller")
+        if caller[1] != call[1] or not re.search(rb"(?<![\w$.])" + re.escape(call[1]) + rb"\.workspacePaths\.length\b", bundle[caller.end():call.start()]):
+            raise ValueError("createDefinitionForMode caller does not supply a session with workspacePaths")
         code = b'{text:await __kiroFillPrompt("%s",%s,%s.workspacePaths[0]),kind:"kiro"}'
         splices.append((site.start(), site.end(), code % (ORCHESTRATION.encode(), orchestration_binding, method[1])))
     for start, end, code in sorted(splices, reverse=True):

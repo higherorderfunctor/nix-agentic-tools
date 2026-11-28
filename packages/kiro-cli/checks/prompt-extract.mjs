@@ -81,7 +81,10 @@ expect(
 for (const [key, [kind, text]] of Object.entries(expected)) {
   const start = Buffer.from(good).indexOf(raw[key]);
   const end = start + Buffer.byteLength(raw[key]);
-  const want = JSON.stringify({ end, kind, start, text });
+  const agentId = { [creator]: "wf-workflow-creator", [planner]: "wf-planner" }[
+    key
+  ];
+  const want = JSON.stringify({ end, kind, start, text, agentId });
   expect(
     key,
     JSON.stringify(factAt(found, key)) === want,

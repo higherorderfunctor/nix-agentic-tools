@@ -3,12 +3,6 @@ import { realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-// Finds the primary checkout a working directory belongs to, so `{{primary}}`
-// and `{{repo}}` in prompt text mean the same thing from the primary checkout
-// and from any linked worktree. Input: a directory. Output: `{ primary, repo }`
-// or undefined when the directory is not inside one ordinary repository:
-// non-git directories, bare repositories, separate Git directories and
-// submodules have no primary checkout to name. Callers: `session-prompts.mjs`.
 const exec = promisify(execFile);
 
 async function revParse(directory, ...args) {
@@ -23,30 +17,35 @@ async function revParse(directory, ...args) {
   return stdout.replace(/\n$/, "").split("\n");
 }
 
+// Finds the primary checkout a working directory belongs to, so `{{primary}}`
+// and `{{repo}}` in prompt text mean the same thing from the primary checkout
+// and from any linked worktree. Input: a directory. Output: `{ primary, repo }`
+// or undefined when the directory is not inside one ordinary repository:
+// non-git directories, bare repositories, separate Git directories and
+// submodules have no primary checkout to name. Callers: `session-prompts.mjs`.
 export async function repoRoot(cwd) {
   try {
-    const [common, bare, extra] = await revParse(
+    const [common, gitDir, top, unexpectedLine] = await revParse(
       cwd,
       "--path-format=absolute",
       "--git-common-dir",
-      "--is-bare-repository",
-    );
-    if (extra !== undefined || bare !== "false" || basename(common) !== ".git")
-      return undefined;
-    const commonDir = await realpath(common);
-    const primary = dirname(commonDir);
-    const [gitDir, top, more] = await revParse(
-      cwd,
       "--absolute-git-dir",
       "--show-toplevel",
     );
-    const [primaryTop] = await revParse(primary, "--show-toplevel");
+    if (unexpectedLine !== undefined || basename(common) !== ".git")
+      return undefined;
+    const commonDir = await realpath(common);
+    const primary = dirname(commonDir);
+    const [primaryTop, unexpectedPrimaryLine] = await revParse(
+      primary,
+      "--show-toplevel",
+    );
     const [realGit, realTop, realPrimaryTop] = await Promise.all(
       [gitDir, top, primaryTop].map((path) => realpath(path)),
     );
     const isPrimary = realGit === commonDir && realTop === primary;
     const isLinked = dirname(realGit) === join(commonDir, "worktrees");
-    return more === undefined &&
+    return unexpectedPrimaryLine === undefined &&
       (isPrimary || isLinked) &&
       realPrimaryTop === primary
       ? { primary, repo: basename(primary) }

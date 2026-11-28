@@ -1430,8 +1430,9 @@ in
             directory, before Kiro renders the prompt: the primary checkout
             (also from a linked worktree) and its name. A session outside one
             ordinary repository keeps the original text for each entry that
-            uses them. Such an entry must select an agent's body, not its
-            front matter, and its `replace` must not change Mustache delimiters (`{{=`).
+            uses them. The selected text must still occur exactly once after
+            the other edits, in an agent's trimmed body or the steering text.
+            Neither that text nor the replacement may change Mustache delimiters.
             Enabling any entry overrides an inherited `KIRO_KAS_SERVER_PATH`.
           '';
         };
