@@ -937,27 +937,79 @@ in {
         asserts != [] && (builtins.head asserts).assertion == true
     );
 
-    # Use actual extracted flags: the fixture cannot override patchability.
+    # Synthetic facts cover the helper's refusal decision even on an
+    # all-patchable pin. The real pin covers the module wiring for every
+    # rollout that needs a patch: both backends must accept it and carry its
+    # assertion when it is patchable, and refuse it when it is not.
     module-kiro-rollout-rejects-unpatchable = mkTest "kiro-rollout-rejects-unpatchable" (let
-      # The extracted pin records code_review as dark and unpatchable,
-      # while background_execution is dark and can be patched.
-      unpatchable = "code_review";
-      patchable = "background_execution";
-      check = evaluate: let
-        evaluateFeatures = features:
-          evaluate {
+      rolloutPatchabilityAssertions = import ../lib/rolloutPatchabilityAssertions.nix;
+      inherit (import ../extract/rollout-coverage.nix) needsPatch;
+      isAssertionFor = name: item:
+        lib.hasInfix "ai.kiro.cli.features.${name}.enable" item.message
+        && lib.hasInfix "rolloutPatchability.${name}.patchable" item.message;
+      syntheticCases = {
+        # Catch ignoring a disabled feature's enable switch.
+        synthetic-disabled-unpatchable = {
+          accepted = true;
+          enable = false;
+          patchable = false;
+        };
+        # Catch reading one rollout's patchability for every rollout.
+        synthetic-enabled-patchable = {
+          accepted = true;
+          patchable = true;
+        };
+        # Catch accepting an enabled restricted rollout despite its false fact.
+        synthetic-enabled-unpatchable = {
+          accepted = false;
+          patchable = false;
+        };
+        # Catch requiring patchability even for an unrestricted rollout.
+        synthetic-no-patch-needed = {
+          accepted = true;
+          patchable = false;
+          treatmentPercent = 100;
+        };
+      };
+      syntheticFacts = {
+        rolloutPatchability = lib.mapAttrs (_: case: {inherit (case) patchable;}) syntheticCases;
+        rolloutStates = lib.mapAttrs (_: case: {treatment_percent = case.treatmentPercent or 0;}) syntheticCases;
+      };
+      syntheticAssertions = rolloutPatchabilityAssertions {
+        features = lib.mapAttrs (_: case: {enable = case.enable or true;}) syntheticCases;
+        kiroFact = path: lib.getAttrFromPath (lib.splitString "." path) syntheticFacts;
+        rolloutFeatures = builtins.attrNames syntheticCases;
+      };
+      matchesExpectedRolloutAssertion = name: case:
+        lib.any (item: isAssertionFor name item && item.assertion == case.accepted) syntheticAssertions;
+      restrictedRollouts = lib.filter (name: needsPatch (kiroFact "rolloutStates.${name}")) (kiroFact "rolloutFeatures");
+      patchability = lib.partition (name: kiroFact "rolloutPatchability.${name}.patchable") restrictedRollouts;
+      patchableRollouts = patchability.right;
+      unpatchableRollouts = patchability.wrong;
+      checkPin = backend: evaluate: let
+        enableRollouts = names: lib.genAttrs names (_: {enable = true;});
+        assertionsFor = features:
+          (evaluate {
             ai.kiro.cli = {
-              enable = true;
               inherit features;
+              enable = true;
             };
-          };
-        refused = evaluateFeatures {${unpatchable}.enable = true;};
-        accepted = evaluateFeatures {${patchable}.enable = true;};
+          }).config.assertions;
+        patchableAssertions = assertionsFor (enableRollouts patchableRollouts);
+        unpatchableAssertions = assertionsFor (enableRollouts unpatchableRollouts);
+        carriesAssertionFor = name:
+          lib.assertMsg (lib.any (isAssertionFor name) patchableAssertions) "${backend} omitted the rollout assertion for ${name}";
+        refuses = name:
+          lib.assertMsg (lib.any (item: isAssertionFor name item && !item.assertion) unpatchableAssertions) "${backend} did not refuse unpatchable pinned rollout ${name}";
       in
-        lib.any (item: !item.assertion && lib.hasInfix "ai.kiro.cli.features.${unpatchable}.enable" item.message && lib.hasInfix "rolloutPatchability.${unpatchable}.patchable" item.message) refused.config.assertions
-        && lib.all (item: item.assertion) accepted.config.assertions;
+        lib.assertMsg (lib.all (item: item.assertion) patchableAssertions) "${backend} refused patchable pinned rollouts"
+        && lib.all carriesAssertionFor patchableRollouts
+        && lib.all refuses unpatchableRollouts;
     in
-      lib.all check [evalHm evalDevenv]);
+      checkRows "Kiro rollout patchability" (lib.mapAttrs matchesExpectedRolloutAssertion syntheticCases)
+      && lib.assertMsg (patchableRollouts != []) "Expected a patchable pinned rollout that needs a patch"
+      && checkPin "Home Manager" evalHm
+      && checkPin "devenv" evalDevenv);
 
     # A rollout state must not be treated as GA based on its public percentage
     # alone. Each non-GA input changes one field from the unrestricted control.
