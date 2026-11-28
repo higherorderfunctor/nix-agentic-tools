@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "account": { "auth_index": null, "name": null, "plan": "test-level" },
+  "binding": { "endpoint": "https://api.z.ai/", "transport": "direct" },
+  "observedAt": "2030-01-01T00:00:00Z",
+  "pool": "zhipuai",
+  "windows": {
+    "7200s": {
+      "state": "observed",
+      "enforced": null,
+      "remainingPercent": 100,
+      "resetsAt": null,
+      "status": null,
+      "usedPercent": 0,
+      "windowSeconds": 7200
+    },
+    "1209600s": {
+      "state": "observed",
+      "enforced": null,
+      "remainingPercent": 71,
+      "resetsAt": "2030-03-17T17:46:40Z",
+      "status": null,
+      "usedPercent": 29,
+      "windowSeconds": 1209600
+    }
+  },
+  "accountedSpend": null,
+  "balances": [],
+  "bonuses": [],
+  "slotStates": {
+    "accountedSpend": { "state": "unsupported" },
+    "credits": { "state": "unsupported" },
+    "grants": { "state": "unsupported" },
+    "resetInventory": { "state": "unsupported" }
+  }
+}
