@@ -3,13 +3,11 @@
 readonly delegate_usage_claude_url='https://api.anthropic.com/api/oauth/usage'
 readonly delegate_usage_claude_beta='oauth-2025-04-20'
 readonly delegate_usage_opencode_url='https://opencode.ai/zen/go/v1/usage'
-readonly delegate_usage_zhipuai_url='https://api.z.ai/api/monitor/usage/quota/limit'
 # API-key vendors: the upstream hostname and base-URL path prefix that identify
 # their key among CPA's configured credentials, whatever transport carries it.
 declare -rA delegate_usage_api_keys=(
 	[cloudflare]='api.cloudflare.com /client/v4'
 	[opencode]='opencode.ai /inference/go'
-	[zhipuai]='api.z.ai'
 )
 
 # All usage techniques and the runtime fixtures read this common schema.
@@ -28,7 +26,6 @@ usage_project() {
     def window($seconds; $used; $reset; $status):
       if ($used | type) != "number" or ($used | isfinite | not) then error("usage percent") else
         {usedPercent: $used, remainingPercent: (100 - $used),
-         # z.ai omits the reset time of a window that has not started yet.
          resetsAt: (if $reset == null and $used == 0 then null else ($reset | utc) end),
          status: $status, windowSeconds: $seconds} end;
     def duration:
@@ -109,13 +106,7 @@ usage_project() {
                 elif $name == "weekly" then 604800 else (.resetsAt | calendar_month) end)) as $seconds
             | if ($seconds | type) != "number" or ($seconds | isfinite | not) or $seconds <= 0 then error("opencode duration") else . end
             | named_window($seconds; null; .percent; .resetsAt; .status)) | from_entries)}
-      else
-        if .code != 200 then error("z.ai envelope") else . end
-        | [.data.limits[]? | select(.unit == 3 or .unit == 6)
-          | named_window(((if .unit == 3 then 3600 else 604800 end) * .number); null;
-              .percentage; (.nextResetTime | if . == null then null else . / 1000 end); null)] as $windows
-        | if $windows == [] then error("z.ai windows") else
-            $base + {account: ($base.account + {plan: .data.level}), windows: ($windows | from_entries)} end
+      else error("unknown usage vendor")
       end
   ' 2>/dev/null
 }
@@ -229,16 +220,15 @@ except (AttributeError, TypeError, ValueError):
 		else
 			request=$(jq -cn --argjson account "$account" --arg vendor "$vendor" \
 				--arg claude_url "$delegate_usage_claude_url" --arg claude_beta "$delegate_usage_claude_beta" \
-				--arg opencode_url "$delegate_usage_opencode_url" --arg zhipuai_url "$delegate_usage_zhipuai_url" '{
+				--arg opencode_url "$delegate_usage_opencode_url" '{
       auth_index: $account.auth_index,
       method: "GET",
       url: (if $vendor == "claude" then $claude_url
             elif $vendor == "codex" then "https://chatgpt.com/backend-api/wham/usage"
             elif $vendor == "opencode" then $opencode_url
-            else $zhipuai_url end),
+            else error("unknown usage vendor") end),
       header: ({Authorization: "Bearer $TOKEN$", "Content-Type": "application/json"} +
         if $vendor == "claude" then {"anthropic-beta": $claude_beta}
-        elif $vendor == "zhipuai" then {"Accept-Language": "en-US,en"}
         elif $vendor == "opencode" then {Accept: "application/json"}
         else {"User-Agent": "codex-tui"} +
           if ($account.id_token.chatgpt_account_id // "") != ""
