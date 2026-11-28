@@ -8,6 +8,8 @@ import { promisify } from "node:util";
 const gitPath = fileURLToPath(new URL("./session-git", import.meta.url));
 const exec = promisify(execFile);
 
+class NewlineInCheckoutPath extends Error {}
+
 async function revParse(directory, ...args) {
   const env = { ...process.env, LC_ALL: "C" };
   for (const name of ["GIT_COMMON_DIR", "GIT_DIR", "GIT_WORK_TREE"])
@@ -35,8 +37,9 @@ export async function repoRoot(cwd) {
       "--absolute-git-dir",
       "--show-toplevel",
     );
-    if (unexpectedLine !== undefined || basename(common) !== ".git")
-      return undefined;
+    if (unexpectedLine !== undefined)
+      throw new NewlineInCheckoutPath("checkout path contains a newline");
+    if (basename(common) !== ".git") return undefined;
     const commonDir = await realpath(common);
     const primary = dirname(commonDir);
     const [primaryTop, unexpectedPrimaryLine] = await revParse(
@@ -55,7 +58,8 @@ export async function repoRoot(cwd) {
       ? { primary, repo: basename(primary) }
       : undefined;
   } catch (error) {
-    if (error.path === gitPath) throw error;
+    if (error instanceof NewlineInCheckoutPath || error.path === gitPath)
+      throw error;
     return undefined;
   }
 }

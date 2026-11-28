@@ -123,6 +123,8 @@ try {
       replace: `LITERAL-${leaf}`,
     };
   }
+  // Only the exact token in this mixed replacement belongs to the session fill.
+  entries[`${orchestration}-session`].replace += "{{ repo }}";
   const { out, run } = patch("filled", entries);
   expect("patch", run.status === 0, run.stderr);
   const patched = path.join(out, "acp-server.js");
@@ -294,7 +296,9 @@ try {
     ["submodule", path.join(primary, "sub")],
   ];
   const expected = (text, match, root) =>
-    root ? text.replace(match, () => `<${path.basename(root)}|${root}>`) : text;
+    root
+      ? text.replace(match, () => `<${path.basename(root)}|${root}>{{ repo }}`)
+      : text;
   // Every native variable renders as its own name, so a lost one shows in the result.
   const context = new Proxy(
     {},
@@ -382,11 +386,10 @@ try {
   const stock = facts[orchestration].text;
   const base = after[orchestration].text;
   for (const [label, cwd, root] of sessions)
-    expect(
-      `orchestration: ${label}`,
+    ok(
       (await steering(cwd, base)) ===
         expected(base, entries[`${orchestration}-session`].match, root),
-      "the steering block differs",
+      `orchestration: ${label}: fill the exact token and preserve its spaced sibling`,
     );
   process.env.GIT_DIR = path.join(primary, ".git");
   const [, linked, linkedRoot] = sessions[1];
@@ -457,7 +460,24 @@ try {
   }
 
   const duplicate = entries[`${orchestration}-literal`].match;
+  const boundary = stock.indexOf(duplicate);
   const refused = [
+    [
+      "delimiter change assembled across adjacent literal and session edits",
+      {
+        sibling: { ...entries[`${orchestration}-literal`], replace: "{" },
+        x: {
+          target: orchestration,
+          match: stock.slice(
+            boundary + duplicate.length,
+            boundary + duplicate.length + 24,
+          ),
+          replace: "{=<% %>=}}{{repo}}",
+        },
+      },
+      "prompts.x",
+      "Mustache delimiters",
+    ],
     [
       "literal sibling changes the reader delimiters",
       {
@@ -569,6 +589,11 @@ try {
       run.stderr.slice(0, 200),
     );
   }
+  await rejects(
+    steering(repo("line\nbreak"), base),
+    /checkout path contains a newline/,
+    "a newline in the checkout path must not silently disable session fill",
+  );
   fs.unlinkSync(path.join(out, "session-git"));
   await rejects(
     steering(primary, base),

@@ -229,10 +229,13 @@ def patch(bundle, facts, edits):
         if not edit.per_session:
             text = texts.get(edit.leaf, facts[edit.leaf].text)
             texts[edit.leaf] = text[:start] + edit.replace + text[end:]
+    sessions = {}
     for edit, start, end in chosen:
         if edit.per_session:
             original = facts[edit.leaf].text
-            errors += session_refusals(edit, original[start:end], texts.get(edit.leaf, original))
+            sessions.setdefault(edit.leaf, []).append((edit, original[start:end]))
+    for leaf, selections in sessions.items():
+        errors += session_refusals(leaf, selections, texts.get(leaf, facts[leaf].text))
     if errors:
         return None, errors
     patched = bundle
@@ -250,22 +253,27 @@ JS_SPACE = "".join(map(chr, (*range(9, 14), 32, 0xA0, 0x1680, *range(0x2000, 0x2
 SET_DELIMITERS = re.compile(r"\{\{[" + re.escape(JS_SPACE) + "]*=")
 
 
-def session_refusals(edit, selected, text):
-    """Errors for a per-session edit the readers could not find again.
-
-    `text` is the leaf after the build-time edits; the readers must find the match once in the reader body.
-    """
+def session_refusals(leaf, selections, text):
+    """Check the reader's literal-edited body and its composition with all session replacements."""
     body = text
-    if edit.leaf != ORCHESTRATION:
+    if leaf != ORCHESTRATION:
         end = text.find("\n---", 4)
         if not text.startswith("---\n") or end < 0 or not text.startswith("\n---\n", end):
-            return [f"{edit.id}: unsupported front matter in {edit.leaf}; expected a plain YAML block"]
+            return [f"{edit.id}: unsupported front matter in {leaf}; expected a plain YAML block" for edit, _ in selections]
         body = text[end + 5 :].strip(JS_SPACE)
-    if SET_DELIMITERS.search(edit.replace) or SET_DELIMITERS.search(body):
-        return [f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} entry cannot share its reader text with a change to Mustache delimiters ({{{{=)"]
-    if len(occurrences(body, selected)) != 1:
-        return [f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} replacement must select text that appears once in what Kiro reads of {edit.leaf} (an agent's trimmed body, after the other edits)"]
-    return []
+    errors = []
+    spans = []
+    for edit, selected in selections:
+        starts = occurrences(body, selected)
+        if len(starts) != 1:
+            errors.append(f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} replacement must select text that appears once in what Kiro reads of {leaf} (an agent's trimmed body, after the other edits)")
+        else:
+            spans.append((starts[0], starts[0] + len(selected), edit.replace))
+    for start, end, replacement in sorted(spans, reverse=True):
+        body = body[:start] + replacement + body[end:]
+    if SET_DELIMITERS.search(body):
+        errors.extend(f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} entry cannot share its reader text with a change to Mustache delimiters ({{{{=)" for edit, _ in selections)
+    return errors
 
 
 def session_fragments(facts, edits):
