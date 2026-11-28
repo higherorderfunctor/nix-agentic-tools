@@ -30,11 +30,11 @@ class Projection(unittest.TestCase):
         self.pages = fixture("cost-pages.json")
         self.http = Mock(spec=DirectHttp)
 
-    def read(self, day=2, hour=0, bodies=None):
+    def read(self, day=2, hour=0, bodies=None, limit=None):
         if bodies is None:
             bodies = map(json.dumps, self.pages)
         self.http.request.side_effect = [HttpResponse(status_code=200, body=body) for body in bodies]
-        return reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2026, 1, day, hour, tzinfo=UTC), 15, "platform")
+        return reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2026, 1, day, hour, tzinfo=UTC), 15, "platform", limit)
 
     def test_complete_december_window_without_an_allowance(self) -> None:
         self.assertEqual(Path(reader.__file__).resolve(), SOURCE / "reader.py")
@@ -46,9 +46,17 @@ class Projection(unittest.TestCase):
         self.assertEqual(result.windows["monthly"].state, "missing")
 
     def test_reset_midnight_has_zero_spend_without_a_request(self) -> None:
-        spend = self.read(day=15).accountedSpend
+        result = reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2024, 2, 15, tzinfo=UTC), 15, "platform", 200)
+        spend = result.accountedSpend
         self.http.request.assert_not_called()
         self.assertEqual((spend.cost, spend.currency), (0, "USD"))
+        self.assertEqual(result.windows["monthly"].windowSeconds, 29 * 86400)
+
+    def test_non_usd_spend_cannot_measure_a_usd_grant(self) -> None:
+        for page in self.pages:
+            page["data"][0]["results"][0]["amount"]["currency"] = "eur"
+        with self.assertRaisesRegex(RequestFailure, "cannot compare non-USD costs to a USD limit"):
+            self.read(limit=200)
 
     def test_empty_terminal_page_reports_observed_zero_usd(self) -> None:
         self.pages = [{**self.pages[-1], "data": []}]
@@ -117,6 +125,17 @@ class Projection(unittest.TestCase):
 
 
 class CheckoutCli(unittest.TestCase):
+    def test_invalid_grant_is_rejected_before_key_access(self):
+        for flags, reason in (
+            (["--limit", "2"], "--limit requires --reset-day"),
+            (["--limit", "0", "--reset-day", "1"], "finite positive USD amount"),
+            (["--limit", "inf", "--reset-day", "1"], "finite positive USD amount"),
+        ):
+            with self.subTest(flags=flags), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
+                cli.main(["--pool", "platform", "--admin-key-file", "absent", *flags], {}, lambda: datetime.now(UTC))
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn(reason, err.getvalue())
+
     def test_blank_pool_is_an_argument_error_before_key_access(self):
         with TemporaryDirectory() as directory, redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
             cli.main(["--pool", " \t", "--reset-day", "15", "--admin-key-file", str(Path(directory) / "absent")], {}, lambda: datetime.now(UTC))
@@ -126,7 +145,6 @@ class CheckoutCli(unittest.TestCase):
     def test_fake_key_never_reaches_output_on_success_or_echoed_http_error(self):
         self.assertEqual(Path(cli.__file__).resolve(), SOURCE / "cli.py")
         key = "fake-" + secrets.token_hex(16)
-        pages = fixture("cost-pages.json")
         records = []
 
         class Costs(BaseHTTPRequestHandler):
@@ -154,9 +172,17 @@ class CheckoutCli(unittest.TestCase):
                 argv = ["--admin-key-file", str(key_file), "--pool", "platform", "--reset-day", "15"]
                 endpoint = reader.COSTS_ENDPOINT.build(scheme="http", host="127.0.0.1", port=port,
                                                        path=reader.COSTS_ENDPOINT.path.lstrip("/"))
-                for status, timeout in ((403, "0"), (200, "5"), (403, "5")):
-                    with self.subTest(status=status, timeout=timeout), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
-                        code = cli.main(argv, {DEADLINE_VARIABLE: timeout}, lambda: datetime(2026, 1, 2, tzinfo=UTC), endpoint)
+                for case, flags, status, timeout in (
+                    ("expired", [], 403, "0"),
+                    ("spend-only", [], 200, "5"),
+                    ("grant", ["--limit", "2"], 200, "5"),
+                    ("over-limit", ["--limit", "0.1"], 200, "5"),
+                    ("denied", [], 403, "5"),
+                ):
+                    pages = fixture("cost-pages.json")
+                    records.clear()
+                    with self.subTest(case=case), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                        code = cli.main(argv + flags, {DEADLINE_VARIABLE: timeout}, lambda: datetime(2026, 1, 2, tzinfo=UTC), endpoint)
                         self.assertFalse(key in out.getvalue() or key in err.getvalue(), "credential appeared in CLI output")
                         if timeout == "0":
                             self.assertEqual((code, out.getvalue(), err.getvalue()), (1, "", "usage: HTTP request deadline passed\n"))
@@ -164,7 +190,7 @@ class CheckoutCli(unittest.TestCase):
                         elif status == 200:
                             self.assertEqual((code, err.getvalue()), (0, ""))
                             self.assertEqual(records, fixture("expected-requests.json"))
-                            expected = fixture("expected-output.json")
+                            expected = fixture("expected-output.json")[case]
                             expected["binding"]["endpoint"] = expected["binding"]["endpoint"].format(port=port)
                             self.assertEqual(json.loads(out.getvalue()), expected)
                         else:
