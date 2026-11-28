@@ -34,7 +34,7 @@ try {
 
   const heading = "# Workflow Orchestration\n";
   const headingLiterals = [];
-  const registrationTables = [];
+  const parsers = [];
   // Every identifier occurrence, keyed by checker symbol. Writes are found
   // from these through TypeScript's own write classification plus
   // `isAssignmentTarget` below for the cases it misses.
@@ -74,19 +74,21 @@ try {
       ? checker.getShorthandAssignmentValueSymbol(identifier.parent)
       : checker.getSymbolAtLocation(identifier);
 
-  // Tables must be whole initializers or assignment values.
-  const isAssignedValue = (node) =>
-    ts.isVariableDeclaration(node.parent)
-      ? node.parent.initializer === node
-      : ts.isBinaryExpression(node.parent) &&
-        node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        node.parent.right === node;
-
   (function visit(node) {
     // A write inside `with` has no checker symbol, and a direct eval can write
     // any binding in scope, so neither could be seen.
     if (ts.isWithStatement(node)) fail("bundle", "the bundle uses with");
     if (ts.isCallExpression(node)) {
+      // The bundler preserves the registration parser's original function name.
+      const [fn, name] = node.arguments;
+      if (
+        fn &&
+        ts.isIdentifier(fn) &&
+        name &&
+        ts.isStringLiteral(name) &&
+        name.text === "parseBundledAgents"
+      )
+        parsers.push(symbolOf(fn));
       const callee = ts.skipParentheses(node.expression);
       if (ts.isIdentifier(callee) && callee.text === "eval")
         fail("bundle", "the bundle calls eval");
@@ -96,17 +98,6 @@ try {
       node.text.startsWith(heading)
     )
       headingLiterals.push(node);
-    // A registration table is an array, declared or assigned to a binding,
-    // whose every element is a two-element `[id, body]` row.
-    if (
-      ts.isArrayLiteralExpression(node) &&
-      isAssignedValue(node) &&
-      node.elements.length &&
-      node.elements.every(
-        (row) => ts.isArrayLiteralExpression(row) && row.elements.length === 2,
-      )
-    )
-      registrationTables.push(node);
     const symbol = ts.isIdentifier(node) && symbolOf(node);
     if (symbol) {
       if (!occurrences.has(symbol)) occurrences.set(symbol, []);
@@ -175,6 +166,74 @@ try {
     ...(digestOnly ? {} : { text: literal.text }),
   });
 
+  // Besides registration, the bundle only projects the table's IDs with
+  // table.map(([id]) => id). Any other use could change or expose a row.
+  function projectsIds(id) {
+    const access = id.parent,
+      call = access.parent;
+    if (
+      !ts.isPropertyAccessExpression(access) ||
+      access.expression !== id ||
+      access.name.text !== "map" ||
+      !ts.isCallExpression(call) ||
+      call.expression !== access ||
+      call.arguments.length !== 1
+    )
+      return false;
+    const [fn] = call.arguments;
+    if (!ts.isArrowFunction(fn) || fn.parameters.length !== 1) return false;
+    const [param] = fn.parameters;
+    if (
+      param.initializer ||
+      !ts.isArrayBindingPattern(param.name) ||
+      param.name.elements.length !== 1
+    )
+      return false;
+    const [item] = param.name.elements;
+    return (
+      ts.isBindingElement(item) &&
+      !item.initializer &&
+      !item.dotDotDotToken &&
+      ts.isIdentifier(item.name) &&
+      ts.isIdentifier(fn.body) &&
+      symbolOf(item.name) === symbolOf(fn.body)
+    );
+  }
+  const registrationTables = (
+    parsers.length === 1 ? (occurrences.get(parsers[0]) ?? []) : []
+  ).flatMap((fn) => {
+    const call = fn.parent;
+    if (
+      !ts.isCallExpression(call) ||
+      call.expression !== fn ||
+      call.arguments.length !== 1
+    )
+      return [];
+    const [arg] = call.arguments;
+    if (!ts.isIdentifier(arg)) return [];
+    const symbol = symbolOf(arg),
+      table = soleWrittenValue(symbol);
+    if (
+      !table ||
+      !ts.isArrayLiteralExpression(table) ||
+      !table.elements.every(
+        (row) => ts.isArrayLiteralExpression(row) && row.elements.length === 2,
+      )
+    )
+      return [];
+    return occurrences
+      .get(symbol)
+      .every(
+        (id) =>
+          id === arg ||
+          (ts.isVariableDeclaration(id.parent) && id.parent.name === id) ||
+          (id.parent === table.parent && id.parent.left === id) ||
+          projectsIds(id),
+      )
+      ? [table]
+      : [];
+  });
+
   // Resolve the sole registration for an agent id to its static body or name the missing fact.
   function agentBody(agentId, factKey) {
     const rows = registrationTables
@@ -184,6 +243,36 @@ try {
       fail(factKey, `${rows.length} registration rows for ${agentId}`);
     const body = staticLiteral(rows[0].elements[1]);
     return body ?? fail(factKey, `${agentId} body is not one static string`);
+  }
+
+  // The engine receives the literal as the text of a Kiro steering entry.
+  // Do not accept a partial expression there or another use of the binding.
+  function isSteeringText(binding) {
+    const reads = occurrences
+      .get(symbolOf(binding))
+      .filter(
+        (id) =>
+          id !== binding &&
+          !(ts.isVariableDeclaration(id.parent) && id.parent.name === id),
+      );
+    if (reads.length !== 1) return false;
+    const [id] = reads,
+      prop = id.parent,
+      entry = prop.parent;
+    return (
+      ts.isPropertyAssignment(prop) &&
+      prop.initializer === id &&
+      prop.name.text === "text" &&
+      ts.isObjectLiteralExpression(entry) &&
+      entry.properties.length === 2 &&
+      entry.properties.some(
+        (p) =>
+          ts.isPropertyAssignment(p) &&
+          p.name.text === "kind" &&
+          ts.isStringLiteral(p.initializer) &&
+          p.initializer.text === "kiro",
+      )
+    );
   }
 
   const orchestrationKey = "workflow.orchestration";
@@ -200,7 +289,8 @@ try {
   if (
     !binding ||
     !ts.isIdentifier(binding) ||
-    soleWrittenValue(symbolOf(binding)) !== headed
+    soleWrittenValue(symbolOf(binding)) !== headed ||
+    !isSteeringText(binding)
   )
     fail(orchestrationKey, "the headed literal is not one static string");
 

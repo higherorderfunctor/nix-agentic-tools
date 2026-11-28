@@ -58,7 +58,9 @@ var other=[{id:"wf-planner"}],Cr,Pl,Id,Orch;
 function shadow(){let Cr="s",Pl="s";Cr="t";Pl="t"}
 var init=E(()=>{Id="wf-workflow-creator";Cr=${raw[creator]};Pl=${raw[planner]}});
 Orch=${raw[orchestration]};
-var table=[["other",Orch],[Id,Cr],["wf-planner",Pl]];`;
+render({text:Orch,kind:"kiro"});
+function parser(rows){} name(parser,"parseBundledAgents");
+var table=[[Id,Cr],["wf-planner",Pl]];parser(table);`;
 
 const failures = [];
 const expect = (name, ok, detail) => ok || failures.push(`${name}: ${detail}`);
@@ -122,8 +124,22 @@ const withLiteral = (key, label, replacement) =>
   ]);
 const dropCr = [",Cr,Pl,Id,Orch;", ",Pl,Id,Orch;"];
 const dropCrWrite = [`Cr=${raw[creator]};`, ""];
-const creatorTable = 'var table=[["other",Orch],[Id,Cr],["wf-planner",Pl]];';
+const creatorTable = 'var table=[[Id,Cr],["wf-planner",Pl]];parser(table);';
 const cases = [
+  ...["table=makeTable()", "table[0][1]=makePrompt()"].map((write) =>
+    row(creator, "0 registration rows", write, [
+      "parser(table);",
+      `parser(table);${write};`,
+    ]),
+  ),
+  row(creator, "0 registration rows", "unused table with both ids", [
+    "parser(table);",
+    "",
+  ]),
+  row(orchestration, notStatic, "suffix added at consumer", [
+    "text:Orch",
+    'text:Orch+"suffix"',
+  ]),
   row(creator, "0 registration rows", "no creator row", ["[Id,Cr],", ""]),
   row(creator, "0 registration rows", "no creator id", [
     'Id="wf-workflow-creator";',
@@ -161,7 +177,7 @@ const cases = [
   ]),
   row(planner, "2 registration rows", "second planner row", [
     table,
-    `var again=[["wf-planner",Pl]];${table}`,
+    `var again=[["wf-planner",Pl]];parser(again);${table}`,
   ]),
   row(planner, notStatic, "alias cycle", [
     '["wf-planner",Pl]];',
