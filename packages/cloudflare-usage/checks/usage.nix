@@ -1,20 +1,22 @@
+# Exercise the owner sources against local CPA traffic and check the public entry point.
 {
   pkgs,
   self,
   ...
 }: let
-  # Use the public export: ciPackages alone would miss a private-only command.
+  inherit (pkgs.ai.generic) python-stack;
+  python = import ../lib/usage-python.nix {inherit pkgs python-stack;};
   package = self.packages.${pkgs.stdenv.hostPlatform.system}.cloudflare-usage;
 in {
   checks = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-    cloudflare-usage =
-      pkgs.runCommand "cloudflare-usage" {
-        nativeBuildInputs = [pkgs.bash pkgs.curl pkgs.jq pkgs.python3];
-      } ''
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
-        ${pkgs.python3}/bin/python3 ${./usage.py} ${../../delegate-routing/checks/usage-runtime.py} ${../../delegate-routing/scripts} ${package}/bin/cloudflare-usage ${../src/cloudflare-usage.sh}
-        touch "$out"
-      '';
+    cloudflare-usage = pkgs.runCommand "cloudflare-usage" {nativeBuildInputs = [pkgs.pyright python];} ''
+      set -euETo pipefail
+      shopt -s inherit_errexit 2>/dev/null || :
+      pyright --project ${../usage} --pythonpath "$(command -v python3)"
+      PACKAGED_CLOUDFLARE_USAGE=${package}/bin/cloudflare-usage python3 -B ${../.}/checks/usage/test_usage.py
+      if ${package}/bin/cloudflare-usage 2>diagnostic; then exit 1; fi
+      ${pkgs.gnugrep}/bin/grep -Fx 'usage: expected route claude or codex' diagnostic
+      touch "$out"
+    '';
   };
 }

@@ -1,20 +1,21 @@
 """Feed recorded analytics to the checkout Reader and compare its public observation."""
 
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import StringIO
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 import unittest
 from unittest.mock import Mock, patch
 
 from credential_usage.envelope import Binding
-from credential_usage.transport import HttpResponse, RequestFailure
+from credential_usage.transport import DirectHttp, HttpResponse, RequestFailure
 from pydantic import HttpUrl, ValidationError
 
 HERE = Path(__file__).resolve().parent
@@ -118,16 +119,21 @@ class ProxyBinding(unittest.TestCase):
         self.env = {"CLOUDFLARE_ACCOUNT_ID_FILE": str(account), "CLOUDFLARE_DAILY_NEURONS_LIMIT": "200"}
         self.pair = {"URL": self.endpoint, "MANAGEMENT_KEY_FILE": str(key)}
 
+    def route_env(self, route):
+        return self.env | {f"DELEGATE_USAGE_CPA_{route.upper()}_{k}": v for k, v in self.pair.items()}
+
     def invoke(self, route, **settings):
-        env = self.env | {f"DELEGATE_USAGE_CPA_{route.upper()}_{k}": v for k, v in self.pair.items()} | settings
+        env = self.route_env(route) | settings
         with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
-            status = cli.main([route], env, lambda: SNAPSHOT)
+            # The first discovery request takes us across midnight UTC.
+            status = cli.main([route], env, lambda: SNAPSHOT + timedelta(seconds=1) if self.requests else SNAPSHOT)
         for secret in [ACCOUNT, "fake-management-key", "fake-upstream-key"]:
             self.assertNotIn(secret, out.getvalue() + err.getvalue())
         return status, out.getvalue(), err.getvalue()
 
     @patch.dict(os.environ, {"http_proxy": "http://127.0.0.1:1", "HTTP_PROXY": "http://127.0.0.1:1", "no_proxy": "", "NO_PROXY": ""})
-    def test_discovery_and_pinned_override(self):
+    @patch("subprocess.Popen", side_effect=AssertionError("credentials must stay in-process"))
+    def test_discovery_and_pinned_override(self, _popen):
         expected = json.loads((HERE / "expected-requests.json").read_text())
         observation = json.loads((HERE / "expected-output.json").read_text())
         observation["binding"]["endpoint"] = self.endpoint + "/"
@@ -157,9 +163,27 @@ class ProxyBinding(unittest.TestCase):
         self.assertEqual(self.invoke("codex", CLOUDFLARE_AUTH_INDEX="cf-one"),
                          (1, "", "usage: private account ID in public endpoint\n"))
 
+    @unittest.skipUnless(os.environ.get("PACKAGED_CLOUDFLARE_USAGE"), "requires the packaged command")
+    def test_packaged_command_forwards_route(self):
+        result = subprocess.run([os.environ["PACKAGED_CLOUDFLARE_USAGE"], "codex"], env=self.route_env("codex"),
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertEqual(json.loads(result.stdout)["account"]["auth_index"], "cf-one")
+
     def test_standalone_request_timeout(self):
-        config = cli.runtime_proxy("codex", {f"DELEGATE_USAGE_CPA_CODEX_{k}": v for k, v in self.pair.items()})
-        self.assertEqual(config.instance().management.request_timeout(), 75)
+        # Simulate a reply still receiving bytes after the per-request budget has elapsed.
+        self.assertEqual(cli.runtime_proxy("codex", self.route_env("codex")).policy.timeout, 75)
+        release = Event()
+
+        def slow_send(*args):
+            release.wait(2)
+            return HttpResponse(status_code=200, body="[]")
+
+        try:
+            with patch.object(cli, "REQUEST_SECONDS", 0.05), patch.object(DirectHttp, "send", slow_send):
+                self.assertEqual(self.invoke("codex"), (1, "", "usage: HTTP request deadline passed\n"))
+        finally:
+            release.set()
 
     def test_ambiguous_keys_never_forward(self):
         self.groups.append(self.group | {"keys": [{"api-key": "fake-second-key", "auth_index": "cf-two"}]})

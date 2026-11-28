@@ -102,7 +102,6 @@ class UsageTests(unittest.TestCase):
         self.usage = copy.deepcopy({"claude": CLAUDE, "codex": CODEX, "opencode": OPENCODE, "zhipuai": ZHIPUAI})
         self.resets = copy.deepcopy(CODEX_RESETS)
         self.reset_failure = None
-        self.management_redirect = None
         self.management_status = 200
         self.envelope = None
         self.raw = None
@@ -125,11 +124,6 @@ class UsageTests(unittest.TestCase):
                 size = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(size)) if size else None
                 owner.requests.append((self.command, self.path, dict(self.headers), body))
-                if owner.management_redirect:
-                    self.send_response(302)
-                    self.send_header("Location", owner.management_redirect)
-                    self.end_headers()
-                    return
                 if self.path == "/status":
                     response = owner.status_body
                 elif self.path == "/v0/management/monitoring/analytics":
@@ -152,7 +146,7 @@ class UsageTests(unittest.TestCase):
                         response = {"status_code": 503 if owner.reset_failure == "vendor" else 200,
                                     "body": "private-response-body" if owner.reset_failure == "invalid_json" else json.dumps(owner.resets)}
                     else:
-                        vendor = ("cloudflare" if "api.cloudflare.com" in body["url"] else "zhipuai" if "api.z.ai" in body["url"] else "opencode" if "opencode.ai" in body["url"]
+                        vendor = ("zhipuai" if "api.z.ai" in body["url"] else "opencode" if "opencode.ai" in body["url"]
                                   else "claude" if "anthropic.com" in body["url"] else "codex")
                         response = owner.envelope or {"status_code": 200, "body": json.dumps(owner.usage[vendor])}
                 else:
@@ -182,7 +176,7 @@ class UsageTests(unittest.TestCase):
 
     def run_helper(self, vendor, cpa=True, route=None, **overrides):
         env = self.env.copy()
-        routed = vendor in ("cloudflare", "opencode", "zhipuai")
+        routed = vendor in ("opencode", "zhipuai")
         route = route or ("claude" if routed else vendor)
         if cpa:
             env.update({f"DELEGATE_USAGE_CPA_{route.upper()}_URL": self.url,
@@ -207,7 +201,6 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(set(value["account"]), {"auth_index", "name", "plan"})
         for field in value["account"].values():
             self.assertTrue(field is None or isinstance(field, str))
-        # The Cloudflare check also imports this fixture for its shared schema.
         for window in value["windows"].values():
             self.assertEqual(set(window), {"usedPercent", "remainingPercent", "resetsAt", "status", "windowSeconds"})
             # Vendor fixtures pin names; every emitted budget must conserve the full allowance.
