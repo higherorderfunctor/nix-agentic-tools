@@ -10,12 +10,12 @@ import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pydantic import HttpUrl
 
 from credential_usage.envelope import Account, Binding
-from credential_usage.transport import HttpResponse, Transport
+from credential_usage.transport import DirectHttp, HttpResponse, Transport
 
 FIXTURES = Path(__file__).resolve().parent
 OWNER = FIXTURES.parents[1]
@@ -143,7 +143,10 @@ class BindingRequests(unittest.TestCase):
                     expected["account"].update(auth_index="z1", name="z1")
                 else:
                     self.responses.append(reply)
-                status, out, err = self.invoke([route], env)
+                with patch.object(DirectHttp, "request", autospec=True, side_effect=DirectHttp.request) as calls:
+                    status, out, err = self.invoke([route], env)
+                # Both routes must opt in; fast loopback replies alone cannot expose an unbounded call.
+                self.assertEqual({call.args[0].bound_standalone_calls for call in calls.call_args_list}, {True})
                 self.assertEqual(self.other_requests, [])
                 self.assertEqual((status, err), (0, ""))
                 self.assertEqual(json.loads(out), expected)
