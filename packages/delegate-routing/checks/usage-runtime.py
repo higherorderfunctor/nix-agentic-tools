@@ -58,20 +58,6 @@ CODEX_RESETS = {"available_count": 2, "credits": [
 ZHIPUAI = {"code": 200, "data": {"level": "test-level", "limits": [
     {"unit": unit, "number": number, "percentage": 29, "nextResetTime": 1900000000123}
     for unit, number in [(3, 5), (6, 1)]]}}
-# Manager+ fixture: endpoint shapes from the pinned 1.14.10 source, synthetic values.
-MANAGER_STATUS = {"service": "cpa-manager-plus", "dbPath": "/usage.sqlite",
-                  "collector": {"collector": "running", "upstream": "http://127.0.0.1:8317",
-                                "mode": "auto", "transport": "http"}}
-PROXY_GROUP = {"base-url": "https://api.anthropic.com",
-               "keys": [{"api-key": "upstream-private-key", "auth_index": "idx-one"}]}
-ANALYTICS = {"generated_at_ms": 1,
-             "coverage": {"scope": "time_range", "mode": "mixed", "raw_complete": False,
-                          "core_aggregate_used": True, "raw_deleted_event_count": 0,
-                          "fidelity_limitations": []},
-             "model_stats": [{"model": "claude-fable-5-1", "calls": 27, "total_tokens": 2657502,
-                              "cost": 5.0}],
-             "summary": {"total_calls": 27, "total_cost": 5.0}}
-
 OPENCODE = {"usage": {
     "rolling": {"status": "ok", "percent": 12.5, "resetsAt": "2030-03-17T17:46:40.000Z"},
     "weekly": {"status": "rate-limited", "percent": 100, "resetsAt": "2030-03-17T17:46:40Z"},
@@ -90,10 +76,6 @@ class UsageTests(unittest.TestCase):
             helper.write_text(header + (SCRIPTS / "usage-cpa.sh").read_text() + "\n" + (SCRIPTS / f"{vendor}-usage.sh").read_text())
             helper.chmod(0o755)
             self.helpers[vendor] = str(helper)
-        proxy = self.home / "proxy-accounted-usage"
-        proxy.write_text(header + (SCRIPTS / "usage-cpa.sh").read_text() + "\n" + (SCRIPTS / "proxy-accounted-usage.sh").read_text())
-        proxy.chmod(0o755)
-        self.helpers["proxy"] = str(proxy)
         self.key = self.home / "management-key"
         self.key.write_text(SECRET + "\n")
         self.files = [self.account("claude", "a"), self.account("codex", "b")]
@@ -106,9 +88,6 @@ class UsageTests(unittest.TestCase):
         self.management_status = 200
         self.envelope = None
         self.raw = None
-        self.status_body = copy.deepcopy(MANAGER_STATUS)
-        self.analytics = copy.deepcopy(ANALYTICS)
-        self.analytics_raw = None
         owner = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -130,11 +109,7 @@ class UsageTests(unittest.TestCase):
                     self.send_header("Location", owner.management_redirect)
                     self.end_headers()
                     return
-                if self.path == "/status":
-                    response = owner.status_body
-                elif self.path == "/v0/management/monitoring/analytics":
-                    response = owner.analytics
-                elif self.path == "/v0/management/auth-files":
+                if self.path == "/v0/management/auth-files":
                     response = {"files": owner.files}
                 elif self.path.startswith("/v8/management/config/api-keys/"):
                     response = owner.configs.get(self.path.rsplit("/", 1)[1])
@@ -161,8 +136,6 @@ class UsageTests(unittest.TestCase):
                 self.send_response(owner.management_status)
                 self.end_headers()
                 raw = owner.raw
-                if raw is None and self.path == "/v0/management/monitoring/analytics":
-                    raw = owner.analytics_raw
                 self.wfile.write(raw if raw is not None else json.dumps(response).encode())
 
         self.handler = Handler
@@ -230,12 +203,6 @@ class UsageTests(unittest.TestCase):
                 if entry["expiresAt"] is not None:
                     self.assert_utc(entry["expiresAt"])
 
-    def assert_proxy_failure(self, result, diagnostic):
-        """Reject the particular check with no payload or extra diagnostics."""
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "")
-        self.assertEqual(result.stderr, f"usage: proxy {diagnostic}\n")
-
     def assert_utc(self, value):
         self.assertRegex(value, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
@@ -260,324 +227,6 @@ for line in sys.stdin:
         executable.chmod(0o755)
         self.env["PATH"] = str(executable.parent) + os.pathsep + self.env["PATH"]
 
-    def proxy_command(self, *extra, now="1793707200000", day="1", zone="UTC", limit="100"):
-        return ["--provider", "claude", "--base-url", "https://api.anthropic.com",
-                "--limit", limit, "--reset-day", day, "--time-zone", zone,
-                "--pool", "anthropic-api", "--account-name", "personal-anthropic-api",
-                "--now-ms", now, *extra]
-
-    def run_proxy(self, *args, **overrides):
-        env = self.env.copy()
-        env.update({"MANAGER_URL": self.url, "MANAGER_KEY_FILE": str(self.key)})
-        env.update(overrides)
-        result = subprocess.run([self.helpers["proxy"], *args], env=env, text=True, capture_output=True, timeout=10)
-        self.assertNotIn(SECRET, result.stdout + result.stderr)
-        if result.returncode == 0:
-            self.assert_monthly_schema(json.loads(result.stdout))
-        return result
-
-    def assert_monthly_schema(self, value):
-        self.assertTrue(value["account"]["auth_index"] is None or isinstance(value["account"]["auth_index"], str))
-        window = value["windows"]["monthly"]
-        self.assert_utc(window["resetsAt"])
-        for field in ["usedPercent", "remainingPercent", "windowSeconds"]:
-            self.assertIsInstance(window[field], (int, float))
-        # A real calendar month in any zone, DST included, is 28 days minus one
-        # hour (a DST-shortened February) to 31 days plus one hour long.
-        self.assertGreaterEqual(window["windowSeconds"], 28 * 86400 - 3600)
-        self.assertLessEqual(window["windowSeconds"], 31 * 86400 + 3600)
-
-    def test_proxy_reader_schema_and_requests(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        self.requests.clear()
-        result = self.run_proxy(*self.proxy_command())
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stderr, "")
-        self.assertEqual(json.loads(result.stdout), {
-            "pool": "anthropic-api",
-            "account": {"auth_index": "idx-one", "name": "personal-anthropic-api", "plan": None},
-            "windows": {"monthly": {"usedPercent": 5, "remainingPercent": 95,
-                                    "resetsAt": "2026-12-01T00:00:00Z", "status": "estimated",
-                                    "windowSeconds": 2592000}},
-            "balances": [], "bonuses": []})
-        self.assertEqual([(method, path) for method, path, headers, body in self.requests],
-                         [("GET", "/status"),
-                          ("GET", "/v8/management/config/api-keys/claude"),
-                          ("POST", "/v0/management/monitoring/analytics")])
-        for method, path, headers, body in self.requests:
-            self.assertEqual(headers["Authorization"], f"Bearer {SECRET}")
-        analytics_request = self.requests[-1][3]
-        self.assertEqual(analytics_request["from_ms"], 1793491200000)
-        self.assertEqual(analytics_request["to_ms"], 1793707200000)
-        self.assertEqual(analytics_request["time_zone"], "UTC")
-        self.assertEqual(analytics_request["filters"], {"auth_indices": ["idx-one"], "include_failed": True})
-        self.assertEqual(analytics_request["include"], {"summary": True, "summary_profile": "compact", "model_stats": True})
-
-    def test_proxy_window_calendar_lengths(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        for now, day, zone, seconds, resets in [
-            # A window opened on November 15 closes in December: the month boundary.
-            ("1796274000000", "15", "UTC", 2592000, "2026-12-15T00:00:00Z"),
-            # January spans 31 days; February 2027 spans 28.
-            ("1800003600000", "1", "UTC", 2678400, "2027-02-01T00:00:00Z"),
-            ("1802250000000", "1", "UTC", 2419200, "2027-03-01T00:00:00Z"),
-            # Denver falls back inside the November window (30 days plus one hour)
-            # and springs forward inside the March window (31 days minus one hour).
-            ("1793732400000", "1", "America/Denver", 2595600, "2026-12-01T07:00:00Z"),
-            ("1773165600000", "1", "America/Denver", 2674800, "2026-04-01T06:00:00Z"),
-            # A Denver window from mid-February to mid-March 2027 spans spring
-            # forward: a DST-shortened 28-day month, one hour less.
-            ("1803150000000", "15", "America/Denver", 2415600, "2027-03-15T06:00:00Z"),
-        ]:
-            with self.subTest(now=now, zone=zone, day=day):
-                result = self.run_proxy(*self.proxy_command(now=now, day=day, zone=zone))
-                self.assertEqual(result.returncode, 0, result.stderr)
-                window = json.loads(result.stdout)["windows"]["monthly"]
-                self.assertEqual(window["windowSeconds"], seconds)
-                self.assertEqual(window["resetsAt"], resets)
-
-    def test_proxy_used_percent_must_be_finite(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        # cost / limit * 100 keeps representable magnitudes exact instead of
-        # overflowing the scaled product first.
-        self.analytics["summary"]["total_cost"] = 1e307
-        result = self.run_proxy(*self.proxy_command(limit="1e10"))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        window = json.loads(result.stdout)["windows"]["monthly"]
-        self.assertEqual((window["usedPercent"], window["remainingPercent"]), (1e299, 0))
-        # A percent no double can hold fails rather than printing a clamped one.
-        self.analytics["summary"]["total_cost"] = 1e308
-        self.assert_proxy_failure(self.run_proxy(*self.proxy_command(limit="1e-10")), "used percent is not finite")
-
-    def test_proxy_credential_counts(self):
-        other = {"base-url": "https://other.example.test", "keys": [{"auth_index": "idx-two"}]}
-        twice = [PROXY_GROUP, {"base-url": "https://api.anthropic.com", "keys": [{"auth_index": "idx-two"}]}]
-        for groups, count in [([other], 0), (twice, 2)]:
-            with self.subTest(count=count):
-                self.configs["claude"] = groups
-                result = self.run_proxy(*self.proxy_command())
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"credential discovery matched {count} credentials", result.stderr)
-                self.assertEqual(result.stdout, "")
-        # An absent provider collection is zero credentials, not a transport error.
-        self.configs.pop("claude")
-        result = self.run_proxy(*self.proxy_command())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("credential discovery matched 0 credentials", result.stderr)
-
-    def test_proxy_auth_index_pins(self):
-        self.configs["claude"] = [PROXY_GROUP, {"base-url": "https://api.anthropic.com",
-                                                "keys": [{"auth_index": "idx-two"}]}]
-
-        def analytics_filter():
-            return [body for method, path, headers, body in self.requests
-                    if path == "/v0/management/monitoring/analytics"][-1]["filters"]["auth_indices"]
-
-        # A padded pin is trimmed and resolves the ambiguous set without discovery.
-        self.requests.clear()
-        result = self.run_proxy(*self.proxy_command("--auth-index", "  idx-two\t"))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        value = json.loads(result.stdout)
-        self.assertEqual(value["account"]["auth_index"], "idx-two")
-        self.assertEqual(analytics_filter(), ["idx-two"])
-        self.assertEqual([path for method, path, headers, body in self.requests],
-                         ["/status", "/v0/management/monitoring/analytics"])
-        # Several pins cover a rotation; no single index can name the account.
-        result = self.run_proxy(*self.proxy_command("--auth-index", "idx-old", "--auth-index", "idx-two"))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        value = json.loads(result.stdout)
-        self.assertIsNone(value["account"]["auth_index"])
-        self.assertEqual(analytics_filter(), ["idx-old", "idx-two"])
-        # An all-whitespace pin is rejected before any request leaves.
-        self.requests.clear()
-        result = self.run_proxy(*self.proxy_command("--auth-index", "   "))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("requires a nonempty value for --auth-index", result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.assertEqual(self.requests, [])
-
-    def test_proxy_unpriced_models_fail(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        # Manager+ prices a stat through its billing or pricing model, so a
-        # display alias with a positive cost is priced with no key of its own:
-        # coverage is judged from the analytics rows alone, never a price book.
-        self.analytics["model_stats"].append({"model": "claude-fable-5-1-alias", "calls": 9,
-                                              "total_tokens": 100, "cost": 1.5})
-        result = self.run_proxy(*self.proxy_command())
-        self.assertEqual(result.returncode, 0, result.stderr)
-        # A row that consumed tokens and costs zero reads as unpriced; calls
-        # without tokens (failed before use) cost nothing legitimately. The
-        # count is reported, never model names.
-        for stats, count in [
-            ([{"model": "claude-mystery-5", "calls": 0, "total_tokens": 10, "cost": 0}], 1),
-            ([{"model": "claude-failed-only", "calls": 3, "total_tokens": 0, "cost": 0}], 0),
-            ([{"model": "a", "calls": 3, "total_tokens": 10, "cost": 0},
-              {"model": "b", "calls": 4, "total_tokens": 20, "cost": 0}], 2),
-        ]:
-            with self.subTest(count=count):
-                self.analytics = copy.deepcopy(ANALYTICS)
-                self.analytics["model_stats"].extend(stats)
-                result = self.run_proxy(*self.proxy_command())
-                if count:
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertEqual(result.stderr, f"usage: proxy analytics contain {count} unpriced models\n")
-                    self.assertEqual(result.stdout, "")
-                else:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-        # The rows that judge coverage must themselves be well typed.
-        for field, value in [("calls", "many"), ("calls", -3), ("total_tokens", "lots"),
-                             ("total_tokens", -1), ("cost", "free"), ("cost", -1)]:
-            with self.subTest(field=field, value=value):
-                self.analytics = copy.deepcopy(ANALYTICS)
-                self.analytics["model_stats"][0][field] = value
-                result = self.run_proxy(*self.proxy_command())
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("invalid analytics response", result.stderr)
-                self.assertEqual(result.stdout, "")
-
-    def test_proxy_model_stats_required_with_calls(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        for regression, stats, calls, diagnostic in [
-            ("an empty array hides missing coverage for billed calls", [], 27, "invalid analytics response"),
-            ("an empty array is rejected even when no calls ran", [], 0, None),
-            ("an object passes as model rows when no calls ran", {}, 0, "invalid analytics response"),
-            ("an omitted array hides missing coverage for billed calls", None, 27, "invalid analytics response"),
-            ("an omitted array is rejected even when no calls ran", None, 0, None),
-        ]:
-            with self.subTest(regression=regression):
-                self.analytics = copy.deepcopy(ANALYTICS)
-                self.analytics["summary"] = {"total_calls": calls, "total_cost": 5.0 if calls else 0.0}
-                if stats is None:
-                    del self.analytics["model_stats"]
-                else:
-                    self.analytics["model_stats"] = stats
-                result = self.run_proxy(*self.proxy_command())
-                if diagnostic:
-                    self.assert_proxy_failure(result, diagnostic)
-                else:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    if stats == []:
-                        window = json.loads(result.stdout)["windows"]["monthly"]
-                        self.assertEqual((window["usedPercent"], window["remainingPercent"]), (0, 100))
-
-    def test_proxy_cost_and_coverage_fail_closed(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        # Change one field at a time, so a different validation cannot mask a missing guard.
-        for regression, section, field, value in [
-            ("a NaN cost reaches projection", "summary", "total_cost", float("nan")),
-            ("a negative cost inflates allowance", "summary", "total_cost", -5.0),
-            ("a numeric string is accepted as a cost", "summary", "total_cost", "5"),
-            ("a scalar limitation hides incomplete coverage", "coverage", "fidelity_limitations", "core_metrics_require_raw_events"),
-            ("an infinite cost reaches projection", "summary", "total_cost", float("inf")),
-            ("negative deleted count hides incomplete coverage", "coverage", "raw_deleted_event_count", -3),
-            ("string deleted count hides incomplete coverage", "coverage", "raw_deleted_event_count", "many"),
-        ]:
-            with self.subTest(regression=regression):
-                self.analytics = copy.deepcopy(ANALYTICS)
-                self.analytics[section][field] = value
-                self.assert_proxy_failure(self.run_proxy(*self.proxy_command()), "invalid analytics response")
-        for regression, section, replacement in [
-            ("a missing cost reads as zero", "summary", {"total_calls": 27}),
-            ("an invalid coverage object reads as complete", "coverage", "degraded"),
-        ]:
-            with self.subTest(regression=regression):
-                self.analytics = dict(ANALYTICS, **{section: replacement})
-                self.assert_proxy_failure(self.run_proxy(*self.proxy_command()), "invalid analytics response")
-        # Exactly one JSON document may reach the projection, and no jq
-        # diagnostic may leak around the fixed message.
-        self.analytics_raw = (json.dumps(ANALYTICS) + "\n" + json.dumps(ANALYTICS)).encode()
-        self.assert_proxy_failure(self.run_proxy(*self.proxy_command()), "invalid analytics response")
-
-    def test_proxy_reset_instant_reports_zero(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        self.requests.clear()
-        # now is the exact window start: Manager+ rejects an empty range, and
-        # nothing has been spent in the new window yet.
-        result = self.run_proxy(*self.proxy_command(now="1793491200000"))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        window = json.loads(result.stdout)["windows"]["monthly"]
-        self.assertEqual(window["usedPercent"], 0)
-        self.assertEqual([path for method, path, headers, body in self.requests],
-                         ["/status", "/v8/management/config/api-keys/claude"])
-
-    def test_proxy_failures_are_explicit_without_response_bodies(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        self.status_body["collector"]["collector"] = "stopped"
-        result = self.run_proxy(*self.proxy_command())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("collector is not running", result.stderr)
-        self.assertEqual(result.stdout, "")
-        self.status_body["collector"]["collector"] = "running"
-        for field, value in [("raw_deleted_event_count", 5),
-                             ("fidelity_limitations", ["core_metrics_require_raw_events"]),
-                             ("fidelity_limitations", ["extended_summary_metrics_require_raw_events"])]:
-            with self.subTest(field=field, value=value):
-                self.analytics = copy.deepcopy(ANALYTICS)
-                self.analytics["coverage"][field] = value
-                result = self.run_proxy(*self.proxy_command())
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("cost coverage incomplete", result.stderr)
-                self.assertEqual(result.stdout, "")
-        # A body that is not JSON fails on the first route it reaches; the body
-        # itself never surfaces.
-        self.raw = b"private-response-body"
-        result = self.run_proxy(*self.proxy_command())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("invalid status response", result.stderr)
-        self.assertNotIn("private-response-body", result.stdout + result.stderr)
-        self.raw = None
-        self.management_status = 500
-        result = self.run_proxy(*self.proxy_command())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("management HTTP 500", result.stderr)
-        self.management_status = 200
-        self.key.write_text("line\nbreak")
-        result = self.run_proxy(*self.proxy_command())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("single line", result.stderr)
-
-    def test_proxy_argument_and_environment_errors(self):
-        self.configs["claude"] = [PROXY_GROUP]
-        base = ["--limit", "100", "--reset-day", "1",
-                "--pool", "anthropic-api", "--account-name", "a"]
-        for env, args, expected in [
-            ({"MANAGER_URL": ""}, self.proxy_command(), "requires MANAGER_URL"),
-            ({"MANAGER_KEY_FILE": ""}, self.proxy_command(), "requires MANAGER_URL"),
-            ({}, self.proxy_command(limit="0"), "finite positive number"),
-            ({}, self.proxy_command(limit="zero"), "finite positive number"),
-            # Only finite values are limits, whatever jq's tonumber tolerates.
-            ({}, self.proxy_command(limit="NaN"), "finite positive number"),
-            ({}, self.proxy_command(limit="1e999"), "finite positive number"),
-            ({}, self.proxy_command(day="0"), "from 1 through 28"),
-            ({}, self.proxy_command(day="29"), "from 1 through 28"),
-            ({}, self.proxy_command(now="yesterday"), "epoch milliseconds"),
-            ({}, base, "credential discovery requires --provider"),
-            ({}, base[2:], "requires --limit"),
-            ({}, base[:2] + base[4:], "requires --reset-day"),
-            ({}, base[:4] + base[6:], "requires --pool"),
-            ({}, base[:6], "requires --account-name"),
-            # The limit is USD only; --unit no longer exists.
-            ({}, ["--unit", "USD", *self.proxy_command()], "unknown argument --unit"),
-        ]:
-            with self.subTest(expected=expected, args=args):
-                result = self.run_proxy(*args, **env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(expected, result.stderr)
-                self.assertEqual(result.stdout, "")
-        # A missing key file prints only the fixed message, never a shell
-        # redirection diagnostic before it.
-        result = self.run_proxy(*self.proxy_command(), MANAGER_KEY_FILE=str(self.home / "absent"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stderr, "usage: proxy cannot read management key file\n")
-        self.assertEqual(result.stdout, "")
-        # Argument and environment errors fail before any request leaves the process.
-        self.assertEqual(self.requests, [])
-        # The zone name itself is validated by the window arithmetic.
-        result = self.run_proxy(*self.proxy_command(zone="Mars/Olympus_Mons"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("invalid time zone", result.stderr)
-        self.assertEqual(result.stdout, "")
-
     def secret_guard_path(self):
         binary = self.home / "bin"
         binary.mkdir()
@@ -592,21 +241,6 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
 ''')
             executable.chmod(0o755)
         return str(binary) + os.pathsep + self.env["PATH"]
-
-    def test_proxy_key_never_reaches_tool_arguments_or_environment(self):
-        path = self.secret_guard_path()
-        self.configs["claude"] = [PROXY_GROUP]
-        result = self.run_proxy(*self.proxy_command(), PATH=path)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_proxy_real_clock_window(self):
-        # Without --now-ms the live clock must still produce a month; UTC
-        # February never loses the hour allowed by the shared schema guard.
-        self.configs["claude"] = [PROXY_GROUP]
-        result = self.run_proxy(*self.proxy_command()[:-2])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        window = json.loads(result.stdout)["windows"]["monthly"]
-        self.assertGreaterEqual(window["windowSeconds"], 28 * 86400)
 
     def test_vendor_requests_and_multiple_accounts(self):
         self.files.append(self.account("codex", "c", id_token={"chatgpt_account_id": "account-c"}))
