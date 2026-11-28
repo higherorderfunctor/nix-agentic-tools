@@ -2,13 +2,11 @@
 # cspell:ignore fromdateiso noproxy todateiso
 readonly delegate_usage_claude_url='https://api.anthropic.com/api/oauth/usage'
 readonly delegate_usage_claude_beta='oauth-2025-04-20'
-readonly delegate_usage_opencode_url='https://opencode.ai/zen/go/v1/usage'
 readonly delegate_usage_zhipuai_url='https://api.z.ai/api/monitor/usage/quota/limit'
 # API-key vendors: the upstream hostname and base-URL path prefix that identify
 # their key among CPA's configured credentials, whatever transport carries it.
 declare -rA delegate_usage_api_keys=(
 	[cloudflare]='api.cloudflare.com /client/v4'
-	[opencode]='opencode.ai /inference/go'
 	[zhipuai]='api.z.ai'
 )
 
@@ -34,15 +32,6 @@ usage_project() {
     def duration:
       if . == 604800 then "7d" elif . == 18000 then "5h"
       elif . >= 2419200 and . <= 2678400 then "monthly" else "\(.)s" end;
-    # Subtract one UTC calendar month, clamping the day at month end.
-    def calendar_month:
-      utc | fromdateiso8601 | . as $end
-      | gmtime as $reset
-      | ($reset | .[2] = 1 | .[3] = 0 | .[4] = 0 | .[5] = 0 | mktime) as $start
-      | ($start - 1 | gmtime) as $previous
-      | ($previous | .[2] = ([$reset[2], .[2]] | min)
-          | .[3] = $reset[3] | .[4] = $reset[4] | .[5] = $reset[5] | mktime) as $begin
-      | $end - $begin;
     def named_window($seconds; $scope; $used; $reset; $status):
       {key: (($seconds | duration) + (if $scope == null then "" else ":" + $scope end)),
        value: window($seconds; $used; $reset; $status)};
@@ -100,15 +89,6 @@ usage_project() {
           }
       elif $vendor == "cloudflare" then
         $base + {windows: {daily: window(86400; .percent; .reset; null)}}
-      elif $vendor == "opencode" then
-        .usage as $usage
-        | $base + {windows: (["rolling", "weekly", "monthly"] | map(
-            . as $name | $usage[$name]
-            | if (.status | type) != "string" then error("opencode status") else . end
-            | (.windowSeconds // (if $name == "rolling" then 18000
-                elif $name == "weekly" then 604800 else (.resetsAt | calendar_month) end)) as $seconds
-            | if ($seconds | type) != "number" or ($seconds | isfinite | not) or $seconds <= 0 then error("opencode duration") else . end
-            | named_window($seconds; null; .percent; .resetsAt; .status)) | from_entries)}
       else
         if .code != 200 then error("z.ai envelope") else . end
         | [.data.limits[]? | select(.unit == 3 or .unit == 6)
@@ -229,17 +209,15 @@ except (AttributeError, TypeError, ValueError):
 		else
 			request=$(jq -cn --argjson account "$account" --arg vendor "$vendor" \
 				--arg claude_url "$delegate_usage_claude_url" --arg claude_beta "$delegate_usage_claude_beta" \
-				--arg opencode_url "$delegate_usage_opencode_url" --arg zhipuai_url "$delegate_usage_zhipuai_url" '{
+				--arg zhipuai_url "$delegate_usage_zhipuai_url" '{
       auth_index: $account.auth_index,
       method: "GET",
       url: (if $vendor == "claude" then $claude_url
             elif $vendor == "codex" then "https://chatgpt.com/backend-api/wham/usage"
-            elif $vendor == "opencode" then $opencode_url
             else $zhipuai_url end),
       header: ({Authorization: "Bearer $TOKEN$", "Content-Type": "application/json"} +
         if $vendor == "claude" then {"anthropic-beta": $claude_beta}
         elif $vendor == "zhipuai" then {"Accept-Language": "en-US,en"}
-        elif $vendor == "opencode" then {Accept: "application/json"}
         else {"User-Agent": "codex-tui"} +
           if ($account.id_token.chatgpt_account_id // "") != ""
           then {"Chatgpt-Account-Id": $account.id_token.chatgpt_account_id} else {} end end)
