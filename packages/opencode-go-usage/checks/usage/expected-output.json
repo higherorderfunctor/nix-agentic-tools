@@ -1,0 +1,45 @@
+{
+  "account": { "auth_index": null, "name": null, "plan": null },
+  "accountedSpend": null,
+  "balances": [],
+  "binding": { "endpoint": "https://opencode.ai/", "transport": "direct" },
+  "bonuses": [],
+  "observedAt": "2032-02-28T14:28:00Z",
+  "pool": "opencode",
+  "schemaVersion": 1,
+  "slotStates": {
+    "accountedSpend": { "state": "unsupported" },
+    "credits": { "state": "unsupported" },
+    "grants": { "state": "unsupported" },
+    "resetInventory": { "state": "unsupported" }
+  },
+  "windows": {
+    "120s": {
+      "enforced": null,
+      "remainingPercent": 87.5,
+      "resetsAt": "2032-02-28T14:30:00Z",
+      "state": "observed",
+      "status": "paused",
+      "usedPercent": 12.5,
+      "windowSeconds": 120
+    },
+    "7d": {
+      "enforced": null,
+      "remainingPercent": 0,
+      "resetsAt": "2032-03-04T00:00:00Z",
+      "state": "observed",
+      "status": "rate-limited",
+      "usedPercent": 100,
+      "windowSeconds": 604800
+    },
+    "monthly": {
+      "enforced": null,
+      "remainingPercent": 60,
+      "resetsAt": "2032-03-01T00:00:00Z",
+      "state": "observed",
+      "status": "ok",
+      "usedPercent": 40,
+      "windowSeconds": 2505600
+    }
+  }
+}
