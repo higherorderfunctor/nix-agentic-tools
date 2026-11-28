@@ -1,9 +1,8 @@
-"""Check the stock and creator-only selections on the real release against expectations the patcher does not supply.
+"""Check the stock, creator-only and delegate-routing selections on the real release against expectations the patcher does not supply.
 
-Each selection is patched in process, re-extracted by the real extractor, and compared with the
-original prompts under rules written here: which lines may differ, what must disappear, and how
-much text is removed. The selected edits themselves are never the oracle. Failure messages carry
-no vendor text.
+The real extractor reads the stock bundle, an in-process creator-only patch and the packaged
+delegate-routing selection. This check compares each one against independent expectations.
+The selected edits themselves are never the oracle. Failure messages carry no vendor text.
 Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas> <custom marker>`.
 """
 
@@ -40,6 +39,7 @@ PATH_RULE = (
 )
 # Measured on the pinned release: creator gate-file sites.
 GATE_SITE_COUNT = 4
+WORKTREE_PROHIBITION = " Do not create the worktree yourself."
 
 
 def outside_literals(bundle, facts):
@@ -51,21 +51,10 @@ def outside_literals(bundle, facts):
     return b"".join([*pieces, bundle[cursor:]])
 
 
-assert text[creator].count(gate) == GATE_SITE_COUNT, "the creator no longer names the gate file at the expected sites"
 # Keep all vendor bytes outside the two authored instructions and four example paths.
 stock_rule, = (line for line in text[creator].split("\n") if line.startswith("5. **"))
 stock_sentence = GATE_SENTENCE.replace("workspace-relative path, the one `fileCheck.path` checks,", "absolute path")
 expected_creator = text[creator].replace(gate, relative_gate).replace(stock_rule, PATH_RULE).replace(stock_sentence, GATE_SENTENCE)
-for kas in (stock_kas, patched_kas):
-    for name, body in text.items():
-        shipped = Path(kas, "share/kiro/vendorSteering", f"{name}.txt").read_bytes()
-        assert shipped == body.encode(), f"{kas} does not ship the original {name}"
-SELECTIONS = (
-    ("no tweaks preserve the stock bundle", (), False),
-    ("relative selection leaves vendor worktree guidance alone", ("relativeFileCheckPaths",), True),
-)
-
-
 def check_cli_anchor_drift(root):
     # Use the real prompt facts so each built-in match can fail independently.
     # Mutate the selected literal and its fact together; the other prompts stay stock.
@@ -110,11 +99,23 @@ def check_cli_anchor_drift(root):
                 assert not any(exports.glob("*")), (label, "a rejected selection exported prompt text")
 
 
+assert text[creator].count(gate) == GATE_SITE_COUNT, "the creator no longer names the gate file at the expected sites"
+for kas in (stock_kas, patched_kas):
+    for name, body in text.items():
+        shipped = Path(kas, "share/kiro/vendorSteering", f"{name}.txt").read_bytes()
+        assert shipped == body.encode(), f"{kas} does not ship the original {name}"
+assert text[orchestration].count(WORKTREE_PROHIBITION) == 1, "expected exactly one worktree prohibition in the stock prompt"
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "server.js"
-    for label, names, rewrite in SELECTIONS:
-        result, errors = patcher.patch(stock, original, [edit for name in names for edit in patcher.TWEAKS[name]])
-        assert not errors, errors
+    unedited, errors = patcher.patch(stock, original, [])
+    assert not errors, errors
+    creator_only, errors = patcher.patch(stock, original, patcher.TWEAKS["relativeFileCheckPaths"])
+    assert not errors, errors
+    for label, result in (
+        ("stock", unedited),
+        ("creator-only", creator_only),
+        ("delegate-routing", Path(patched_kas, server).read_bytes()),
+    ):
         path.write_bytes(result)
         syntax = subprocess.run(["node", "--check", str(path)], capture_output=True)
         assert syntax.returncode == 0, f"{label}: node --check exited {syntax.returncode}"
@@ -122,18 +123,15 @@ with tempfile.TemporaryDirectory() as tmp:
         now = {name: fact.text for name, fact in facts.items()}
         assert outside_literals(result, facts) == outside_literals(stock, original), f"{label}: bytes outside the prompts changed"
         assert now[planner] == text[planner], f"{label}: the planner changed"
-        if rewrite:
+        if label != "stock":
             assert now[creator] == expected_creator, f"{label}: creator rewrite has extra, missing or changed text"
         else:
             assert now[creator] == text[creator], f"{label}: the creator changed"
-        assert now[orchestration] == text[orchestration], f"{label}: the orchestration changed"
-        assert (result == stock) == (not names), f"{label}: stock bytes must stay identical only with no tweaks"
-        if rewrite:
-            # In the installed literal the authored line follows the orchestration heading.
-            leaf = facts[orchestration]
-            heading, rest = leaf.text.split("\n", 1)
-            literal = json.dumps(heading + "\n" + marker + "\n" + rest).encode()
-            expected = result[:leaf.start] + literal + result[leaf.end:]
-            assert Path(patched_kas, server).read_bytes() == expected, "packaged tweaks lost the authored orchestration edit or changed other bytes"
+        expected = text[orchestration]
+        if label == "delegate-routing":
+            heading, body = expected.replace(WORKTREE_PROHIBITION, "", 1).split("\n", 1)
+            expected = heading + "\n" + marker + "\n" + body
+        assert now[orchestration] == expected, f"{label}: orchestration does not match the expected edit"
+        assert (result == stock) == (label == "stock"), f"{label}: stock bytes must stay identical only with no edits"
     check_cli_anchor_drift(Path(tmp))
-print("PASS: stock and creator-only selections match independent expectations; real patched package matches")
+print("PASS: stock, creator-only and delegate-routing selections match independent expectations")

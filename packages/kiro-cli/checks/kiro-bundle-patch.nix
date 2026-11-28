@@ -1,21 +1,47 @@
-{pkgs, ...}: let
+{
+  harness,
+  pkgs,
+  ...
+}: let
   package = pkgs.ai.kiro-cli;
   heading = "# Workflow Orchestration";
   marker = "[authored package check]";
-  promptPatches = {
+  replace = ["relativeFileCheckPaths"];
+  # Read the routing module's production edit, not a fixture copy.
+  routed =
+    (harness.evalHm {
+      ai.kiro.cli = {
+        enable = true;
+        inherit package;
+        workflows.enable = true;
+      };
+      ai.programs.delegate-routing = {
+        enable = true;
+        runtimes.kiro.models = [{vendors = ["anthropic"];}];
+      };
+    }).config.ai.kiro.cli;
+  routingEdit = routed.prompts.allowWorktreeCreation;
+  routedKas =
+    (package.withBundlePatches {
+      inherit replace;
+      prompts.heading = {
+        target = "workflow.orchestration";
+        match = heading;
+        replace = heading + "\n" + marker;
+      };
+      prompts.allowWorktreeCreation = assert routingEdit.enable; removeAttrs routingEdit ["enable"];
+    }).kas;
+  # Per-session prompt fill and session roots together, so both runtime
+  # modules and their imports land in one server.
+  patched = package.withBundlePatches {
+    inherit replace;
     prompts.heading = {
       target = "workflow.orchestration";
       match = heading;
-      replace = heading + "\n" + marker;
+      replace = "${marker} {{repo}}";
     };
-    replace = ["relativeFileCheckPaths"];
+    sessionRoots = true;
   };
-  tweaked = package.withBundlePatches promptPatches;
-  patched = package.withBundlePatches (promptPatches
-    // {
-      prompts.heading = promptPatches.prompts.heading // {replace = "${marker} {{repo}}";};
-      sessionRoots = true;
-    });
   wrap = package:
     (import ../lib/wrapPackage.nix {
       inherit pkgs;
@@ -118,8 +144,8 @@ in {
         shopt -s inherit_errexit 2>/dev/null || :
         ${extractPrompts} ${server package.kas} > stock-leaves.json
         python3 ${./kas-vendor-patches.py} ${../lib/kiro-bundle-patch.py} ${server package.kas} stock-leaves.json \
-          ${extractPrompts} ${package.kas} ${tweaked.kas} ${pkgs.lib.escapeShellArg marker}
-        python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server tweaked.kas}
+          ${extractPrompts} ${package.kas} ${routedKas} ${pkgs.lib.escapeShellArg marker}
+        python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server routedKas}
         touch "$out"
       '';
   };

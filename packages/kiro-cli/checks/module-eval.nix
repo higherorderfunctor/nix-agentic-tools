@@ -1204,6 +1204,9 @@ in {
       in {
         "a custom selection forks the stock wrapper" = soleFork (drv {inherit prompts;}) (drv {});
         "a custom selection matches the explicit package manifest" = soleSame (drv {inherit prompts;}) (drv {package = patched;});
+        "a disabled entry does not warn with a null package" = warnings {heading.enable = false;} == [];
+        "a disabled entry does not affect an active entry" = soleSame (drv {prompts = prompts // {skip.enable = false;};}) (drv {inherit prompts;});
+        "a selection with only a disabled entry keeps the stock wrapper" = soleSame (drv {prompts.heading.enable = false;}) (drv {});
         "an empty match is refused" = rejects (entry "" // {match = "";});
         "an empty replacement matches explicit package deletion" = soleSame (drv {prompts.x = entry "";}) (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts.x = entry "";};});
         "an empty selection does not warn with a null package" = warnings {prompts = {};} == [];

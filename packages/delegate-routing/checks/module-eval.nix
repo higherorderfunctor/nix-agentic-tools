@@ -7,6 +7,7 @@
   ...
 }: let
   inherit (harness) checkRows evalDevenv evalHm mkTest rejectsChange setEnable;
+  inherit (import ../../kiro-cli/checks/helpers.nix {inherit lib pkgs harness;}) kiroWrappedDrvs soleSame;
   runtimes = ["claude" "codex" "kimchi" "kiro"];
   nonClaudeRuntimes = lib.remove "claude" runtimes;
   shipped.ai = {
@@ -1480,7 +1481,8 @@
       enabledSkill = readSkill enabled "kiro";
       edit = result: result.config.ai.kiro.cli.prompts.allowWorktreeCreation or null;
       expectedEdit = {
-        match = "Do not create the worktree yourself.";
+        enable = true;
+        match = " Do not create the worktree yourself.";
         replace = "";
         target = "workflow.orchestration";
       };
@@ -1489,6 +1491,13 @@
       tweaksOn = result: relativePaths result && edit result == expectedEdit;
       tweaksOff = result: !relativePaths result && result.config.ai.kiro.cli.prompts == {};
       workflowChange = config: change (lib.recursiveUpdate {ai.kiro.cli.workflows.enable = true;} config);
+      skipEdit.prompts.allowWorktreeCreation.enable = false;
+      cliWrapper = result:
+        kiroWrappedDrvs (
+          if name == "hm"
+          then result.config.home.packages
+          else result.config.packages
+        );
       hidden = config: !(lib.hasInfix "`run_workflow`" (readSkill (workflowChange config) "kiro"));
     in
       tweaksOff result
@@ -1515,8 +1524,16 @@
           manualExternalDelegates = [];
         };
       })
-      && harness.checkRows "delegate-routing ${name} workflow prompt" {
+      && checkRows "delegate-routing ${name} workflow prompt" {
         "a consumer can override the routing edit replacement" = edit (workflowChange {ai.kiro.cli.prompts.allowWorktreeCreation.replace = "Keep the existing worktree.";}) == expectedEdit // {replace = "Keep the existing worktree.";};
+        "a disabled routing edit matches an absent edit" =
+          soleSame
+          (cliWrapper (workflowChange {ai.kiro.cli = skipEdit;}))
+          (cliWrapper (workflowChange {ai.kiro.cli.prompts = lib.mkForce {};}));
+        "disabling both edits keeps the stock wrapper" =
+          soleSame
+          (cliWrapper (workflowChange {ai.kiro.cli = skipEdit // {tweaks.relativeFileCheckPaths = false;};}))
+          (cliWrapper result);
         "turning off relative paths leaves the routing edit on" = !relativePaths creatorDisabled && edit creatorDisabled == expectedEdit;
       }
       && !(lib.hasInfix "`run_workflow`" (readSkill (change {ai.programs.delegate-routing.runtimes.kiro.techniques.run_workflow.enable = true;}) "kiro"))
