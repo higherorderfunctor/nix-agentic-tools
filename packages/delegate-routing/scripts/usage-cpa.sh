@@ -7,7 +7,6 @@ readonly delegate_usage_zhipuai_url='https://api.z.ai/api/monitor/usage/quota/li
 # API-key vendors: the upstream hostname and base-URL path prefix that identify
 # their key among CPA's configured credentials, whatever transport carries it.
 declare -rA delegate_usage_api_keys=(
-	[cloudflare]='api.cloudflare.com /client/v4'
 	[opencode]='opencode.ai /inference/go'
 	[zhipuai]='api.z.ai'
 )
@@ -98,8 +97,6 @@ usage_project() {
             bonuses: (try (($resets // $reset) | bonuses($reset.available_count // $reset.availableCount))
               catch (null | bonuses($reset.available_count // $reset.availableCount)))
           }
-      elif $vendor == "cloudflare" then
-        $base + {windows: {daily: window(86400; .percent; .reset; null)}}
       elif $vendor == "opencode" then
         .usage as $usage
         | $base + {windows: (["rolling", "weekly", "monthly"] | map(
@@ -179,10 +176,8 @@ usage_cpa() {
 	elif [[ -n ${delegate_usage_api_keys[$vendor]-} ]]; then
 		# These responses contain upstream keys. Project them in memory only.
 		local configs='' surface host prefix
-		local -a surfaces=(claude codex openai-compatibility)
-		if [[ $vendor == cloudflare ]]; then surfaces+=(passthrough); fi
 		read -r host prefix <<<"${delegate_usage_api_keys[$vendor]}"
-		for surface in "${surfaces[@]}"; do
+		for surface in claude codex openai-compatibility; do
 			configs+=$(usage_cpa_request GET "config/api-keys/$surface" "" v8/management) || exit 1
 			configs+=$'\n'
 		done

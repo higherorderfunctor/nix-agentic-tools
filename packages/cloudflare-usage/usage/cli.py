@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
+import math
 import os
 from pathlib import Path
 import sys
@@ -13,6 +14,7 @@ from pydantic import HttpUrl
 
 from .reader import API_BASE, DailyAllowance, read_usage
 
+REQUEST_SECONDS = 75
 SURFACES = ("claude", "codex", "openai-compatibility", "passthrough")
 
 
@@ -37,7 +39,7 @@ def runtime_proxy(route: str, env: Mapping[str, str]) -> CpaBinding:
     if not (endpoint and key):
         raise RequestFailure("requires both URL and management-key file in the matching runtime pair")
     return CpaBinding(endpoint=HttpUrl(endpoint), managementKeyFile=key,
-                      pin=env.get("CLOUDFLARE_AUTH_INDEX") or None, policy=HttpPolicy(timeout=75))
+                      pin=env.get("CLOUDFLARE_AUTH_INDEX") or None, policy=HttpPolicy(timeout=REQUEST_SECONDS))
 
 
 def main(args: Sequence[str], env: Mapping[str, str], clock: Callable[[], datetime]) -> int:
@@ -45,18 +47,21 @@ def main(args: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
     try:
         if len(args) != 1 or args[0] not in ("claude", "codex"):
             raise RequestFailure("expected route claude or codex")
+        observed_at = clock()
         allowance = configured_allowance(env)
         config = runtime_proxy(args[0], env)
         binding = Binding(endpoint=config.endpoint, transport="cpa")
         if allowance.account_id.casefold() in str(binding.endpoint).casefold():
             raise RequestFailure("private account ID in public endpoint")
-        instance = config.instance(reader_deadline(env))
+        deadline = reader_deadline(env)
+        # Standalone runs have no overall deadline, but each request still has a wall-clock budget.
+        instance = config.instance(math.inf if deadline is None else deadline)
         selected = instance.bind(API_BASE, pin=config.pin, surfaces=None if config.pin else SURFACES)
         if isinstance(selected, UnknownBinding):
             raise RequestFailure(f"cloudflare requires exactly one distinct key with an auth index on {API_BASE.host}{API_BASE.path}")
         if allowance.account_id.casefold() in selected.auth_index.casefold():
             raise RequestFailure("private account ID in credential attribution")
-        result = read_usage(selected, binding, selected.auth_index, allowance, clock())
+        result = read_usage(selected, binding, selected.auth_index, allowance, observed_at)
     except (OSError, ValueError, RequestFailure) as error:
         reason = str(error) if isinstance(error, RequestFailure) else "invalid cloudflare proxy configuration or response"
         print(f"usage: {reason}", file=sys.stderr)
