@@ -1,0 +1,13 @@
+{
+  "status": {
+    "collector": { "collector": "running" },
+    "service": "cpa-manager-plus"
+  },
+  "analytics": {
+    "model_stats": [
+      { "calls": 3, "cost": 5, "model": "fixture-priced", "total_tokens": 10 },
+      { "calls": 1, "cost": 0, "model": "fixture-no-tokens", "total_tokens": 0 }
+    ],
+    "summary": { "total_calls": 4, "total_cost": 5 }
+  }
+}
