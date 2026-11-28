@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{message, request, start, wait_for_listener_release};
+use common::{closed_loopback_address, message, request, start, wait_for_listener_release};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -143,11 +143,9 @@ async fn malformed_targets_are_rejected_without_connecting() {
 
 #[tokio::test]
 async fn unavailable_target_returns_bad_gateway_and_keeps_http_usable() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    drop(listener);
     let server = start().await;
     let mut socket = server.client().await;
+    let address = closed_loopback_address().await;
     let reply = request(&mut socket, "CONNECT", &address.to_string()).await;
     assert!(reply.starts_with("HTTP/1.1 502 "), "{reply}");
     assert!(

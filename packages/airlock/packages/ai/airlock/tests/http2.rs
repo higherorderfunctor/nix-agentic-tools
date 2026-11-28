@@ -2,9 +2,9 @@ mod common;
 
 use std::{future::poll_fn, net::SocketAddr, time::Duration};
 
-use common::{request, start, wait_for_listener_release};
+use common::{closed_loopback_address, request, start, wait_for_listener_release};
 use h2::{RecvStream, SendStream, client::SendRequest};
-use hyper::{Request, StatusCode, Version, body::Bytes};
+use hyper::{Request, Response, StatusCode, Version, body::Bytes};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -47,12 +47,20 @@ impl Client {
         sender.send_request(request, false).unwrap()
     }
 
-    async fn tunnel(&self, target: SocketAddr) -> (SendStream<Bytes>, RecvStream) {
+    async fn request_tunnel(
+        &self,
+        target: SocketAddr,
+    ) -> (SendStream<Bytes>, Response<RecvStream>) {
         let (response, send) = self.open_tunnel(target).await;
         let response = timeout(Duration::from_secs(2), response)
             .await
             .unwrap()
             .unwrap();
+        (send, response)
+    }
+
+    async fn tunnel(&self, target: SocketAddr) -> (SendStream<Bytes>, RecvStream) {
+        let (send, response) = self.request_tunnel(target).await;
         assert_eq!(response.status(), StatusCode::OK);
         (send, response.into_body())
     }
@@ -101,6 +109,21 @@ async fn http1_and_prior_knowledge_http2_share_one_listener() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(read_all(&mut response.into_body()).await, b"ok\n");
+    drop(client);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn refused_connect_ends_with_a_bad_gateway_reply() {
+    let server = start().await;
+    let client = Client::connect(server.address).await;
+    let target = closed_loopback_address().await;
+    let (_send, response) = client.request_tunnel(target).await;
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    let body = timeout(Duration::from_secs(2), read_all(&mut response.into_body()))
+        .await
+        .expect("refused CONNECT stream must end");
+    assert_eq!(body, b"upstream connection failed\n");
     drop(client);
     server.stop().await;
 }
