@@ -30,7 +30,9 @@ def routed_usage(route: str, env: Mapping[str, str], clock: Callable[[], datetim
             raise RequestFailure("incomplete z.ai proxy configuration")
         base = VENDOR
         config = CpaBinding(endpoint=HttpUrl(manager), managementKeyFile=manager_key)
-        selected = config.instance(deadline).bind(base, surfaces=("claude", "codex", "openai-compatibility"))
+        selected = config.instance(deadline, bound_standalone_calls=True).bind(
+            base, surfaces=("claude", "codex", "openai-compatibility")
+        )
         if isinstance(selected, UnknownBinding):
             raise RequestFailure("z.ai proxy requires one matching key")
         transport = selected
@@ -44,7 +46,7 @@ def routed_usage(route: str, env: Mapping[str, str], clock: Callable[[], datetim
         if not key or "\n" in key or "\r" in key:
             raise RequestFailure("invalid z.ai key file")
         base = HttpUrl(env.get("ZAI_API_BASE") or str(VENDOR))
-        transport = DirectHttp(base, SecretStr(key), deadline=deadline)
+        transport = DirectHttp(base, SecretStr(key), deadline=deadline, bound_standalone_calls=True)
         binding = Binding(endpoint=base, transport="direct")
     return read_usage(transport, binding, Account(auth_index=index, name=index, plan=None), base, clock)
 
