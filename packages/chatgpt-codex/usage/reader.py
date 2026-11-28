@@ -11,6 +11,9 @@ from credential_usage.transport import FrozenModel, HttpRequest, RequestFailure,
 from pydantic import BeforeValidator, Field, HttpUrl, ValidationError, ValidatorFunctionWrapHandler, WrapValidator, model_validator
 
 
+VENDOR = HttpUrl("https://chatgpt.com")
+
+
 def whole_number(value: object) -> object:
     """Normalize whole JSON numbers before strict integer validation; leave other types alone."""
     return int(value) if isinstance(value, float) and value.is_integer() else value
@@ -152,13 +155,14 @@ UnknownInventory = Literal["codex-reset-applicability-unknown", "codex-reset-det
 
 def selected_expiries(summary: ResetSummary | None, details: str | None, now: datetime) -> list[datetime] | UnknownInventory:
     """Select one expiry per applicable reset, or explain why inventory cannot be verified."""
-    if details is None:
-        rows = summary.credits if summary else None
-    else:
+    rows = summary.credits if summary else None
+    if details is not None:
         try:
             rows = ResetDetails.model_validate_json(details).credits
-        except ValidationError:
-            rows = None
+        except ValidationError as error:
+            # An array supersedes embedded inventory even when its lots are invalid.
+            if any(len(issue["loc"]) > 1 for issue in error.errors(include_input=False)):
+                return "codex-reset-details-unavailable"
     if rows is None:
         return "codex-reset-details-unavailable"
     if summary is None or (count := summary.applicable_available_count) is None:
@@ -220,9 +224,9 @@ def project_wham(body: str, details: str | None, now: datetime) -> Measurement:
     )
 
 
-def project_app(body: str) -> Measurement:
+def project_app(usage: AppUsage) -> Measurement:
     """Project the app-server result without turning its summary into reset inventory."""
-    limits = AppUsage.model_validate_json(body).rateLimits
+    limits = usage.rateLimits
     wallet = limits.credits
     return Measurement(
         plan=None,
@@ -241,7 +245,7 @@ def read_wham(transport: Transport, account_id: str | None, clock: Callable[[], 
 
     def body(resource: str) -> str:
         """Send both WHAM GETs with the account headers selected by the caller."""
-        url = HttpUrl(f"https://chatgpt.com/backend-api/wham/{resource}")
+        url = HttpUrl(f"{VENDOR}backend-api/wham/{resource}")
         return transport.request(HttpRequest(method="GET", url=url, headers=headers)).body
 
     usage = body("usage")
