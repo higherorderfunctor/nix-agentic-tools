@@ -461,7 +461,26 @@ try {
 
   const duplicate = entries[`${orchestration}-literal`].match;
   const boundary = stock.indexOf(duplicate);
+  const creator = facts["agents.workflow.creator"].text;
+  const afterBraces = creator.indexOf("{{") + 2;
   const refused = [
+    [
+      "delimiter change across an original session match and a literal sibling without a root",
+      {
+        x: {
+          target: "agents.workflow.creator",
+          match: creator.slice(afterBraces - 24, afterBraces),
+          replace: "{{repo}}",
+        },
+        sibling: {
+          target: "agents.workflow.creator",
+          match: creator.slice(afterBraces, afterBraces + 24),
+          replace: "=<% %>=}}",
+        },
+      },
+      "prompts.x",
+      "Mustache delimiters",
+    ],
     [
       "delimiter change assembled across adjacent literal and session edits",
       {

@@ -269,9 +269,10 @@ def session_refusals(leaf, selections, text):
             errors.append(f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} replacement must select text that appears once in what Kiro reads of {leaf} (an agent's trimmed body, after the other edits)")
         else:
             spans.append((starts[0], starts[0] + len(selected), edit.replace))
+    filled = body
     for start, end, replacement in sorted(spans, reverse=True):
-        body = body[:start] + replacement + body[end:]
-    if SET_DELIMITERS.search(body):
+        filled = filled[:start] + replacement + filled[end:]
+    if SET_DELIMITERS.search(body) or SET_DELIMITERS.search(filled):
         errors.extend(f"{edit.id}: a {{{{primary}}}} or {{{{repo}}}} entry cannot share its reader text with a change to Mustache delimiters ({{{{=)" for edit, _ in selections)
     return errors
 

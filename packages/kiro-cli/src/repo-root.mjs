@@ -27,7 +27,8 @@ async function revParse(directory, ...args) {
 // and from any linked worktree. Input: a directory. Output: `{ primary, repo }`
 // or undefined when the directory is not inside one ordinary repository:
 // non-git directories, bare repositories, separate Git directories and
-// submodules have no primary checkout to name. Callers: `session-prompts.mjs`.
+// submodules have no primary checkout to name. A newline in a checkout path
+// throws "checkout path contains a newline". Caller: `session-prompts.mjs`.
 export async function repoRoot(cwd) {
   try {
     const [common, gitDir, top, unexpectedLine] = await revParse(
