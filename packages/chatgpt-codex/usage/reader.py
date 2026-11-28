@@ -4,9 +4,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import re
-from typing import Annotated, Literal, cast
+from typing import Annotated, cast
 
-from credential_usage.envelope import CreditLot, InvalidWindow, ObservedWindow, Percent, Quantity, Window
+from credential_usage.envelope import CreditLot, InvalidWindow, ObservedWindow, Percent, Quantity, SlotReason, Window
 from credential_usage.transport import FrozenModel, HttpRequest, RequestFailure, Transport
 from pydantic import BeforeValidator, Field, HttpUrl, ValidationError, ValidatorFunctionWrapHandler, WrapValidator, model_validator
 
@@ -151,10 +151,7 @@ class WhamUsage(FrozenModel):
     rate_limit_reset_credits: OptionalFact[ResetSummary] = None
 
 
-UnknownInventory = Literal["codex-reset-applicability-unknown", "codex-reset-details-unavailable", "codex-reset-eligibility-unknown"]
-
-
-def selected_expiries(summary: ResetSummary | None, details: str | None, now: datetime) -> list[datetime] | UnknownInventory:
+def selected_expiries(summary: ResetSummary | None, details: str | None, now: datetime) -> list[datetime] | SlotReason:
     """Select one expiry per applicable reset, or explain why inventory cannot be verified."""
     rows = summary.credits if summary else None
     if details is not None:
@@ -163,17 +160,17 @@ def selected_expiries(summary: ResetSummary | None, details: str | None, now: da
         except ValidationError as error:
             # An array supersedes embedded inventory even when its lots are invalid.
             if any(len(issue["loc"]) > 1 for issue in error.errors(include_input=False)):
-                return "codex-reset-details-unavailable"
+                return "reset-details-unavailable"
     if rows is None:
-        return "codex-reset-details-unavailable"
+        return "reset-details-unavailable"
     if summary is None or (count := summary.applicable_available_count) is None:
-        return "codex-reset-applicability-unknown"
+        return "reset-applicability-unknown"
     if count == 0:
         return []
     if any(row.status is None or (row.status == "available" and row.is_supported_by_plan is None) for row in rows):
-        return "codex-reset-eligibility-unknown"
+        return "reset-eligibility-unknown"
     eligible = sorted(row.expiry for row in rows if row.status == "available" and row.is_supported_by_plan and row.expiry > (now, ""))
-    return [expiry for expiry, _ in eligible[:count]] if len(eligible) >= count else "codex-reset-eligibility-unknown"
+    return [expiry for expiry, _ in eligible[:count]] if len(eligible) >= count else "reset-eligibility-unknown"
 
 
 def windows(meters: Iterable[tuple[int, float, datetime | None]]) -> dict[str, Window]:
@@ -204,12 +201,12 @@ def balances(has_credits: bool, amount: float | None) -> list[CreditLot] | None:
 
 @dataclass(frozen=True)
 class Measurement:
-    """Keep anonymous reset expiries separate until the envelope can represent them."""
+    """Carry the measured allowance and reset inventory to the envelope."""
 
     plan: str | None
     windows: dict[str, Window]
     balances: list[CreditLot] | None
-    resets: list[datetime] | UnknownInventory
+    resets: list[datetime] | SlotReason
 
 
 def project_wham(body: str, details: str | None, now: datetime) -> Measurement:
@@ -234,7 +231,7 @@ def project_app(usage: AppUsage) -> Measurement:
         windows=windows((w.windowDurationMins * 60, w.usedPercent, w.resetsAt)
                         for w in (limits.primary, limits.secondary) if w is not None),
         balances=balances(wallet.hasCredits, wallet.balance) if wallet else None,
-        resets="codex-reset-details-unavailable",
+        resets="reset-details-unavailable",
     )
 
 

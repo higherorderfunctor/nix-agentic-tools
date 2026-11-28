@@ -11,7 +11,7 @@ from threading import Timer
 import time
 
 from cliproxyapi.usage.transport import CpaBinding, UnknownBinding
-from credential_usage.envelope import Account, Binding, Envelope, Observed, SlotStates, Unknown, Unsupported
+from credential_usage.envelope import Account, AnonymousResetLot, Binding, Envelope, Observed, SlotStates, Unknown, Unsupported
 from credential_usage.transport import DEADLINE_MARGIN, FrozenModel, RequestFailure, reader_deadline
 from pydantic import HttpUrl, JsonValue
 
@@ -106,19 +106,22 @@ def observation(env: Mapping[str, str], clock: Callable[[], datetime]) -> Envelo
         measured = local_usage(env, deadline)
         binding = Binding(transport="direct", endpoint=VENDOR)
     else:
-        selected = proxy.instance(deadline).bind(VENDOR, provider="codex", pin=proxy.pin)
+        selected = proxy.instance(deadline, bound_standalone_calls=True).bind(VENDOR, provider="codex", pin=proxy.pin)
         if isinstance(selected, UnknownBinding):
             raise RequestFailure(selected.value)
         index = selected.auth_index
-        measured = read_wham(selected, None, clock)
+        measured = read_wham(selected, selected.account_id, clock)
         binding = Binding(transport="cpa", endpoint=proxy.endpoint)
     observed, unsupported = Observed(state="observed"), Unsupported(state="unsupported")
-    # WHAM provides anonymous resets; the envelope requires a handle for every lot.
+    resets = measured.resets
     return Envelope(schemaVersion=1, pool="codex", account=Account(auth_index=index, name=None, plan=measured.plan),
                     binding=binding, observedAt=clock(), windows=measured.windows, accountedSpend=None,
-                    balances=measured.balances or [], bonuses=[], slotStates=SlotStates(
+                    balances=measured.balances or [], bonuses=[
+                        AnonymousResetLot(kind="anonymous-reset", expiresAt=expiry, quantity=1)
+                        for expiry in resets
+                    ] if isinstance(resets, list) else [], slotStates=SlotStates(
                         accountedSpend=unsupported, credits=observed if measured.balances is not None else Unknown(state="unknown", reason="prepaid-unavailable"),
-                        grants=unsupported, resetInventory=observed if measured.resets == [] else unsupported))
+                        grants=unsupported, resetInventory=Unknown(state="unknown", reason=resets) if isinstance(resets, str) else observed))
 
 
 def main(env: Mapping[str, str], clock: Callable[[], datetime]) -> int:
