@@ -1,0 +1,14 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "accountTag": "0123456789abcdef0123456789abcdef",
+          "aiInferenceAdaptiveGroups": [
+            { "sum": { "totalNeurons": 25 }, "count": 2 }
+          ]
+        }
+      ]
+    }
+  }
+}
