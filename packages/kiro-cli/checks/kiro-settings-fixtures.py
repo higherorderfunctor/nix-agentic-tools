@@ -82,6 +82,11 @@ with tempfile.TemporaryDirectory(prefix="kiro-settings-fixtures-") as tmp:
         "property keys do not read the merge binding": "const o={merge:1};",
     }
     accepted = {
+        "CommonJS wrapper body is the module scope": (
+            "(function(exports, require, module, __filename, __dirname){"
+            + bundle(merge=explicit_path + composer)
+            + "})"
+        ),
         # 3.6.2 supports both the default workspace path and an explicit one.
         "defaulted path forwarded to the reader is not an unsupported parameter": bundle(
             merge=explicit_path + composer + 'merge("other");'
