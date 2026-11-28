@@ -1,7 +1,8 @@
 """Exercise the checkout CLI and spend projection with recorded-shape organization costs."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from datetime import UTC, datetime
+from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import StringIO
 import json
@@ -10,11 +11,12 @@ import secrets
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import sleep
 from urllib.parse import parse_qsl, urlsplit
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from credential_usage.transport import DEADLINE_VARIABLE, DirectHttp, HttpResponse, RequestFailure
+from credential_usage.transport import DEADLINE_VARIABLE, DirectHttp, HttpPolicy, HttpResponse, RequestFailure
 
 SOURCE = Path(__file__).resolve().parents[2] / "usage"
 sys.path.insert(0, str(SOURCE.parent))
@@ -159,6 +161,10 @@ class CheckoutCli(unittest.TestCase):
                 self.send_response(status)
                 self.end_headers()
                 body = json.dumps(pages.pop(0)) if status == 200 else key
+                if case == "standalone-drip":
+                    for _ in range(12):
+                        self.wfile.write(b" ")
+                        sleep(0.05)
                 self.wfile.write(body.encode())
 
         with TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), Costs) as server:
@@ -178,15 +184,18 @@ class CheckoutCli(unittest.TestCase):
                     ("grant", ["--limit", "2"], 200, "5"),
                     ("over-limit", ["--limit", "0.1"], 200, "5"),
                     ("denied", [], 403, "5"),
+                    ("standalone-drip", [], 200, None),
                 ):
                     pages = fixture("cost-pages.json")
                     records.clear()
                     with self.subTest(case=case), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
-                        code = cli.main(argv + flags, {DEADLINE_VARIABLE: timeout}, lambda: datetime(2026, 1, 2, tzinfo=UTC), endpoint)
+                        env = {} if timeout is None else {DEADLINE_VARIABLE: timeout}
+                        with patch.object(cli, "DirectHttp", partial(DirectHttp, policy=HttpPolicy(timeout=0.4))) if timeout is None else nullcontext():
+                            code = cli.main(argv + flags, env, lambda: datetime(2026, 1, 2, microsecond=500000, tzinfo=UTC), endpoint)
                         self.assertFalse(key in out.getvalue() or key in err.getvalue(), "credential appeared in CLI output")
-                        if timeout == "0":
+                        if case in ("expired", "standalone-drip"):
                             self.assertEqual((code, out.getvalue(), err.getvalue()), (1, "", "usage: HTTP request deadline passed\n"))
-                            self.assertEqual(records, [])
+                            self.assertEqual(len(records), 0 if case == "expired" else 1)
                         elif status == 200:
                             self.assertEqual((code, err.getvalue()), (0, ""))
                             self.assertEqual(records, fixture("expected-requests.json"))
