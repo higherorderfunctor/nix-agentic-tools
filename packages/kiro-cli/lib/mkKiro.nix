@@ -54,7 +54,7 @@
 
   rolloutCoverage = import ../extract/rollout-coverage.nix;
   rolloutFeatures = kiroFact "rolloutFeatures";
-  rolloutPatchabilityAssertion = import ./rolloutPatchabilityAssertion.nix;
+  rolloutPatchabilityAssertions = import ./rolloutPatchabilityAssertions.nix;
   enabledRolloutFeatures = cfg:
     lib.filter (name: cfg.cli.features.${name}.enable) rolloutFeatures;
   effectiveRolloutFeatures = cfg:
@@ -709,13 +709,11 @@
       message = "ai.kiro.cli.${name}.enable is on but ai.kiro.cli.features.${feature}.enable is explicitly false";
     })
     friendlyRolloutFeatures
-    ++ map (name:
-      rolloutPatchabilityAssertion name {
-        enabled = cfg.cli.features.${name}.enable;
-        needsPatch = rolloutCoverage.needsPatch (kiroFact "rolloutStates.${name}");
-        patchable = kiroFact "rolloutPatchability.${name}.patchable";
-      })
-    rolloutFeatures
+    ++ rolloutPatchabilityAssertions {
+      inherit kiroFact rolloutFeatures;
+      inherit (cfg.cli) features;
+      inherit (rolloutCoverage) needsPatch;
+    }
     # One charset check over every hook FILE, whichever surface produced it:
     # `hooksJson` keys and typed records' file keys become `<name>.json`, which
     # matches exactly when `<name>` does, and `hooksDir` files keep their own
