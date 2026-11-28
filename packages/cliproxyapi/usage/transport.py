@@ -1,14 +1,16 @@
 """Bind a Reader to one CPA credential, then forward its vendor requests through api-call."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import json
 from pathlib import Path
+import time
 
 from pydantic import Field, HttpUrl, SecretStr, TypeAdapter, ValidationError, field_validator
 
 from credential_usage.transport import (
+    DEADLINE_MARGIN,
     DirectHttp,
     FrozenModel,
     HttpPolicy,
@@ -20,6 +22,18 @@ from credential_usage.transport import (
 )
 
 
+@dataclass(frozen=True)
+class PerCallDeadline:
+    """Give each standalone management call its full timeout, including DNS and a trickling body."""
+
+    http: DirectHttp
+
+    def request(self, request: HttpRequest) -> HttpResponse:
+        # DirectHttp reserves the runner's printing margin from the supplied deadline.
+        deadline = time.monotonic() + self.http.policy.timeout + DEADLINE_MARGIN
+        return replace(self.http, deadline=deadline).request(request)
+
+
 class CpaBinding(FrozenModel):
     """Connect to a registered management endpoint using its runtime key file."""
 
@@ -28,12 +42,14 @@ class CpaBinding(FrozenModel):
     pin: str | None = None
     policy: HttpPolicy = HttpPolicy()
 
-    def instance(self, deadline: float | None = None) -> "CpaInstance":
+    def instance(self, deadline: float | None = None, *, bound_standalone_calls: bool = False, strip_trailing_lfs: bool = False) -> "CpaInstance":
         """Load the management key only when running the Reader, with its calls bounded by the deadline."""
-        key = Path(self.managementKeyFile).read_bytes().decode().removesuffix("\n")
+        raw_key = Path(self.managementKeyFile).read_bytes().decode()
+        key = raw_key.rstrip("\n") if strip_trailing_lfs else raw_key.removesuffix("\n")
         if not key or "\n" in key or "\r" in key:
             raise RequestFailure("invalid management key file")
-        return CpaInstance(self.endpoint, DirectHttp(self.endpoint, SecretStr(key), self.policy, deadline))
+        http = DirectHttp(self.endpoint, SecretStr(key), self.policy, deadline)
+        return CpaInstance(self.endpoint, PerCallDeadline(http) if deadline is None and bound_standalone_calls else http)
 
 
 class AuthFile(FrozenModel):

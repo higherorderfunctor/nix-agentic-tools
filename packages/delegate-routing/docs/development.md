@@ -903,24 +903,8 @@ technique with this command under
 `ai.programs.delegate-routing.runtimes.<runtime>.techniques` and a pool whose
 `usage` names it.
 
-The command takes `--provider` and `--base-url` for credential discovery through
-Manager+ (zero or several matches are errors naming the count), `--auth-index`,
-repeatable, to pin indices through key rotation, `--limit` (a finite positive
-USD amount; Manager+ prices in USD only), `--reset-day` (1 through 28) and
-`--time-zone` (an IANA name, UTC by default) for the calendar window, `--pool`
-and `--account-name` for the output, and `--now-ms` to fix the clock for replay
-and tests. `MANAGER_URL` and `MANAGER_KEY_FILE` carry the Manager+ endpoint and
-its admin key file; the key is read in process and sent through curl `--config`
-on stdin, never through argv. The reader fails when the collector is not
-running, when discovery matches zero or several credentials, when the analytics
-response is invalid (`model_stats` may be empty only when the summary reports
-zero calls), when its coverage reports deleted raw events or a degraded summary,
-or when an analytics model row reports tokens with zero cost: Manager+ prices a
-row through its billing or pricing model and leaves one it cannot price at zero,
-and coverage is judged from those analytics rows, not a price book. Calls that
-used no tokens cost nothing legitimately. A display model that merges a priced
-and an unpriced billing model shows a positive total and is not detected; that
-is the limit of the estimate, which is why the window's status is `estimated`.
+See the [Manager+ Reader](../../cliproxyapi/docs/proxy-accounted-usage.md) for
+its arguments, credential selection and price coverage.
 
 A consumer example with placeholder values:
 

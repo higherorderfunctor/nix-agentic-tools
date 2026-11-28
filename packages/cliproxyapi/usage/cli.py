@@ -133,12 +133,10 @@ def main(argv: Sequence[str], env: Mapping[str, str]) -> int:
         url, key_file = env.get("MANAGER_URL"), env.get("MANAGER_KEY_FILE")
         if not url or not key_file:
             raise RequestFailure("requires MANAGER_URL and MANAGER_KEY_FILE")
-        # The standalone command allowed 75s per call. Without a runner deadline,
-        # DirectHttp bounds socket waits, not total elapsed time as curl --max-time did.
         config = CpaBinding(endpoint=HttpUrl(url), managementKeyFile=key_file, policy=HttpPolicy(timeout=75))
         deadline = reader_deadline(env)
         try:
-            instance = config.instance(deadline)
+            instance = config.instance(deadline, bound_standalone_calls=True, strip_trailing_lfs=True)
         except (OSError, UnicodeDecodeError):
             raise RequestFailure("cannot read management key file") from None
         result = read_budget(instance, args)
