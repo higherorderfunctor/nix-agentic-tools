@@ -1,4 +1,4 @@
-"""Check the four tweak selections on the real release against expectations the patcher does not supply.
+"""Check the stock and creator-only selections on the real release against expectations the patcher does not supply.
 
 Each selection is patched in process, re-extracted by the real extractor, and compared with the
 original prompts under rules written here: which lines may differ, what must disappear, and how
@@ -26,7 +26,6 @@ server = "node_modules/@kiro/agent/dist/server/acp-server.js"
 text = {name: fact.text for name, fact in original.items()}
 planner, creator, orchestration = "agents.workflow.planner", "agents.workflow.creator", "workflow.orchestration"
 gate, relative_gate = "/repo/.agents/tasks/fix-throttle/review.json", ".agents/tasks/fix-throttle/review.json"
-paragraph_start, paragraph_end = "When a task should run in a worktree", "Do not create the worktree yourself.\n\n"
 # Authored replacement instructions, written here so a weaker rewrite of either cannot pass.
 GATE_SENTENCE = "names the gate file's workspace-relative path, the one `fileCheck.path` checks, in its prompt"
 PATH_RULE = (
@@ -39,8 +38,8 @@ PATH_RULE = (
     "Step agents' cwd is that root, so the writing step and the check agree. "
     "A `fileCheck.path` that never resolves spins the loop to `maxIterations`."
 )
-# Measured on the pinned release: gate-file sites and whole removed paragraph length.
-GATE_SITE_COUNT, PARAGRAPH_LENGTH = 4, 663
+# Measured on the pinned release: creator gate-file sites.
+GATE_SITE_COUNT = 4
 
 
 def outside_literals(bundle, facts):
@@ -62,11 +61,8 @@ for kas in (stock_kas, patched_kas):
         shipped = Path(kas, "share/kiro/vendorSteering", f"{name}.txt").read_bytes()
         assert shipped == body.encode(), f"{kas} does not ship the original {name}"
 SELECTIONS = (
-    ("no tweaks preserve the stock bundle", (), False, False),
-    ("relative selection leaves vendor worktree guidance alone", ("relativeFileCheckPaths",), True, False),
-    ("strip selection leaves vendor file-check guidance alone", ("stripVendorWorktreeSteering",), False, True),
-    ("both selections compose rather than the last one winning",
-     ("relativeFileCheckPaths", "stripVendorWorktreeSteering"), True, True),
+    ("no tweaks preserve the stock bundle", (), False),
+    ("relative selection leaves vendor worktree guidance alone", ("relativeFileCheckPaths",), True),
 )
 
 
@@ -116,7 +112,7 @@ def check_cli_anchor_drift(root):
 
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "server.js"
-    for label, names, rewrite, strip in SELECTIONS:
+    for label, names, rewrite in SELECTIONS:
         result, errors = patcher.patch(stock, original, [edit for name in names for edit in patcher.TWEAKS[name]])
         assert not errors, errors
         path.write_bytes(result)
@@ -130,19 +126,14 @@ with tempfile.TemporaryDirectory() as tmp:
             assert now[creator] == expected_creator, f"{label}: creator rewrite has extra, missing or changed text"
         else:
             assert now[creator] == text[creator], f"{label}: the creator changed"
-        if strip:
-            head, _, rest = text[orchestration].partition(paragraph_start)
-            removed, _, tail = rest.partition(paragraph_end)
-            assert len(paragraph_start) + len(removed) + len(paragraph_end) == PARAGRAPH_LENGTH, f"{label}: removed paragraph has another length"
-            assert now[orchestration] == head + tail, f"{label}: the orchestration lost more than the paragraph"
-        else:
-            assert now[orchestration] == text[orchestration], f"{label}: the orchestration changed"
+        assert now[orchestration] == text[orchestration], f"{label}: the orchestration changed"
         assert (result == stock) == (not names), f"{label}: stock bytes must stay identical only with no tweaks"
-        if rewrite and strip:
+        if rewrite:
             # In the installed literal the authored line follows the orchestration heading.
             leaf = facts[orchestration]
-            newline = result.index(b"\\n", leaf.start, leaf.end)
-            expected = result[:newline] + b"\\n" + marker.encode() + result[newline:]
+            heading, rest = leaf.text.split("\n", 1)
+            literal = json.dumps(heading + "\n" + marker + "\n" + rest).encode()
+            expected = result[:leaf.start] + literal + result[leaf.end:]
             assert Path(patched_kas, server).read_bytes() == expected, "packaged tweaks lost the authored orchestration edit or changed other bytes"
     check_cli_anchor_drift(Path(tmp))
-print("PASS: four vendor selections match independent expectations; real patched package matches")
+print("PASS: stock and creator-only selections match independent expectations; real patched package matches")

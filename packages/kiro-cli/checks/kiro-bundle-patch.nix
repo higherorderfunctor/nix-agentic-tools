@@ -8,7 +8,7 @@
       match = heading;
       replace = heading + "\n" + marker;
     };
-    replace = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
+    replace = ["relativeFileCheckPaths"];
   };
   tweaked = package.withBundlePatches promptPatches;
   patched = package.withBundlePatches (promptPatches

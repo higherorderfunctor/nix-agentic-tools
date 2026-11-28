@@ -1478,12 +1478,16 @@
     "module-delegate-routing-${name}-kiro-workflows" = mkTest "delegate-routing-${name}-kiro-workflows" (let
       enabled = change {ai.kiro.cli.workflows.enable = true;};
       enabledSkill = readSkill enabled "kiro";
-      tweaksOn = result:
-        result.config.ai.kiro.cli.tweaks.relativeFileCheckPaths
-        && result.config.ai.kiro.cli.tweaks.stripVendorWorktreeSteering;
-      tweaksOff = result:
-        !result.config.ai.kiro.cli.tweaks.relativeFileCheckPaths
-        && !result.config.ai.kiro.cli.tweaks.stripVendorWorktreeSteering;
+      edit = result: result.config.ai.kiro.cli.prompts.allowWorktreeCreation or null;
+      expectedEdit = {
+        match = "Do not create the worktree yourself.";
+        replace = "";
+        target = "workflow.orchestration";
+      };
+      creatorDisabled = workflowChange {ai.kiro.cli.tweaks.relativeFileCheckPaths = false;};
+      relativePaths = result: result.config.ai.kiro.cli.tweaks.relativeFileCheckPaths;
+      tweaksOn = result: relativePaths result && edit result == expectedEdit;
+      tweaksOff = result: !relativePaths result && result.config.ai.kiro.cli.prompts == {};
       workflowChange = config: change (lib.recursiveUpdate {ai.kiro.cli.workflows.enable = true;} config);
       hidden = config: !(lib.hasInfix "`run_workflow`" (readSkill (workflowChange config) "kiro"));
     in
@@ -1511,12 +1515,10 @@
           manualExternalDelegates = [];
         };
       })
-      && tweaksOff (workflowChange {
-        ai.kiro.cli.tweaks = {
-          relativeFileCheckPaths = false;
-          stripVendorWorktreeSteering = false;
-        };
-      })
+      && harness.checkRows "delegate-routing ${name} workflow prompt" {
+        "a consumer can override the routing edit replacement" = edit (workflowChange {ai.kiro.cli.prompts.allowWorktreeCreation.replace = "Keep the existing worktree.";}) == expectedEdit // {replace = "Keep the existing worktree.";};
+        "turning off relative paths leaves the routing edit on" = !relativePaths creatorDisabled && edit creatorDisabled == expectedEdit;
+      }
       && !(lib.hasInfix "`run_workflow`" (readSkill (change {ai.programs.delegate-routing.runtimes.kiro.techniques.run_workflow.enable = true;}) "kiro"))
       && lib.hasInfix "kiro: `run_workflow` with modelId the highest id matching `claude-opus-*`" enabledSkill
       && techniqueCells enabledSkill "run_workflow" == ["`run_workflow`" "workflow" "true" "true" "interactive+headless+acp"]

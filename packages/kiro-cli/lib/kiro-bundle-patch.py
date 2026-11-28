@@ -112,16 +112,6 @@ TWEAKS = {
                 for name, site in GATE_SITES.items()
             ),
         ),
-        "stripVendorWorktreeSteering": (
-            Edit(
-                "worktree-paragraph",
-                ORCHESTRATION,
-                "When a task should run in a worktree, say so",
-                "",
-                until="Do not create the worktree yourself.\n\n",
-                sha256="79084f434d7078db84ce489c5b06756effd0fffa5014dc8ddbe45e20e64467b6",
-            ),
-        ),
     }.items()
 }
 
