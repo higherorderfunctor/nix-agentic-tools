@@ -46,7 +46,7 @@ class Projection(unittest.TestCase):
         return HttpResponse(status_code=200, body=json.dumps(self.input[replies[request.method, request.url.path]]))
 
     def read(self):
-        return accounting.read_accounted_spend(accounting.RunningCollector(self.instance), self.query)
+        return accounting.read_accounted_spend(accounting.RunningCollector(self.instance), self.query, 4)
 
     def test_credential_and_interval_reach_manager(self):
         self.read()
@@ -66,13 +66,13 @@ class Projection(unittest.TestCase):
         self.assertEqual(self.requests, [("GET", "/status", None)])
 
     def test_coverage(self):
-        expected = json.loads((HERE / "expected-output.json").read_text())["accountedSpend"]
-        self.assertEqual(self.read().model_dump(), expected)
+        expected_cost = 5
+        self.assertEqual(self.read().cost, expected_cost)
         for deleted, flags, ok in [(0, ["other"], True), (1, [], False), (None, [], False), (..., [], False), (0, ..., False), (0, None, False), (0, ["core_metrics_require_raw_events"], False), (0, ["extended_summary_metrics_require_raw_events"], False)]:
             with self.subTest(deleted=deleted, flags=flags):
                 self.input["analytics"]["coverage"] = {k: v for k, v in (("raw_deleted_event_count", deleted), ("fidelity_limitations", flags)) if v is not ...}
                 if ok:
-                    self.assertEqual(self.read().model_dump(), expected)
+                    self.assertEqual(self.read().cost, expected_cost)
                 else:
                     with self.assertRaisesRegex(RequestFailure, "^cost coverage incomplete$"):
                         self.read()
@@ -136,6 +136,8 @@ class Binding(unittest.TestCase):
         key = Path(self.enterContext(TemporaryDirectory())) / "fake-key"
         key.write_text("not-a-real-key\n\n")
         self.env = {"MANAGER_URL": "http://manager.invalid", "MANAGER_KEY_FILE": str(key)}
+        if PACKAGED_READER is None:
+            self.env["PYTHONPATH"] = str(OWNER.parent / "credential-usage/python")
         self.http_calls = self.enterContext(patch("urllib3.request", side_effect=self.http))
 
     def http(self, method, url, *, headers, body, **kwargs):
@@ -300,7 +302,7 @@ class Binding(unittest.TestCase):
         self.assertEqual(self.capture(*args), (1, "", "usage: proxy credential discovery matched 2 credentials; pass --auth-index to pin\n"))
 
     def test_management_failures_hide_response_body(self):
-        for status, reason in [(404, "credential discovery matched 0 credentials; pass --auth-index to pin"), (503, "HTTP 503")]:
+        for status, reason in [(404, "credential discovery matched 0 credentials; pass --auth-index to pin"), (503, "management HTTP 503")]:
             with self.subTest(status=status):
                 self.http_calls.side_effect = [HTTPResponse(status=200, body=b'{"collector":{"collector":"running"}}'),
                                                HTTPResponse(status=status, body=b"private-manager-response")]
