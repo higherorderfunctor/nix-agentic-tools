@@ -4,7 +4,7 @@ from datetime import UTC, date as Day, datetime, time, timedelta
 from typing import Annotated
 
 from credential_usage.envelope import (
-    Account, Binding, Envelope, Instant, InvalidWindow, ObservedWindow, SlotStates, Unsupported,
+    Account, Binding, Envelope, Instant, InvalidWindow, ObservedWindow, ReportedQuantity, SlotStates, Unsupported,
 )
 from credential_usage.transport import FrozenModel, HttpRequest, RequestFailure, Transport
 from pydantic import AliasPath, Field, HttpUrl, ValidationError
@@ -79,7 +79,10 @@ def daily_window(body: str, allowance: DailyAllowance, day: Day) -> ObservedWind
     groups = account.aiInferenceAdaptiveGroups
     neurons = groups[0].total if groups else 0
     if neurons > allowance.daily_limit:
-        return InvalidWindow(state="invalid", reason="invalid-utilization")
+        return InvalidWindow(
+            state="invalid", reason="invalid-utilization",
+            reportedUsage=ReportedQuantity(kind="quantity", used=neurons, limit=allowance.daily_limit, unit="neurons"),
+        )
     used = neurons / allowance.daily_limit * 100
     return ObservedWindow(
         state="observed", usedPercent=used, remainingPercent=100 - used,

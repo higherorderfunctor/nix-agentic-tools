@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
-import math
 import os
 from pathlib import Path
 import sys
@@ -53,9 +52,7 @@ def main(args: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
         binding = Binding(endpoint=config.endpoint, transport="cpa")
         if allowance.account_id.casefold() in str(binding.endpoint).casefold():
             raise RequestFailure("private account ID in public endpoint")
-        deadline = reader_deadline(env)
-        # Standalone runs have no overall deadline, but each request still has a wall-clock budget.
-        instance = config.instance(math.inf if deadline is None else deadline)
+        instance = config.instance(reader_deadline(env), bound_standalone_calls=True)
         selected = instance.bind(API_BASE, pin=config.pin, surfaces=None if config.pin else SURFACES)
         if isinstance(selected, UnknownBinding):
             raise RequestFailure(f"cloudflare requires exactly one distinct key with an auth index on {API_BASE.host}{API_BASE.path}")
@@ -63,7 +60,7 @@ def main(args: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
             raise RequestFailure("private account ID in credential attribution")
         result = read_usage(selected, binding, selected.auth_index, allowance, observed_at)
     except (OSError, ValueError, RequestFailure) as error:
-        reason = str(error) if isinstance(error, RequestFailure) else "invalid cloudflare proxy configuration or response"
+        reason = error.safe_message() if isinstance(error, RequestFailure) else "invalid cloudflare proxy configuration or response"
         print(f"usage: {reason}", file=sys.stderr)
         return 1
     print(result.model_dump_json())
