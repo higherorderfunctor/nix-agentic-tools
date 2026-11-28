@@ -1,0 +1,20 @@
+[
+  ["GET", "/v8/management/config/api-keys/claude", null],
+  ["GET", "/v8/management/config/api-keys/codex", null],
+  ["GET", "/v8/management/config/api-keys/openai-compatibility", null],
+  ["GET", "/v8/management/config/api-keys/passthrough", null],
+  [
+    "POST",
+    "/v0/management/api-call",
+    {
+      "auth_index": "cf-one",
+      "method": "POST",
+      "url": "https://api.cloudflare.com/client/v4/graphql",
+      "header": {
+        "Authorization": "Bearer $TOKEN$",
+        "Content-Type": "application/json"
+      },
+      "data": "{\"query\":\"query WorkersAINeurons($account:String!,$date:Date!){viewer{accounts(filter:{accountTag:$account}){accountTag aiInferenceAdaptiveGroups(limit:1,filter:{date_geq:$date,date_leq:$date}){sum{totalNeurons} count}}}}\",\"variables\":{\"account\":\"0123456789abcdef0123456789abcdef\",\"date\":\"2026-12-31\"}}"
+    }
+  ]
+]

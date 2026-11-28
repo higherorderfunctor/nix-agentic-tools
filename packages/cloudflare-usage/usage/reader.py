@@ -69,7 +69,7 @@ def analytics_request(account_id: str, day: Day) -> HttpRequest:
 
 
 def daily_window(body: str, allowance: DailyAllowance, day: Day) -> ObservedWindow | InvalidWindow:
-    """Attribute the aggregate before interpreting absent groups as zero usage."""
+    """Attribute the aggregate before interpreting an empty group list as zero usage."""
     try:
         account = Analytics.model_validate_json(body).accounts[0]
     except ValidationError:
