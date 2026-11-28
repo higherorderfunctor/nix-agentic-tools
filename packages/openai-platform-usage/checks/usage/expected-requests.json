@@ -1,0 +1,18 @@
+[
+  {
+    "authenticated": true,
+    "method": "GET",
+    "path": "/v1/organization/costs",
+    "query": [["end_time", "1767312000"], ["start_time", "1765756800"]]
+  },
+  {
+    "authenticated": true,
+    "method": "GET",
+    "path": "/v1/organization/costs",
+    "query": [
+      ["end_time", "1767312000"],
+      ["page", "page+/="],
+      ["start_time", "1765756800"]
+    ]
+  }
+]
