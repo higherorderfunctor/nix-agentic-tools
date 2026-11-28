@@ -1425,7 +1425,7 @@ in
             two entries on one target may overlap, or the build fails naming the
             entry, never the vendor text. Entries are checked against the
             original text, so one edit never sees another's replacement. An
-            empty set changes nothing and keeps the stock bundle. `{{primary}}`
+            empty set adds no edits; enabled tweaks still apply. `{{primary}}`
             and `{{repo}}` are not resolved by the build or evaluation and stay
             in the text as written; filling them per session is separate work.
             Enabling any entry overrides an inherited `KIRO_KAS_SERVER_PATH`.

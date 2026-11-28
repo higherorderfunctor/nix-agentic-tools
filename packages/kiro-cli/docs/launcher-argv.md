@@ -412,20 +412,20 @@ prompts (`agents.workflow.creator`, `agents.workflow.planner`,
 `workflow.orchestration`), `match` is non-empty, and an empty `replace` deletes
 the match. The option is declared once in the shared Kiro record, so the lib
 factory, Home Manager and devenv take the same entries. `lib/mkKiro.nix` lowers
-the enabled tweaks and the entries into one manifest. An empty `prompts` set, or
-an empty selection passed straight to `withBundlePatches`, equals stock: the
-stock server stays selected, the package keeps its stock name and nothing warns.
-A populated module selection replaces the manifest of an already-patched
-package; it does not compose the two selections. A refused entry names itself,
-and an entry with no managed package warns. A custom selection dispatches to its
-own server with `--set`, so an inherited server path cannot override it. The
-patcher edits each entry as `prompts.<key>` under the same checks as the tweaks,
-including intersection with a tweak's edit. `{{primary}}` and `{{repo}}` are not
-resolved at evaluation or build; the per-session fill is separate work, so an
-entry carrying them delivers the literal text until it lands.
-`module-kiro-custom-prompts-parity` pins that both backends build the wrapper
-the literal manifest builds, that both empty forms equal stock, and that a
-custom-only selection dispatches with `--set`.
+the enabled tweaks and the entries into one manifest. An empty `prompts` set
+adds no edits; enabled tweaks still apply. An empty selection passed straight to
+`withBundlePatches` equals stock: the stock server stays selected, the package
+keeps its stock name and nothing warns. A populated module selection replaces
+the manifest of an already-patched package; it does not compose the two
+selections. A refused entry names itself, and an entry with no managed package
+warns. A custom selection dispatches to its own server with `--set`, so an
+inherited server path cannot override it. The patcher edits each entry as
+`prompts.<key>` under the same checks as the tweaks, including intersection with
+a tweak's edit. `{{primary}}` and `{{repo}}` are not resolved at evaluation or
+build; the per-session fill is separate work, so an entry carrying them delivers
+the literal text until it lands. `module-kiro-custom-prompts-parity` pins that
+both backends build the wrapper the literal manifest builds, that both empty
+forms equal stock, and that a custom-only selection dispatches with `--set`.
 
 All tweaks still default off. Delegate routing supplies `mkDefault true` for
 workflow tweaks only on its reached managed workflow CLI; explicit false wins.
