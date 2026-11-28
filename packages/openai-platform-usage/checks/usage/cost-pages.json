@@ -1,0 +1,44 @@
+[
+  {
+    "object": "page",
+    "data": [
+      {
+        "object": "bucket",
+        "start_time": 1765756800,
+        "end_time": 1765843200,
+        "results": [
+          {
+            "object": "organization.costs.result",
+            "amount": {
+              "value": 0.1,
+              "currency": "usd"
+            }
+          }
+        ]
+      }
+    ],
+    "has_more": true,
+    "next_page": "page+/="
+  },
+  {
+    "object": "page",
+    "data": [
+      {
+        "object": "bucket",
+        "start_time": 1765843200,
+        "end_time": 1765929600,
+        "results": [
+          {
+            "object": "organization.costs.result",
+            "amount": {
+              "value": 0.2,
+              "currency": "usd"
+            }
+          }
+        ]
+      }
+    ],
+    "has_more": false,
+    "next_page": null
+  }
+]

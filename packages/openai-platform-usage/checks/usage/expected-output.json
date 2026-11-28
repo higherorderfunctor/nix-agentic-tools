@@ -1,0 +1,21 @@
+{
+  "account": { "auth_index": null, "name": null, "plan": null },
+  "accountedSpend": {
+    "cost": 0.3,
+    "currency": "USD",
+    "source": "organization.costs"
+  },
+  "balances": [],
+  "binding": { "endpoint": "http://127.0.0.1:{port}/", "transport": "direct" },
+  "bonuses": [],
+  "observedAt": "2026-01-02T00:00:00Z",
+  "pool": "platform",
+  "schemaVersion": 1,
+  "slotStates": {
+    "accountedSpend": { "state": "observed" },
+    "credits": { "state": "unsupported" },
+    "grants": { "state": "unsupported" },
+    "resetInventory": { "state": "unsupported" }
+  },
+  "windows": { "monthly": { "reason": "meter-unreported", "state": "missing" } }
+}
