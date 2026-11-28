@@ -33,7 +33,7 @@ def bound_account(route: str, env: Mapping[str, str]) -> BoundAccount:
             raise RequestFailure("incomplete proxy configuration")
         try:
             config = CpaBinding(endpoint=HttpUrl(url), managementKeyFile=manager_file)
-            selected = config.instance(deadline).bind(
+            selected = config.instance(deadline, bound_standalone_calls=True).bind(
                 HttpUrl(f"{VENDOR}inference/go"), surfaces=("claude", "codex", "openai-compatibility")
             )
         except (OSError, ValueError):
@@ -48,7 +48,8 @@ def bound_account(route: str, env: Mapping[str, str]) -> BoundAccount:
             raise ValueError
     except (KeyError, OSError, ValueError):
         raise RequestFailure("check OPENCODE_API_KEY_FILE for a readable, single-line Go key") from None
-    return BoundAccount(DirectHttp(VENDOR, SecretStr(key), deadline=deadline), Binding(endpoint=VENDOR, transport="direct"),
+    transport = DirectHttp(VENDOR, SecretStr(key), deadline=deadline, bound_standalone_calls=True)
+    return BoundAccount(transport, Binding(endpoint=VENDOR, transport="direct"),
                         Account(auth_index=None, name=None, plan=None))
 
 

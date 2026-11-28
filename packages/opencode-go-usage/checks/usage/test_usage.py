@@ -94,10 +94,11 @@ class Projection(unittest.TestCase):
 
     def test_out_of_range_utilization_preserves_sibling_readings(self):
         expected = json.loads((FIXTURES / "expected-output.json").read_text())
-        expected["windows"]["120s"] = {"state": "invalid", "reason": "invalid-utilization"}
         for percent in (-1, 101):
             with self.subTest(percent=percent):
                 self.body["usage"]["rolling"]["percent"] = percent
+                expected["windows"]["120s"] = {"state": "invalid", "reason": "invalid-utilization",
+                                               "reportedUsage": {"kind": "percent", "used": percent}}
                 self.assertEqual(self.capture(), expected)
 
     def test_malformed_vendor_meter(self):

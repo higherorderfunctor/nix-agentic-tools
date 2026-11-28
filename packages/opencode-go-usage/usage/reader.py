@@ -9,7 +9,7 @@ import re
 from typing import Annotated, Self
 
 from credential_usage.envelope import (
-    Account, Binding, Envelope, Instant, InvalidWindow, ObservedWindow, SlotStates, Unsupported, Window,
+    Account, Binding, Envelope, Instant, InvalidWindow, ObservedWindow, ReportedPercent, SlotStates, Unsupported, Window,
 )
 from credential_usage.transport import FrozenModel, HttpRequest, Transport
 from pydantic import BeforeValidator, Field, HttpUrl, ValidateAs, model_validator
@@ -73,7 +73,9 @@ class Meter(FrozenModel):
             seconds = calendar_month_seconds(self.resetsAt)
         name = meter_name(seconds)
         if not 0 <= self.percent <= 100:
-            return name, InvalidWindow(state="invalid", reason="invalid-utilization")
+            return name, InvalidWindow(
+                state="invalid", reason="invalid-utilization", reportedUsage=ReportedPercent(kind="percent", used=self.percent),
+            )
         return name, ObservedWindow(
             state="observed", enforced=None, remainingPercent=100 - self.percent,
             resetsAt=self.resetsAt.replace(microsecond=0) if self.resetsAt is not None else None,
