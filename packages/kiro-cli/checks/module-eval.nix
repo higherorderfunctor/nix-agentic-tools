@@ -1172,8 +1172,8 @@ in {
 
     # One `ai.kiro.cli.prompts` definition serves the lib factory, Home Manager and
     # devenv. Each backend's wrapper must equal the one built from the literal
-    # manifest below (so the manifests are identical), an explicit empty set must
-    # equal the stock wrapper, and a custom-only selection must dispatch to its
+    # manifest below. Explicitly empty module and package selections must keep
+    # the stock wrapper, and a custom-only selection must dispatch to its
     # own server with `--set`, which an inherited server path cannot override.
     module-kiro-custom-prompts-parity = let
       entry = replace: {
@@ -1212,6 +1212,8 @@ in {
         "an empty replacement matches explicit package deletion" = soleSame (drv {prompts.x = entry "";}) (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts.x = entry "";};});
         "an empty selection does not warn with a null package" = warnings {} == [];
         "an empty selection keeps the stock wrapper" = soleSame (drv {prompts = {};}) (drv {});
+        "empty package prompts keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts = {};};}) (drv {});
+        "empty package replacements keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {replace = [];};}) (drv {});
         "an unknown leaf is refused" = rejects (entry "" // {target = "agents.workflow.unknown";});
         "a populated selection warns with a null package" = warnings prompts == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.prompts. Unset them or set ai.kiro.cli.package."];
       };
