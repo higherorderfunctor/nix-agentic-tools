@@ -115,12 +115,16 @@ fn removes_a_file_through_the_open_directory_but_not_a_directory() {
 }
 
 #[test]
-fn refuses_final_names_that_could_alias_a_temporary_file() {
+fn refuses_final_names_that_could_alias_a_temporary_file_or_fold_case() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
     let dir = PrivateDirectory::open(root.path(), &["data"], WalkPolicy::PRIVATE).unwrap();
-    for name in [".airlock-publish-x", ".AIRLOCK-Publish-x"] {
+    for name in [
+        ".airlock-publish-x",
+        ".AIRLOCK-Publish-x",
+        ".air\u{212A}-kelvin",
+    ] {
         assert!(
             matches!(
                 dir.publish(name, Mode::RUSR, b"bytes"),

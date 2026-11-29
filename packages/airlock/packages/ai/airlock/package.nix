@@ -34,6 +34,8 @@ in
     pname = "airlock";
     inherit src version;
     cargoLock.lockFile = cargoRoot + "/Cargo.lock";
+    # Filesystem tests skip without a trusted fixture root; in the build they must run.
+    env.AIRLOCK_TEST_REQUIRE_TRUSTED_ROOT = "1";
 
     meta = {
       description = "Local egress proxy for coding harnesses";

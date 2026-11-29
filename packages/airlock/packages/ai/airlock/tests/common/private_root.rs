@@ -31,9 +31,15 @@ pub fn trusted_root() -> Option<TempDir> {
             return Some(root);
         }
     }
-    eprintln!(
-        "SKIPPED {}: no writable trusted base in XDG_RUNTIME_DIR, temporary directory or HOME",
+    let message = format!(
+        "{}: no writable trusted base in XDG_RUNTIME_DIR, temporary directory or HOME",
         std::panic::Location::caller()
     );
+    // The package build sets this so its test run cannot pass by skipping.
+    assert!(
+        env::var_os("AIRLOCK_TEST_REQUIRE_TRUSTED_ROOT").is_none(),
+        "{message}"
+    );
+    eprintln!("SKIPPED {message}");
     None
 }

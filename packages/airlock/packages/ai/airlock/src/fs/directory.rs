@@ -106,7 +106,7 @@ impl PrivateDirectory {
 }
 
 impl DirPolicy {
-    /// Check an opened directory's owner and permission bits against this policy.
+    /// Check a directory's owner and permission bits against this policy.
     fn check(self, owner: u32, mode: Mode, user: Uid) -> Result<(), DirectoryProblem> {
         if owner != user.as_raw()
             && !(matches!(self.owner, Owner::UserOrRoot) && owner == Uid::ROOT.as_raw())

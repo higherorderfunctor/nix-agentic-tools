@@ -64,15 +64,17 @@ impl PrivateDirectory {
         Ok(Some(ExistingFile { bytes, mode }))
     }
 
-    /// Publish complete, synced bytes under a new name. Never replace an existing entry.
+    /// Publish complete, synced bytes under a new ASCII name. Never replace an existing entry.
     /// Removes its temporary file when it can.
     pub fn publish(&self, name: &str, mode: Mode, contents: &[u8]) -> Result<(), FsError> {
         let path = self.path().join(validate_child_name(name)?);
-        // Temporary names use a prefix no final name may start with, in any case, so a
-        // case-insensitive filesystem cannot resolve a temporary file to the final name.
-        if name
-            .get(..TEMP_PREFIX.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(TEMP_PREFIX))
+        // Temporary names use a prefix no final name may start with. Final names are
+        // ASCII and compared without case, so a case-insensitive filesystem (including
+        // Unicode folding such as the Kelvin sign) cannot resolve one to a temporary file.
+        if !name.is_ascii()
+            || name
+                .get(..TEMP_PREFIX.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(TEMP_PREFIX))
         {
             return Err(FsError::InvalidName(path));
         }
