@@ -37,16 +37,14 @@ same runtime state directory.
 the service passes that file to mitmproxy as its complete upstream trust store.
 
 The Home Manager and devenv services use this flake's pinned
-`ai.generic.mitmproxy`. On macOS the build uses the corrected `mitmproxy-macos`
-wheel hash and is published to the flake's binary cache. The service binds only
-`127.0.0.1` and claims its port through `ai.services`. It intercepts only
-`runtime.us-east-1.kiro.dev:443`; the addon records `/v1/responses` (root turns)
-and the GenerateAssistantResponse AWS JSON RPC call (workflow steps, subagents
-and titles): path `/` whose `x-amz-target` is exactly
-`KiroRuntimeService.GenerateAssistantResponse`. Other operations on `/` pass
-through uncaptured; other destinations pass through without TLS interception.
-This initial host scope follows the observed runtime endpoint and does not claim
-complete coverage of every Kiro region or API. See
+`ai.generic.mitmproxy`. The service binds only `127.0.0.1` and claims its port
+through `ai.services`. It intercepts only `runtime.us-east-1.kiro.dev:443`; the
+addon records `/v1/responses` (root turns) and the GenerateAssistantResponse AWS
+JSON RPC call (workflow steps, subagents and titles): path `/` whose
+`x-amz-target` is exactly `KiroRuntimeService.GenerateAssistantResponse`. Other
+operations on `/` pass through uncaptured; other destinations pass through
+without TLS interception. This initial host scope follows the observed runtime
+endpoint and does not claim complete coverage of every Kiro region or API. See
 [the collector notes](../usage/README.md) for storage, decoding, omission
 counters, and offline unpack details.
 
