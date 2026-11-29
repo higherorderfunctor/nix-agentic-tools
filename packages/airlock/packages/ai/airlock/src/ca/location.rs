@@ -38,9 +38,9 @@ fn is_instance_name_byte(byte: u8) -> bool {
 
 /// The directory an instance's runtime files go under.
 pub enum RuntimeBase {
-    /// `AIRLOCK_HOME`: any directory, so its ancestors are checked before use.
+    /// `AIRLOCK_HOME`: runtime files go under `runtime/<instance>`.
     Home(PathBuf),
-    /// `XDG_RUNTIME_DIR`: the user's own runtime directory, trusted as it is.
+    /// `XDG_RUNTIME_DIR`: runtime files go under `airlock/<instance>`.
     Xdg(PathBuf),
 }
 
@@ -65,11 +65,11 @@ impl RuntimeBase {
         }
     }
 
-    /// `instance`'s runtime directory below this base.
-    pub(super) fn instance_directory(&self, instance: &Instance) -> PathBuf {
+    /// The existing base and the two owned names the directory walker must descend.
+    pub(super) fn components<'a>(&self, instance: &'a Instance) -> (&Path, [&'a str; 2]) {
         match self {
-            Self::Home(home) => home.join("runtime").join(&instance.0),
-            Self::Xdg(runtime) => runtime.join("airlock").join(&instance.0),
+            Self::Home(home) => (home, ["runtime", &instance.0]),
+            Self::Xdg(runtime) => (runtime, ["airlock", &instance.0]),
         }
     }
 }

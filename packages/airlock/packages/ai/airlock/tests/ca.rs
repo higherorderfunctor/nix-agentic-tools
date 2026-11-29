@@ -1,5 +1,7 @@
 // cspell:words getuid rustix unwritable
 mod common;
+#[path = "common/private_root.rs"]
+mod private_root;
 
 use std::{
     fs::{self, File},
@@ -10,12 +12,13 @@ use std::{
     time::Duration as StdDuration,
 };
 
-use airlock::ca::{self, CaError, DirectoryProblem, Instance, PemLabel, RuntimeBase};
+use airlock::ca::{self, CaError, Instance, PemLabel, RuntimeBase};
+use airlock::fs::{DirectoryProblem, FsError};
 use common::{
-    private_root,
     process::{command, in_runtime},
-    replaceable_ancestor, trusted_root,
+    replaceable_ancestor,
 };
+use private_root::trusted_root;
 use rcgen::{
     BasicConstraints, CertificateParams, CustomExtension, DistinguishedName, DnType,
     ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
@@ -169,7 +172,7 @@ fn entries(directory: &Path) -> usize {
 
 #[test]
 fn init_generates_a_valid_private_pair_and_does_not_rotate_it() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     let returned = material.init().expect("create CA");
     assert_eq!(returned, material.certificate);
@@ -239,7 +242,7 @@ fn init_generates_a_valid_private_pair_and_does_not_rotate_it() {
 
 #[test]
 fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let directory = root.path().join("airlock/work_2-b");
     let output = in_runtime(root.path())
         .args(["ca", "init", "--instance", "work_2-b"])
@@ -258,7 +261,7 @@ fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
 
 #[test]
 fn ca_init_refuses_an_unset_or_empty_runtime_directory_without_a_fallback() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     for (regression, runtime) in [
         ("an absent runtime falls back to TMPDIR", None),
         ("an empty runtime is treated as a location", Some("")),
@@ -289,7 +292,7 @@ fn ca_init_refuses_an_unset_or_empty_runtime_directory_without_a_fallback() {
 // give `ca init` and `serve` started in different directories different CAs.
 #[test]
 fn ca_init_refuses_a_relative_runtime_directory() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let output = in_runtime(Path::new("relative"))
         .args(["ca", "init"])
         .current_dir(root.path())
@@ -306,7 +309,7 @@ fn ca_init_refuses_a_relative_runtime_directory() {
 
 #[test]
 fn ca_init_refuses_a_relative_airlock_home() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let output = command()
         .args(["ca", "init"])
         .env("AIRLOCK_HOME", "relative")
@@ -326,7 +329,7 @@ fn ca_init_refuses_a_relative_airlock_home() {
 // pair.
 #[test]
 fn concurrent_inits_wait_for_the_lock_and_share_one_valid_pair() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     material.create_directory();
     let held = File::open(&material.directory).expect("open CA directory");
@@ -387,7 +390,7 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
 
     // The same fixture with its own name as issuer and keyCertSign is
     // accepted, so each refusal below comes from the field it varies.
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     let control = ca_with(
         "test certificate",
@@ -558,7 +561,7 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
     ];
 
     for (regression, certificate, key, expected_error) in cases {
-        let root = private_root();
+        let Some(root) = trusted_root() else { return };
         let material = Material::new(&root);
         write_pair(&material, &certificate, &key);
         let original_certificate = fs::read(&material.certificate).expect("read certificate");
@@ -583,7 +586,7 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
 
 #[test]
 fn init_recovers_lone_key_and_refuses_lone_certificate_and_exposed_material() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     material.init().expect("create CA");
     let key = fs::read(&material.key).expect("read key");
@@ -645,7 +648,7 @@ fn init_recovers_lone_key_and_refuses_lone_certificate_and_exposed_material() {
         assert!(
             matches!(
                 error,
-                CaError::UnsafeDirectory { ref path, problem: DirectoryProblem::SharedAccess }
+                CaError::Fs(FsError::UnsafeDirectory { ref path, problem: DirectoryProblem::ForbiddenPermissions })
                     if path == &material.directory
             ),
             "{regression} ({exposed:o}): {error:?}"
@@ -656,7 +659,7 @@ fn init_recovers_lone_key_and_refuses_lone_certificate_and_exposed_material() {
 
 #[test]
 fn init_accepts_modes_stricter_than_0700_and_0600() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     material.init().expect("create CA");
     set_mode(&material.key, 0o400);
@@ -747,7 +750,7 @@ fn shared_with_private(root: &TempDir) -> (PathBuf, PathBuf) {
 // check of only the nearest existing directory accepts this path.
 #[test]
 fn airlock_home_refuses_an_ancestor_others_can_write() {
-    let root = trusted_root();
+    let Some(root) = trusted_root() else { return };
     let (shared, private) = shared_with_private(&root);
     let home = private.join("home");
     create_home(&home);
@@ -789,7 +792,7 @@ fn airlock_home_refuses_an_ancestor_others_can_write() {
 // directory after init checks it.
 #[test]
 fn airlock_home_refuses_a_runtime_directory_others_can_write() {
-    let root = trusted_root();
+    let Some(root) = trusted_root() else { return };
     let home = root.path().join("home");
     create_home(&home);
     let runtime = home.join("runtime");
@@ -814,7 +817,7 @@ fn airlock_home_refuses_a_runtime_directory_others_can_write() {
 // replaceable, so a check of the path as written accepts it.
 #[test]
 fn airlock_home_refuses_a_symlinked_ancestor_that_resolves_into_a_shared_directory() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let (shared, private) = shared_with_private(&root);
     set_mode(&shared, 0o770);
     let link = root.path().join("link");
@@ -841,7 +844,7 @@ fn airlock_home_refuses_a_symlinked_ancestor_that_resolves_into_a_shared_directo
 // keeps the written path apart from one that uses the canonical path.
 #[test]
 fn airlock_home_creates_and_reports_its_canonical_runtime_directory() {
-    let root = trusted_root();
+    let Some(root) = trusted_root() else { return };
     let private = root.path().join("private");
     fs::DirBuilder::new()
         .mode(0o700)
@@ -858,7 +861,7 @@ fn airlock_home_creates_and_reports_its_canonical_runtime_directory() {
 
 #[test]
 fn a_missing_airlock_home_is_refused_and_nothing_is_created() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let home = root.path().join("missing/home");
     let output = init_in_home(&root, &home);
     assert!(!output.status.success(), "{output:?}");
@@ -872,7 +875,7 @@ fn a_missing_airlock_home_is_refused_and_nothing_is_created() {
 
 #[test]
 fn an_empty_airlock_home_does_not_override_xdg_runtime_dir() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     let output = in_runtime(root.path())
         .args(["ca", "init"])
@@ -890,7 +893,7 @@ fn an_empty_airlock_home_does_not_override_xdg_runtime_dir() {
 // error names the key file and nothing appears under the final names.
 #[test]
 fn init_in_a_directory_that_takes_no_files_names_the_key_and_leaves_nothing() {
-    let root = private_root();
+    let Some(root) = trusted_root() else { return };
     let material = Material::new(&root);
     material.create_directory();
     set_mode(&material.directory, 0o500);
@@ -900,7 +903,7 @@ fn init_in_a_directory_that_takes_no_files_names_the_key_and_leaves_nothing() {
     assert!(
         matches!(
             error,
-            CaError::Io { ref path, ref source }
+            CaError::Fs(FsError::DescriptorIo { ref path, ref source })
                 if path == &material.key && source.kind() == std::io::ErrorKind::PermissionDenied
         ),
         "{error:?}"

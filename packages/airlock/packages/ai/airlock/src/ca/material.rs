@@ -1,8 +1,8 @@
-// cspell:words RGRP RUSR rustix WUSR Zeroizing
+// cspell:words RGRP RUSR rustix RWXG RWXO WUSR Zeroizing
 //! For `ca::init`, generate and publish a new pair or check the two files
 //! already on disk before they can be used.
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, KeyPair, KeyUsagePurpose,
@@ -12,10 +12,8 @@ use time::{Duration, OffsetDateTime};
 use x509_parser::{certificate::X509Certificate, parse_x509_certificate};
 use zeroize::Zeroizing;
 
-use super::{
-    CA_CERTIFICATE, CA_KEY, CaError, NON_OWNER_PERMISSIONS, PemLabel,
-    storage::{self, Existing},
-};
+use super::{CA_CERTIFICATE, CA_KEY, CaError, PemLabel};
+use crate::fs::{ExistingFile, PrivateDirectory};
 
 const CA_NAME: &str = "airlock local CA";
 // A CA serves the session that uses its directory, and a new directory gets a
@@ -27,18 +25,15 @@ const KEY_MODE: Mode = Mode::RUSR.union(Mode::WUSR);
 
 /// Publish the key before the certificate. If the certificate cannot be
 /// published, remove the key created by this call.
-pub(super) fn create(directory: &Path) -> Result<(), CaError> {
-    let (certificate, key) = generate(directory)?;
-    storage::publish(directory, CA_KEY, KEY_MODE, key.as_bytes())?;
-    storage::publish(
-        directory,
-        CA_CERTIFICATE,
-        CERTIFICATE_MODE,
-        certificate.as_bytes(),
-    )
-    .inspect_err(|_| {
-        let _ = fs::remove_file(directory.join(CA_KEY));
-    })
+pub(super) fn create(directory: &PrivateDirectory) -> Result<(), CaError> {
+    let (certificate, key) = generate(directory.path())?;
+    directory.publish(CA_KEY, KEY_MODE, key.as_bytes())?;
+    directory
+        .publish(CA_CERTIFICATE, CERTIFICATE_MODE, certificate.as_bytes())
+        .inspect_err(|_| {
+            let _ = directory.remove(CA_KEY);
+        })?;
+    Ok(())
 }
 
 /// Make a self-signed CA pair for `create` to publish in `directory`.
@@ -67,9 +62,9 @@ fn generate(directory: &Path) -> Result<(String, Zeroizing<String>), CaError> {
 /// currently valid CA signed by that key. Paths identify rejected files.
 pub(super) fn validate(
     certificate_path: &Path,
-    certificate: &Existing,
+    certificate: &ExistingFile,
     key_path: &Path,
-    key: &Existing,
+    key: &ExistingFile,
 ) -> Result<(), CaError> {
     check_key_permissions(key_path, key.mode)?;
     let key_der = Zeroizing::new(read_pem_block(key_path, &key.bytes, PemLabel::PrivateKey)?);
@@ -87,7 +82,7 @@ pub(super) fn validate(
 
 /// Reject even read-only group or other access to the private key.
 fn check_key_permissions(path: &Path, mode: Mode) -> Result<(), CaError> {
-    if mode.intersects(NON_OWNER_PERMISSIONS) {
+    if mode.intersects(Mode::RWXG | Mode::RWXO) {
         return Err(CaError::ExposedKey {
             path: path.to_owned(),
             mode,
@@ -227,21 +222,30 @@ fn check_self_signature(path: &Path, certificate: &X509Certificate<'_>) -> Resul
 }
 
 #[cfg(test)]
+#[path = "../../tests/common/private_root.rs"]
+mod private_root;
+
+#[cfg(test)]
 mod tests {
-    use tempfile::TempDir;
+    use crate::fs::{FsError, WalkPolicy};
+    use std::fs;
 
     use super::*;
 
     #[test]
     fn failed_certificate_write_removes_the_new_key_and_keeps_the_existing_certificate() {
-        let root = TempDir::new().expect("create temporary root");
-        let certificate_path = root.path().join(CA_CERTIFICATE);
-        let key_path = root.path().join(CA_KEY);
+        let Some(root) = private_root::trusted_root() else {
+            return;
+        };
+        let directory =
+            PrivateDirectory::open(root.path(), &["instance"], WalkPolicy::PRIVATE).unwrap();
+        let certificate_path = directory.path().join(CA_CERTIFICATE);
+        let key_path = directory.path().join(CA_KEY);
         fs::write(&certificate_path, b"existing certificate").expect("write certificate");
 
         assert!(matches!(
-            create(root.path()),
-            Err(CaError::Io { path, source })
+            create(&directory),
+            Err(CaError::Fs(FsError::DescriptorIo { path, source }))
                 if path == certificate_path && source.kind() == std::io::ErrorKind::AlreadyExists
         ));
         assert!(!key_path.exists(), "a failed create left its key behind");

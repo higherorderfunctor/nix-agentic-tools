@@ -2,11 +2,9 @@
 //! Errors shared by CA setup, storage and validation. The CLI uses the short
 //! messages; callers can match the refusal and inspect its source.
 
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use std::path::PathBuf;
 
+use crate::fs::FsError;
 use rustix::fs::Mode;
 use thiserror::Error;
 use x509_parser::error::X509Error;
@@ -15,20 +13,12 @@ use x509_parser::error::X509Error;
 #[derive(Debug, Error)]
 pub enum CaError {
     // Location and storage
+    #[error(transparent)]
+    Fs(#[from] FsError),
     #[error("an instance name is one or more ASCII letters, digits, `_` or `-`")]
     InvalidInstanceName,
-    #[error("{path}")]
-    Io {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
     #[error("{path} does not exist: create it, or point AIRLOCK_HOME elsewhere")]
-    MissingAirlockHome {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    MissingAirlockHome { path: PathBuf },
     #[error("{certificate_path} exists without {key_path}; remove it before creating a new CA")]
     MissingKey {
         certificate_path: PathBuf,
@@ -42,17 +32,6 @@ pub enum CaError {
     RelativeAirlockHome { path: PathBuf },
     #[error("XDG_RUNTIME_DIR must be an absolute path: {path}")]
     RelativeRuntimeDirectory { path: PathBuf },
-    #[error("{directory} cannot hold {path}: it {problem}")]
-    UnsafeAncestor {
-        directory: PathBuf,
-        path: PathBuf,
-        problem: AncestorProblem,
-    },
-    #[error("{path} cannot hold the CA: it {problem}")]
-    UnsafeDirectory {
-        path: PathBuf,
-        problem: DirectoryProblem,
-    },
 
     // CA material
     #[error("CA certificate {path} is not currently valid")]
@@ -115,34 +94,6 @@ pub enum CaError {
     NotSelfIssued { path: PathBuf },
     #[error("{path} is not usable: expected one complete X.509 certificate")]
     TrailingCertificateData { path: PathBuf },
-}
-
-impl CaError {
-    /// An I/O failure on `path`.
-    pub(super) fn io(path: &Path, source: io::Error) -> Self {
-        Self::Io {
-            path: path.to_owned(),
-            source,
-        }
-    }
-}
-
-/// Why the CA path cannot safely sit below an ancestor.
-#[derive(Debug, Error)]
-pub enum AncestorProblem {
-    #[error("is owned by neither this user nor root")]
-    OtherOwner,
-    #[error("is writable by group or others")]
-    SharedWrite,
-}
-
-/// Why the CA directory is not private to the current user.
-#[derive(Debug, Error)]
-pub enum DirectoryProblem {
-    #[error("is not owned by this user")]
-    OtherOwner,
-    #[error("grants group or other permissions")]
-    SharedAccess,
 }
 
 /// The expected label on the one PEM block in a CA file.
