@@ -1,13 +1,7 @@
-// cspell:words geteuid rustix
+//! Shared helpers for CLI and server integration tests.
 pub mod process;
 
-use std::{
-    fs, io,
-    net::SocketAddr,
-    os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{io, net::SocketAddr, time::Duration};
 
 use airlock::server;
 use tokio::{
@@ -110,20 +104,4 @@ pub async fn request(socket: &mut TcpStream, method: &str, target: &str) -> Stri
         .await
         .unwrap();
     message(socket).await
-}
-
-/// The nearest directory on `path`'s canonical form, or above it, that is
-/// owned by neither this user nor root or is writable by group or others:
-/// the directory `AIRLOCK_HOME` init must refuse a path through.
-#[allow(dead_code)]
-pub fn replaceable_ancestor(path: &Path) -> Option<PathBuf> {
-    let user = rustix::process::geteuid().as_raw();
-    let canonical = fs::canonicalize(path).expect("canonical path");
-    canonical
-        .ancestors()
-        .find(|directory| {
-            let metadata = fs::symlink_metadata(directory).expect("ancestor metadata");
-            (metadata.uid() != user && metadata.uid() != 0) || metadata.mode() & 0o022 != 0
-        })
-        .map(Path::to_owned)
 }

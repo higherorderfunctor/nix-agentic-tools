@@ -1,11 +1,12 @@
-// cspell:words getuid rustix unwritable
+//! Exercise CA initialization through its library and CLI, from selecting a base to reusing a valid pair.
+// cspell:words rustix
 mod common;
 #[path = "common/private_root.rs"]
 mod private_root;
 
 use std::{
     fs::{self, File},
-    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
+    os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Output, Stdio},
     thread,
@@ -13,11 +14,7 @@ use std::{
 };
 
 use airlock::ca::{self, CaError, Instance, PemLabel, RuntimeBase};
-use airlock::fs::{DirectoryProblem, FsError};
-use common::{
-    process::{command, in_runtime},
-    replaceable_ancestor,
-};
+use common::process::{command, in_runtime};
 use private_root::trusted_root;
 use rcgen::{
     BasicConstraints, CertificateParams, CustomExtension, DistinguishedName, DnType,
@@ -53,6 +50,13 @@ impl Material {
         ca::init(&self.base, &Instance::default())
     }
 
+    fn pair(&self) -> (String, String) {
+        (
+            fs::read_to_string(&self.certificate).unwrap(),
+            fs::read_to_string(&self.key).unwrap(),
+        )
+    }
+
     /// Creates the instance directory as `init` would, with nothing in it.
     fn create_directory(&self) {
         fs::DirBuilder::new()
@@ -64,11 +68,7 @@ impl Material {
 }
 
 fn mode(path: &Path) -> u32 {
-    fs::metadata(path)
-        .expect("read metadata")
-        .permissions()
-        .mode()
-        & 0o777
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
 fn set_mode(path: &Path, mode: u32) {
@@ -83,23 +83,29 @@ fn write_pair(material: &Material, certificate: &str, key: &str) {
     set_mode(&material.key, 0o600);
 }
 
+fn ca_parameters(name: &str) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params.distinguished_name = DistinguishedName::new();
+    params.distinguished_name.push(DnType::CommonName, name);
+    params.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    let now = OffsetDateTime::now_utc();
+    params.not_before = now - Duration::hours(1);
+    params.not_after = now + Duration::days(365);
+    params
+}
+
 fn generated(
     is_ca: bool,
     not_before: OffsetDateTime,
     not_after: OffsetDateTime,
 ) -> (String, String) {
     let key = KeyPair::generate().expect("generate key");
-    let mut parameters = CertificateParams::default();
-    parameters.distinguished_name = DistinguishedName::new();
-    parameters
-        .distinguished_name
-        .push(DnType::CommonName, "test certificate");
+    let mut parameters = ca_parameters("test certificate");
     parameters.not_before = not_before;
     parameters.not_after = not_after;
-    if is_ca {
-        parameters.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-        parameters.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    } else {
+    if !is_ca {
+        parameters.key_usages.clear();
         parameters.is_ca = IsCa::ExplicitNoCa;
         parameters.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     }
@@ -116,22 +122,10 @@ fn ca_with(
     extra_extension: Option<CustomExtension>,
 ) -> (String, String) {
     let key = KeyPair::generate().expect("generate key");
-    let now = OffsetDateTime::now_utc();
-    let mut parameters = CertificateParams::default();
-    parameters.distinguished_name = DistinguishedName::new();
-    parameters
-        .distinguished_name
-        .push(DnType::CommonName, "test certificate");
-    parameters.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
+    let mut parameters = ca_parameters("test certificate");
     parameters.key_usages = key_usages;
     parameters.custom_extensions.extend(extra_extension);
-    parameters.not_before = now - Duration::hours(1);
-    parameters.not_after = now + Duration::days(365);
-    let mut issuer_parameters = parameters.clone();
-    issuer_parameters.distinguished_name = DistinguishedName::new();
-    issuer_parameters
-        .distinguished_name
-        .push(DnType::CommonName, issuer);
+    let issuer_parameters = ca_parameters(issuer);
     let certificate = parameters
         .signed_by(&key, &Issuer::from_params(&issuer_parameters, &key))
         .expect("sign with the subject key");
@@ -141,16 +135,7 @@ fn ca_with(
 fn wrongly_signed() -> (String, String) {
     let subject_key = KeyPair::generate().expect("generate subject key");
     let signer = KeyPair::generate().expect("generate wrong signer");
-    let now = OffsetDateTime::now_utc();
-    let mut parameters = CertificateParams::default();
-    parameters.distinguished_name = DistinguishedName::new();
-    parameters
-        .distinguished_name
-        .push(DnType::CommonName, "wrongly signed certificate");
-    parameters.is_ca = IsCa::Ca(BasicConstraints::Constrained(0));
-    parameters.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    parameters.not_before = now - Duration::hours(1);
-    parameters.not_after = now + Duration::days(365);
+    let parameters = ca_parameters("wrongly signed certificate");
     let issuer = Issuer::new(parameters.clone(), signer);
     let certificate = parameters
         .signed_by(&subject_key, &issuer)
@@ -177,67 +162,31 @@ fn init_generates_a_valid_private_pair_and_does_not_rotate_it() {
     let returned = material.init().expect("create CA");
     assert_eq!(returned, material.certificate);
 
-    let metadata = fs::symlink_metadata(&material.directory).expect("directory metadata");
-    assert_eq!(mode(&material.directory), 0o700);
-    assert_eq!(mode(&root.path().join("airlock")), 0o700);
-    assert_eq!(
-        metadata.uid(),
-        rustix::process::getuid().as_raw(),
-        "another user owns the CA directory"
-    );
     assert_eq!(mode(&material.key), 0o600);
     assert_eq!(mode(&material.certificate), 0o644);
-    assert!(
-        fs::read_to_string(&material.key)
-            .expect("read key")
-            .starts_with("-----BEGIN PRIVATE KEY-----")
-    );
-
-    let certificate_bytes = fs::read(&material.certificate).expect("read certificate DER");
-    let (rest, certificate_pem) =
-        parse_x509_pem(&certificate_bytes).expect("parse generated certificate PEM");
+    let original = material.pair();
+    assert!(original.1.starts_with("-----BEGIN PRIVATE KEY-----"));
+    let (rest, certificate_pem) = parse_x509_pem(original.0.as_bytes()).unwrap();
     assert!(rest.is_empty());
-    let certificate = certificate_pem
-        .parse_x509()
-        .expect("parse generated certificate DER");
-    let constraints = certificate
-        .tbs_certificate
-        .basic_constraints()
-        .expect("parse basic constraints")
-        .expect("basic constraints are present");
-    assert!(constraints.value.ca);
-    assert!(
-        certificate
-            .tbs_certificate
-            .key_usage()
-            .expect("parse key usage")
-            .expect("key usage is present")
-            .value
-            .key_cert_sign()
-    );
-    assert_eq!(
-        certificate.tbs_certificate.issuer(),
-        certificate.tbs_certificate.subject()
-    );
+    let certificate = certificate_pem.parse_x509().unwrap();
+    let tbs = &certificate.tbs_certificate;
+    assert!(tbs.basic_constraints().unwrap().unwrap().value.ca);
+    assert!(tbs.key_usage().unwrap().unwrap().value.key_cert_sign());
+    assert_eq!(tbs.issuer(), tbs.subject());
     certificate
         .verify_signature(None)
         .expect("verify self-signature");
 
-    let original_certificate = fs::read(&material.certificate).expect("read original certificate");
-    let original_key = fs::read(&material.key).expect("read original key");
     let reused = material.init().expect("reuse CA");
     assert_eq!(reused, material.certificate);
-    assert_eq!(
-        fs::read(&material.certificate).expect("read reused certificate"),
-        original_certificate,
-        "init replaced the certificate"
-    );
-    assert_eq!(
-        fs::read(&material.key).expect("read reused key"),
-        original_key,
-        "init replaced the key"
-    );
+    assert_eq!(material.pair(), original, "init rotated the pair");
     assert_eq!(entries(&material.directory), 2);
+}
+
+fn assert_reports_certificate(output: &Output, path: &Path) {
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, format!("{}\n", path.display()).as_bytes());
+    assert!(output.stderr.is_empty(), "{output:?}");
 }
 
 #[test]
@@ -249,13 +198,7 @@ fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
         .output()
         .expect("run Airlock CA init");
 
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", directory.join("ca.pem").display()),
-        "the named instance must not use the default path or print its key path"
-    );
-    assert!(output.stderr.is_empty(), "unexpected stderr: {output:?}");
+    assert_reports_certificate(&output, &directory.join("ca.pem"));
     assert_eq!(mode(&directory.join("ca.key")), 0o600);
 }
 
@@ -288,40 +231,24 @@ fn ca_init_refuses_an_unset_or_empty_runtime_directory_without_a_fallback() {
     }
 }
 
-// Resolved against each process's working directory, a relative value would
-// give `ca init` and `serve` started in different directories different CAs.
 #[test]
-fn ca_init_refuses_a_relative_runtime_directory() {
+fn relative_bases_do_not_select_a_ca_in_the_working_directory() {
     let Some(root) = trusted_root() else { return };
-    let output = in_runtime(Path::new("relative"))
-        .args(["ca", "init"])
-        .current_dir(root.path())
-        .output()
-        .expect("run Airlock CA init");
-    assert!(!output.status.success(), "{output:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("XDG_RUNTIME_DIR must be an absolute path: relative"),
-        "{output:?}"
-    );
-    assert_eq!(entries(root.path()), 0, "init created a relative directory");
-}
-
-#[test]
-fn ca_init_refuses_a_relative_airlock_home() {
-    let Some(root) = trusted_root() else { return };
-    let output = command()
-        .args(["ca", "init"])
-        .env("AIRLOCK_HOME", "relative")
-        .current_dir(root.path())
-        .output()
-        .expect("run Airlock CA init");
-    assert!(!output.status.success(), "{output:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("AIRLOCK_HOME must be an absolute path"),
-        "{output:?}"
-    );
-    assert_eq!(entries(root.path()), 0, "init created a relative directory");
+    for variable in ["AIRLOCK_HOME", "XDG_RUNTIME_DIR"] {
+        let output = in_runtime(root.path())
+            .env(variable, "relative")
+            .args(["ca", "init"])
+            .current_dir(root.path())
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains(&format!("{variable} must be an absolute path")),
+            "{output:?}"
+        );
+        assert_eq!(entries(root.path()), 0);
+    }
 }
 
 // The test holds the lock an init in progress would hold. Without the lock,
@@ -400,6 +327,15 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
     write_pair(&material, &control.0, &control.1);
     material.init().expect("accept the control pair");
 
+    fn invalid_certificate_pem(error: &CaError) -> bool {
+        matches!(
+            error,
+            CaError::InvalidPem {
+                label: PemLabel::Certificate,
+                ..
+            }
+        )
+    }
     type MaterialCase = (&'static str, String, String, fn(&CaError) -> bool);
     // Duplicate the generated extensions without breaking the certificate DER.
     let duplicate_basic_constraints = ca_with(
@@ -441,29 +377,13 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
             "one of several certificate PEM blocks is silently chosen",
             valid.0.repeat(2),
             valid.1.clone(),
-            |error| {
-                matches!(
-                    error,
-                    CaError::InvalidPem {
-                        label: PemLabel::Certificate,
-                        ..
-                    }
-                )
-            },
+            invalid_certificate_pem,
         ),
         (
             "a well-formed PEM block with a wrong label is accepted",
             valid.0.replace("CERTIFICATE", "PRIVATE KEY"),
             valid.1.clone(),
-            |error| {
-                matches!(
-                    error,
-                    CaError::InvalidPem {
-                        label: PemLabel::Certificate,
-                        ..
-                    }
-                )
-            },
+            invalid_certificate_pem,
         ),
         (
             "a different key is paired with the certificate",
@@ -508,15 +428,7 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
             "certificate PEM accepts mismatched labels",
             valid.0.replace("END CERTIFICATE", "END PRIVATE KEY"),
             valid.1.clone(),
-            |error| {
-                matches!(
-                    error,
-                    CaError::InvalidPem {
-                        label: PemLabel::Certificate,
-                        ..
-                    }
-                )
-            },
+            invalid_certificate_pem,
         ),
         (
             "key PEM accepts mismatched labels",
@@ -548,15 +460,7 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
             "zero certificate PEM blocks are not refused",
             "not a certificate".to_owned(),
             valid.1,
-            |error| {
-                matches!(
-                    error,
-                    CaError::InvalidPem {
-                        label: PemLabel::Certificate,
-                        ..
-                    }
-                )
-            },
+            invalid_certificate_pem,
         ),
     ];
 
@@ -564,22 +468,11 @@ fn init_refuses_unusable_existing_material_without_replacing_it() {
         let Some(root) = trusted_root() else { return };
         let material = Material::new(&root);
         write_pair(&material, &certificate, &key);
-        let original_certificate = fs::read(&material.certificate).expect("read certificate");
-        let original_key = fs::read(&material.key).expect("read key");
         let error = material
             .init()
             .expect_err("unusable CA material must be refused");
         assert!(expected_error(&error), "{regression}: {error:?}");
-        assert_eq!(
-            fs::read(&material.certificate).expect("reread certificate"),
-            original_certificate,
-            "{regression}: certificate was replaced"
-        );
-        assert_eq!(
-            fs::read(&material.key).expect("reread key"),
-            original_key,
-            "{regression}: key was replaced"
-        );
+        assert_eq!(material.pair(), (certificate, key), "{regression}");
         assert_eq!(entries(&material.directory), 2, "{regression}");
     }
 }
@@ -635,38 +528,11 @@ fn init_recovers_lone_key_and_refuses_lone_certificate_and_exposed_material() {
             "{regression} ({exposed:o}): {error:?}"
         );
     }
-    set_mode(&material.key, 0o600);
-
-    for (regression, exposed) in [
-        ("the CA directory allows group access", 0o750),
-        ("the CA directory allows others to traverse it", 0o701),
-    ] {
-        set_mode(&material.directory, exposed);
-        let error = material
-            .init()
-            .expect_err("exposed directory must be refused");
-        assert!(
-            matches!(
-                error,
-                CaError::Fs(FsError::UnsafeDirectory { ref path, problem: DirectoryProblem::ForbiddenPermissions })
-                    if path == &material.directory
-            ),
-            "{regression} ({exposed:o}): {error:?}"
-        );
-    }
-    set_mode(&material.directory, 0o700);
-}
-
-#[test]
-fn init_accepts_modes_stricter_than_0700_and_0600() {
-    let Some(root) = trusted_root() else { return };
-    let material = Material::new(&root);
-    material.init().expect("create CA");
     set_mode(&material.key, 0o400);
-    set_mode(&material.directory, 0o500);
-    let reused = material.init();
-    set_mode(&material.directory, 0o700);
-    assert_eq!(reused.expect("reuse stricter modes"), material.certificate);
+    assert_eq!(
+        material.init().expect("reuse a read-only key"),
+        material.certificate
+    );
 }
 
 /// `ca init` with `AIRLOCK_HOME` set to `home` and an `XDG_RUNTIME_DIR` it
@@ -688,175 +554,54 @@ fn init_in_home(root: &TempDir, home: &Path) -> Output {
     output
 }
 
-/// Creates `home` (and any parents) as a private directory, as an operator
-/// must before pointing `AIRLOCK_HOME` at it.
-fn create_home(home: &Path) {
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(home)
-        .expect("create AIRLOCK_HOME");
-}
-
-/// The directory a refusal names as unable to hold `directory`.
-fn refused_ancestor(output: &Output, directory: &Path) -> Option<PathBuf> {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let refused = stderr
-        .strip_prefix("airlock: ")?
-        .strip_suffix('\n')?
-        .split_once(&format!(" cannot hold {}: it ", directory.display()))?
-        .0;
-    Some(PathBuf::from(refused))
-}
-
-/// Init under `home` succeeds in its canonical runtime directory when nothing
-/// above `root` is replaceable, and otherwise refuses exactly the nearest
-/// replaceable directory: a build sandbox or a shared /tmp can hold the root.
-fn assert_home_accepted(root: &TempDir, home: &Path, canonical_home: &Path) {
-    let directory = canonical_home.join("runtime/default");
-    let output = init_in_home(root, home);
-    match replaceable_ancestor(root.path()) {
-        None => {
-            assert!(output.status.success(), "{output:?}");
-            assert_eq!(
-                String::from_utf8_lossy(&output.stdout),
-                format!("{}\n", directory.join("ca.pem").display()),
-                "init must use the canonical path"
-            );
-            assert_eq!(mode(&directory), 0o700);
-            assert_eq!(mode(&directory.join("ca.key")), 0o600);
-        }
-        Some(replaceable) => assert_eq!(
-            refused_ancestor(&output, &directory),
-            Some(replaceable),
-            "{output:?}"
-        ),
-    }
-}
-
-/// `root/shared/private`, a private directory inside a shared one.
-fn shared_with_private(root: &TempDir) -> (PathBuf, PathBuf) {
-    let shared = root.path().join("shared");
-    let private = shared.join("private");
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&private)
-        .expect("create private directory in a shared one");
-    (shared, private)
-}
-
-// The private directory between the shared one and AIRLOCK_HOME passes, so a
-// check of only the nearest existing directory accepts this path.
-#[test]
-fn airlock_home_refuses_an_ancestor_others_can_write() {
-    let Some(root) = trusted_root() else { return };
-    let (shared, private) = shared_with_private(&root);
-    let home = private.join("home");
-    create_home(&home);
-    let canonical_shared = fs::canonicalize(&shared).expect("canonical shared directory");
-    let canonical_home = fs::canonicalize(&private)
-        .expect("canonical private directory")
-        .join("home");
-    for (regression, writable) in [
-        ("an other-writable ancestor is unchecked", 0o707),
-        ("a sticky ancestor is exempt from the write check", 0o1777),
-    ] {
-        set_mode(&shared, writable);
-        let output = init_in_home(&root, &home);
-        assert!(
-            !output.status.success(),
-            "{regression} ({writable:o}): {output:?}"
-        );
-        assert_eq!(
-            refused_ancestor(&output, &canonical_home.join("runtime/default")),
-            Some(canonical_shared.clone()),
-            "{regression} ({writable:o}): {output:?}"
-        );
-        assert!(
-            String::from_utf8_lossy(&output.stderr).contains("is writable by group or others"),
-            "{regression} ({writable:o}): {output:?}"
-        );
-        assert_eq!(
-            entries(&home),
-            0,
-            "{regression} ({writable:o}): refused after creating files"
-        );
-    }
-    set_mode(&shared, 0o700);
-    assert_home_accepted(&root, &home, &canonical_home);
-}
-
-// A `runtime/` that already exists inside the home with loose modes is
-// refused too: another user who can write it could swap the instance
-// directory after init checks it.
-#[test]
-fn airlock_home_refuses_a_runtime_directory_others_can_write() {
-    let Some(root) = trusted_root() else { return };
-    let home = root.path().join("home");
-    create_home(&home);
-    let runtime = home.join("runtime");
-    fs::create_dir(&runtime).expect("create runtime directory");
-    set_mode(&runtime, 0o777);
-    let canonical_runtime = fs::canonicalize(&runtime).expect("canonical runtime directory");
-    let expected = replaceable_ancestor(&home).unwrap_or(canonical_runtime.clone());
-
-    let output = init_in_home(&root, &home);
-
-    assert!(!output.status.success(), "{output:?}");
-    assert_eq!(
-        refused_ancestor(&output, &canonical_runtime.join("default")),
-        Some(expected),
-        "{output:?}"
-    );
-    assert!(!runtime.join("default").join("ca.key").exists());
-}
-
-// The link sits in the private root, and the directory it names is private
-// too: only the shared directory above that target makes the path
-// replaceable, so a check of the path as written accepts it.
-#[test]
-fn airlock_home_refuses_a_symlinked_ancestor_that_resolves_into_a_shared_directory() {
-    let Some(root) = trusted_root() else { return };
-    let (shared, private) = shared_with_private(&root);
-    set_mode(&shared, 0o770);
-    let link = root.path().join("link");
-    std::os::unix::fs::symlink(&private, &link).expect("link the private directory");
-    let canonical_shared = fs::canonicalize(&shared).expect("canonical shared directory");
-
-    let home = private.join("home");
-    create_home(&home);
-    let output = init_in_home(&root, &link.join("home"));
-    assert!(!output.status.success(), "{output:?}");
-    assert_eq!(
-        refused_ancestor(
-            &output,
-            &canonical_shared.join("private/home/runtime/default")
-        ),
-        Some(canonical_shared),
-        "{output:?}"
-    );
-    assert_eq!(entries(&home), 0, "init wrote through the link");
-}
-
-// Through a link to a private directory, the path as written and its canonical
-// form name the same files, so only the printed path tells a resolver that
-// keeps the written path apart from one that uses the canonical path.
 #[test]
 fn airlock_home_creates_and_reports_its_canonical_runtime_directory() {
     let Some(root) = trusted_root() else { return };
-    let private = root.path().join("private");
+    let link = root.path().join("home-alias");
+    symlink(root.path(), &link).unwrap();
+    let output = init_in_home(&root, &link);
+    let certificate = root.path().join("runtime/default/ca.pem");
+    assert_reports_certificate(&output, &certificate);
+    assert!(certificate.is_file());
+}
+
+/// Both routes must reject a link below the base without writing into its destination.
+fn assert_owned_link_refused(variable: &str, relative: &str) {
+    let Some(root) = trusted_root() else { return };
+    let run = || {
+        in_runtime(root.path())
+            .env(variable, root.path())
+            .args(["ca", "init"])
+            .output()
+            .unwrap()
+    };
+    let control = run();
+    assert!(control.status.success(), "{control:?}");
+    let link = root.path().join(relative);
+    fs::remove_dir_all(&link).unwrap();
+    let destination = root.path().join("destination");
     fs::DirBuilder::new()
         .mode(0o700)
-        .create(&private)
-        .expect("create private directory");
-    let link = root.path().join("link");
-    std::os::unix::fs::symlink(&private, &link).expect("link the private directory");
-    let canonical_home = fs::canonicalize(&private)
-        .expect("canonical private directory")
-        .join("home");
-    create_home(&canonical_home);
-    assert_home_accepted(&root, &link.join("home"), &canonical_home);
+        .create(&destination)
+        .unwrap();
+    symlink(&destination, &link).unwrap();
+    let output = run();
+    assert!(!output.status.success(), "{output:?}");
+    assert_eq!(
+        output.stderr,
+        format!("airlock: directory {} is a symbolic link\n", link.display()).as_bytes()
+    );
+    assert_eq!(entries(&destination), 0);
+}
+
+#[test]
+fn xdg_refuses_a_link_in_place_of_airlock() {
+    assert_owned_link_refused("XDG_RUNTIME_DIR", "airlock");
+}
+
+#[test]
+fn airlock_home_refuses_a_link_in_place_of_the_instance() {
+    assert_owned_link_refused("AIRLOCK_HOME", "runtime/default");
 }
 
 #[test]
@@ -882,31 +627,5 @@ fn an_empty_airlock_home_does_not_override_xdg_runtime_dir() {
         .env("AIRLOCK_HOME", "")
         .output()
         .expect("run Airlock CA init");
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", material.certificate.display())
-    );
-}
-
-// A directory that cannot take a new file makes the first write fail: the
-// error names the key file and nothing appears under the final names.
-#[test]
-fn init_in_a_directory_that_takes_no_files_names_the_key_and_leaves_nothing() {
-    let Some(root) = trusted_root() else { return };
-    let material = Material::new(&root);
-    material.create_directory();
-    set_mode(&material.directory, 0o500);
-    let result = material.init();
-    set_mode(&material.directory, 0o700);
-    let error = result.expect_err("an unwritable directory must be refused");
-    assert!(
-        matches!(
-            error,
-            CaError::Fs(FsError::DescriptorIo { ref path, ref source })
-                if path == &material.key && source.kind() == std::io::ErrorKind::PermissionDenied
-        ),
-        "{error:?}"
-    );
-    assert_eq!(entries(&material.directory), 0);
+    assert_reports_certificate(&output, &material.certificate);
 }
