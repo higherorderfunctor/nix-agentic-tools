@@ -98,6 +98,19 @@
   # Vendor them inline, since
   # they have no consumer in this flake other than semble itself.
 
+  # The binding declares an MSRV but ships no rust-toolchain channel.
+  rustPlatform = packageLib.mkRustPlatform {
+    inherit pkgs;
+    pname = "model2vec-rs";
+    sources = model2vecRsSources;
+    sourcesFile = repoPath sourcesFiles.model2vec-rs;
+    override = "latest";
+  };
+  maturin = pkgs.buildPackages.maturin.override {inherit rustPlatform;};
+  maturinBuildHook = rustPlatform.maturinBuildHook.overrideAttrs {
+    propagatedBuildInputs = lib.unique [maturin rustPlatform.rust.cargo rustPlatform.rust.rustc];
+  };
+
   model2vec-rs = buildPythonPackage (finalAttrs: {
     pname = "model2vec-rs";
     inherit (model2vecRsSources) version;
@@ -106,12 +119,12 @@
     src = pkgs.fetchurl {inherit (model2vecRsSources.src) url hash;};
     # The Python bindings lock their own crate graph, with a path dependency on the Rust crate.
     cargoRoot = "python";
-    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+    cargoDeps = rustPlatform.fetchCargoVendor {
       inherit (finalAttrs) pname version src cargoRoot;
       hash = model2vecRsSources.cargoHash or lib.fakeHash;
     };
 
-    nativeBuildInputs = [pkgs.pkg-config] ++ (with pkgs.rustPlatform; [cargoSetupHook maturinBuildHook]);
+    nativeBuildInputs = [pkgs.pkg-config rustPlatform.cargoSetupHook maturinBuildHook];
     buildInputs = [pkgs.oniguruma];
     env.RUSTONIG_SYSTEM_LIBONIG = true;
     maturinBuildFlags = ["--locked"];
