@@ -366,7 +366,7 @@ in {
   ruleModule = mkRuleModule {};
   kiroRuleModule = mkRuleModule {kiroNative = true;};
 
-  # Request fields stay null until normalization, so an unset override neither
+  # Root and per-runtime options use nullable fields: an unset override neither
   # requests delivery nor replaces an inherited value.
   worktreeRequestType = mkWorktreeType (field:
     field
@@ -374,6 +374,7 @@ in {
       type = lib.types.nullOr field.type;
       default = null;
     });
+  # The backend transform exposes the merged fields with their concrete defaults.
   resolvedWorktreeType = mkWorktreeType lib.id;
 
   # ── Settings utilities ──────────────────────────────────────────────

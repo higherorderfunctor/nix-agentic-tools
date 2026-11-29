@@ -1,7 +1,7 @@
 """Check the stock, creator-only and delegate-routing selections on the real release against expectations the patcher does not supply.
 
-The real extractor reads the stock bundle, an in-process creator-only patch and the packaged
-delegate-routing selection. This check compares each one against independent expectations.
+The extractor reads the stock and creator-only bundles. It does not recognize the routed
+session reader, so compare the installed server bytes and fragment records instead.
 The selected edits themselves are never the oracle. Failure messages carry no vendor text.
 Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas> <worktrees-only server> <custom marker>`.
 """
@@ -115,6 +115,10 @@ with tempfile.TemporaryDirectory() as tmp:
     # with the worktrees-only server plus the two expected JSON string literals.
     routed = Path(patched_kas, server).read_bytes()
     expected = Path(worktree_server).read_bytes()
+    def fragments(server_path):
+        return json.loads(Path(server_path).with_name("prompt-fragments.json").read_text(encoding="utf-8"))
+
+    assert fragments(Path(patched_kas, server)) == fragments(worktree_server), "delegate-routing: worktree fragments differ from worktrees-only"
     for leaf, body in (
         (creator, creator_only_text),
         (orchestration, text[orchestration].replace(WORKTREE_PROHIBITION, "", 1).replace("\n", "\n" + marker + "\n", 1)),

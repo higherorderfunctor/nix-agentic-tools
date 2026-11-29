@@ -1264,6 +1264,7 @@ in {
         drv = extra: kiroWrappedDrvs (packages (eval extra));
         stock = drv {};
         root.ai.worktrees = {
+          base = "upstream";
           enable = true;
           location = "/srv/worktrees";
         };
@@ -1279,7 +1280,7 @@ in {
         in
           soleSame selected (drv {ai.kiro.cli.package = defaultPackage;}) && soleFork stock selected;
         "shared and Kiro opt-outs both select the stock wrapper" = soleSame (drv {ai.worktrees.enable = false;}) stock && soleSame (drv (lib.recursiveUpdate root {ai.kiro.worktrees.enable = false;})) stock;
-        "the managed wrapper combines shared location, Kiro base and consumer edits" = soleSame (drv (lib.recursiveUpdate root {
+        "the Kiro base overrides a conflicting shared base without dropping shared location or consumer edits" = soleSame (drv (lib.recursiveUpdate root {
           ai.kiro.worktrees.base = "remote-default";
           ai.kiro.cli = {inherit prompts;};
         })) (drv {ai.kiro.cli.package = explicit;});

@@ -168,6 +168,23 @@
         };
       }
     ]
+    # The enabled sample already covers empty and disabled controls. These
+    # requests must still warn when only one field is populated.
+    ++ lib.concatMap (mode:
+      lib.mapAttrsToList (field: value: {
+        inherit mode;
+        checkDisabled = false;
+        checkEmpty = false;
+        path = ["ai" "worktrees"];
+        reason = (reasonsFor "copilot").surface;
+        runtime = "copilot";
+        scenario = "${field} alone must warn without an explicit enable";
+        value = {${field} = value;};
+      }) {
+        base = "upstream";
+        location = "../parents";
+      })
+    policy.modes
     # Keep the HM gap witness; checks/mcp-tool-policy/module-eval.nix checks
     # that HM delivers it through permissions.yaml without a warning.
     ++ map (mode: {
