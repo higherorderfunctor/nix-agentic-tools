@@ -210,7 +210,7 @@ const forkPaths = only(
     ),
   "explicit fork workspace paths",
 ).whenTrue;
-insert(forkPaths.getStart(file), "__nixRoots.clientForkRoots(");
+insert(forkPaths.getStart(file), "__nixRoots.markForkClientRoots(");
 insert(forkPaths.end, ")");
 // Keep provenance beside the vendor record, not in a process-local cache. Both
 // supported bundles preserve extension keys inside the record's _meta object.
