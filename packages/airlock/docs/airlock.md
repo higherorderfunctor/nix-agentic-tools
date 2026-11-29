@@ -20,13 +20,13 @@ Relocated from the Isolation list, last verified 2026-11-06.
   candidate selection, availability and connections. Direction vetted
   2026-10-26. See `packages/airlock/` and `packages/airlock/docs/airlock.md`.
 - **The sandbox, not Airlock, guards the CA from the user's own processes.**
-  Airlock keeps the CA key from other local users (a 0700 directory, a 0600 key,
-  no shared ancestors under `AIRLOCK_HOME`) and refuses unusable material. It
-  does not defend against processes of the same user, including the LLM harness:
-  they can read the key or replace the binary whatever the file code does. That
-  boundary belongs to the sandbox (bwrap, a macOS sandbox where supported, or a
-  microVM). So the CA code carries no symlink-swap or directory-anchoring
-  defenses. Vetted 2026-11-27.
+  Airlock keeps the CA key from other local users and refuses unusable material.
+  For both `AIRLOCK_HOME` and `XDG_RUNTIME_DIR`, init resolves the base and
+  checks that only the user or root can write to it or its ancestors. Below the
+  base, it refuses directory symlinks and requires user-owned directories with
+  no group or other access. It creates directories with mode 0700 and the key
+  with mode 0600. A process running as the same user can still read the key or
+  replace the binary unless the sandbox prevents it. Vetted 2026-11-29.
 
 ## Basics
 
