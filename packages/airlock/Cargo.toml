@@ -1,4 +1,4 @@
-# cspell:words rustix thiserror zeroize
+# cspell:words rcgen rustix thiserror zeroize
 [workspace]
 resolver = "3"
 members = ["packages/ai/airlock"]
@@ -15,6 +15,12 @@ h2 = "0.4.20"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
+pem = "4.0.0"
+rcgen = { version = "0.14.10", default-features = false, features = [
+  "pem",
+  "ring",
+  "zeroize",
+] }
 rustix = { version = "1.1.5", default-features = false, features = [
   "fs",
   "process",
@@ -22,6 +28,7 @@ rustix = { version = "1.1.5", default-features = false, features = [
 ] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+time = { version = "0.3.55", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", features = [
   "io-util",
   "macros",
@@ -30,5 +37,8 @@ tokio = { version = "1.54.1", features = [
   "signal",
   "sync",
   "time",
+] }
+x509-parser = { version = "0.18.1", default-features = false, features = [
+  "verify",
 ] }
 zeroize = "1.9.1"

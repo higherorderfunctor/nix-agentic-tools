@@ -2,9 +2,9 @@
 
 <!-- cspell:ignore cutover sqlx -->
 
-> **Last verified:** 2026-11-07 — carries the vetted Airlock rebuild decision;
-> the code quality bar, extraction rules and stack process for rebuilding the
-> Airlock egress proxy as small PRs.
+> **Last verified:** 2026-11-27 — carries the vetted Airlock rebuild decision
+> and the CA threat model; the code quality bar, extraction rules and stack
+> process for rebuilding the Airlock egress proxy as small PRs.
 
 ## Architecture decisions
 
@@ -19,6 +19,14 @@ Relocated from the Isolation list, last verified 2026-11-06.
   Handlers stay small dispatchers, Cedar only permits or forbids, and Rust owns
   candidate selection, availability and connections. Direction vetted
   2026-10-26. See `packages/airlock/` and `packages/airlock/docs/airlock.md`.
+- **The sandbox, not Airlock, guards the CA from the user's own processes.**
+  Airlock keeps the CA key from other local users and refuses unusable material.
+  For both `AIRLOCK_HOME` and `XDG_RUNTIME_DIR`, init resolves the base and
+  checks that only the user or root can write to it or its ancestors. Below the
+  base, it refuses directory symlinks and requires user-owned directories with
+  no group or other access. It creates directories with mode 0700 and the key
+  with mode 0600. A process running as the same user can still read the key or
+  replace the binary unless the sandbox prevents it. Vetted 2026-11-29.
 
 ## Basics
 

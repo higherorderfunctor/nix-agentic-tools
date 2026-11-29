@@ -1,3 +1,5 @@
+//! Shared server fixtures.
+
 use std::{io, net::SocketAddr, time::Duration};
 
 use airlock::server;

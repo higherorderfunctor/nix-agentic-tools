@@ -87,6 +87,39 @@ $ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.nix-community.home
 On devenv, use `devenv processes up` and `devenv processes down`. Restart Claude
 and other selected runtimes after changing the selection.
 
+## Local CA
+
+`airlock ca init [--instance NAME]` creates an instance's private local CA and
+prints its certificate path. Init does not install trust. Each instance,
+`default` unless named, has its own runtime directory:
+
+| Path                                   | Contents and creation mode                  |
+| -------------------------------------- | ------------------------------------------- |
+| `$XDG_RUNTIME_DIR/airlock/<instance>/` | the instance's runtime directory, mode 0700 |
+| `…/<instance>/ca.key`                  | the CA's PKCS#8 private key, mode 0600      |
+| `…/<instance>/ca.pem`                  | the CA's self-signed certificate, mode 0644 |
+
+A non-empty `AIRLOCK_HOME` overrides `XDG_RUNTIME_DIR`. Init then uses
+`$AIRLOCK_HOME/runtime/<instance>/`. `AIRLOCK_HOME` must already exist; init
+never creates it. Without either variable, init fails rather than use `/tmp`.
+
+The selected base must be absolute. Init resolves symlinks in the base path and
+checks the base and its ancestors. Each must belong to the user or root and deny
+group and other write access. Below the base, init checks each directory in
+turn: it refuses symlinks, requires user ownership and no group or other access,
+and creates missing directories with mode 0700. An exclusive advisory lock on
+the instance directory makes concurrent `airlock ca init` runs for that instance
+take turns. Init links each finished temporary file into place without
+overwriting a file, so a failed write never leaves a partial `ca.key` or
+`ca.pem`.
+
+Init validates and reuses an existing pair. It refuses an invalid pair or a lone
+`ca.pem`. If init is interrupted after publishing a readable `ca.key` but before
+publishing the certificate, the next init replaces that key.
+
+Airlock protects the key from other local users. The sandbox guards against
+processes running as the same user, including the LLM harness.
+
 ## Build and validate
 
 From the repository root:
@@ -110,9 +143,9 @@ The overlay exposes Airlock as `pkgs.ai.airlock`. The Nix package uses the
 repository's locked Rust toolchain. Rust tests cover HTTP responses, authority
 validation, byte streaming and half-close in both directions, client
 cancellation, HTTP/2 multiplexing and flow control, stream reset isolation,
-loopback binding, listener limits, header deadlines, owned tunnel shutdown and
-CLI signals. `checks.airlock-package` checks the packaged `--help` and
-`--version` entry points.
+loopback binding, listener limits, header deadlines, owned tunnel shutdown,
+local CA validation and CLI signals. `checks.airlock-package` checks the
+packaged `--help` and `--version` entry points.
 
 `checks.airlock-instances` covers module wiring, port and name claims, proxy
 registration, selection defaults and overrides, and Claude settings delivery.

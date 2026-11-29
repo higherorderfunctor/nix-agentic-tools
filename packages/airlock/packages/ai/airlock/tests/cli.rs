@@ -1,14 +1,15 @@
+#[path = "common/process.rs"]
+mod process;
+
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpStream},
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::mpsc,
     time::{Duration, Instant},
 };
 
-fn command() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_airlock"))
-}
+use process::command;
 
 // Reap the child even if an assertion fails.
 struct Process(Child);
@@ -22,10 +23,12 @@ impl Drop for Process {
 
 #[test]
 fn generated_help_describes_each_command() {
-    // Check the root flag and the serve flag separately: they take different dispatch paths.
+    // Each command takes a different help dispatch path.
     let rows: &[(&[&str], &[&str])] = &[
-        (&["--help"], &["Usage:", "--version", "serve"]),
+        (&["--help"], &["Usage:", "--version", "serve", "ca"]),
         (&["serve", "--help"], &["--listen", "127.0.0.1:8318"]),
+        (&["ca", "--help"], &["init"]),
+        (&["ca", "init", "--help"], &["--instance <NAME>", "default"]),
     ];
     for &(arguments, expected) in rows {
         let output = command().args(arguments).output().unwrap();
@@ -60,12 +63,50 @@ fn cli_rejects_invalid_commands_and_listen_addresses() {
             &["serve", "--listen", "0.0.0.0:0"],
             "listen address must be loopback",
         ),
+        // CA subcommands must reject missing and unexpected arguments.
+        (&["ca"], "Usage: airlock ca"),
+        (
+            &["ca", "rotate", "unused"],
+            "unrecognized subcommand 'rotate'",
+        ),
+        (&["ca", "init", "unused"], "unexpected argument 'unused'"),
+        (
+            &["ca", "init", "--instance"],
+            "a value is required for '--instance",
+        ),
     ];
     for &(arguments, diagnostic) in rows {
         let output = command().args(arguments).output().unwrap();
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert!(!output.status.success(), "{arguments:?}: {stderr}");
         assert!(stderr.contains(diagnostic), "{arguments:?}: {stderr}");
+    }
+}
+
+// Reject names that could escape the instance directory or violate the name format.
+#[test]
+fn ca_init_refuses_instance_names_that_are_not_one_plain_component() {
+    for name in [
+        "",
+        ".",
+        "..",
+        "../escape",
+        "a/b",
+        "/absolute",
+        "dotted.name",
+        "space name",
+    ] {
+        let output = command()
+            .args(["ca", "init", "--instance", name])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!output.status.success(), "{name:?}: {stderr}");
+        assert!(
+            stderr.contains(&format!("invalid value '{name}' for '--instance <NAME>'"))
+                && stderr.contains("one or more ASCII letters, digits, `_` or `-`"),
+            "{name:?}: {stderr}"
+        );
     }
 }
 
