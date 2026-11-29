@@ -223,8 +223,18 @@ fn assert_reports_certificate(output: &Output, path: &Path) {
 #[test]
 fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
     let Some(root) = trusted_root() else { return };
-    let runtime = root.path().join(OsStr::from_bytes(b"base-\xff"));
-    fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+    // A non-UTF-8 base checks the raw-bytes output; filesystems that refuse
+    // such names (as macOS does) still check exact output with a plain name.
+    let create = |name: &OsStr| {
+        let path = root.path().join(name);
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .map(|()| path)
+    };
+    let runtime = create(OsStr::from_bytes(b"base-\xff"))
+        .or_else(|_| create(OsStr::new("base")))
+        .unwrap();
     let directory = runtime.join("airlock/work_2-b");
     let output = in_runtime(&runtime)
         .args(["ca", "init", "--instance", "work_2-b"])
