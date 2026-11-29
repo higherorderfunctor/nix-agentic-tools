@@ -901,18 +901,22 @@
     if patches == {} || package == null
     then package
     else if !(package ? withBundlePatches)
-    then throw "ai.kiro.cli.tweaks, ai.kiro.cli.prompts and chat.additionalDirectories require a package exposing passthru.withBundlePatches (use this flake's kiro-cli package)."
+    then throw "ai.kiro.cli.tweaks, ai.kiro.cli.prompts, worktree setup and chat.additionalDirectories require a package exposing passthru.withBundlePatches (use this flake's kiro-cli package)."
     else package.withBundlePatches patches;
 
   # resolvePackage selects the package variant from these module options.
   tweakNames = ["relativeFileCheckPaths"];
   bundlePatchesOf = cfg: let
     activePrompts = lib.filterAttrs (_: entry: entry.enable) cfg.cli.prompts;
+    worktrees = cfg.normalized.worktrees;
   in
     packaging.normalizeBundlePatches {
       prompts = lib.mapAttrs (_: entry: {inherit (entry) match replace target;}) activePrompts;
       replace = lib.filter (name: cfg.cli.tweaks.${name}) tweakNames;
       sessionRoots = hasAdditionalDirectories cfg;
+      worktrees = lib.optionalAttrs worktrees.enable {
+        inherit (worktrees) base location;
+      };
     };
   additionalDirectoriesKey = "chat.additionalDirectories";
   additionalDirectoriesOption = "ai.kiro.cli.native.settings.${additionalDirectoriesKey}";
@@ -1227,6 +1231,7 @@ in
       };
       shell = {};
       skills = {};
+      worktrees = {};
     };
     defaults = {
       package = pkgs.ai.kiro-cli;
@@ -1691,6 +1696,7 @@ in
         secrets = [["ai" "mcpServers"] ["ai" "kiro" "mcpServers"]];
         usageTracking = [["ai" "kiro" "cli" "usageTracking" "enable"]];
       };
+      worktreePaths = [["ai" "worktrees"] ["ai" "kiro" "worktrees"]];
       wrapperPackageReasons =
         lib.mapAttrsToList (key: reason:
           reason // {explicit = explicitAt wrapperReasonPaths.${key};})
@@ -1733,6 +1739,11 @@ in
             active = hasAdditionalDirectories cfg;
             explicit = explicitAt [["ai" "kiro" "cli" "native" "settings"]];
             name = additionalDirectoriesOption;
+          }
+          {
+            active = (bundlePatchesOf cfg) ? worktrees;
+            explicit = explicitAt (worktreePaths ++ [["ai" "kiro" "normalized" "worktrees"]]);
+            name = lib.concatMapStringsSep " / " lib.showOption worktreePaths;
           }
         ]
         ++ [

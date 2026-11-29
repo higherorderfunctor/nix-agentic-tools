@@ -1488,8 +1488,9 @@
       };
       creatorDisabled = workflowChange {ai.kiro.cli.tweaks.relativeFileCheckPaths = false;};
       relativePaths = result: result.config.ai.kiro.cli.tweaks.relativeFileCheckPaths;
-      tweaksOn = result: relativePaths result && edit result == expectedEdit;
-      tweaksOff = result: !relativePaths result && result.config.ai.kiro.cli.prompts == {};
+      worktrees = result: result.config.ai.kiro.normalized.worktrees.enable;
+      tweaksOn = result: relativePaths result && worktrees result && edit result == expectedEdit;
+      tweaksOff = result: !relativePaths result && !worktrees result && result.config.ai.kiro.cli.prompts == {};
       workflowChange = config: change (lib.recursiveUpdate {ai.kiro.cli.workflows.enable = true;} config);
       skipEdit.prompts.allowWorktreeCreation.enable = false;
       cliWrapper = result:
@@ -1530,10 +1531,15 @@
           soleSame
           (cliWrapper (workflowChange {ai.kiro.cli = skipEdit;}))
           (cliWrapper (workflowChange {ai.kiro.cli.prompts = lib.mkForce {};}));
-        "disabling both edits keeps the stock wrapper" =
+        "disabling all edits keeps the stock wrapper" =
           soleSame
-          (cliWrapper (workflowChange {ai.kiro.cli = skipEdit // {tweaks.relativeFileCheckPaths = false;};}))
+          (cliWrapper (workflowChange {
+            ai.kiro.cli = skipEdit // {tweaks.relativeFileCheckPaths = false;};
+            ai.kiro.worktrees.enable = false;
+          }))
           (cliWrapper result);
+        "the Kiro opt-out overrides delegate routing" = !worktrees (workflowChange {ai.kiro.worktrees.enable = false;});
+        "the shared opt-out overrides delegate routing" = !worktrees (workflowChange {ai.worktrees.enable = false;});
         "turning off relative paths leaves the routing edit on" = !relativePaths creatorDisabled && edit creatorDisabled == expectedEdit;
       }
       && !(lib.hasInfix "`run_workflow`" (readSkill (change {ai.programs.delegate-routing.runtimes.kiro.techniques.run_workflow.enable = true;}) "kiro"))

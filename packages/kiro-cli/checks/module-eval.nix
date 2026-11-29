@@ -1246,6 +1246,57 @@ in {
         absentNeedles = ["KIRO_KAS_SERVER_PATH-"];
       };
 
+    module-kiro-worktrees-parity = let
+      prompts.extra = {
+        match = "# Workflow Orchestration";
+        replace = "# Workflow Orchestration\n\nPrimary checkout: {{primary}}";
+        target = "workflow.orchestration";
+      };
+      explicit = pkgs.ai.kiro-cli.withBundlePatches {
+        inherit prompts;
+        worktrees = {
+          base = "remote-default";
+          location = "/srv/worktrees";
+        };
+      };
+      rows = evaluate: packages: let
+        eval = extra: evaluate (lib.recursiveUpdate {ai.kiro.cli.enable = true;} extra);
+        drv = extra: kiroWrappedDrvs (packages (eval extra));
+        stock = drv {};
+        root.ai.worktrees = {
+          base = "upstream";
+          enable = true;
+          location = "/srv/worktrees";
+        };
+        defaultPackage = pkgs.ai.kiro-cli.withBundlePatches {
+          worktrees = {
+            base = "upstream";
+            location = "../{{repo}}-worktrees";
+          };
+        };
+      in {
+        "shared enable selects the patched wrapper with the default base and location" = let
+          selected = drv {ai.worktrees.enable = true;};
+        in
+          soleSame selected (drv {ai.kiro.cli.package = defaultPackage;}) && soleFork stock selected;
+        "shared and Kiro opt-outs both select the stock wrapper" = soleSame (drv {ai.worktrees.enable = false;}) stock && soleSame (drv (lib.recursiveUpdate root {ai.kiro.worktrees.enable = false;})) stock;
+        "the Kiro base overrides a conflicting shared base without dropping shared location or consumer edits" = soleSame (drv (lib.recursiveUpdate root {
+          ai.kiro.worktrees.base = "remote-default";
+          ai.kiro.cli = {inherit prompts;};
+        })) (drv {ai.kiro.cli.package = explicit;});
+        "an explicit request with a null package names the inert settings" =
+          lib.any (lib.hasInfix "these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.worktrees / ai.kiro.worktrees.")
+          (eval {
+            ai.worktrees.enable = true;
+            ai.kiro.cli.package = null;
+          }).config.warnings;
+      };
+    in
+      mkTest "kiro-worktrees-parity" (
+        checkRows "devenv worktrees" (rows evalDevenv (v: v.config.packages))
+        && checkRows "hm worktrees" (rows evalHm (v: v.config.home.packages))
+      );
+
     # `chat.additionalDirectories` on both backends: the listed strings reach
     # cli.json, a nonempty list forks the wrapper (the patched bundle), unset or
     # `[]` leaves the stock one, a Nix path is refused, and devenv's project-file

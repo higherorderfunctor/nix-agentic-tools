@@ -549,6 +549,7 @@
     | Portable lifecycle hooks | Per-CLI config | `ai.hooks.*` (Claude + Codex) | Same, plus Kimchi's project `.kimchi/hooks.json` |
     | CLI process environment | Shell config | `ai.environmentVariables` (Codex + Kimchi + Kiro) | Same; baked into each launcher wrapper, never the shell. Claude uses `ai.claude.native.settings.env` |
     | Command shell | Per-CLI config or `$SHELL` | `ai.shell` / per-runtime `shell` (`ai.kiro.cli.shell` for Kiro; Claude + Codex + Kimchi + Kiro) | Same; takes a package. github.com Copilot is explicitly excluded |
+    | Workflow worktrees | Stock Kiro guidance | `ai.worktrees` configures the base and parent directory for Kiro; unsupported runtimes warn on requests | Same |
     | Network proxy | Per-process environment | `ai.proxy.instance` selects a registered network proxy. See [Network Proxy](dev/fragments/ai-proxy/ai-proxy.md) for protocol defaults, runtime selection and delivery | Same |
     | Inference endpoint | Point each Harness at CPA | `ai.settings.inference` or per-Harness `ai.<runtime>.settings.inference` selects `instance` + `clientKey`; the Instance owns named upstream `credentials` and `clientKeys` with ordered routes. OAuth routes select exact auth-file IDs; API-key routes select exact base URLs and an API. Claude offers routed API-key models as `/model` rows; Codex discovers CPA's model catalog. Both share a redact client-key helper. External `url` + redact `key` adds no Instance access. Other runtimes warn | Same |
     | Fragment composition | N/A | `lib.ai.compose` | `lib.ai.compose` |
@@ -728,9 +729,12 @@
     Home Manager implies workflows and Code-to-Spec's global chat settings;
     devenv requires those settings in the user's global config and warns when
     a friendly switch requests a setting that is missing.
-    Delegate routing defaults the relative gate-file tweak and its own
-    worktree-creation prompt edit when it reaches that managed CLI, and
-    advertises `run_workflow` only when workflows are enabled.
+    Set `ai.worktrees.enable = true` to configure Kiro workflow worktree setup
+    on Home Manager or devenv. The defaults are `upstream` and
+    `../{{repo}}-worktrees`; see [Kiro's launcher guide](packages/kiro-cli/docs/launcher-argv.md).
+    Delegate routing defaults worktree setup, the relative gate-file tweak and
+    its own worktree-creation prompt edit on that managed CLI, and advertises
+    `run_workflow` only when workflows are enabled.
 
     > **Kiro steering-copy upgrade:** when upgrading from a release that
     > materialized steering as real copies, keep the previous

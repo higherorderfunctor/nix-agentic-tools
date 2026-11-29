@@ -465,17 +465,21 @@ in {
           techniques = lib.mapAttrsRecursive (_: lib.mkDefault) defaults.techniques.${runtime};
         });
       }
-      (lib.optionalAttrs kiroTweaksDeclared {
-        kiro.cli = lib.mkIf (reachesKiro && config.ai.kiro.cli.package != null && config.ai.kiro.cli.workflows.enable) {
-          prompts.allowWorktreeCreation = lib.mapAttrs (_: lib.mkDefault) {
-            enable = true;
-            match = " Do not create the worktree yourself.";
-            replace = "";
-            target = "workflow.orchestration";
+      (lib.optionalAttrs kiroTweaksDeclared (lib.mkIf (reachesKiro && config.ai.kiro.cli.package != null && config.ai.kiro.cli.workflows.enable) {
+        kiro = {
+          cli = {
+            prompts.allowWorktreeCreation = lib.mapAttrs (_: lib.mkDefault) {
+              enable = true;
+              match = " Do not create the worktree yourself.";
+              replace = "";
+              target = "workflow.orchestration";
+            };
+            tweaks.relativeFileCheckPaths = lib.mkDefault true;
           };
-          tweaks.relativeFileCheckPaths = lib.mkDefault true;
+          # A runtime default of true alone would override a shared opt-out.
+          worktrees.enable = lib.mkDefault (lib.defaultTo true config.ai.worktrees.enable);
         };
-      })
+      }))
       (lib.genAttrs reminderRuntimes (runtime:
         lib.mkIf (reminderHookEnabled runtime)
         (reminder.hooks.${runtime} (reminderText runtime))))

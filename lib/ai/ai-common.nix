@@ -263,6 +263,27 @@
       };
     };
   normalizedSettingsType = settingsType (inferenceLib.selectionOption {});
+  mkWorktreeType = optionForField:
+    lib.types.submodule {
+      options = lib.mapAttrs (_: field:
+        lib.mkOption (optionForField field)) {
+        base = {
+          type = lib.types.enum ["upstream" "remote-default"];
+          default = "upstream";
+          description = "Use the session branch's upstream, or local HEAD when none is configured (including detached HEAD). For remote-default, use the local symbolic default of the branch remote, then origin, then the sole remote if available.";
+        };
+        enable = {
+          type = lib.types.bool;
+          default = false;
+          description = "Whether to configure workflow worktree setup for this runtime.";
+        };
+        location = {
+          type = lib.types.nonEmptyStr;
+          default = "../{{repo}}-worktrees";
+          description = "Worktree parent. Relative paths are anchored to the primary checkout, whose name replaces `{{repo}}`.";
+        };
+      };
+    };
 in {
   # ── Markdown content records ───────────────────────────────────────
   # Context and rules share one text-source record. The type resolves source
@@ -344,6 +365,17 @@ in {
   # the backend transform normalizes it to a one-item list after pool merging.
   ruleModule = mkRuleModule {};
   kiroRuleModule = mkRuleModule {kiroNative = true;};
+
+  # Root and per-runtime options use nullable fields: an unset override neither
+  # requests delivery nor replaces an inherited value.
+  worktreeRequestType = mkWorktreeType (field:
+    field
+    // {
+      type = lib.types.nullOr field.type;
+      default = null;
+    });
+  # The backend transform exposes the merged fields with their concrete defaults.
+  resolvedWorktreeType = mkWorktreeType lib.id;
 
   # ── Settings utilities ──────────────────────────────────────────────
 

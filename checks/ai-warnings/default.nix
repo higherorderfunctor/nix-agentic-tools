@@ -64,6 +64,7 @@
     rules.probe.text = "probe";
     shell = pkgs.bash;
     skills.probe = ../../packages/claude-code/checks/fixtures/claude-skills/skill-a;
+    worktrees.enable = true;
   };
   inherit (settingsProbes) requestFields resolvedSettingSample settingSample;
   # Permissions are policy-only, with no portable root input. An absence
@@ -167,6 +168,23 @@
         };
       }
     ]
+    # The enabled sample already covers empty and disabled controls. These
+    # requests must still warn when only one field is populated.
+    ++ lib.concatMap (mode:
+      lib.mapAttrsToList (field: value: {
+        inherit mode;
+        checkDisabled = false;
+        checkEmpty = false;
+        path = ["ai" "worktrees"];
+        reason = (reasonsFor "copilot").surface;
+        runtime = "copilot";
+        scenario = "${field} alone must warn without an explicit enable";
+        value = {${field} = value;};
+      }) {
+        base = "upstream";
+        location = "../parents";
+      })
+    policy.modes
     # Keep the HM gap witness; checks/mcp-tool-policy/module-eval.nix checks
     # that HM delivers it through permissions.yaml without a warning.
     ++ map (mode: {
@@ -507,6 +525,7 @@
             mcpServers.probe = fixture;
           };
           internal = {inherit sharedSurfaces;};
+          worktrees = {};
         };
       };
     warns = reason: field: fixture:
@@ -775,6 +794,9 @@ in {
             rules.probe.text = "probe";
           };
           "Copilot's unsupported context is quiet when explicitly empty" = quiet "copilot" {copilot.github.context.text = "";};
+          "an explicit worktree opt-out alone does not request unsupported delivery" = lib.all (mode:
+            evaluate mode (lib.recursiveUpdate (harness.setEnable "copilot" true) {ai.worktrees.enable = false;}) == [])
+          policy.modes;
           "Kimchi is quiet for a shared rule already disabled at the root" = quiet "kimchi" {rules.probe.enable = false;};
         }
     );
