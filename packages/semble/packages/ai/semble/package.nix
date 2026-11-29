@@ -1,4 +1,4 @@
-# cspell:ignore manylinux
+# cspell:ignore manylinux maturin RUSTONIG LIBONIG
 {
   fetchFromGitHub,
   lib,
@@ -23,6 +23,7 @@
   buildSystem = with ps; [setuptools setuptools-scm];
   sourcesFiles = {
     model2vec = ../../../model2vec-sources.json;
+    model2vec-rs = ../../../model2vec-rs-sources.json;
     semble = ../../../sources.json;
     semble-grammars = ../../../semble-grammars-sources.json;
     vicinity = ../../../vicinity-sources.json;
@@ -30,6 +31,7 @@
   sources = name: builtins.fromJSON (builtins.readFile sourcesFiles.${name});
   grammarSources = sources "semble-grammars";
   model2vecSources = sources "model2vec";
+  model2vecRsSources = sources "model2vec-rs";
   sembleSources = sources "semble";
   vicinitySources = sources "vicinity";
   sdistUrl = pname: version: "https://files.pythonhosted.org/packages/source/${builtins.substring 0 1 pname}/${pname}/${pname}-${version}.tar.gz";
@@ -39,20 +41,32 @@
     x86_64-darwin = "macosx_10_13_x86_64";
     x86_64-linux = "manylinux2014_x86_64";
   };
-  dependencyVersionCmd = dependency:
+  dependencyVersionCmd = project: dependency:
     packageLib.pythonDependencyVersionCmd {
       inherit dependency pkgs;
       parents = [
         {
-          project = "semble";
-          sourcesFile = repoPath sourcesFiles.semble;
+          inherit project;
+          sourcesFile = repoPath sourcesFiles.${project};
         }
       ];
     };
   updateRows = {
     model2vec = {
       platforms.src = sdistUrl "model2vec";
-      versionCheck.cmd = dependencyVersionCmd "model2vec";
+      versionCheck.cmd = dependencyVersionCmd "semble" "model2vec";
+    };
+    model2vec-rs = {
+      extraExtract = packageLib.mkHashFix {
+        inherit pkgs;
+        attr = "semble";
+        name = "cargo-hash";
+        pname = "model2vec-rs";
+        sourcesFile = repoPath sourcesFiles.model2vec-rs;
+        targets = [(packageLib.hashFixTargets.cargoVendor // {attrPath = "passthru.model2vecRsCargoDeps";})];
+      };
+      platforms.src = version: "https://files.pythonhosted.org/packages/source/m/model2vec-rs/model2vec_rs-${version}.tar.gz";
+      versionCheck.cmd = dependencyVersionCmd "model2vec" "model2vec-rs";
     };
     semble = {
       platforms.src = version: "https://github.com/MinishLab/semble/archive/v${version}.tar.gz";
@@ -61,11 +75,11 @@
     };
     semble-grammars = {
       platforms = lib.mapAttrs (_: platform: version: "https://files.pythonhosted.org/packages/py3/s/semble_grammars/semble_grammars-${version}-py3-none-${platform}.whl") grammarPlatforms;
-      versionCheck.cmd = dependencyVersionCmd "semble-grammars";
+      versionCheck.cmd = dependencyVersionCmd "semble" "semble-grammars";
     };
     vicinity = {
       platforms.src = sdistUrl "vicinity";
-      versionCheck.cmd = dependencyVersionCmd "vicinity";
+      versionCheck.cmd = dependencyVersionCmd "semble" "vicinity";
     };
   };
   updateScript = pkgs.writeShellScript "update-semble-group" ''
@@ -76,13 +90,42 @@
           inherit pkgs pname;
           sourcesFile = repoPath sourcesFiles.${pname};
         })}")
-      # Update the CLI first so dependency rows read the new release's constraints.
-      ["semble" "model2vec" "semble-grammars" "vicinity"]}
+      # Resolve each dependency after the update to the release that constrains it.
+      ["semble" "model2vec" "model2vec-rs" "semble-grammars" "vicinity"]}
   '';
 
   # Some of semble's direct runtime dependencies are not in nixpkgs.
   # Vendor them inline, since
   # they have no consumer in this flake other than semble itself.
+
+  model2vec-rs = buildPythonPackage (finalAttrs: {
+    pname = "model2vec-rs";
+    inherit (model2vecRsSources) version;
+    pyproject = true;
+
+    src = pkgs.fetchurl {inherit (model2vecRsSources.src) url hash;};
+    # The Python bindings lock their own crate graph, with a path dependency on the Rust crate.
+    cargoRoot = "python";
+    cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+      inherit (finalAttrs) pname version src cargoRoot;
+      hash = model2vecRsSources.cargoHash or lib.fakeHash;
+    };
+
+    nativeBuildInputs = [pkgs.pkg-config] ++ (with pkgs.rustPlatform; [cargoSetupHook maturinBuildHook]);
+    buildInputs = [pkgs.oniguruma];
+    env.RUSTONIG_SYSTEM_LIBONIG = true;
+    maturinBuildFlags = ["--locked"];
+    dependencies = [ps.numpy];
+    pythonImportsCheck = ["model2vec_rs"];
+
+    meta = with lib; {
+      description = "Python bindings for the Rust implementation of Model2Vec";
+      homepage = "https://github.com/MinishLab/model2vec-rs";
+      license = licenses.mit;
+      platforms = platforms.all;
+      sourceProvenance = with sourceTypes; [fromSource];
+    };
+  });
 
   model2vec = buildPythonPackage rec {
     pname = "model2vec";
@@ -96,12 +139,11 @@
     env.SETUPTOOLS_SCM_PRETEND_VERSION = version;
 
     dependencies = with ps; [
+      huggingface-hub
       jinja2
-      joblib
+      model2vec-rs
       numpy
-      rich
       safetensors
-      setuptools
       tokenizers
       tqdm
     ];
@@ -262,6 +304,7 @@ in
     passthru =
       {
         inherit updateScript;
+        model2vecRsCargoDeps = model2vec-rs.cargoDeps;
         # Direct interpreter scripts and extractors bypass the bin wrappers.
         sembleConfig = defaultConfig;
         sembleConfigSchema = 1;

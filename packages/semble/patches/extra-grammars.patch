@@ -46,10 +46,10 @@ diff --git a/src/semble/index/file_walker.py b/src/semble/index/file_walker.py
 +    content: Sequence[str] | None = None,
 +) -> Iterator[Path]:
      """Yield files under root matching extensions, skipping ignored paths.
-@@ -69,1 +75,2 @@
--    yield from _walk(root, [s], extensions_set)
+@@ -88,1 +94,2 @@
+-    yield from _walk(root, specs, extensions_set)
 +    resolved_content = None if content is None else tuple(content)
-+    yield from _walk(root, [s], extensions_set, root, resolved_content)
++    yield from _walk(root, specs, extensions_set, root, resolved_content)
 @@ -112,2 +119,4 @@
      extensions: frozenset[str],
 +    root: Path,

@@ -576,7 +576,8 @@ in {
 
         # Reuse the wrapped entry point's interpreter and complete Python path,
         # carrying its runtime config into this parser smoke test.
-        ${pkgs.coreutils}/bin/mkdir -p repo/checks/hooks repo/docs repo/pkg
+        ${pkgs.coreutils}/bin/mkdir -p repo/.git/info repo/checks/hooks repo/docs repo/pkg
+        printf "%s\n" "docs/ignored.fixture.py" > repo/.git/info/exclude
         ${pkgs.coreutils}/bin/touch \
           repo/.envrc \
           repo/.gitignore \
@@ -585,6 +586,7 @@ in {
           repo/checks/hooks/pre-edit \
           repo/docs/example.fixture.py \
           repo/docs/example.md.fixture \
+          repo/docs/ignored.fixture.py \
           repo/docs/schema.json \
           repo/flake.lock \
           repo/pkg/deps.lock \
