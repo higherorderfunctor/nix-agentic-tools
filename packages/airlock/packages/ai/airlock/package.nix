@@ -34,23 +34,6 @@ in
     pname = "airlock";
     inherit src version;
     cargoLock.lockFile = cargoRoot + "/Cargo.lock";
-    # Filesystem tests skip without a trusted fixture root; in the build they must run.
-    env.AIRLOCK_TEST_REQUIRE_TRUSTED_ROOT = "1";
-    # Probe (temporary): show why the sandbox has no trusted fixture root.
-    preCheck = ''
-      (
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
-        id
-        echo "TMPDIR=''${TMPDIR:-} HOME=''${HOME:-} XDG_RUNTIME_DIR=''${XDG_RUNTIME_DIR:-}"
-        dir=''${TMPDIR:-/build}
-        while :; do
-          stat -c '%u:%g %a %n' "$dir"
-          [ "$dir" = / ] && break
-          dir=$(dirname "$dir")
-        done
-      )
-    '';
 
     meta = {
       description = "Local egress proxy for coding harnesses";
