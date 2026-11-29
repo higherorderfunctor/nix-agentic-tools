@@ -906,7 +906,7 @@
     packaging.normalizeBundlePatches {
       prompts = lib.mapAttrs (_: entry: {inherit (entry) match replace target;}) cfg.cli.prompts;
       replace = lib.filter (name: cfg.cli.tweaks.${name}) tweakNames;
-      sessionRoots = lib.optional (hasAdditionalDirectories cfg) "additionalDirectories";
+      sessionRoots = hasAdditionalDirectories cfg;
     };
   additionalDirectoriesKey = "chat.additionalDirectories";
   hasAdditionalDirectories = cfg: ((flatNativeSettings cfg).${additionalDirectoriesKey} or []) != [];

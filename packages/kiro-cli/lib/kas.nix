@@ -12,7 +12,7 @@
   selected = patches != {};
   prompts = patches.prompts or {};
   replace = patches.replace or [];
-  sessionRoots = patches.sessionRoots or [];
+  sessionRoots = patches.sessionRoots or false;
   promptsFile = pkgs.writeText "kiro-prompt-edits.json" (builtins.toJSON prompts);
 in
   pkgs.stdenvNoCC.mkDerivation {
@@ -36,11 +36,11 @@ in
       # them, then splices once. The original prompts ship under share/ whatever is selected.
       ${vu.kiroPromptFactsExtractScript pkgs} "$server" > "$TMPDIR/prompt-leaves.json"
       ${lib.optionalString (prompts != {}) "PATH=${lib.makeBinPath [pkgs.git]}:$PATH"} python3 ${./kiro-bundle-patch.py} "$server" "$TMPDIR/prompt-leaves.json" "$server" \
-        ${lib.optionalString (sessionRoots != []) "--roots-runtime ${../src}"} \
+        ${lib.optionalString sessionRoots "--roots-runtime ${../src}"} \
         --export-leaves "$out/share/kiro/vendorSteering" \
         ${lib.optionalString (prompts != {}) "--prompts ${promptsFile} --session-fill ${../src}"} \
         ${lib.concatMapStringsSep " " (name: "--replace ${lib.escapeShellArg name}") (lib.sort builtins.lessThan (lib.unique replace))}
-      ${lib.optionalString (sessionRoots != []) ''
+      ${lib.optionalString sessionRoots ''
         node ${../src/patch-session-roots.mjs} "$server" ${pkgs.typescript_5}/lib/node_modules/typescript
       ''}
       node --check "$server" >/dev/null 2>&1 || { status=$?; echo "node --check exited $status" >&2; exit "$status"; }

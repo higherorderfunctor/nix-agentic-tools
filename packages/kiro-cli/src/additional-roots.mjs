@@ -75,10 +75,9 @@ export function serverParams(role, params) {
   if (role === "workflow-step") stepRequests.add(params);
   return params;
 }
-// The configured identities of each array `withConfiguredRoots` returned, so the
-// MCP seam learns which roots are configured from the derivation that made
-// them, not from settings read again later.
-const configuredOf = new WeakMap();
+// A client can send a configured root. Keep its original spelling for storage
+// independently of the canonical identities withheld from the MCP reader.
+const originOf = new WeakMap();
 // Every configured identity this module has derived in this process. An array
 // it did not derive (a vendor copy) is judged against this set, so a root the
 // settings have since dropped stays withheld from the MCP reader.
@@ -88,20 +87,27 @@ const everConfigured = new Set();
 // already hold; the first spelling of a root wins and host roots are untouched.
 export function withConfiguredRoots(request, paths) {
   if (!derived.has(request)) {
-    const configured = configuredRoots(paths[0]);
+    const step = stepRequests.has(request);
     const seen = new Set(paths.map(canonical));
-    const added = [];
-    for (const root of stepRequests.has(request) ? [] : configured) {
+    const configured = step ? seen.intersection(everConfigured) : new Set();
+    const roots = [...paths];
+    for (const root of step ? [] : configuredRoots(paths[0])) {
       const key = canonical(root);
+      configured.add(key);
+      everConfigured.add(key);
       if (!seen.has(key)) {
         seen.add(key);
-        added.push(root);
+        roots.push(root);
       }
     }
-    const roots = [...paths, ...added];
-    const identities = configured.map(canonical);
-    for (const key of identities) everConfigured.add(key);
-    configuredOf.set(roots, new Set(identities));
+    const clients = paths.slice(1);
+    originOf.set(roots, {
+      configured,
+      // A workflow factory forwards owner-held paths, not a client request.
+      clients: step
+        ? clients.filter((root) => !configured.has(canonical(root)))
+        : clients,
+    });
     derived.set(request, roots);
   }
   return derived.get(request);
@@ -115,7 +121,7 @@ export function withConfiguredRoots(request, paths) {
 export function mcpRoots(paths) {
   if (paths.length === 0) return paths;
   const configured =
-    configuredOf.get(paths) ??
+    originOf.get(paths)?.configured ??
     new Set([...everConfigured, ...configuredRoots(paths[0]).map(canonical)]);
   return paths.filter(
     (root, at) => at === 0 || !configured.has(canonical(root)),
@@ -146,14 +152,11 @@ export function stepOptions(workspacePath, options, host) {
 const clientRootsKey = "nixAgenticToolsClientRoots";
 export function tagSavedRecord(record) {
   const paths = record.workspacePaths;
-  const previous = record._meta?.[clientRootsKey];
-  const known =
-    Array.isArray(previous) && !configuredOf.has(paths)
-      ? savedRoots(paths, record)
-      : paths;
+  const clients =
+    originOf.get(paths)?.clients ?? savedRoots(paths, record).slice(1);
   return {
     ...record,
-    _meta: { ...record._meta, [clientRootsKey]: mcpRoots(known).slice(1) },
+    _meta: { ...record._meta, [clientRootsKey]: clients },
   };
 }
 // Intersect with the actual saved list: metadata cannot introduce a new root.

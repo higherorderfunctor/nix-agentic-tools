@@ -1216,6 +1216,11 @@ in {
       };
       valid = checkRows "Kiro custom prompts parity" {
         "a misspelled factory key cannot select a managed server with no edits" = !(builtins.tryEval (pkgs.ai.kiro-cli.withBundlePatches {prompt = prompts;}).kas.drvPath).success;
+        "a non-boolean roots selection cannot silently enable the patch" = rejectsChange (sessionRoots: (pkgs.ai.kiro-cli.withBundlePatches {inherit sessionRoots;}).kas.drvPath != pkgs.ai.kiro-cli.kas.drvPath) {
+          expected = true;
+          invalid = "additionalDirectories";
+          valid = true;
+        };
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
         hm = checkRows "Kiro Home Manager custom prompts" (rows evalHm (v: v.config.home.packages));
       };

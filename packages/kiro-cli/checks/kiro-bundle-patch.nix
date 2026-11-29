@@ -14,7 +14,7 @@
   patched = package.withBundlePatches (promptPatches
     // {
       prompts.heading = promptPatches.prompts.heading // {replace = "${marker} {{repo}}";};
-      sessionRoots = ["additionalDirectories"];
+      sessionRoots = true;
     });
   wrap = package:
     (import ../lib/wrapPackage.nix {

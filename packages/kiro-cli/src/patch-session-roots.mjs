@@ -218,8 +218,12 @@ const onDemand = only(
   "loadSessionOnDemand",
 );
 const saved = text(onDemand.parameters[1]);
+const loadTry = only(
+  (n) => ts.isTryStatement(n) && n.parent === onDemand.body && n.catchClause,
+  "on-demand load failure boundary",
+);
 insert(
-  onDemand.body.getStart(file) + 1,
+  loadTry.tryBlock.getStart(file) + 1,
   `${saved}=__nixRoots.savedRoots(${saved},await this.host.loadPersistedSessionMessagingRecord(${text(onDemand.parameters[0])},${saved}));`,
 );
 

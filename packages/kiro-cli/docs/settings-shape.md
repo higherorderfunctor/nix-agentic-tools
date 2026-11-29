@@ -71,13 +71,14 @@ A configured root is membership and nothing else. Kiro's default policy allows
 `fs_read ./**` and allows no write, so writes there still prompt. Its
 `.kiro/settings/mcp.json` is not read: the MCP reader receives the cwd and the
 client's roots only. A root that is both configured and sent by the client is
-treated as configured. The derivation that adds the roots also records which are
-configured, so a later settings edit cannot reclassify them. An array the
-derivation did not make, such as a copy, withholds every root ever configured in
-the process and every root configured now. A workflow step must have its cwd
-held by its owning session and keeps only the extra roots that session holds; it
-refuses to start when its named owner is not loaded. An ownerless step keeps
-only its cwd. Loading a resident step does not require its owner to be loaded.
+withheld from MCP but saved as a client root. The derivation that adds the roots
+also records which are configured, so a later settings edit cannot reclassify
+them. An array the derivation did not make, such as a copy, withholds every root
+ever configured in the process and every root configured now. A workflow step
+must have its cwd held by its owning session and keeps only the extra roots that
+session holds; it refuses to start when its named owner is not loaded. An
+ownerless step keeps only its cwd. Steps do not read the directory settings
+again. Loading a resident step does not require its owner to be loaded.
 `src/patch-session-roots.mjs` finds these sites by AST and refuses the build
 when a release moves one; `kiro-additional-roots` runs the vendor functions
 involved. A session loaded on demand (a workflow wake or a send-message to a

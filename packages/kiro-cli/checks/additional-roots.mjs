@@ -4,7 +4,7 @@
 // beside stubs. No session starts; vendor text is parsed, never printed.
 // Usage: `node additional-roots.mjs <acp-server.js> <typescript> [<src>]`.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -26,6 +26,20 @@ const write = (file, value) => {
 };
 const read = (file) => fs.readFileSync(file, "utf8");
 const stockSource = read(pinned);
+// Keep the rejected source line out of errors and build logs.
+const checkSyntax = (file) => {
+  const { status } = spawnSync(process.execPath, ["--check", file], {
+    stdio: "ignore",
+  });
+  if (status !== 0) throw new Error(`node --check exited ${status}`);
+};
+const invalid = at("invalid.js");
+write(invalid, "const secretSyntaxMarker = ;");
+assert.throws(
+  () => checkSyntax(invalid),
+  { message: "node --check exited 1" },
+  "invalid syntax must not disclose the rejected line",
+);
 // The bundle `source` after the patcher ran over a copy of it, and its text.
 const patchBundle = (source, name) => {
   const file = at(name, "acp-server.js");
@@ -35,7 +49,7 @@ const patchBundle = (source, name) => {
     file,
     typescript,
   ]);
-  execFileSync(process.execPath, ["--check", file]);
+  checkSyntax(file);
   return read(file);
 };
 const patchedSource = patchBundle(stockSource, "patched");
@@ -117,7 +131,7 @@ const bindingOf = (name) =>
 const initializer = (n) => n.initializer ?? n.right;
 // Bind each slice in isolation. Only unresolved references need doubles; the
 // operation at the reference, not the release's spelling, selects the double.
-const run = (code) => {
+const runVendorSlice = (code) => {
   const file = ts.createSourceFile(
     "slice.js",
     code,
@@ -157,7 +171,7 @@ const run = (code) => {
               ? (f) => f
               : p.arguments[0]?.name?.text === "mcpServers"
                 ? (v) => v ?? {}
-                : () => ({});
+                : () => [];
         else if (p.expression.name?.text === "join")
           env[n.text] = initializer(bindingOf(n.text)).text;
       }
@@ -183,7 +197,7 @@ const derive = (source) => {
           child.name.text === "additionalDirectories",
       ),
   );
-  return run(
+  return runVendorSlice(
     [
       ...["validateDirectoryList", "validateAdditionalDirectories"].map(
         (label) => registered(stockSource, label).getText(),
@@ -265,7 +279,7 @@ for (const [root, name] of [
     mcpServers: { [name]: {} },
   });
 const opened = [];
-const vendor = run(
+const vendor = runVendorSlice(
   `({${method(patchedSource, "setWorkspacePaths", 3)},${method(stockSource, "readWorkspaceFiles", 3)}})`,
 );
 const self = {
@@ -310,11 +324,15 @@ assert.deepEqual(opened, [[repo, hostRoot]]);
 // roots the owner lacks are dropped. A named but unloaded owner refuses.
 const stepHost = (ownerPaths, resident) => {
   const requests = [];
+  const bindings = [];
   const record = async (request) => requests.push(request);
   return {
+    bindings,
     requests,
     self: {
-      bindStepToRun() {},
+      bindStepToRun(runId, session) {
+        bindings.push([runId, session]);
+      },
       host: {
         messageStore: { async loadSession() {} },
         createServerSession: record,
@@ -334,7 +352,7 @@ const stepHost = (ownerPaths, resident) => {
   };
 };
 const stepFunctions = (source) =>
-  run(
+  runVendorSlice(
     `(function(){return {${["createWorkflowStepSession", "loadStepSession"]
       .map((name) =>
         find(
@@ -345,7 +363,7 @@ const stepFunctions = (source) =>
       .join(",")}}})`,
   );
 const startStep = async (stepFunctions, call, ownerPaths, saved) => {
-  const { requests, self } = stepHost(ownerPaths, saved.resident);
+  const { bindings, requests, self } = stepHost(ownerPaths, saved.resident);
   const functions = stepFunctions.call(self);
   const meta = { workflowId: "w", workflowName: "n", nodeId: "i" };
   const agent = { definition: { id: "g" } };
@@ -361,11 +379,13 @@ const startStep = async (stepFunctions, call, ownerPaths, saved) => {
         additionalDirectories: saved.extras,
         ownerSessionId: saved.owner,
       }));
-  return requests.map(({ workspacePath, additionalDirectories }) => ({
+  return { bindings, requests };
+};
+const requestPaths = ({ requests }) =>
+  requests.map(({ workspacePath, additionalDirectories }) => ({
     workspacePath,
     ...(additionalDirectories && { additionalDirectories }),
   }));
-};
 const outside = at("outside");
 const held = [repo, hostRoot];
 const stepCases = [
@@ -411,44 +431,65 @@ for (const [call, builderName] of [
   ["load", "buildLoadServerSessionRequest"],
 ]) {
   const builder = registered(patchedSource, builderName);
-  const factory = run(`${builder.getText()};${builder.name.text}`);
-  const { params } = factory({
-    agentDefinition: { id: "g" },
-    workspacePath: repo,
-    ...(call === "create"
-      ? { role: "workflow-step" }
-      : { withoutRecord: { role: "workflow-step" } }),
-  });
-  assert.deepEqual(
-    patched(params, false),
-    [repo],
-    `${call}: ACP derivation does not re-add configured roots to a workflow step`,
-  );
+  const factory = runVendorSlice(`${builder.getText()};${builder.name.text}`);
   const patchedSteps = stepFunctions(patchedSource);
   for (const [name, ownerPaths, saved, expected] of stepCases) {
     const outcome = startStep(patchedSteps, call, ownerPaths, saved);
     if (expected instanceof RegExp)
       await assert.rejects(outcome, expected, `${call}: ${name}`);
-    else assert.deepEqual(await outcome, expected, `${call}: ${name}`);
+    else {
+      const captured = await outcome;
+      assert.deepEqual(requestPaths(captured), expected, `${call}: ${name}`);
+      if (expected[0].additionalDirectories) {
+        const { params } = factory(captured.requests[0]);
+        assert.deepEqual(
+          patched(params, false),
+          [repo, hostRoot],
+          `${call}: actual step role prevents configured roots being re-added`,
+        );
+      }
+      if (!saved.owner) {
+        listed(repoSettings, "malformed");
+        assert.deepEqual(
+          patched(factory(captured.requests[0]).params, false),
+          [repo],
+          `${call}: malformed settings cannot break an ownerless step`,
+        );
+        listed(repoSettings, []);
+      }
+    }
   }
   // Positive control: an ownerless request actually reaches the stock factory with extras.
   assert.deepEqual(
-    await startStep(stepFunctions(stockSource), call, held, stepCases[5][2]),
+    requestPaths(
+      await startStep(stepFunctions(stockSource), call, held, stepCases[5][2]),
+    ),
     [{ workspacePath: repo, additionalDirectories: [hostRoot] }],
     `${call}: stock forwards saved roots unchecked`,
   );
 }
-assert.deepEqual(
-  await startStep(stepFunctions(patchedSource), "load", undefined, {
+const residentStep = { workspacePaths: [repo] };
+const resumed = await startStep(
+  stepFunctions(patchedSource),
+  "load",
+  undefined,
+  {
     cwd: repo,
     owner: "o",
-    resident: { workspacePaths: [repo] },
-  }),
-  [],
-  "resident step runs without reloading its cold owner",
+    resident: residentStep,
+  },
 );
-// Stop at the persistence boundary: the second directory lookup is for the
-// child. Distinct saved, parent and request paths reveal which one won.
+assert.deepEqual(
+  resumed.requests,
+  [],
+  "resident step does not reload its cold owner",
+);
+assert.deepEqual(
+  resumed.bindings,
+  [["w", residentStep]],
+  "resident step still rebinds to its run",
+);
+// Capture the record passed to saveSession, not an earlier directory lookup.
 const forkNode = one(
   matches(
     patchedSource,
@@ -465,35 +506,44 @@ const forkNode = one(
   ),
   "persistent fork",
 );
-const fork = run(`({${forkNode.getText()}})`).forkSession;
+const fork = runVendorSlice(`({${forkNode.getText()}})`).forkSession;
 const stop = new Error("captured fork");
-const forkPaths = [];
-await assert.rejects(
-  fork.call(
-    {
-      async loadParentSession() {
-        return { metadata: { workspacePaths: [outside] }, messages: [] };
-      },
-      persistence: {
-        toolOutputsDir(_id, paths) {
-          forkPaths.push([...paths]);
-          if (forkPaths.length === 2) throw stop;
+for (const [options, expected, label] of [
+  [
+    { cwd: repo, additionalDirectories: [hostRoot] },
+    [repo, hostRoot],
+    "fork child save with cwd uses request roots",
+  ],
+  [{}, [globalRoot], "fork child save without cwd uses supplied parent roots"],
+]) {
+  let saved;
+  await assert.rejects(
+    fork.call(
+      {
+        async loadParentSession() {
+          return { metadata: { workspacePaths: [outside] }, messages: [] };
+        },
+        inheritGetExposures() {
+          return [];
+        },
+        cleanupPartialFork() {},
+        copyDetachedJobLogs() {
+          return { logBytes: 0 };
+        },
+        persistence: {
+          toolOutputsDir() {},
+          saveSession(record) {
+            saved = record.metadata.workspacePaths;
+            throw stop;
+          },
         },
       },
-    },
-    {
-      cwd: repo,
-      additionalDirectories: [hostRoot],
-      parentWorkspacePaths: [globalRoot],
-    },
-  ),
-  (e) => e === stop,
-);
-assert.deepEqual(
-  forkPaths[1],
-  [repo, hostRoot],
-  "fork with cwd takes request roots, not configured, parent or saved roots",
-);
+      { ...options, parentWorkspacePaths: [globalRoot] },
+    ),
+    (error) => error === stop,
+  );
+  assert.deepEqual([...saved], expected, label);
+}
 // A release that renames the creation parameter still patches correctly.
 const registration = one(
   matches(
@@ -519,7 +569,7 @@ const renamedSteps = stepFunctions(
   patchBundle(stockSource.replace(renamed, rename(renamed)), "renamed"),
 );
 assert.deepEqual(
-  await startStep(renamedSteps, "create", held, stepCases[0][2]),
+  requestPaths(await startStep(renamedSteps, "create", held, stepCases[0][2])),
   stepCases[0][3],
 );
 // Persist through the injected metadata constructor and a JSON round trip. A
@@ -535,27 +585,33 @@ const writeSite = one(
 const recordArg = writeSite.arguments[0];
 const spread = recordArg.properties.find(ts.isSpreadAssignment).expression
   .expression.text;
-const saveRecord = run(`(${spread})=>${writeSite.getText()}`);
+const saveRecord = runVendorSlice(`(${spread})=>${writeSite.getText()}`);
 const savedRecord = JSON.parse(
   JSON.stringify(saveRecord({ metadata: { workspacePaths: effective } })),
 );
-const coldLoad = async (source, record = savedRecord) => {
+const coldLoad = async (source, record = savedRecord, readError) => {
   const loaded = [];
-  const vendor = run(`({${method(source, "loadSessionOnDemand", 2)}})`);
-  await vendor.loadSessionOnDemand.call(
+  const vendor = runVendorSlice(
+    `({${method(source, "loadSessionOnDemand", 2)}})`,
+  );
+  const resident = await vendor.loadSessionOnDemand.call(
     {
       host: {
         async loadPersistedSessionMessagingRecord() {
+          if (readError) throw readError;
           return record;
         },
-        loadSession: (r) => loaded.push(r),
+        loadSession: (r) => {
+          if (readError) throw readError;
+          loaded.push(r);
+        },
         getSession() {},
       },
     },
     "s",
     record.workspacePaths,
   );
-  return loaded[0].additionalDirectories;
+  return loaded[0]?.additionalDirectories ?? resident;
 };
 // Positive control: the vendor forwards the saved extras before the patch filters them.
 assert.deepEqual(
@@ -573,6 +629,28 @@ assert.deepEqual(
   [],
   "a legacy record with no provenance cannot resurrect revoked roots",
 );
+listed(repoSettings, [repoRoot]);
+const overlap = patchedRaw(request(repoRoot), false);
+assert.deepEqual(
+  [...roots.mcpRoots(overlap)],
+  [repo],
+  "a client root also configured cannot supply MCP settings",
+);
+const tagged = JSON.parse(
+  JSON.stringify(saveRecord({ metadata: { workspacePaths: overlap } })),
+);
+listed(repoSettings, []);
+assert.deepEqual(
+  await coldLoad(patchedSource, tagged),
+  [repoRoot],
+  "a client root also configured survives save and removal of the setting",
+);
+for (const source of [stockSource, patchedSource])
+  assert.equal(
+    await coldLoad(source, savedRecord, new Error("record read failed")),
+    undefined,
+    "cold-load record read failure keeps the stock undefined result",
+  );
 assert.equal(
   patchedSource.match(/__nixRoots\.\w+/g).length,
   8,
@@ -587,7 +665,7 @@ const policyExpr = initializer(bindingOf(defaultName));
 const elements = policyExpr.properties.find((p) => p.name.text === "rules")
   .initializer.elements;
 const policy = JSON.parse(
-  run(
+  runVendorSlice(
     `JSON.stringify((()=>{${elements
       .flatMap((n) => {
         const ref = ts.isSpreadElement(n) ? n.expression : n;
@@ -631,7 +709,7 @@ const dependencies = aliasTable.properties.flatMap((p) => {
     ? [`const ${ref.text}=${initializer(bindingOf(ref.text)).getText()};`]
     : [];
 });
-const evaluator = run(
+const evaluator = runVendorSlice(
   `${dependencies.join("")}const ${aliases}=${aliasTable.getText()};${policyFunctions.map((n) => n.getText()).join(";")};({${[
     ["evaluateFilesystem", 5],
     ["findMatchingFilesystemRules", 2],
