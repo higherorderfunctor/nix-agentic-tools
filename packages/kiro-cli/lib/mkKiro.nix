@@ -915,11 +915,7 @@
       replace = lib.filter (name: cfg.cli.tweaks.${name}) tweakNames;
       sessionRoots = hasAdditionalDirectories cfg;
       worktrees = lib.optionalAttrs worktrees.enable {
-        inherit (worktrees) location;
-        base =
-          if worktrees.base == "cwd-upstream"
-          then "upstream"
-          else worktrees.base;
+        inherit (worktrees) base location;
       };
     };
   additionalDirectoriesKey = "chat.additionalDirectories";
@@ -1700,6 +1696,7 @@ in
         secrets = [["ai" "mcpServers"] ["ai" "kiro" "mcpServers"]];
         usageTracking = [["ai" "kiro" "cli" "usageTracking" "enable"]];
       };
+      worktreePaths = [["ai" "worktrees"] ["ai" "kiro" "worktrees"]];
       wrapperPackageReasons =
         lib.mapAttrsToList (key: reason:
           reason // {explicit = explicitAt wrapperReasonPaths.${key};})
@@ -1745,8 +1742,8 @@ in
           }
           {
             active = (bundlePatchesOf cfg) ? worktrees;
-            explicit = explicitAt [["ai" "worktrees"] ["ai" "kiro" "worktrees"] ["ai" "kiro" "normalized" "worktrees"]];
-            name = "ai.worktrees / ai.kiro.worktrees";
+            explicit = explicitAt (worktreePaths ++ [["ai" "kiro" "normalized" "worktrees"]]);
+            name = lib.concatMapStringsSep " / " lib.showOption worktreePaths;
           }
         ]
         ++ [

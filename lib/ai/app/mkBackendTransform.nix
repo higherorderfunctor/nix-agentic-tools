@@ -321,7 +321,7 @@
       type = lib.types.attrsOf lib.types.path;
     };
     worktrees = {
-      type = aiCommon.worktreeType true;
+      type = aiCommon.resolvedWorktreeType;
       default = lib.filterAttrs (_: value: value != null) (lib.mapAttrs (field: topValue:
         aiCommon.resolveOverride {
           inherit topValue;
@@ -552,7 +552,7 @@
       };
     }
     // poolOption "worktrees" {
-      type = aiCommon.worktreeType false;
+      type = aiCommon.worktreeRequestType;
       description = "Worktree setup overrides for ${appRecord.name}. Null fields inherit ai.worktrees.";
     };
   hasAgentsDir = supportsPool "agents";

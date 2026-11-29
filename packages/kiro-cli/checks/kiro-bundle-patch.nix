@@ -151,7 +151,7 @@ in {
         shopt -s inherit_errexit 2>/dev/null || :
         ${extractPrompts} ${server package.kas} > stock-leaves.json
         python3 ${./kas-vendor-patches.py} ${../lib/kiro-bundle-patch.py} ${server package.kas} stock-leaves.json \
-          ${extractPrompts} ${package.kas} ${routedKas} ${pkgs.lib.escapeShellArg marker}
+          ${extractPrompts} ${package.kas} ${routedKas} ${server worktreeKas} ${pkgs.lib.escapeShellArg marker}
         python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server routedKas}
         touch "$out"
       '';

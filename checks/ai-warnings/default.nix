@@ -777,6 +777,9 @@ in {
             rules.probe.text = "probe";
           };
           "Copilot's unsupported context is quiet when explicitly empty" = quiet "copilot" {copilot.github.context.text = "";};
+          "an explicit worktree opt-out alone does not request unsupported delivery" = lib.all (mode:
+            evaluate mode (lib.recursiveUpdate (harness.setEnable "copilot" true) {ai.worktrees.enable = false;}) == [])
+          policy.modes;
           "Kimchi is quiet for a shared rule already disabled at the root" = quiet "kimchi" {rules.probe.enable = false;};
         }
     );

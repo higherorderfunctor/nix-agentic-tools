@@ -476,6 +476,7 @@ in {
             };
             tweaks.relativeFileCheckPaths = lib.mkDefault true;
           };
+          # A runtime default of true alone would override a shared opt-out.
           worktrees.enable = lib.mkDefault (lib.defaultTo true config.ai.worktrees.enable);
         };
       }))

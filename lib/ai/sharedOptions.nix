@@ -393,7 +393,7 @@
       description = "Cross-app skills fanned out to every enabled AI app: Claude, Codex, Copilot (devenv only), Kimchi, and Kiro. Per-app entries replace root entries at the same key; null suppresses an inherited skill for that runtime.";
     };
     worktrees = lib.mkOption {
-      type = aiCommon.worktreeType false;
+      type = aiCommon.worktreeRequestType;
       default = {};
       description = "Worktree setup for supported runtimes (currently Kiro). Unset fields defer to the runtime's defaults.";
     };

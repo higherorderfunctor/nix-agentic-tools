@@ -3,7 +3,7 @@
 The real extractor reads the stock bundle, an in-process creator-only patch and the packaged
 delegate-routing selection. This check compares each one against independent expectations.
 The selected edits themselves are never the oracle. Failure messages carry no vendor text.
-Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas> <custom marker>`.
+Usage: `kas-vendor-patches.py <patcher> <stock acp-server.js> <stock facts.json> <extractor> <stock kas> <patched kas> <worktrees-only server> <custom marker>`.
 """
 
 import copy
@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-patcher_path, stock_path, facts_path, extractor, stock_kas, patched_kas, marker = sys.argv[1:]
+patcher_path, stock_path, facts_path, extractor, stock_kas, patched_kas, worktree_server, marker = sys.argv[1:]
 spec = importlib.util.spec_from_file_location("patcher", patcher_path)
 patcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patcher)
@@ -110,10 +110,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not errors, errors
     creator_only, errors = patcher.patch(stock, original, patcher.TWEAKS["relativeFileCheckPaths"])
     assert not errors, errors
+    # Routed KAS has the same session reader as worktrees-only. The extractor
+    # recognizes the stock reader, not that hook, so compare its installed bytes
+    # with the worktrees-only server plus the two expected JSON string literals.
+    routed = Path(patched_kas, server).read_bytes()
+    expected = Path(worktree_server).read_bytes()
+    for leaf, body in (
+        (creator, creator_only_text),
+        (orchestration, text[orchestration].replace(WORKTREE_PROHIBITION, "", 1).replace("\n", "\n" + marker + "\n", 1)),
+    ):
+        token = stock[original[leaf].start : original[leaf].end]
+        assert expected.count(token) == 1, f"worktrees-only: expected one unchanged {leaf} literal"
+        expected = expected.replace(token, json.dumps(body).encode(), 1)
+    assert routed == expected, "delegate-routing: expected worktree reader plus routing, creator and consumer edits"
     for label, result, expected_creator, expected_orchestration in (
         ("stock", unedited, text[creator], text[orchestration]),
         ("creator-only", creator_only, creator_only_text, text[orchestration]),
-        ("delegate-routing", Path(patched_kas, server).read_bytes(), creator_only_text, text[orchestration].replace(WORKTREE_PROHIBITION, "", 1).replace("\n", "\n" + marker + "\n", 1)),
     ):
         path.write_bytes(result)
         syntax = subprocess.run(["node", "--check", str(path)], capture_output=True)

@@ -448,8 +448,8 @@ field read.
 
 Set `ai.worktrees.enable = true` in Home Manager or devenv to configure worktree
 setup. `ai.kiro.worktrees` overrides shared fields for Kiro. Other enabled
-runtimes warn only when a shared field is set. In the manual package selector
-`withBundlePatches`, use `upstream` for the module's default `cwd-upstream`.
+runtimes warn when the shared setup is enabled or a shared base or location is
+set. Setting only `ai.worktrees.enable = false` does not warn.
 
 The optional `worktrees = { base; location; };` selection changes only the base
 value and the worktree path in the orchestration prompt. `upstream` uses the tip

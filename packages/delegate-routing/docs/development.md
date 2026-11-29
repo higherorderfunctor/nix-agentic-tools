@@ -835,10 +835,12 @@ engine, which the skill's Kiro evidence covers. Every reached runtime must be
 enabled. A consumer without the Kiro module is untouched.
 
 On a reached managed CLI with `cli.workflows.enable`, delegate routing defaults
-`cli.tweaks.relativeFileCheckPaths` to true and removes only the prohibition on
-the orchestrator creating the worktree. To keep that prohibition, set
-`ai.kiro.cli.prompts.allowWorktreeCreation.enable = false`. To turn off the
-creator tweak independently, set
+`ai.kiro.worktrees.enable` to true unless the shared option opts out. Set
+`ai.kiro.worktrees.enable = false` to disable the base and location edits for
+Kiro. Routing also defaults `cli.tweaks.relativeFileCheckPaths` to true and
+removes the prohibition on the orchestrator creating the worktree. To keep that
+prohibition, set `ai.kiro.cli.prompts.allowWorktreeCreation.enable = false`. To
+turn off the creator tweak independently, set
 `ai.kiro.cli.tweaks.relativeFileCheckPaths = false`.
 
 Kiro's `run_workflow` appears only with `cli.workflows.enable` and no explicit

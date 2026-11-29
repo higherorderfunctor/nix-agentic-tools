@@ -263,6 +263,27 @@
       };
     };
   normalizedSettingsType = settingsType (inferenceLib.selectionOption {});
+  mkWorktreeType = optionForField:
+    lib.types.submodule {
+      options = lib.mapAttrs (_: field:
+        lib.mkOption (optionForField field)) {
+        base = {
+          type = lib.types.enum ["upstream" "remote-default"];
+          default = "upstream";
+          description = "Use the session branch's upstream, or local HEAD when none is configured (including detached HEAD). For remote-default, use the local symbolic default of the branch remote, then origin, then the sole remote if available.";
+        };
+        enable = {
+          type = lib.types.bool;
+          default = false;
+          description = "Whether to configure workflow worktree setup for this runtime.";
+        };
+        location = {
+          type = lib.types.nonEmptyStr;
+          default = "../{{repo}}-worktrees";
+          description = "Worktree parent. Relative paths are anchored to the primary checkout, whose name replaces `{{repo}}`.";
+        };
+      };
+    };
 in {
   # ── Markdown content records ───────────────────────────────────────
   # Context and rules share one text-source record. The type resolves source
@@ -345,33 +366,15 @@ in {
   ruleModule = mkRuleModule {};
   kiroRuleModule = mkRuleModule {kiroNative = true;};
 
-  # Unresolved fields stay null so a default neither requests delivery nor
-  # replaces an inherited value. The normalized record supplies the defaults.
-  worktreeType = resolved:
-    lib.types.submodule {
-      options = lib.mapAttrs (_: field:
-        lib.mkOption (field
-          // lib.optionalAttrs (!resolved) {
-            type = lib.types.nullOr field.type;
-            default = null;
-          })) {
-        base = {
-          type = lib.types.enum ["cwd-upstream" "remote-default"];
-          default = "cwd-upstream";
-          description = "Use the session branch's upstream, or local HEAD when none is configured (including detached HEAD). Alternatively, use the remote's local symbolic default branch.";
-        };
-        enable = {
-          type = lib.types.bool;
-          default = false;
-          description = "Whether to configure workflow worktree setup for this runtime.";
-        };
-        location = {
-          type = lib.types.nonEmptyStr;
-          default = "../{{repo}}-worktrees";
-          description = "Worktree parent. Relative paths are anchored to the primary checkout, whose name replaces `{{repo}}`.";
-        };
-      };
-    };
+  # Request fields stay null until normalization, so an unset override neither
+  # requests delivery nor replaces an inherited value.
+  worktreeRequestType = mkWorktreeType (field:
+    field
+    // {
+      type = lib.types.nullOr field.type;
+      default = null;
+    });
+  resolvedWorktreeType = mkWorktreeType lib.id;
 
   # ── Settings utilities ──────────────────────────────────────────────
 
