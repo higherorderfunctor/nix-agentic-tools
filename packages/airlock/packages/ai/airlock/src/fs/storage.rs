@@ -89,4 +89,10 @@ impl PrivateDirectory {
         let _ = unlinkat(dir, leaf, AtFlags::empty());
         result.map_err(|e| io_at(&path, e))
     }
+
+    /// Remove a file (never a directory) from this directory by name.
+    pub fn remove(&self, name: &str) -> Result<(), FsError> {
+        let path = self.path().join(validate_child_name(name)?);
+        unlinkat(&self.file, name, AtFlags::empty()).map_err(|e| io_at(&path, e))
+    }
 }

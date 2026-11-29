@@ -93,3 +93,19 @@ fn failure_before_publication_leaves_the_final_name_absent() {
     );
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn removes_a_file_through_the_open_directory_but_not_a_directory() {
+    let Some(root) = private_root::trusted_root() else {
+        return;
+    };
+    let dir = PrivateDirectory::open(root.path(), &["data"], WalkPolicy::PRIVATE).unwrap();
+    dir.publish("saved", Mode::RUSR, b"bytes").unwrap();
+    let moved = root.path().join("moved");
+    fs::rename(dir.path(), &moved).unwrap();
+    dir.remove("saved").unwrap();
+    assert!(!moved.join("saved").exists());
+    fs::create_dir(moved.join("nested")).unwrap();
+    assert!(dir.remove("nested").is_err());
+    assert!(moved.join("nested").is_dir());
+}
