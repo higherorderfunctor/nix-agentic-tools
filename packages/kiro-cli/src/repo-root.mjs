@@ -97,6 +97,8 @@ function gitOptional(cwd, ...args) {
 // The remote names its default branch, and a reason reaches prompt text, so a
 // reason never repeats that name.
 const remoteDefaultLabel = "the remote default branch";
+// Every unresolved-base reason. `label` is fixed text chosen by the caller,
+// never a name Git or the remote supplies.
 const unresolved = (label) => ({
   reason: `${label} does not resolve to a local commit`,
 });

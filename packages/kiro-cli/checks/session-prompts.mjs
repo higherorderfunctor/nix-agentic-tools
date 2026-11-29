@@ -670,33 +670,24 @@ try {
     remoteMode,
   );
   // A dangling symbolic target must not resolve to a same-named tag.
-  git(
-    odd,
-    "symbolic-ref",
-    "refs/remotes/origin/HEAD",
-    "refs/remotes/origin/topic",
-  );
-  git(odd, "update-ref", "refs/tags/refs/remotes/origin/topic", tracked);
+  const originTopic = "refs/remotes/origin/topic";
+  git(odd, "symbolic-ref", "refs/remotes/origin/HEAD", originTopic);
+  git(odd, "update-ref", `refs/tags/${originTopic}`, tracked);
   await refuses(
     "a dangling remote default is refused, not guessed",
     remoteMode,
     absolute,
     "the remote default branch does not resolve to a local commit",
   );
-  git(odd, "update-ref", "-d", "refs/tags/refs/remotes/origin/topic");
-  git(
-    odd,
-    "update-ref",
-    "refs/remotes/origin/topic",
-    String(git(odd, "write-tree")).trim(),
-  );
+  git(odd, "update-ref", "-d", `refs/tags/${originTopic}`);
+  git(odd, "update-ref", originTopic, String(git(odd, "write-tree")).trim());
   await refuses(
     "a remote default that is not a commit is refused by label, not name",
     remoteMode,
     absolute,
     "the remote default branch does not resolve to a local commit",
   );
-  git(odd, "update-ref", "-d", "refs/remotes/origin/topic");
+  git(odd, "update-ref", "-d", originTopic);
   git(
     odd,
     "symbolic-ref",
