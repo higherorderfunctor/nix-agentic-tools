@@ -24,7 +24,15 @@ use std::{
 #[derive(Debug)]
 pub struct PrivateDirectory {
     path: PathBuf,
-    file: File,
+    pub(super) file: File,
+}
+
+pub(super) fn child_name(name: &str) -> Result<&str, FsError> {
+    let path = Path::new(name);
+    if path.file_name() != Some(path.as_os_str()) || name.is_empty() || name.contains('\0') {
+        return Err(FsError::InvalidName(path.into()));
+    }
+    Ok(name)
 }
 
 impl PrivateDirectory {
@@ -35,11 +43,7 @@ impl PrivateDirectory {
             return Err(FsError::InvalidName(PathBuf::new()));
         }
         for name in children {
-            let path = Path::new(name);
-            if path.file_name() != Some(path.as_os_str()) || name.is_empty() || name.contains('\0')
-            {
-                return Err(FsError::InvalidName(path.into()));
-            }
+            child_name(name)?;
         }
         let mut path = fs_err::canonicalize(base).map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
