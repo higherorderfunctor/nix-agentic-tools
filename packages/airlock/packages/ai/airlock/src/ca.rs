@@ -29,7 +29,7 @@ pub fn init(base: &RuntimeBase, instance: &Instance) -> Result<PathBuf, CaError>
         Err(FsError::UnsafeAncestor {
             path,
             problem: DirectoryProblem::Missing,
-        }) if matches!(base, RuntimeBase::Home(_)) => {
+        }) if base.is_home() => {
             return Err(CaError::MissingAirlockHome { path });
         }
         result => result?,

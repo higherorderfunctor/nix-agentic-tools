@@ -1,6 +1,11 @@
 mod cli;
 
-use std::{error::Error, process::ExitCode};
+use std::{
+    error::Error,
+    io::{self, Write},
+    os::unix::ffi::OsStrExt,
+    process::ExitCode,
+};
 
 use airlock::{ca, server};
 use clap::Parser;
@@ -30,7 +35,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             command: CaCommand::Init { instance },
         } => {
             let base = ca::RuntimeBase::from_environment()?;
-            println!("{}", ca::init(&base, &instance)?.display());
+            let path = ca::init(&base, &instance)?;
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(path.as_os_str().as_bytes())?;
+            stdout.write_all(b"\n")?;
             Ok(())
         }
     }

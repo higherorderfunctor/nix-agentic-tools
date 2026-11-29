@@ -1,4 +1,5 @@
-mod common;
+#[path = "common/process.rs"]
+mod process;
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -8,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use common::process::command;
+use process::command;
 
 // Reap the child even if an assertion fails.
 struct Process(Child);

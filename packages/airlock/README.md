@@ -90,8 +90,8 @@ and other selected runtimes after changing the selection.
 ## Local CA
 
 `airlock ca init [--instance NAME]` creates an instance's private local CA and
-prints its certificate path. Each instance, `default` unless named, has its own
-runtime directory:
+prints its certificate path. Init does not install trust. Each instance,
+`default` unless named, has its own runtime directory:
 
 | Path                                   | Contents and creation mode                  |
 | -------------------------------------- | ------------------------------------------- |
@@ -103,18 +103,19 @@ A non-empty `AIRLOCK_HOME` overrides `XDG_RUNTIME_DIR`. Init then uses
 `$AIRLOCK_HOME/runtime/<instance>/`. `AIRLOCK_HOME` must already exist; init
 never creates it. Without either variable, init fails rather than use `/tmp`.
 
-For either base, init resolves symlinks in the base path and checks the base and
-its ancestors. Each must belong to the user or root and deny group and other
-write access. Below the base, init checks each directory in turn: it refuses
-symlinks, requires user ownership and no group or other access, and creates
-missing directories with mode 0700. An exclusive advisory lock on the instance
-directory makes concurrent `airlock ca init` runs for that instance take turns.
-Init links each finished temporary file into place without overwriting a file,
-so a failed write never leaves a partial `ca.key` or `ca.pem`.
+The selected base must be absolute. Init resolves symlinks in the base path and
+checks the base and its ancestors. Each must belong to the user or root and deny
+group and other write access. Below the base, init checks each directory in
+turn: it refuses symlinks, requires user ownership and no group or other access,
+and creates missing directories with mode 0700. An exclusive advisory lock on
+the instance directory makes concurrent `airlock ca init` runs for that instance
+take turns. Init links each finished temporary file into place without
+overwriting a file, so a failed write never leaves a partial `ca.key` or
+`ca.pem`.
 
 Init validates and reuses an existing pair. It refuses an invalid pair or a lone
-`ca.pem`. It replaces a lone `ca.key`, which is what an init interrupted before
-publishing the certificate leaves behind.
+`ca.pem`. If init is interrupted after publishing a readable `ca.key` but before
+publishing the certificate, the next init replaces that key.
 
 Airlock protects the key from other local users. The sandbox guards against
 processes running as the same user, including the LLM harness.

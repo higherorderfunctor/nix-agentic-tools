@@ -1,11 +1,14 @@
 //! Exercise CA initialization through its library and CLI, from selecting a base to reusing a valid pair.
 // cspell:words rustix
-mod common;
 #[path = "common/private_root.rs"]
 mod private_root;
+#[path = "common/process.rs"]
+mod process;
 
 use std::{
+    ffi::OsStr,
     fs::{self, File},
+    os::unix::ffi::OsStrExt,
     os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Output, Stdio},
@@ -14,11 +17,11 @@ use std::{
 };
 
 use airlock::{
-    ca::{self, CaError, Instance, PemLabel, RuntimeBase},
+    ca::{self, CaError, PemLabel, RuntimeBase},
     fs::FsError,
 };
-use common::process::{command, in_runtime};
 use private_root::trusted_root;
+use process::{command, in_runtime};
 use rcgen::{
     BasicConstraints, CertificateParams, CustomExtension, DistinguishedName, DnType,
     ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
@@ -42,7 +45,7 @@ impl Material {
         let certificate = directory.join("ca.pem");
         let key = directory.join("ca.key");
         Self {
-            base: RuntimeBase::Xdg(root.path().to_owned()),
+            base: RuntimeBase::xdg(root.path().to_owned()).unwrap(),
             directory,
             certificate,
             key,
@@ -50,7 +53,7 @@ impl Material {
     }
 
     fn init(&self) -> Result<PathBuf, CaError> {
-        ca::init(&self.base, &Instance::default())
+        ca::init(&self.base, &"default".parse()?)
     }
 
     fn pair(&self) -> (String, String) {
@@ -213,15 +216,17 @@ fn init_in_a_directory_that_takes_no_files_names_the_key_and_leaves_nothing() {
 
 fn assert_reports_certificate(output: &Output, path: &Path) {
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(output.stdout, format!("{}\n", path.display()).as_bytes());
+    assert_eq!(output.stdout, [path.as_os_str().as_bytes(), b"\n"].concat());
     assert!(output.stderr.is_empty(), "{output:?}");
 }
 
 #[test]
 fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
     let Some(root) = trusted_root() else { return };
-    let directory = root.path().join("airlock/work_2-b");
-    let output = in_runtime(root.path())
+    let runtime = root.path().join(OsStr::from_bytes(b"base-\xff"));
+    fs::DirBuilder::new().mode(0o700).create(&runtime).unwrap();
+    let directory = runtime.join("airlock/work_2-b");
+    let output = in_runtime(&runtime)
         .args(["ca", "init", "--instance", "work_2-b"])
         .output()
         .expect("run Airlock CA init");

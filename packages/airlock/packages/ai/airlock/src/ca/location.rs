@@ -12,12 +12,6 @@ use super::CaError;
 #[derive(Clone)]
 pub struct Instance(String);
 
-impl Default for Instance {
-    fn default() -> Self {
-        Self("default".to_owned())
-    }
-}
-
 impl FromStr for Instance {
     type Err = CaError;
 
@@ -37,7 +31,9 @@ fn is_instance_name_byte(byte: u8) -> bool {
 }
 
 /// The directory an instance's runtime files go under.
-pub enum RuntimeBase {
+pub struct RuntimeBase(Base);
+
+enum Base {
     /// `AIRLOCK_HOME`: runtime files go under `runtime/<instance>`.
     Home(PathBuf),
     /// `XDG_RUNTIME_DIR`: runtime files go under `airlock/<instance>`.
@@ -51,25 +47,37 @@ impl RuntimeBase {
     pub fn from_environment() -> Result<Self, CaError> {
         let set = |name| env::var_os(name).filter(|value| !value.is_empty());
         match (set("AIRLOCK_HOME"), set("XDG_RUNTIME_DIR")) {
-            // A relative base would be resolved against each process's working
-            // directory, so `ca init` and `serve` could find different CAs.
-            (Some(home), _) if Path::new(&home).is_absolute() => Ok(Self::Home(home.into())),
-            (Some(home), _) => Err(CaError::RelativeAirlockHome { path: home.into() }),
-            (None, Some(runtime)) if Path::new(&runtime).is_absolute() => {
-                Ok(Self::Xdg(runtime.into()))
-            }
-            (None, Some(runtime)) => Err(CaError::RelativeRuntimeDirectory {
-                path: runtime.into(),
-            }),
+            (Some(home), _) => Self::home(home.into()),
+            (None, Some(runtime)) => Self::xdg(runtime.into()),
             (None, None) => Err(CaError::MissingRuntimeBase),
         }
     }
 
+    pub fn home(path: PathBuf) -> Result<Self, CaError> {
+        if path.is_absolute() {
+            Ok(Self(Base::Home(path)))
+        } else {
+            Err(CaError::RelativeAirlockHome { path })
+        }
+    }
+
+    pub fn xdg(path: PathBuf) -> Result<Self, CaError> {
+        if path.is_absolute() {
+            Ok(Self(Base::Xdg(path)))
+        } else {
+            Err(CaError::RelativeRuntimeDirectory { path })
+        }
+    }
+
+    pub(super) fn is_home(&self) -> bool {
+        matches!(self.0, Base::Home(_))
+    }
+
     /// The existing base and the two owned names the directory walker must descend.
     pub(super) fn components<'a>(&self, instance: &'a Instance) -> (&Path, [&'a str; 2]) {
-        match self {
-            Self::Home(home) => (home, ["runtime", &instance.0]),
-            Self::Xdg(runtime) => (runtime, ["airlock", &instance.0]),
+        match &self.0 {
+            Base::Home(home) => (home, ["runtime", &instance.0]),
+            Base::Xdg(runtime) => (runtime, ["airlock", &instance.0]),
         }
     }
 }

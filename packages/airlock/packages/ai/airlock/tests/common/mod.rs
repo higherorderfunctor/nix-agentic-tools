@@ -1,5 +1,4 @@
-//! Shared helpers for CLI and server integration tests.
-pub mod process;
+//! Shared server fixtures.
 
 use std::{io, net::SocketAddr, time::Duration};
 
@@ -12,14 +11,12 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-#[allow(dead_code)]
 pub struct Server {
     pub address: SocketAddr,
     pub shutdown: oneshot::Sender<()>,
     pub task: JoinHandle<io::Result<()>>,
 }
 
-#[allow(dead_code)]
 pub async fn start() -> Server {
     let listener = server::bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -35,12 +32,10 @@ pub async fn start() -> Server {
 }
 
 impl Server {
-    #[allow(dead_code)]
     pub async fn client(&self) -> TcpStream {
         TcpStream::connect(self.address).await.unwrap()
     }
 
-    #[allow(dead_code)]
     pub async fn stop(self) {
         self.shutdown.send(()).unwrap();
         timeout(Duration::from_secs(4), self.task)
@@ -55,7 +50,6 @@ impl Server {
 /// connections: new connections stop arriving while existing ones get the grace
 /// period to finish. Rebinding proves shutdown was observed before the test
 /// resumes traffic on an accepted connection.
-#[allow(dead_code)]
 pub async fn wait_for_listener_release(address: SocketAddr) {
     timeout(Duration::from_secs(1), async {
         loop {
@@ -72,7 +66,6 @@ pub async fn wait_for_listener_release(address: SocketAddr) {
     .expect("listener must be released before active connections finish draining");
 }
 
-#[allow(dead_code)]
 pub async fn message(socket: &mut TcpStream) -> String {
     timeout(Duration::from_secs(2), async {
         let mut response = Vec::new();
@@ -97,7 +90,6 @@ pub async fn message(socket: &mut TcpStream) -> String {
     .expect("response deadline")
 }
 
-#[allow(dead_code)]
 pub async fn request(socket: &mut TcpStream, method: &str, target: &str) -> String {
     socket
         .write_all(format!("{method} {target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
