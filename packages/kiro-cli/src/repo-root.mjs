@@ -7,8 +7,14 @@ import { promisify } from "node:util";
 
 const gitPath = fileURLToPath(new URL("./session-git", import.meta.url));
 const exec = promisify(execFile);
+const unsafePathMessage =
+  "checkout path contains a line break or control character";
 
-class NewlineInCheckoutPath extends Error {}
+class UnsafeCheckoutPath extends Error {}
+
+// A control character or Unicode line or paragraph separator in the checkout
+// path would start a new line inside the prompt text the path is inserted into.
+const lineBreakOrControl = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 async function revParse(directory, ...args) {
   const env = { ...process.env, LC_ALL: "C" };
@@ -27,8 +33,9 @@ async function revParse(directory, ...args) {
 // and from any linked worktree. Input: a directory. Output: `{ primary, repo }`
 // or undefined when the directory is not inside one ordinary repository:
 // non-git directories, bare repositories, separate Git directories and
-// submodules have no primary checkout to name. A newline in a checkout path
-// throws "checkout path contains a newline". Caller: `session-prompts.mjs`.
+// submodules have no primary checkout to name. A line break or control
+// character in a checkout path throws "checkout path contains a line break or
+// control character". Caller: `session-prompts.mjs`.
 export async function repoRoot(cwd) {
   try {
     const [common, gitDir, top, unexpectedLine] = await revParse(
@@ -39,10 +46,12 @@ export async function repoRoot(cwd) {
       "--show-toplevel",
     );
     if (unexpectedLine !== undefined)
-      throw new NewlineInCheckoutPath("checkout path contains a newline");
+      throw new UnsafeCheckoutPath(unsafePathMessage);
     if (basename(common) !== ".git") return undefined;
     const commonDir = await realpath(common);
     const primary = dirname(commonDir);
+    if (lineBreakOrControl.test(primary))
+      throw new UnsafeCheckoutPath(unsafePathMessage);
     const [primaryTop, unexpectedPrimaryLine] = await revParse(
       primary,
       "--show-toplevel",
@@ -59,7 +68,7 @@ export async function repoRoot(cwd) {
       ? { primary, repo: basename(primary) }
       : undefined;
   } catch (error) {
-    if (error instanceof NewlineInCheckoutPath || error.path === gitPath)
+    if (error instanceof UnsafeCheckoutPath || error.path === gitPath)
       throw error;
     return undefined;
   }

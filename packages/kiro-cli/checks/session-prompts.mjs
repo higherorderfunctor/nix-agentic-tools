@@ -608,11 +608,16 @@ try {
       run.stderr.slice(0, 200),
     );
   }
-  await rejects(
-    steering(repo("line\nbreak"), base),
-    /checkout path contains a newline/,
-    "a newline in the checkout path must not silently disable session fill",
-  );
+  for (const [label, name] of [
+    ["a newline", "line\nbreak"],
+    ["a Unicode line separator", "line\u2028break"],
+    ["a control character", "line\u0007break"],
+  ])
+    await rejects(
+      steering(repo(name), base),
+      /checkout path contains a line break or control character/,
+      `${label} in the checkout path must not reach the prompt or disable session fill`,
+    );
   fs.unlinkSync(path.join(out, "session-git"));
   await rejects(
     steering(primary, base),
