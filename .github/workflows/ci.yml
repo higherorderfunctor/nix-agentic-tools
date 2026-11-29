@@ -1042,6 +1042,10 @@ jobs:
   # flake with its own lock, so the root flake.lock consumers follow never
   # gains home-manager or sops-nix. Each case logs `CASE <name>: PASS|FAIL`.
   #
+  # The same job runs Airlock's crate tests in a second VM: the build sandbox's
+  # `/` belongs to the overflow uid, so tests that need a trusted temporary root
+  # can only run in a guest. The job keeps its name, a required status check.
+  #
   # GitHub's Linux runners expose /dev/kvm to root only; the udev rule opens it
   # to the Nix build users before the daemon starts, and `system-features`
   # names `kvm` and `nixos-test`, which the test derivation requires.
@@ -1073,11 +1077,12 @@ jobs:
       - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: nix-agentic-tools
-      - name: Run the VM test
+      - name: Run the Airlock and service ordering VM tests
         run: |
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :
           nix build --no-link -L \
+            ./checks/airlock-tests#checks.x86_64-linux.airlock-tests \
             ./checks/service-secret-ordering#checks.x86_64-linux.service-secret-ordering
 
   # gitleaks runs locally as a pre-commit hook (see devenv.nix). This
