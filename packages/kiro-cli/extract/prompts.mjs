@@ -259,14 +259,15 @@ try {
   });
 
   // Resolve the sole registration for an agent id to its static body or name the missing fact.
-  function agentBody(agentId, factKey) {
+  function agentFact(agentId, factKey) {
     const rows = registrationRows.filter(({ id }) => id === agentId);
     if (rows.some(({ filtered }) => filtered))
       fail(factKey, "workflow row in filtered registration");
     if (rows.length !== 1)
       fail(factKey, `${rows.length} registration rows for ${agentId}`);
     const body = staticLiteral(rows[0].body);
-    return body ?? fail(factKey, `${agentId} body is not one static string`);
+    if (!body) fail(factKey, `${agentId} body is not one static string`);
+    return { ...fact(body), ...(digestOnly ? {} : { agentId }) };
   }
 
   // The engine receives the literal as the text of a Kiro steering entry.
@@ -322,10 +323,8 @@ try {
     JSON.stringify({
       agents: {
         workflow: {
-          creator: fact(
-            agentBody("wf-workflow-creator", "agents.workflow.creator"),
-          ),
-          planner: fact(agentBody("wf-planner", "agents.workflow.planner")),
+          creator: agentFact("wf-workflow-creator", "agents.workflow.creator"),
+          planner: agentFact("wf-planner", "agents.workflow.planner"),
         },
       },
       workflow: { orchestration: fact(headed) },

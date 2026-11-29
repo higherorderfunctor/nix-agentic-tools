@@ -406,26 +406,42 @@ independent CI drift check requires every built-in edit to match real vendor
 data on each platform even when a consumer disables it, and compares each of the
 four selections with expectations written in the check.
 
-`ai.kiro.cli.prompts` is the consumer's own edits: an attribute set whose
-entries are `{ target; match; replace; }`. `target` is one of the three promoted
+`ai.kiro.cli.prompts` holds the consumer's own edits: an attribute set of
+`{ target; match; replace; }` entries. `target` is one of the three promoted
 prompts (`agents.workflow.creator`, `agents.workflow.planner`,
 `workflow.orchestration`), `match` is non-empty, and an empty `replace` deletes
-the match. The option is declared once in the shared Kiro record, so the lib
-factory, Home Manager and devenv take the same entries. `lib/mkKiro.nix` lowers
-the enabled tweaks and the entries into one manifest. An empty `prompts` set
-adds no edits; enabled tweaks still apply. An empty selection passed straight to
-`withBundlePatches` equals stock: the stock server stays selected, the package
-keeps its stock name and nothing warns. A populated module selection replaces
-the manifest of an already-patched package; it does not compose the two
-selections. A refused entry names itself, and an entry with no managed package
-warns. A custom selection dispatches to its own server with `--set`, so an
-inherited server path cannot override it. The patcher edits each entry as
-`prompts.<key>` under the same checks as the tweaks, including intersection with
-a tweak's edit. `{{primary}}` and `{{repo}}` are not resolved at evaluation or
-build; the per-session fill is separate work, so an entry carrying them delivers
-the literal text until it lands. `module-kiro-custom-prompts-parity` pins that
-both backends build the wrapper the literal manifest builds, that both empty
-forms equal stock, and that a custom-only selection dispatches with `--set`.
+the match. The entries are declared once in the shared Kiro record for the lib
+factory, Home Manager and devenv. `lib/mkKiro.nix` lowers them and the enabled
+tweaks into one manifest. An empty `prompts` set adds no edits; enabled tweaks
+still apply. An empty selection passed straight to `withBundlePatches` equals
+stock: the stock server stays selected, the package keeps its stock name and
+nothing warns. A populated module selection replaces rather than composes with
+an already-patched package manifest. A refused entry names itself, and an entry
+with no managed package warns. A custom selection dispatches to its own server
+with `--set`, so an inherited server path cannot override it. Entries obey the
+tweaks' checks, including no overlap with a tweak's edit.
+`module-kiro-custom-prompts-parity` checks the wrapper against the literal
+manifest on both backends, the empty selections against stock, and the
+custom-only dispatch.
+
+`{{primary}}` and `{{repo}}` in a `replace` are filled from the session's
+working directory when Kiro reads the prompt, before it renders it.
+`{{primary}}` is the primary checkout, also from a linked worktree, and
+`{{repo}}` is its directory name. Spaced forms such as `{{ primary }}` are not
+filled by this feature. A session with no such checkout (not a git directory, a
+bare repository, a separate Git directory or a submodule) keeps the original
+text for every entry that uses a placeholder; entries without placeholders
+always apply. Nothing is remembered between sessions. Kiro still renders its own
+`{{...}}` variables. Inserted paths stay literal even when they contain braces.
+A `{{primary}}` or `{{repo}}` entry must select text that appears once in what
+Kiro reads: an agent's body without front matter and trimmed, after the other
+entries are applied. The build refuses it otherwise, and refuses a Mustache
+delimiter change in that text or in the replacement (`{{=`, with or without
+spaces after the braces). Session edits on agents require plain YAML front
+matter. The build checks both agent callers and the presence of the
+workspace-folder path read, not that the read belongs to a particular callback.
+For the mode reader it checks the session argument and its `workspacePaths`
+field read.
 
 All tweaks still default off. Delegate routing supplies `mkDefault true` for
 workflow tweaks only on its reached managed workflow CLI; explicit false wins.
