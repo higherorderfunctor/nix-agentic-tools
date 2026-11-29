@@ -267,6 +267,7 @@ try {
   const primary = repo("primary");
   const odd = repo("odd$&name");
   const braced = repo("brace{{native}}{{{raw}}}name");
+  const spaced = repo("café docs");
   git(odd, "worktree", "add", "-q", path.join(scratch, "linked"));
   git(dir("bare.git"), "init", "-q", "--bare");
   git(
@@ -290,6 +291,7 @@ try {
     ],
     ["primary again", primary, primary],
     ["braces in the path", braced, braced],
+    ["a space and an accented letter in the path", spaced, spaced],
     ["not git", dir("nongit")],
     ["bare", path.join(scratch, "bare.git")],
     ["separate git dir", path.join(scratch, "sep")],
@@ -611,6 +613,7 @@ try {
   for (const [label, name] of [
     ["a newline", "line\nbreak"],
     ["a Unicode line separator", "line\u2028break"],
+    ["a Unicode paragraph separator", "line\u2029break"],
     ["a control character", "line\u0007break"],
   ])
     await rejects(

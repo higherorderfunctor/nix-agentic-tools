@@ -12,8 +12,8 @@ const unsafePathMessage =
 
 class UnsafeCheckoutPath extends Error {}
 
-// A control character or Unicode line or paragraph separator in the checkout
-// path would start a new line inside the prompt text the path is inserted into.
+// The checkout path is inserted into prompt text verbatim, so it must contain
+// no control characters and no Unicode line or paragraph separators.
 const lineBreakOrControl = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 async function revParse(directory, ...args) {
