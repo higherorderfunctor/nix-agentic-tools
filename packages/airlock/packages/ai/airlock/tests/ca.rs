@@ -191,6 +191,9 @@ fn init_generates_a_valid_private_pair_and_does_not_rotate_it() {
 #[test]
 fn init_in_a_directory_that_takes_no_files_names_the_key_and_leaves_nothing() {
     let Some(root) = trusted_root() else { return };
+    if !private_root::permission_bits_apply(root.path()) {
+        return;
+    }
     let material = Material::new(&root);
     material.create_directory();
     set_mode(&material.directory, 0o500);
