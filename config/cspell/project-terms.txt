@@ -43,6 +43,7 @@ nonliteral
 NOSYSTEM
 NPROCESSORS
 nullish
+objectname
 omitempty
 ONLN
 OPENROUTER

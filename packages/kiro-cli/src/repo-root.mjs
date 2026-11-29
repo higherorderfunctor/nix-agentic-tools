@@ -104,6 +104,7 @@ export async function worktreeBase(cwd, mode) {
   const config = (key) =>
     branch && gitOptional(cwd, "config", "--get", `branch.${branch}.${key}`);
   let ref = "HEAD";
+  let target;
   if (mode === "remote-default") {
     const configured = await config("remote");
     const remotes = (await git(cwd, "remote")).split("\n");
@@ -122,18 +123,23 @@ export async function worktreeBase(cwd, mode) {
       `refs/remotes/${remote}/HEAD`,
     );
     if (!ref) return { reason: "missing local symbolic remote HEAD" };
-    // rev-parse would guess another ref (a same-named tag) for a dangling target.
-    if (
-      (await gitOptional(cwd, "show-ref", "--verify", "-q", ref)) === undefined
+    // Resolving the name with rev-parse would guess another ref (a same-named
+    // tag) for a dangling target, so read the exact ref's object once and peel
+    // that object instead of the name.
+    const exact = (
+      await git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", ref)
     )
-      return { reason: `${ref} does not resolve to a local commit` };
+      .split("\n")
+      .find((line) => line.startsWith(`${ref} `));
+    if (!exact) return { reason: `${ref} does not resolve to a local commit` };
+    target = exact.slice(ref.length + 1);
   } else if ((await config("merge")) !== undefined) ref = "@{upstream}";
   const oid = await gitOptional(
     cwd,
     "rev-parse",
     "-q",
     "--verify",
-    `${ref}^{commit}`,
+    `${target ?? ref}^{commit}`,
   );
   return oid
     ? { oid }
