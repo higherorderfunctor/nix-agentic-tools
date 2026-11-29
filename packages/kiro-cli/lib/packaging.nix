@@ -238,24 +238,23 @@ rec {
   # The script validates their shapes, evaluates the two settings expressions,
   # and tests the selected merge against isolated fixtures in a VM. It never
   # executes the full vendor bundle.
-  kiroSettingsExtractScript = pkgs: bundleExtractor pkgs "settings" [];
+  kiroSettingsExtractScript = pkgs: bundleExtractor pkgs "settings";
 
-  bundleExtractor = pkgs: name: flags:
+  bundleExtractor = pkgs: name:
     pkgs.writeShellScript "kiro-${name}-extract" ''
       set -euETo pipefail
       shopt -s inherit_errexit 2>/dev/null || :
-      exec ${pkgs.nodejs}/bin/node ${../extract}/${name}.mjs "$1" ${pkgs.typescript_5}/lib/node_modules/typescript ${pkgs.lib.escapeShellArgs flags}
+      exec ${pkgs.nodejs}/bin/node ${../extract}/${name}.mjs "$1" ${pkgs.typescript_5}/lib/node_modules/typescript "''${@:2}"
     '';
 
   # TypeScript locates the engine's frozen hook-trigger map by content and
   # asserts its shape; emits `hookTriggers` (canonical) and
   # `hookTriggerAliases` (alias -> canonical).
-  kiroHookTriggersExtractScript = pkgs: bundleExtractor pkgs "hook-triggers" [];
+  kiroHookTriggersExtractScript = pkgs: bundleExtractor pkgs "hook-triggers";
 
-  # TypeScript locates the three workflow prompts in the engine bundle; emits
-  # nested facts with end, kind, sha256 and start. Digests and byte spans only:
-  # the vendor text is never written to a fact (see docs/workflow-gating.md).
-  kiroPromptFactsExtractScript = pkgs: bundleExtractor pkgs "prompts" ["--digest"];
+  # Emit nested prompt facts; pass --digest when recording them. Text mode is
+  # for build-time consumers only (see docs/workflow-gating.md).
+  kiroPromptFactsExtractScript = pkgs: bundleExtractor pkgs "prompts";
 
   # embedded-kas.py's flags for a release whose CPU is `architecture`; shared
   # by `mkKiroExtract` and ./kas.nix.
@@ -287,7 +286,7 @@ rec {
 
     "$python3" ${../extract/embedded-kas.py} "$kiroChatBin" kas ${embedded}
     hookTriggersJson=$(${kiroHookTriggersExtractScript pkgs} "$PWD/kas/node_modules/@kiro/agent/dist/server/acp-server.js")
-    promptsJson=$(${kiroPromptFactsExtractScript pkgs} "$PWD/kas/node_modules/@kiro/agent/dist/server/acp-server.js")
+    promptsJson=$(${kiroPromptFactsExtractScript pkgs} "$PWD/kas/node_modules/@kiro/agent/dist/server/acp-server.js" --digest)
     rolloutJson=$("$python3" ${kiroRolloutExtractScript pkgs} "$kiroChatBin")
     # Both settings fields come from the TUI JavaScript the chat binary
     # embeds; it has not been plaintext in the binary since 2.23.0.

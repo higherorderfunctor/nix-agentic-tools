@@ -1,93 +1,152 @@
-"""Check exact matching, selected byte preservation, and strict build refusal."""
+# cspell:ignore héllo nined Ahéllo
+"""Check scoped edits on a synthetic bundle: matching, splicing, re-encoding, and refusal.
 
+The bundle carries a non-ASCII prefix and three prompts (a single-quoted string with escapes, a
+backtick template, a double-quoted string) whose raw bytes and decoded text are written out here
+independently of the patcher. Usage: `kiro-bundle-patch.py <patcher>`.
+"""
+
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 
-PATCHER = sys.argv.pop(1)
-spec = importlib.util.spec_from_file_location("patcher", PATCHER)
+spec = importlib.util.spec_from_file_location("patcher", sys.argv.pop(1))
 patcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patcher)
-BUNDLE = (b"var steering='Before\\n\\n"
-          + patcher.WORKTREE_PARAGRAPH + b"After';\nvar workflow='"
-          + b" ".join(source for source, _ in patcher.FIXED["relativeFileCheckPaths"]) + b"';\n")
+Edit = patcher.Edit
 
-
-SELECTIONS = (
-    ("relative selection leaves vendor worktree guidance alone", ("relativeFileCheckPaths",), True, False),
-    ("strip selection leaves vendor file-check guidance alone", ("stripVendorWorktreeSteering",), False, True),
-    ("both selections compose rather than the last one winning",
-     ("relativeFileCheckPaths", "stripVendorWorktreeSteering"), True, True),
+# name, quote, raw literal body, decoded text
+PROMPTS = {
+    "s": ("'", "héllo \\u00e9 \\x41\\n\\'q\\' jo\\\nined aaa end", "héllo é A\n'q' joined aaa end"),
+    "t": ("`", "top\nmid \\` and \\${ kept $ tail\r\nend", "top\nmid ` and ${ kept $ tail\nend"),
+    "u": ('"', 'joined \\"u\\" only-u', 'joined "u" only-u'),
+}
+BUNDLE = "var prefix='é😀';\n".encode()
+RAW_FACTS = {}
+for name, (quote, raw, text) in PROMPTS.items():
+    BUNDLE += f"var {name}=".encode()
+    RAW_FACTS[name] = {"start": len(BUNDLE), "kind": "NoSubstitutionTemplateLiteral" if quote == "`" else "StringLiteral", "text": text}
+    BUNDLE += f"{quote}{raw}{quote}".encode()
+    RAW_FACTS[name]["end"] = len(BUNDLE)
+    BUNDLE += b";\n"
+FACTS = patcher.prompt_leaves(RAW_FACTS)
+TEXTS = {name: text for name, (_, _, text) in PROMPTS.items()}
+OUTPUT = "console.log(JSON.stringify([s,t,u]))"
+SPAN = "héllo é A\n"
+# Replacement text that must survive as the same JavaScript string value in every literal kind.
+NASTY = "é😀 it's \"new\" `b` ${c} $ {y} \\n\n\r\u2028"
+EDITS = (
+    ("match spanning an escape and a continuation", Edit("x", "s", "joined", NASTY), None),
+    ("template backtick, dollar and brace", Edit("x", "t", "` and ${ kept", NASTY), None),
+    ("template text after an unchanged dollar", Edit("x", "t", " tail", "{y"), None),
+    ("match across a template CRLF", Edit("x", "t", "tail\nend", "T"), None),
+    ("exact encoding beside unselected CRLF and NUL", Edit("x", "u", "only", "new"), br'"joined \"u\" new-u"'),
+    ("double-quoted string", Edit("x", "u", "only", NASTY), None),
+    ("match after a non-ASCII prefix", Edit("x", "s", "é A", "E"), None),
+    ("span edit with its pinned digest", Edit("x", "s", "héllo", "H", "A\n", hashlib.sha256(SPAN.encode()).hexdigest()), None),
 )
 
 
+def run(edits, facts=FACTS):
+    return patcher.patch(BUNDLE, facts, edits)
+
+
 class PatchTests(unittest.TestCase):
-    def test_selected_patches_execute_with_the_requested_guidance(self):
-        for regression, names, relative, strip in SELECTIONS:
-            with self.subTest(regression=regression):
-                result, errors = patcher.patch(BUNDLE, patcher.replacements(names))
+    def evaluate(self, bundle):
+        return json.loads(subprocess.check_output(["node", "-e", bundle.decode() + OUTPUT]))
+
+    def test_edits_round_trip_through_node_and_leave_other_bytes(self):
+        for label, edit, expected_literal in EDITS:
+            with self.subTest(label):
+                leaf = edit.leaf
+                trailer = b"\r\n\x00sibling" if expected_literal is not None else b""
+                result, errors = patcher.patch(BUNDLE + trailer, FACTS, [edit])
                 self.assertEqual(errors, [])
-                output = subprocess.check_output([
-                    "node", "-e", result.decode() + "console.log(steering);console.log(workflow);"
-                ])
-                self.assertTrue(output.startswith(b"Before\n\n"))
-                self.assertIn(b"After\n", output)
-                self.assertEqual(b"Do not create the worktree yourself" in output, not strip)
-                # The written and checked paths must agree at all four example sites.
-                self.assertEqual(b"at the same relative path" in output, relative)
-                self.assertEqual(b"Every path is absolute**" in output, not relative)
-                self.assertEqual(b"names the gate file's absolute path" in output, not relative)
-                self.assertEqual(b"names the gate file's workspace-relative path" in output, relative)
-                self.assertEqual(output.count(b"/repo/.agents/tasks/fix-throttle/review.json"), 0 if relative else 4)
-                if relative:
-                    self.assertEqual(output.count(b".agents/tasks/fix-throttle/review.json"), 4)
+                if expected_literal is not None:
+                    self.assertEqual(result, BUNDLE[: FACTS[leaf].start] + expected_literal + BUNDLE[FACTS[leaf].end :] + trailer)
+                    continue
+                expected = {**TEXTS, leaf: TEXTS[leaf].replace(SPAN if edit.until else edit.match, edit.replace, 1)}
+                self.assertEqual(self.evaluate(result), [expected[name] for name in "stu"])
+                fact = FACTS[leaf]
+                self.assertEqual(result[: fact.start], BUNDLE[: fact.start])
+                tail = len(BUNDLE) - fact.end
+                self.assertEqual(result[len(result) - tail :], BUNDLE[fact.end :])
 
-    def test_substitution_preserves_unselected_bytes_exactly(self):
-        # Substituting one anchor must not normalize line endings or touch a sibling.
-        result, errors = patcher.patch(b"before\r\nanchor\x00sibling", [("chosen", b"anchor", b"new")])
+    def test_adjacent_edits_apply_once_by_original_offsets(self):
+        result, errors = run([Edit("b", "s", "é A", "héllo "), Edit("a", "s", "héllo ", "é A")])
         self.assertEqual(errors, [])
-        self.assertEqual(result, b"before\r\nnew\x00sibling")
+        self.assertEqual(self.evaluate(result)[0], "é Ahéllo \n'q' joined aaa end")
 
-    def test_reports_all_failed_anchors(self):
-        selected = [("absent", b"missing", b"new"), ("repeated", b"twice", b"new")]
-        _, errors = patcher.patch(b"twice twice", selected)
-        self.assertEqual(errors, [
-            "absent: expected exact source text once, found 0; bundle drift: b'missing'",
-            "repeated: expected exact source text once, found 2; bundle drift: b'twice'",
-        ])
+    def test_refusals_name_edits_never_content(self):
+        digest = hashlib.sha256(SPAN.encode()).hexdigest()
+        rows = {
+            "overlapping occurrences": ([Edit("e", "s", "aa", "x")], ["e: expected exactly one match in s, found 2"]),
+            "empty match": ([Edit("e", "s", "", "x")], ["e: expected exactly one match in s, found 0"]),
+            "absent": ([Edit("e", "s", "zzz", "x")], ["e: expected exactly one match in s, found 0"]),
+            "text only in another prompt": ([Edit("e", "t", "only-u", "x")], ["e: expected exactly one match in t, found 0"]),
+            "unknown prompt": ([Edit("e", "v", "x", "y")], ["e: unknown leaf v"]),
+            "duplicate id": ([Edit("e", "s", "héllo", "x"), Edit("e", "u", "only", "y")], ["e: named by more than one edit"]),
+            "intersection": (
+                [Edit("a", "s", "héllo é", "x"), Edit("b", "s", "é A", "y"), Edit("c", "u", "only", "z")],
+                ["a and b: selections intersect in s"],
+            ),
+            "digest drift": ([Edit("e", "s", "héllo", "x", "A\n", "0" * 64)], ["e: the selected text differs from its pinned digest"]),
+            "end anchor ambiguous": ([Edit("e", "s", "héllo", "x", "a", digest)], ["e: expected exactly one end anchor in s, found 3"]),
+            "end anchor first": ([Edit("e", "s", "end", "x", "héllo", digest)], ["e: the end anchor does not follow the match"]),
+            "missing and repeated anchors are both reported": (
+                [Edit("absent", "s", "missing", "new"), Edit("repeated", "s", "aa", "new")],
+                ["absent: expected exactly one match in s, found 0", "repeated: expected exactly one match in s, found 2"],
+            ),
+            "valid edit beside a bad one": ([Edit("ok", "s", "héllo", "x"), Edit("bad", "t", "zzz", "y")], ["bad: expected exactly one match in t, found 0"]),
+        }
+        for label, (edits, expected) in rows.items():
+            with self.subTest(label):
+                result, errors = run(edits)
+                self.assertIsNone(result)
+                self.assertEqual(errors, expected)
+        for label, change in {
+            "truncated literal": {"end": FACTS["s"].end - 1},
+            "template kind on quoted string": {"kind": "NoSubstitutionTemplateLiteral"},
+        }.items():
+            with self.subTest(label):
+                drifted = patcher.prompt_leaves({**RAW_FACTS, "s": {**RAW_FACTS["s"], **change}})
+                self.assertEqual(run([], drifted), (None, ["leaf s: the extracted fact does not match the bundle"]))
 
-    def test_cli_refuses_each_missing_or_repeated_anchor(self):
-        selected = patcher.replacements(patcher.FIXED)
+    def test_edit_cannot_change_an_unselected_leaf_sharing_its_literal(self):
+        aliased = {**FACTS, "u": FACTS["s"]}
+        self.assertEqual(run([Edit("e", "s", "héllo", "new")], aliased), (None, ["leaves s and u: literal spans overlap"]))
+
+    def test_missing_kind_names_the_leaf_instead_of_descending_into_fields(self):
+        with self.assertRaisesRegex(ValueError, "leaf nested.s: missing or invalid kind"):
+            patcher.prompt_leaves({"nested": {"s": {k: v for k, v in RAW_FACTS["s"].items() if k != "kind"}}})
+
+    def test_span_edits_cannot_ignore_or_omit_a_digest(self):
+        for until, sha256 in (("end", ""), ("", "digest")):
+            with self.subTest(until=until), self.assertRaisesRegex(ValueError, "x: until and sha256"):
+                Edit("x", "s", "start", "new", until, sha256)
+
+    def test_cli_keeps_stock_bytes_exports_leaves_and_never_half_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            src, dst = root / "in.js", root / "out.js"
-            command = [sys.executable, PATCHER, str(src)]
-            apply = [str(dst), "--replace", "relativeFileCheckPaths", "--replace", "stripVendorWorktreeSteering"]
-            src.write_bytes(BUNDLE)
-            # The vendor check covers acceptance; this input is writable.
-            subprocess.run(command + ["--check"], capture_output=True)
-            self.assertEqual(src.read_bytes(), BUNDLE)
-            for name, source, _ in selected:
-                for regression, data, count in (
-                    ("missing anchor cannot be silently skipped", BUNDLE.replace(source, b"changed"), 0),
-                    ("repeated anchor cannot be resolved by patching the first", BUNDLE + source, 2),
-                ):
-                    src.write_bytes(data)
-                    diagnostic = f"FAIL: kiro-bundle-patch: {name}: expected exact source text once, found {count}; bundle drift: {source[:80]!r}"
-                    for mode, arguments in (("check", ["--check"]), ("apply without partial write", apply)):
-                        with self.subTest(mode=mode, regression=regression, name=name, source=source[:80]):
-                            if arguments == apply:
-                                dst.write_bytes(b"untouched")
-                            result = subprocess.run(command + arguments, capture_output=True, text=True)
-                            self.assertEqual(result.returncode, 1, result.stderr)
-                            self.assertIn(diagnostic, result.stderr.splitlines())
-                            if arguments == apply:
-                                self.assertEqual(dst.read_bytes(), b"untouched")
-                            self.assertEqual(src.read_bytes(), data)
+            (root / "in.js").write_bytes(BUNDLE)
+            (root / "facts.json").write_text(json.dumps({"nested": {"group": RAW_FACTS}}), encoding="utf-8")
 
+            def cli(*args):
+                return subprocess.run([sys.executable, patcher.__file__, str(root / "in.js"), str(root / "facts.json"), *args], capture_output=True, text=True)
+
+            self.assertEqual(cli(str(root / "stock.js"), "--export-leaves", str(root / "out")).returncode, 0)
+            self.assertEqual((root / "stock.js").read_bytes(), BUNDLE)
+            self.assertEqual({p.name: p.read_text(encoding="utf-8") for p in (root / "out").iterdir()}, {f"nested.group.{n}.txt": t for n, t in TEXTS.items()})
+            (root / "kept.js").write_bytes(b"untouched")
+            result = cli(str(root / "kept.js"), "--replace", "relativeFileCheckPaths")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("relativeFileCheckPaths.paragraph: unknown leaf agents.workflow.creator", result.stderr)
+            self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
 
 if __name__ == "__main__":
     unittest.main()
