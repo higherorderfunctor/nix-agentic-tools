@@ -12,6 +12,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+/// Prefix of `publish`'s temporary files; final names may not start with it.
+const TEMP_PREFIX: &str = ".airlock-publish-";
+
 impl PrivateDirectory {
     /// Return at most the reported length, with permission bits from the same handle.
     /// Return `None` only for a missing name. Symlinks and non-regular files are refused;
@@ -65,16 +68,22 @@ impl PrivateDirectory {
     /// Removes its temporary file when it can.
     pub fn publish(&self, name: &str, mode: Mode, contents: &[u8]) -> Result<(), FsError> {
         let path = self.path().join(validate_child_name(name)?);
+        // Temporary names use a prefix no final name may start with, in any case, so a
+        // case-insensitive filesystem cannot resolve a temporary file to the final name.
+        if name
+            .get(..TEMP_PREFIX.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(TEMP_PREFIX))
+        {
+            return Err(FsError::InvalidName(path));
+        }
         let dir = &self.file;
         let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC;
         // The directory path only prefixes candidate names. All I/O uses the descriptor.
         let temp = tempfile::Builder::new()
+            .prefix(TEMP_PREFIX)
             .disable_cleanup(true)
             .make_in(self.path(), |candidate| {
                 let leaf = candidate.file_name().expect("tempfile supplies a name");
-                if leaf == name {
-                    return Err(io::ErrorKind::AlreadyExists.into());
-                }
                 Ok(File::from(openat(dir, leaf, flags, Mode::empty())?))
             })
             .map_err(|e| io_at(&path, e))?;

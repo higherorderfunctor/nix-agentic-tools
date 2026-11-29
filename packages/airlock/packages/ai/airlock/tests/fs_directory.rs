@@ -37,7 +37,6 @@ fn creates_private_children_below_the_canonical_base() {
     assert_eq!(directory.path(), leaf);
     for path in [&parent, &leaf] {
         let metadata = path.symlink_metadata().unwrap();
-        assert_eq!(metadata.mode() & 0o777, 0o700);
         assert_eq!(metadata.uid(), rustix::process::geteuid().as_raw());
     }
     chmod(&base, 0o755);

@@ -27,9 +27,10 @@ pub struct PrivateDirectory {
     pub(super) file: File,
 }
 
+/// Accept `name` only as one plain directory entry name: no separators, `.`, `..` or NUL.
 pub(super) fn validate_child_name(name: &str) -> Result<&str, FsError> {
     let path = Path::new(name);
-    if path.file_name() != Some(path.as_os_str()) || name.is_empty() || name.contains('\0') {
+    if path.file_name() != Some(path.as_os_str()) || name.contains('\0') {
         return Err(FsError::InvalidName(path.into()));
     }
     Ok(name)
@@ -105,6 +106,7 @@ impl PrivateDirectory {
 }
 
 impl DirPolicy {
+    /// Check an opened directory's owner and permission bits against this policy.
     fn check(self, owner: u32, mode: Mode, user: Uid) -> Result<(), DirectoryProblem> {
         if owner != user.as_raw()
             && !(matches!(self.owner, Owner::UserOrRoot) && owner == Uid::ROOT.as_raw())
@@ -117,6 +119,7 @@ impl DirPolicy {
         }
     }
 
+    /// Open flags for a directory: no-follow when this policy refuses symlinks.
     fn flags(self) -> OFlags {
         let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC;
         match self.symlinks {

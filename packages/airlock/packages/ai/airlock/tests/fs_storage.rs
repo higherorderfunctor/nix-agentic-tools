@@ -113,3 +113,22 @@ fn removes_a_file_through_the_open_directory_but_not_a_directory() {
     );
     assert!(moved.join("nested").is_dir());
 }
+
+#[test]
+fn refuses_final_names_that_could_alias_a_temporary_file() {
+    let Some(root) = private_root::trusted_root() else {
+        return;
+    };
+    let dir = PrivateDirectory::open(root.path(), &["data"], WalkPolicy::PRIVATE).unwrap();
+    for name in [".airlock-publish-x", ".AIRLOCK-Publish-x"] {
+        assert!(
+            matches!(
+                dir.publish(name, Mode::RUSR, b"bytes"),
+                Err(FsError::InvalidName(_))
+            ),
+            "{name}"
+        );
+    }
+    dir.publish("saved", Mode::RUSR, b"bytes").unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
