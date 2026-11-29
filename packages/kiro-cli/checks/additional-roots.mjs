@@ -35,10 +35,25 @@ const checkSyntax = (file) => {
 };
 const invalid = at("invalid.js");
 write(invalid, "const secretSyntaxMarker = ;");
-assert.throws(
-  () => checkSyntax(invalid),
-  { message: "node --check exited 1" },
-  "invalid syntax must not disclose the rejected line",
+const syntaxProbe = spawnSync(
+  process.execPath,
+  [
+    "--input-type=module",
+    "-e",
+    `import {spawnSync} from "node:child_process"; (${checkSyntax})(process.argv[1]);`,
+    invalid,
+  ],
+  { encoding: "utf8" },
+);
+assert.equal(
+  syntaxProbe.status,
+  1,
+  "invalid JavaScript must stop the outer check",
+);
+assert.match(syntaxProbe.stderr, /Error: node --check exited 1/);
+assert.ok(
+  !syntaxProbe.stderr.includes("secretSyntaxMarker"),
+  "syntax failure leaked the rejected source to stderr",
 );
 // The bundle `source` after the patcher ran over a copy of it, and its text.
 const patchBundle = (source, name) => {
@@ -390,10 +405,10 @@ const outside = at("outside");
 const held = [repo, hostRoot];
 const stepCases = [
   [
-    "owner holds cwd and one extra",
-    held,
-    { cwd: repo, extras: [hostRoot, outside], owner: "o" },
-    [{ workspacePath: repo, additionalDirectories: [hostRoot] }],
+    "owner holds both a client and a configured extra",
+    [...held, repoRoot],
+    { cwd: repo, extras: [hostRoot, repoRoot, outside], owner: "o" },
+    [{ workspacePath: repo, additionalDirectories: [hostRoot, repoRoot] }],
   ],
   [
     "no extras left",
@@ -442,10 +457,18 @@ for (const [call, builderName] of [
       assert.deepEqual(requestPaths(captured), expected, `${call}: ${name}`);
       if (expected[0].additionalDirectories) {
         const { params } = factory(captured.requests[0]);
+        const stepPaths = patchedRaw(params, false);
         assert.deepEqual(
-          patched(params, false),
-          [repo, hostRoot],
+          [...stepPaths],
+          [repo, hostRoot, repoRoot],
           `${call}: actual step role prevents configured roots being re-added`,
+        );
+        opened.length = 0;
+        vendor.setWorkspacePaths.call(self, stepPaths, "s", {});
+        assert.deepEqual(
+          opened,
+          [[repo, hostRoot]],
+          `${call}: the step withholds only the configured extra from MCP`,
         );
       }
       if (!saved.owner) {
@@ -507,6 +530,7 @@ const forkNode = one(
   "persistent fork",
 );
 const fork = runVendorSlice(`({${forkNode.getText()}})`).forkSession;
+let explicitFork;
 const stop = new Error("captured fork");
 for (const [options, expected, label] of [
   [
@@ -534,6 +558,7 @@ for (const [options, expected, label] of [
           toolOutputsDir() {},
           saveSession(record) {
             saved = record.metadata.workspacePaths;
+            if (options.cwd) explicitFork = record;
             throw stop;
           },
         },
@@ -569,7 +594,9 @@ const renamedSteps = stepFunctions(
   patchBundle(stockSource.replace(renamed, rename(renamed)), "renamed"),
 );
 assert.deepEqual(
-  requestPaths(await startStep(renamedSteps, "create", held, stepCases[0][2])),
+  requestPaths(
+    await startStep(renamedSteps, "create", stepCases[0][1], stepCases[0][2]),
+  ),
   stepCases[0][3],
 );
 // Persist through the injected metadata constructor and a JSON round trip. A
@@ -613,6 +640,14 @@ const coldLoad = async (source, record = savedRecord, readError) => {
   );
   return loaded[0]?.additionalDirectories ?? resident;
 };
+assert.deepEqual(
+  await coldLoad(
+    patchedSource,
+    JSON.parse(JSON.stringify(saveRecord(explicitFork))),
+  ),
+  [hostRoot],
+  "cold load preserves an explicit fork's protocol roots",
+);
 // Positive control: the vendor forwards the saved extras before the patch filters them.
 assert.deepEqual(
   await coldLoad(stockSource),
@@ -653,8 +688,8 @@ for (const source of [stockSource, patchedSource])
   );
 assert.equal(
   patchedSource.match(/__nixRoots\.\w+/g).length,
-  8,
-  "eight sites, no others",
+  9,
+  "nine sites, no others",
 );
 
 // Writes: Kiro's default policy allows reading under the roots and allows no write, so membership still prompts.

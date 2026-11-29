@@ -147,6 +147,13 @@ export function stepOptions(workspacePath, options, host) {
   };
 }
 
+// A fork with an explicit cwd takes its roots directly from the protocol,
+// bypassing the ordinary resolver. Keep their spelling for the metadata writer.
+export function clientForkRoots(paths) {
+  originOf.set(paths, { clients: paths.slice(1) });
+  return paths;
+}
+
 // The metadata schema preserves extension keys under _meta. Save the client
 // spellings, not canonical paths recalculated after symlinks/settings change.
 const clientRootsKey = "nixAgenticToolsClientRoots";

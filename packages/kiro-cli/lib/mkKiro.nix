@@ -677,6 +677,10 @@
   in
     [
       {
+        assertion = !(cfg.cli.native.settings ? ${additionalDirectoriesKey});
+        message = "Use the nested option ${additionalDirectoriesOption}, not the flat key \"${additionalDirectoriesKey}\".";
+      }
+      {
         # No resolved package at all (`package = null`) means no wrapper is
         # built, so this constraint — which is about what the WRAPPER can
         # select from — does not apply; it must not fire on null alone.
@@ -909,7 +913,9 @@
       sessionRoots = hasAdditionalDirectories cfg;
     };
   additionalDirectoriesKey = "chat.additionalDirectories";
-  hasAdditionalDirectories = cfg: ((flatNativeSettings cfg).${additionalDirectoriesKey} or []) != [];
+  additionalDirectoriesOption = "ai.kiro.cli.native.settings.${additionalDirectoriesKey}";
+  defaultConfigDir = ".kiro";
+  hasAdditionalDirectories = cfg: !builtins.elem (cfg.cli.native.settings.chat.additionalDirectories or null) [null []];
 
   # Kiro honors a PROJECT-LOCAL `.kiro/settings/cli.json` only for the keys on
   # the allowlist its TUI carries; everything else in that file is read and
@@ -1515,7 +1521,7 @@ in
       # option so consumers can override without forking the factory.
       configDir = lib.mkOption {
         type = lib.types.str;
-        default = ".kiro";
+        default = defaultConfigDir;
         description = "Config directory relative to HOME / devenv root.";
       };
       # -- Hooks -----------------------------------------------------------
@@ -1624,6 +1630,7 @@ in
     config = {
       backend,
       cfg,
+      config,
       launcherEnvironmentDefaults,
       mergedEnvironmentVariables,
       nativeAgents,
@@ -1659,6 +1666,17 @@ in
           ignored)
         )) (builtins.attrNames cfg.hooks);
       nativeAgentPlans = lib.mapAttrs mkNativeAgentPlan nativeAgents;
+      globalKiroHome = mergedEnvironmentVariables.KIRO_HOME or (config.home.sessionVariables.KIRO_HOME or "");
+      rootsFileReadable =
+        if isHm
+        then
+          (
+            if globalKiroHome == ""
+            then "${config.home.homeDirectory}/${defaultConfigDir}"
+            else globalKiroHome
+          )
+          == "${config.home.homeDirectory}/${cfg.configDir}"
+        else cfg.configDir == defaultConfigDir;
       settingsDir = "${cfg.configDir}/settings";
       kiroSecrets = (import ./mcpSecrets.nix {inherit lib;}).renderKiroSecrets mergedServers;
       # "Did the consumer actually write this" test, shared with
@@ -1719,8 +1737,8 @@ in
           }
           {
             active = hasAdditionalDirectories cfg;
-            explicit = explicitAt [["ai" "kiro" "cli" "native" "settings" "chat" "additionalDirectories"]];
-            name = "ai.kiro.cli.native.settings.chat.additionalDirectories";
+            explicit = explicitAt [["ai" "kiro" "cli" "native" "settings"]];
+            name = additionalDirectoriesOption;
           }
         ]
         ++ [
@@ -1792,6 +1810,18 @@ in
           {
             assertions =
               mkAssertions cfg
+              ++ [
+                {
+                  assertion = !(hasAdditionalDirectories cfg) || rootsFileReadable;
+                  message =
+                    "${additionalDirectoriesOption}: "
+                    + (
+                      if isHm
+                      then "KIRO_HOME must match the Home Manager ai.kiro.configDir delivery directory."
+                      else "devenv must deliver the project settings under ai.kiro.configDir = ${defaultConfigDir}."
+                    );
+                }
+              ]
               ++ usageTracking.assertions cfg (mergedEnvironmentVariables // launcherEnvironmentDefaults)
               ++ mkAgentFormatAssertions nativeAgentPlans
               ++ lib.optionals (!isHm) (mkDevenvWorkspaceSettingsAssertions cfg);

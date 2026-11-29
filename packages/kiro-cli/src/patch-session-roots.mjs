@@ -194,6 +194,24 @@ for (const [label, role] of [
   );
   insert(params.end, ")");
 }
+// Only the explicit-cwd arm consists entirely of client roots. The parent
+// arm keeps the provenance of the supplied array.
+const forkPaths = only(
+  (n) =>
+    ts.isConditionalExpression(n) &&
+    ts.isArrayLiteralExpression(n.whenTrue) &&
+    n.whenTrue.elements[0]?.name?.text === "cwd" &&
+    n.whenFalse.left?.name?.text === "parentWorkspacePaths" &&
+    ts.findAncestor(
+      n,
+      (parent) =>
+        ts.isMethodDeclaration(parent) &&
+        parent.name.getText() === "forkSession",
+    ),
+  "explicit fork workspace paths",
+).whenTrue;
+insert(forkPaths.getStart(file), "__nixRoots.clientForkRoots(");
+insert(forkPaths.end, ")");
 // Keep provenance beside the vendor record, not in a process-local cache. Both
 // supported bundles preserve extension keys inside the record's _meta object.
 const metadata = only(

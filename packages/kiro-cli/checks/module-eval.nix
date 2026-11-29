@@ -1216,9 +1216,9 @@ in {
       };
       valid = checkRows "Kiro custom prompts parity" {
         "a misspelled factory key cannot select a managed server with no edits" = !(builtins.tryEval (pkgs.ai.kiro-cli.withBundlePatches {prompt = prompts;}).kas.drvPath).success;
-        "a non-boolean roots selection cannot silently enable the patch" = rejectsChange (sessionRoots: (pkgs.ai.kiro-cli.withBundlePatches {inherit sessionRoots;}).kas.drvPath != pkgs.ai.kiro-cli.kas.drvPath) {
+        "an empty list cannot silently select stock instead of a boolean roots selection" = rejectsChange (sessionRoots: (pkgs.ai.kiro-cli.withBundlePatches {inherit sessionRoots;}).kas.drvPath != pkgs.ai.kiro-cli.kas.drvPath) {
           expected = true;
-          invalid = "additionalDirectories";
+          invalid = [];
           valid = true;
         };
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
@@ -1242,6 +1242,7 @@ in {
         listed = ["/srv/shared" "../sibling"];
         config = native: {ai.kiro.cli = {enable = true;} // native;};
         withRoots = roots: config {native.settings.chat.additionalDirectories = roots;};
+        rejectsWith = result: reason: lib.any (item: !item.assertion && lib.hasInfix reason item.message) result.config.assertions;
         rows = evaluate: packages: let
           drv = value: kiroWrappedDrvs (packages (evaluate value));
           readRoots = roots: (evaluate (withRoots roots)).config.ai.kiro.cli.native.settings.chat.additionalDirectories;
@@ -1251,12 +1252,15 @@ in {
             invalid = [./relative];
             expected = listed;
           };
+          "a flat key cannot bypass the nested list type" = rejectsWith (evaluate (config {native.settings."chat.additionalDirectories" = "not-a-list";})) "Use the nested option ai.kiro.cli.native.settings.chat.additionalDirectories";
           "the configured strings reach cli.json" = (kiroCliSettings (evaluate (withRoots listed)))."chat.additionalDirectories" == listed;
           "the empty list keeps the stock wrapper" = soleSame (drv (withRoots [])) (drv (config {}));
           "the nonempty list forks the stock wrapper" = soleFork (drv (withRoots listed)) (drv (config {}));
         };
       in
         checkRows "Kiro additional directories" {
+          "a launcher KIRO_HOME cannot silently hide the delivered global roots" = rejectsWith (evalHm (lib.recursiveUpdate (withRoots listed) {ai.kiro.cli.environmentVariables.KIRO_HOME = "/elsewhere";})) "KIRO_HOME must match the Home Manager ai.kiro.configDir";
+          "a nondefault project configDir cannot silently lose the roots" = rejectsWith (evalDevenv (lib.recursiveUpdate (withRoots listed) {ai.kiro.configDir = ".custom";})) "devenv must deliver the project settings under ai.kiro.configDir";
           "devenv admits the workspace setting" = builtins.all (a: a.assertion) (evalDevenv (withRoots listed)).config.assertions;
           "devenv options and wrapper" = checkRows "Kiro devenv additional directories" (rows evalDevenv (v: v.config.packages));
           "Home Manager options and wrapper" = checkRows "Kiro Home Manager additional directories" (rows evalHm (v: v.config.home.packages));
