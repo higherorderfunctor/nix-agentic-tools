@@ -63,12 +63,12 @@ explicitly while the binary retains upstream's default.
   GStreamer libraries and plugins. Public executables follow the upstream
   package's CLI and code-mode host; Cargo's auxiliary `logs_client` SQLite
   viewer is excluded.
-- `lib/packageLayout.nix` names `.` as the package root. The daemon selector
-  pins `<package>/.` and releases only that literal shape. The layout check
-  starts and stops the real daemon through nixpkgs' patched package validation;
-  `chatgpt-codex-voice-runtime` reuses nixpkgs' framed handshake and GStreamer
-  initialization test. See `packages/chatgpt-codex/docs/codex-daemon.md` for
-  daemon policy.
+- `packages/chatgpt-codex/lib/packageLayout.nix` names `.` as the package root.
+  The daemon selector pins `<package>/.` and releases only that literal shape.
+  The layout check starts and stops the real daemon through nixpkgs' patched
+  package validation; `chatgpt-codex-voice-runtime` reuses nixpkgs' framed
+  handshake and GStreamer initialization test. See
+  `packages/chatgpt-codex/docs/codex-daemon.md` for daemon policy.
 
 **Standalone binary** (copilot-cli): there is no nixpkgs base to inherit, so it
 is a fresh `stdenv.mkDerivation` over a per-platform release tarball selected
