@@ -681,7 +681,7 @@ try {
     "a dangling remote default is refused, not guessed",
     remoteMode,
     absolute,
-    "refs/remotes/origin/topic does not resolve to a local commit",
+    "the remote default branch does not resolve to a local commit",
   );
   git(odd, "update-ref", "-d", "refs/tags/refs/remotes/origin/topic");
   git(
