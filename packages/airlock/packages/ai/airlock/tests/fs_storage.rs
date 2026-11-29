@@ -106,6 +106,10 @@ fn removes_a_file_through_the_open_directory_but_not_a_directory() {
     dir.remove("saved").unwrap();
     assert!(!moved.join("saved").exists());
     fs::create_dir(moved.join("nested")).unwrap();
-    assert!(dir.remove("nested").is_err());
+    let nested = dir.path().join("nested");
+    assert!(
+        matches!(dir.remove("nested"), Err(FsError::DescriptorIo { ref path, .. }) if path == &nested),
+        "a directory is refused with its path"
+    );
     assert!(moved.join("nested").is_dir());
 }

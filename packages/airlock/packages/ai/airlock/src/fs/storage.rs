@@ -1,5 +1,5 @@
 // cspell:words fchmod linkat NOENT NONBLOCK RDONLY rustix unlinkat WRONLY zeroize Zeroizing
-//! Read and publish files relative to the directory the caller verified.
+//! Read, publish and remove files relative to the directory the caller verified.
 
 use super::{
     ExistingFile, FsError, PrivateDirectory, directory::validate_child_name, error::io_at,
