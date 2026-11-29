@@ -13,7 +13,10 @@ use std::{
     time::Duration as StdDuration,
 };
 
-use airlock::ca::{self, CaError, Instance, PemLabel, RuntimeBase};
+use airlock::{
+    ca::{self, CaError, Instance, PemLabel, RuntimeBase},
+    fs::FsError,
+};
 use common::process::{command, in_runtime};
 use private_root::trusted_root;
 use rcgen::{
@@ -181,6 +184,28 @@ fn init_generates_a_valid_private_pair_and_does_not_rotate_it() {
     assert_eq!(reused, material.certificate);
     assert_eq!(material.pair(), original, "init rotated the pair");
     assert_eq!(entries(&material.directory), 2);
+}
+
+// The key is published before the certificate, so when the directory takes no
+// new files the error names the key and nothing appears under either name.
+#[test]
+fn init_in_a_directory_that_takes_no_files_names_the_key_and_leaves_nothing() {
+    let Some(root) = trusted_root() else { return };
+    let material = Material::new(&root);
+    material.create_directory();
+    set_mode(&material.directory, 0o500);
+    let result = material.init();
+    set_mode(&material.directory, 0o700);
+    let error = result.expect_err("a directory that takes no new files must be refused");
+    assert!(
+        matches!(
+            error,
+            CaError::Fs(FsError::DescriptorIo { ref path, ref source })
+                if path == &material.key && source.kind() == std::io::ErrorKind::PermissionDenied
+        ),
+        "{error:?}"
+    );
+    assert_eq!(entries(&material.directory), 0);
 }
 
 fn assert_reports_certificate(output: &Output, path: &Path) {

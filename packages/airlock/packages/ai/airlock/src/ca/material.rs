@@ -24,7 +24,8 @@ const CLOCK_SKEW: Duration = Duration::hours(1);
 const KEY_MODE: Mode = Mode::RUSR.union(Mode::WUSR);
 
 /// Publish the key before the certificate. If the certificate cannot be
-/// published, remove the key created by this call.
+/// published, remove the key created by this call (best effort: the publish
+/// error is returned even if that removal fails).
 pub(super) fn create(directory: &PrivateDirectory) -> Result<(), CaError> {
     let (certificate, key) = generate(directory.path())?;
     directory.publish(CA_KEY, KEY_MODE, key.as_bytes())?;
