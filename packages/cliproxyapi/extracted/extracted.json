@@ -3949,13 +3949,10 @@
           "top_p": false
         },
         "cost": {
-          "audio": { "input": { "price": 2 } },
-          "multipliers": [
-            { "factor": 2, "when": { "date": { "gte": "2026-12-01" } } }
-          ],
+          "audio": { "input": { "price": 4 } },
           "text": {
-            "input": { "cache": { "read": 0.1 }, "price": 2 },
-            "output": { "price": 10 }
+            "input": { "cache": { "read": 0.2 }, "price": 4 },
+            "output": { "price": 20 }
           }
         },
         "description": "Google's flagship reasoning model for complex software engineering, deep math and science, and long-horizon autonomous agents",
