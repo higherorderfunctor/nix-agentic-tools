@@ -84,6 +84,9 @@ fn failure_before_publication_leaves_the_final_name_absent() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
+    if !private_root::permission_bits_apply(root.path()) {
+        return;
+    }
     let dir = PrivateDirectory::open(root.path(), &["data"], WalkPolicy::PRIVATE).unwrap();
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
     let result = dir.publish("saved", Mode::RUSR, b"bytes");
