@@ -445,16 +445,16 @@ For the mode reader it checks the session argument and its `workspacePaths`
 field read.
 
 The optional `worktrees = { base; location; };` selection changes only the base
-instruction and the worktree path in the orchestration prompt. `upstream` uses
-the session branch's configured upstream, or its own tip if it has none. On
+value and the worktree path in the orchestration prompt. `upstream` uses the tip
+of the session branch's configured upstream, or its own tip if it has none. On
 detached HEAD it uses that commit. `remote-default` uses the local symbolic HEAD
 of the branch's remote, `origin`, or the sole remote, in that order. An
-unresolvable base replaces the base instruction with a reason and tells Kiro not
-to create a worktree in that session. The turn and other prompt edits still
-apply. `location` names the parent of `<name>`; `../{{repo}}-worktrees` puts it
-beside the primary checkout, even from a linked worktree. Absolute locations are
-left absolute. Without a repo root the two fragments stay unchanged; literal
-edits still apply.
+unresolvable base keeps the trigger and brief instruction, gives the reason and
+tells Kiro not to create a worktree in that session. The turn and other prompt
+edits still apply. `location` names the parent of `<name>`;
+`../{{repo}}-worktrees` puts it beside the primary checkout, even from a linked
+worktree. Absolute locations are left absolute. Without a repo root the two
+fragments stay unchanged; literal edits still apply.
 
 The creator tweak defaults off. On a reached managed workflow CLI, delegate
 routing defaults it on and supplies the overridable `allowWorktreeCreation`

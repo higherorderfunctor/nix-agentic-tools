@@ -14,23 +14,19 @@
         enable = true;
         inherit package;
         workflows.enable = true;
+        prompts.heading = {
+          target = "workflow.orchestration";
+          match = heading;
+          replace = heading + "\n" + marker;
+        };
       };
       ai.programs.delegate-routing = {
         enable = true;
         runtimes.kiro.models = [{vendors = ["anthropic"];}];
       };
-    }).config.ai.kiro.cli;
-  routingEdit = routed.prompts.allowWorktreeCreation;
-  routedKas =
-    (package.withBundlePatches {
-      replace = builtins.attrNames (pkgs.lib.filterAttrs (_: enabled: enabled) routed.tweaks);
-      prompts.allowWorktreeCreation = assert routingEdit.enable; {inherit (routingEdit) match replace target;};
-      prompts.heading = {
-        target = "workflow.orchestration";
-        match = heading;
-        replace = heading + "\n" + marker;
-      };
-    }).kas;
+    }).config.home.packages;
+  wrapped = pkgs.lib.findFirst (p: p.name == "kiro-cli-wrapped") (throw "missing managed Kiro launcher") routed;
+  routedKas = wrapped.selectedPackage.kas;
   # Per-session prompt fill and session roots together, so both runtime
   # modules and their imports land in one server.
   patched = package.withBundlePatches {

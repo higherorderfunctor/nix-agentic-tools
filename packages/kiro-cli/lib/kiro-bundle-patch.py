@@ -290,14 +290,17 @@ def session_refusals(leaf, selections, text):
 
 
 def session_fragments(facts, edits):
-    """`{reader key: [[original text, value, kind], ...]}` for the per-session edits `patch` validated."""
+    """`{reader key: [named fragments, ...]}` for the per-session edits `patch` validated."""
     table = {}
     for edit in sorted((edit for edit in edits if edit.per_session), key=lambda edit: edit.id):
         start, end = select(edit, facts[edit.leaf].text)
         leaf = facts[edit.leaf]
         if edit.leaf != ORCHESTRATION and not isinstance(leaf, AgentLeaf):
             raise ValueError(f"{edit.id}: missing registered agent id for {edit.leaf}")
-        table.setdefault(leaf.agentId if isinstance(leaf, AgentLeaf) else edit.leaf, []).append([facts[edit.leaf].text[start:end], edit.replace, edit.session_kind])
+        kind = edit.session_kind or "prompt"
+        field = {"prompt": "replace", "worktree-base": "mode", "worktree-location": "location"}[kind]
+        fragment = {"original": leaf.text[start:end], "kind": kind, field: edit.replace}
+        table.setdefault(leaf.agentId if isinstance(leaf, AgentLeaf) else edit.leaf, []).append(fragment)
     return table
 
 

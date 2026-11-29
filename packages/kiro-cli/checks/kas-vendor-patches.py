@@ -104,7 +104,6 @@ for kas in (stock_kas, patched_kas):
     for name, body in text.items():
         shipped = Path(kas, "share/kiro/vendorSteering", f"{name}.txt").read_bytes()
         assert shipped == body.encode(), f"{kas} does not ship the original {name}"
-assert text[orchestration].count(WORKTREE_PROHIBITION) == 1, "expected exactly one worktree prohibition in the stock prompt"
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "server.js"
     unedited, errors = patcher.patch(stock, original, [])

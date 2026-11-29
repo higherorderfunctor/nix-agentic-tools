@@ -463,7 +463,12 @@ try {
   }
   const prohibition = " Do not create the worktree yourself.";
   const routing = { target: orchestration, match: prohibition, replace: "" };
-  const setup = stock.split("\n\n")[20].slice(0, 214);
+  const baseSentenceLength = 214;
+  const stockBaseSentence = stock
+    .split("\n\n")[20]
+    .slice(0, baseSentenceLength);
+  // The first 17 words state the trigger and what to say in the brief.
+  const briefInstruction = stockBaseSentence.split(" ").slice(0, 17).join(" ");
   const absolute = path.join(scratch, "absolute$&{{native}}");
   const variant = async (base, location) => {
     const { out, run } = patch(
@@ -495,11 +500,10 @@ try {
   const initial = base.replace(prohibition, "");
   const consumerMatch = entries[`${orchestration}-session`].match;
   const sibling = path.join(scratch, "odd$&name-worktrees");
-  const baseSentence = (hash) =>
-    `When asked to run in a worktree, plan its name and branch and use commit \`${hash}\` as the base.`;
+  const baseSentence = (hash) => `${briefInstruction} commit \`${hash}\`.`;
   const setupText = (body, sentence, parent) =>
     body
-      .replace(setup, sentence)
+      .replace(stockBaseSentence, sentence)
       .replace(".worktrees/<name>", () => `${parent}/<name>`);
   const check = async (
     label,
@@ -512,7 +516,7 @@ try {
   ) => {
     const body = expected(initial, consumerMatch, root);
     const sentence = reason
-      ? `Do not create a worktree this session: ${reason}.`
+      ? `${briefInstruction} no base is available. Do not create a worktree this session: ${reason}.`
       : baseSentence(hash);
     expect(
       label,
@@ -539,8 +543,12 @@ try {
     const { fillPrompt } = await import(
       path.join(path.dirname(installed), "session-prompts.mjs")
     );
-    const { text } = extract(installed)[orchestration];
-    const read = steeringReader(parse(installed));
+    const syntax = parse(installed);
+    const { text } = find(
+      (n) => ts.isStringLiteral(n) && n.text.startsWith(stock.split("\n")[0]),
+      syntax,
+    );
+    const read = steeringReader(syntax);
     expect(
       "packaged worktrees-only build preserves the stock literal",
       text === stock,
@@ -566,6 +574,17 @@ try {
       }
     }
   };
+  const nested = path.join(odd, "under-ceiling", "nested");
+  fs.mkdirSync(nested, { recursive: true });
+  await withGitEnv({ GIT_CEILING_DIRECTORIES: path.dirname(nested) }, () =>
+    check("repository discovery stops at the inherited ceiling", nested),
+  );
+  const { worktreeBase } = await import(path.join(out, "repo-root.mjs"));
+  expect(
+    "unknown base modes must not resolve HEAD",
+    (await worktreeBase(odd, "unknown")).reason ===
+      "unknown worktree base mode",
+  );
   const branchRemote = `branch.${git(linked, "branch", "--show-current").toString().trim()}.remote`;
   await withGitEnv(
     {
@@ -608,7 +627,39 @@ try {
     "the configured branch remote does not exist",
   );
   git(linked, "config", "--unset", branchRemote);
+  git(odd, "update-ref", "refs/remotes/origin/trunk", tracked);
+  git(
+    odd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/trunk",
+  );
+  await check(
+    "origin wins without a branch remote even among several remotes",
+    linked,
+    odd,
+    tracked,
+    absolute,
+    remoteMode,
+  );
+  await check(
+    "detached remote-default uses origin, not the detached tip",
+    detached,
+    odd,
+    tracked,
+    absolute,
+    remoteMode,
+  );
   git(odd, "remote", "remove", "origin");
+  git(odd, "symbolic-ref", remoteHead, trunk);
+  await check(
+    "a sole non-origin remote supplies the base",
+    linked,
+    odd,
+    remoteTip,
+    absolute,
+    remoteMode,
+  );
   git(odd, "remote", "add", "mirror", ".");
   await refuses(
     "multiple remotes without origin",

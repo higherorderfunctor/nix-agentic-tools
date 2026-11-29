@@ -29,12 +29,8 @@ async function git(directory, ...args) {
     .trim()
     .split("\n");
   const env = { ...process.env };
-  for (const name of [
-    ...localEnvNames,
-    "GIT_CEILING_DIRECTORIES",
-    "GIT_NAMESPACE",
-  ])
-    delete env[name];
+  // A parent namespace must not redirect refs in the session's repository.
+  for (const name of [...localEnvNames, "GIT_NAMESPACE"]) delete env[name];
   const { stdout } = await exec(gitPath, ["-C", directory, ...args], {
     env: { ...env, GIT_NO_LAZY_FETCH: "1", LC_ALL: "C" },
     timeout,
@@ -101,6 +97,8 @@ function gitOptional(cwd, ...args) {
 // Resolve the session directory's base for the given mode, without fetching.
 // Returns a local `{ oid }` or `{ reason }` for an unresolvable ref.
 export async function worktreeBase(cwd, mode) {
+  if (mode !== "upstream" && mode !== "remote-default")
+    return { reason: "unknown worktree base mode" };
   const head = await gitOptional(cwd, "symbolic-ref", "-q", "HEAD");
   const branch = head?.match(/^refs\/heads\/(.+)$/)?.[1];
   const config = (key) =>

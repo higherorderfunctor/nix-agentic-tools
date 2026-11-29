@@ -98,12 +98,11 @@ class PatchTests(unittest.TestCase):
             "digest drift": ([Edit("e", "s", "héllo", "x", "A\n", "0" * 64)], ["e: the selected text differs from its pinned digest"]),
             "end anchor ambiguous": ([Edit("e", "s", "héllo", "x", "a", digest)], ["e: expected exactly one end anchor in s, found 3"]),
             "end anchor first": ([Edit("e", "s", "end", "x", "héllo", digest)], ["e: the end anchor does not follow the match"]),
-            "end anchor without digest": ([Edit("e", "s", "héllo", "x", "A\n")], ["e: the selected text differs from its pinned digest"]),
             "missing and repeated anchors are both reported": (
                 [Edit("absent", "s", "missing", "new"), Edit("repeated", "s", "aa", "new")],
                 ["absent: expected exactly one match in s, found 0", "repeated: expected exactly one match in s, found 2"],
             ),
-            "single anchor digest drift": ([Edit("e", "s", "héllo", "x", sha256="0" * 64)], ["e: the selected text differs from its pinned digest"]),
+            "single anchor digest drift": ([Edit("e", "s", "héllo", "x", sha256="0" * 64, session_kind="worktree-base")], ["e: the selected text differs from its pinned digest"]),
             "valid edit beside a bad one": ([Edit("ok", "s", "héllo", "x"), Edit("bad", "t", "zzz", "y")], ["bad: expected exactly one match in t, found 0"]),
         }
         for label, (edits, expected) in rows.items():
@@ -126,6 +125,26 @@ class PatchTests(unittest.TestCase):
     def test_missing_kind_names_the_leaf_instead_of_descending_into_fields(self):
         with self.assertRaisesRegex(ValueError, "leaf nested.s: missing or invalid kind"):
             patcher.prompt_leaves({"nested": {"s": {k: v for k, v in RAW_FACTS["s"].items() if k != "kind"}}})
+
+    def test_worktrees_manifest_requires_a_known_base_and_nonempty_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = "Synthetic base. Put it at .worktrees/<name>"
+            literal = json.dumps(text).encode()
+            (root / "in.js").write_bytes(literal)
+            fact = {"start": 0, "end": len(literal), "text": text, "kind": "StringLiteral"}
+            (root / "facts").write_text(json.dumps({"workflow": {"orchestration": fact}}))
+            invalid = "worktrees requires base (upstream or remote-default) and a nonempty location"
+            for regression, base, location, diagnostic in (
+                ("unknown mode cannot reach span selection", "typo", "../worktrees", invalid),
+                ("empty location cannot resolve against the primary checkout", "upstream", "", invalid),
+                ("valid manifest reaches the pinned base digest", "upstream", "../worktrees", "worktrees.base: the selected text differs from its pinned digest"),
+            ):
+                with self.subTest(regression=regression):
+                    (root / "manifest").write_text(json.dumps({"base": base, "location": location}))
+                    result = subprocess.run([sys.executable, patcher.__file__, root / "in.js", root / "facts", root / "out", "--worktrees", root / "manifest"], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(diagnostic, result.stderr)
 
     def test_span_edits_cannot_ignore_or_omit_a_digest(self):
         for until, sha256 in (("end", ""), ("", "digest")):
