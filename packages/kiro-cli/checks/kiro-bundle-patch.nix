@@ -8,11 +8,15 @@
   marker = "[authored package check]";
   replace = ["relativeFileCheckPaths"];
   # Read the routing module's production edit, not a fixture copy.
-  routed =
+  routed = selection:
     (harness.evalHm {
       ai.kiro.cli = {
         enable = true;
-        inherit package;
+        package =
+          package
+          // {
+            withBundlePatches = patches: package.withBundlePatches (patches // selection);
+          };
         workflows.enable = true;
         prompts.heading = {
           target = "workflow.orchestration";
@@ -25,8 +29,8 @@
         runtimes.kiro.models = [{vendors = ["anthropic"];}];
       };
     }).config.home.packages;
-  wrapped = pkgs.lib.findFirst (p: p.name == "kiro-cli-wrapped") (throw "missing managed Kiro launcher") routed;
-  routedKas = wrapped.selectedPackage.kas;
+  wrapped = selection: pkgs.lib.findFirst (p: p.name == "kiro-cli-wrapped") (throw "missing managed Kiro launcher") (routed selection);
+  routedKas = (wrapped {}).selectedPackage.kas;
   # Per-session prompt fill and session roots together, so both runtime
   # modules and their imports land in one server.
   patched = package.withBundlePatches {
@@ -38,13 +42,11 @@
     };
     sessionRoots = true;
   };
-  worktreeKas =
-    (package.withBundlePatches {
-      worktrees = {
-        base = "upstream";
-        location = "../{{repo}}-worktrees";
-      };
-    }).kas;
+  worktreeSelection.worktrees = {
+    base = "upstream";
+    location = "../{{repo}}-worktrees";
+  };
+  worktreeKas = (package.withBundlePatches worktreeSelection).kas;
   wrap = package:
     (import ../lib/wrapPackage.nix {
       inherit pkgs;
@@ -134,7 +136,8 @@ in {
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
         node ${./session-prompts.mjs} ${server package.kas} ${pkgs.typescript_5}/lib/node_modules/typescript \
-          ${../lib/kiro-bundle-patch.py} ${../extract}/prompts.mjs ${../src} ${server worktreeKas}
+          ${../lib/kiro-bundle-patch.py} ${../extract}/prompts.mjs ${../src} ${server worktreeKas} \
+          ${server (wrapped worktreeSelection).selectedPackage.kas} ${pkgs.lib.escapeShellArg marker}
         touch "$out"
       '';
     # Real release data on BOTH native builders, never a user cache or final

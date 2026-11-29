@@ -16,6 +16,21 @@ const fragments = new Map(
   ),
 );
 
+// Render the resolved path as one Markdown code span, even with literal backticks.
+function worktreeLocation(location, root) {
+  const path = resolve(
+    root.primary,
+    fillPlaceholders(location, root),
+    "<name>",
+  );
+  if (/[\r\n]/.test(path))
+    throw new Error("worktree location contains a newline");
+  const fence = "`".repeat(
+    1 + Math.max(0, ...Array.from(path.matchAll(/`+/g), ([run]) => run.length)),
+  );
+  return `${fence}${path}${fence}`;
+}
+
 // The prompt with each fragment's original swapped for its filled replacement.
 // A session without a repository root keeps the original text for every
 // fragment. Fragments are located first and spliced from the end, so a
@@ -47,8 +62,7 @@ export async function fillPrompt(key, text, cwd, templated = false) {
           ? ` commit \`${oid}\`.`
           : ` no base is available. Do not create a worktree this session: ${reason}.`);
     } else if (kind === "worktree-location") {
-      const parent = fillPlaceholders(location, root);
-      replacement = resolve(root.primary, parent, "<name>");
+      replacement = worktreeLocation(location, root);
     } else {
       replacement = fillPlaceholders(replace, root, templated);
     }

@@ -1207,7 +1207,7 @@ in {
       in {
         "a custom selection forks the stock wrapper" = soleFork (drv {inherit prompts;}) (drv {});
         "a custom selection matches the explicit package manifest" = soleSame (drv {inherit prompts;}) (drv {package = patched;});
-        "a disabled entry does not warn with a null package" = warnings {heading.enable = false;} == [];
+        "a disabled entry does not warn with a null package" = warnings {prompts.heading.enable = false;} == [];
         "a disabled entry does not affect an active entry" = soleSame (drv {prompts = prompts // {skip.enable = false;};}) (drv {inherit prompts;});
         "a selection with only a disabled entry keeps the stock wrapper" = soleSame (drv {prompts.heading.enable = false;}) (drv {});
         "an empty match is refused" = rejects (entry "" // {match = "";});
@@ -1225,6 +1225,14 @@ in {
           expected = true;
           invalid = [];
           valid = true;
+        };
+        "a non-record worktree selection cannot silently select stock" = rejectsChange (worktrees: (pkgs.ai.kiro-cli.withBundlePatches {inherit worktrees;}).kas.drvPath != pkgs.ai.kiro-cli.kas.drvPath) {
+          expected = true;
+          invalid = false;
+          valid = {
+            base = "upstream";
+            location = "../parents";
+          };
         };
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
         hm = checkRows "Kiro Home Manager custom prompts" (rows evalHm (v: v.config.home.packages));

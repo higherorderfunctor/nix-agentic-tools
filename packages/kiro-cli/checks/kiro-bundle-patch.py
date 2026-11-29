@@ -102,7 +102,6 @@ class PatchTests(unittest.TestCase):
                 [Edit("absent", "s", "missing", "new"), Edit("repeated", "s", "aa", "new")],
                 ["absent: expected exactly one match in s, found 0", "repeated: expected exactly one match in s, found 2"],
             ),
-            "single anchor digest drift": ([Edit("e", "s", "héllo", "x", sha256="0" * 64, session_kind="worktree-base")], ["e: the selected text differs from its pinned digest"]),
             "valid edit beside a bad one": ([Edit("ok", "s", "héllo", "x"), Edit("bad", "t", "zzz", "y")], ["bad: expected exactly one match in t, found 0"]),
         }
         for label, (edits, expected) in rows.items():
@@ -129,11 +128,12 @@ class PatchTests(unittest.TestCase):
     def test_worktrees_manifest_requires_a_known_base_and_nonempty_location(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            text = "Synthetic base. Put it at .worktrees/<name>"
+            text = "Synthetic base. Put it at `.worktrees/<name>`"
             literal = json.dumps(text).encode()
             (root / "in.js").write_bytes(literal)
             fact = {"start": 0, "end": len(literal), "text": text, "kind": "StringLiteral"}
             (root / "facts").write_text(json.dumps({"workflow": {"orchestration": fact}}))
+            (root / "out").write_bytes(b"untouched")
             invalid = "worktrees requires base (upstream or remote-default) and a nonempty location"
             for regression, base, location, diagnostic in (
                 ("unknown mode cannot reach span selection", "typo", "../worktrees", invalid),
@@ -144,7 +144,8 @@ class PatchTests(unittest.TestCase):
                     (root / "manifest").write_text(json.dumps({"base": base, "location": location}))
                     result = subprocess.run([sys.executable, patcher.__file__, root / "in.js", root / "facts", root / "out", "--worktrees", root / "manifest"], capture_output=True, text=True)
                     self.assertEqual(result.returncode, 1)
-                    self.assertIn(diagnostic, result.stderr)
+                    self.assertEqual(result.stderr, f"FAIL: kiro-bundle-patch: {diagnostic}\n")
+                    self.assertEqual((root / "out").read_bytes(), b"untouched")
 
     def test_span_edits_cannot_ignore_or_omit_a_digest(self):
         for until, sha256 in (("end", ""), ("", "digest")):

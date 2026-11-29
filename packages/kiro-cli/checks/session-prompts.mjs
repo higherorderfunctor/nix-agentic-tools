@@ -12,7 +12,7 @@ import vm from "node:vm";
 // AST, and runs them (Kiro's `subagentPrompt` and the orchestration block of
 // `createDefinitionForMode`) for several working directories in turn. Vendor
 // text is read at run time to choose anchors and is never printed.
-// Usage: `node session-prompts.mjs <acp-server.js> <typescript> [<patcher> <extractor> <src> [<installed worktree bundle>]]`.
+// Usage: `node session-prompts.mjs <acp-server.js> <typescript> [<patcher> <extractor> <src> [<worktrees-only bundle> <combined bundle> <consumer marker>]]`.
 const here = import.meta.dirname;
 const [
   pinned,
@@ -21,6 +21,8 @@ const [
   extractor = path.join(here, "../extract/prompts.mjs"),
   src = path.join(here, "../src"),
   installed,
+  combined,
+  marker,
 ] = process.argv.slice(2);
 const ts = createRequire(import.meta.url)(typescript);
 const scratch = fs.realpathSync(
@@ -87,7 +89,7 @@ const dir = (...parts) =>
   path.join(scratch, ...parts);
 const repo = (name) => (
   git(dir(name), "init", "-q"),
-  git(path.join(scratch, name), "commit", "-q", "--allow-empty", "-m", "x"),
+  git(path.join(scratch, name), "commit", "-q", "--allow-empty", "-m", name),
   path.join(scratch, name)
 );
 
@@ -470,9 +472,9 @@ try {
   // The first 17 words state the trigger and what to say in the brief.
   const briefInstruction = stockBaseSentence.split(" ").slice(0, 17).join(" ");
   const absolute = path.join(scratch, "absolute$&{{native}}");
-  const variant = async (base, location) => {
+  const variant = async (base, location, label = base) => {
     const { out, run } = patch(
-      base,
+      label,
       { ...entries, routing },
       { base, location },
     );
@@ -485,6 +487,7 @@ try {
     return (cwd) => steering(cwd, text, fillPrompt);
   };
   const upstreamMode = await variant("upstream", "../{{repo}}-worktrees");
+  const newlineMode = await variant("upstream", "../line\nbreak", "newline");
   const remoteMode = await variant("remote-default", absolute);
   const oid = (cwd) => git(cwd, "rev-parse", "HEAD").toString().trim();
   const commit = (cwd, name) =>
@@ -524,6 +527,24 @@ try {
       "base or refusal, location, or surrounding bytes differ",
     );
   };
+  const tickRepo = repo("two``ticks");
+  const tickBody = expected(initial, consumerMatch, tickRepo);
+  expect(
+    "backticks in the worktree parent cannot end the location span",
+    (await upstreamMode(tickRepo)) ===
+      tickBody
+        .replace(stockBaseSentence, baseSentence(oid(tickRepo)))
+        .replace(
+          "`.worktrees/<name>`",
+          () =>
+            "```" + path.join(scratch, "two``ticks-worktrees/<name>") + "```",
+        ),
+  );
+  await rejects(
+    newlineMode(linked),
+    /worktree location contains a newline/,
+    "a multiline configured parent cannot split the location span",
+  );
   await check("local tip", linked, odd, local, sibling);
   await check("detached tip", detached, odd, oid(detached), sibling);
   await check("primary tip", odd, odd, remoteTip, sibling);
@@ -539,24 +560,33 @@ try {
   git(odd, "update-ref", trunk, remoteTip);
   git(odd, "symbolic-ref", remoteHead, trunk);
   await check("symbolic default", linked, odd, remoteTip, absolute, remoteMode);
-  if (installed) {
+  for (const [bundle, expectedText, label] of [
+    [installed, stock, "worktrees-only"],
+    [
+      combined,
+      stock.replace(prohibition, "").replace("\n", "\n" + marker + "\n"),
+      "worktrees with routing and consumer edits",
+    ],
+  ]) {
+    if (!bundle) continue;
     const { fillPrompt } = await import(
-      path.join(path.dirname(installed), "session-prompts.mjs")
+      path.join(path.dirname(bundle), "session-prompts.mjs")
     );
-    const syntax = parse(installed);
+    const syntax = parse(bundle);
     const { text } = find(
       (n) => ts.isStringLiteral(n) && n.text.startsWith(stock.split("\n")[0]),
       syntax,
     );
     const read = steeringReader(syntax);
+    if (bundle === installed)
+      expect(
+        "packaged worktrees-only build preserves the stock literal",
+        text === stock,
+      );
     expect(
-      "packaged worktrees-only build preserves the stock literal",
-      text === stock,
-    );
-    expect(
-      "packaged worktrees-only reader uses the upstream commit and sibling location",
+      `packaged ${label} reader preserves the selected edits alongside the upstream commit and sibling location`,
       (await read(linked, text, fillPrompt)) ===
-        setupText(stock, baseSentence(tracked), sibling),
+        setupText(expectedText, baseSentence(tracked), sibling),
     );
   }
 
@@ -586,22 +616,19 @@ try {
       "unknown worktree base mode",
   );
   const branchRemote = `branch.${git(linked, "branch", "--show-current").toString().trim()}.remote`;
-  await withGitEnv(
-    {
+  for (const [label, override] of Object.entries({
+    "a foreign config cannot redirect the upstream": {
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: branchRemote,
       GIT_CONFIG_VALUE_0: "missing",
+    },
+    "a foreign object directory cannot hide the upstream commit": {
       GIT_OBJECT_DIRECTORY: path.join(primary, ".git", "objects"),
     },
-    () =>
-      check(
-        "inherited Git config and object directory are ignored",
-        linked,
-        odd,
-        tracked,
-        sibling,
-      ),
-  );
+  }))
+    await withGitEnv(override, () =>
+      check(label, linked, odd, tracked, sibling),
+    );
 
   const refuses = (label, read, parent, reason) =>
     check(label, linked, odd, undefined, parent, read, reason);

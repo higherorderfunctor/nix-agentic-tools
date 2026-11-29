@@ -116,7 +116,7 @@ TWEAKS = {
     }.items()
 }
 
-WORKTREE_PATH = ".worktrees/<name>"
+WORKTREE_PATH = "`.worktrees/<name>`"
 
 
 def worktree_edits(text, base, location):

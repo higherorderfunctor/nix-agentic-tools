@@ -453,8 +453,9 @@ unresolvable base keeps the trigger and brief instruction, gives the reason and
 tells Kiro not to create a worktree in that session. The turn and other prompt
 edits still apply. `location` names the parent of `<name>`;
 `../{{repo}}-worktrees` puts it beside the primary checkout, even from a linked
-worktree. Absolute locations are left absolute. Without a repo root the two
-fragments stay unchanged; literal edits still apply.
+worktree. Absolute locations stay absolute. A path with backticks stays one
+literal code span; a newline in the path raises an error. Without a repo root
+the two fragments stay unchanged; literal edits still apply.
 
 The creator tweak defaults off. On a reached managed workflow CLI, delegate
 routing defaults it on and supplies the overridable `allowWorktreeCreation`
