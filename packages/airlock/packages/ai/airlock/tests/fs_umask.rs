@@ -13,7 +13,8 @@ fn created_directories_ignore_a_restrictive_umask() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
-    let previous = umask(Mode::from_raw_mode(0o277));
+    // Masking every bit also removes owner read, so a mode set after opening would fail.
+    let previous = umask(Mode::from_raw_mode(0o777));
     let directory = PrivateDirectory::open(root.path(), &["parent", "leaf"], WalkPolicy::PRIVATE);
     umask(previous);
     let directory = directory.unwrap();

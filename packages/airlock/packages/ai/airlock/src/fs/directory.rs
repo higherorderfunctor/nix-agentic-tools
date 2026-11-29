@@ -1,4 +1,4 @@
-// cspell:words ELOOP ENOTDIR fchmodat chmodat fstat geteuid mkdirat NOENT NOTDIR RDONLY rustix RWXU statat
+// cspell:words chmodat ELOOP ENOTDIR fchmodat fstat geteuid mkdirat NOENT NOTDIR RDONLY rustix RWXU statat
 //! Resolve a caller's base, verify each directory before entering it, and keep
 //! the final descriptor so locking does not depend on reopening the same path.
 
@@ -138,6 +138,7 @@ impl DirPolicy {
                 })?;
                 match mkdirat(parent, name, mode) {
                     Ok(()) => {
+                        // The umask may have removed owner read, so restore the mode before opening.
                         // rustix rejects no-follow chmodat on Linux; libc supports it.
                         let child = CString::new(name).expect("validated child name");
                         // SAFETY: parent and child remain valid for the duration of the call.
