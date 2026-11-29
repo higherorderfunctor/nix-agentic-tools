@@ -905,10 +905,12 @@
     else package.withBundlePatches patches;
 
   # resolvePackage selects the package variant from these module options.
-  tweakNames = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
-  bundlePatchesOf = cfg:
+  tweakNames = ["relativeFileCheckPaths"];
+  bundlePatchesOf = cfg: let
+    activePrompts = lib.filterAttrs (_: entry: entry.enable) cfg.cli.prompts;
+  in
     packaging.normalizeBundlePatches {
-      prompts = lib.mapAttrs (_: entry: {inherit (entry) match replace target;}) cfg.cli.prompts;
+      prompts = lib.mapAttrs (_: entry: {inherit (entry) match replace target;}) activePrompts;
       replace = lib.filter (name: cfg.cli.tweaks.${name}) tweakNames;
       sessionRoots = hasAdditionalDirectories cfg;
     };
@@ -1430,6 +1432,11 @@ in
         prompts = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submodule {
             options = {
+              enable = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = "Whether to apply this prompt edit. Set to false to skip a named edit supplied by another module.";
+              };
               match = lib.mkOption {
                 type = lib.types.nonEmptyStr;
                 description = "Text to find, exactly once, in the target prompt's original text.";
@@ -1456,7 +1463,8 @@ in
             two entries on one target may overlap, or the build fails naming the
             entry, never the vendor text. Entries are checked against the
             original text, so one edit never sees another's replacement. An
-            empty set adds no edits; enabled tweaks still apply. `{{primary}}`
+            empty set adds no edits; enabled tweaks still apply. Set an
+            entry's `enable` to false to omit it. `{{primary}}`
             and `{{repo}}` are filled per session from the session's working
             directory, before Kiro renders the prompt: the primary checkout
             (also from a linked worktree) and its name. A session outside one
@@ -1470,14 +1478,7 @@ in
         # Opt-in patches to the vendor KAS engine bundle. Every tweak defaults
         # off, and with none enabled the managed install launches the stock
         # bundle from the pinned release, without changing its prompt bytes.
-        tweaks = let
-          tweakPatchNote = ''
-            Uses the shared build-time KAS patch selection on Home Manager and
-            devenv. Missing or duplicate selected source text fails the build.
-            Enabling any tweak overrides an inherited `KIRO_KAS_SERVER_PATH`;
-            with every tweak off, an explicit `KIRO_KAS_SERVER_PATH` is kept.
-          '';
-        in {
+        tweaks = {
           relativeFileCheckPaths = lib.mkOption {
             type = lib.types.bool;
             default = false;
@@ -1486,17 +1487,10 @@ in
               absolute stop-condition paths: the step writes the stop-condition file, and `fileCheck.path`
               checks it, at the same plain workspace-relative path, without
               templates. Absolute worktree paths can be rejected for sibling worktrees.
-              ${tweakPatchNote}
-            '';
-          };
-          stripVendorWorktreeSteering = lib.mkOption {
-            type = lib.types.bool;
-            default = false;
-            description = ''
-              Remove the vendor workflow worktree paragraph (worktrees under
-              `.worktrees/`, rebased onto and fast-forwarding the checked-out base
-              branch), for repositories whose own instructions supply the git
-              workflow. ${tweakPatchNote}
+              Uses the shared build-time KAS patch selection on Home Manager and
+              devenv. Missing or duplicate selected source text fails the build.
+              Enabling any tweak overrides an inherited `KIRO_KAS_SERVER_PATH`;
+              with no edits selected, an explicit `KIRO_KAS_SERVER_PATH` is kept.
             '';
           };
         };
@@ -1731,7 +1725,7 @@ in
         tweakNames
         ++ [
           {
-            active = cfg.cli.prompts != {};
+            active = (bundlePatchesOf cfg) ? prompts;
             explicit = explicitAt [["ai" "kiro" "cli" "prompts"]];
             name = "ai.kiro.cli.prompts";
           }

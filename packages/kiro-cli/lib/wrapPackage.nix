@@ -232,6 +232,7 @@ in {
     assert lib.assertMsg (!hasUsage || usage.pythonRequirement.assertion) usage.pythonRequirement.message;
       pkgs.symlinkJoin {
         name = "kiro-cli-wrapped";
+        passthru = {inherit selectedPackage;};
         paths = [selectedPackage] ++ lib.optional hasUsage (usage.tool usageTracking);
         postBuild = ''
           rm -f "$out/bin/kiro-cli"

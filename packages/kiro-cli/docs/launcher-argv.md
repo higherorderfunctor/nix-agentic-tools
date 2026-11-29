@@ -404,8 +404,8 @@ so a stock bundle is byte-identical.
 Every KAS output, patched or not, also ships the three original prompts as
 `share/kiro/vendorSteering/<leaf>.txt`; nothing reads them at evaluation. The
 independent CI drift check requires every built-in edit to match real vendor
-data on each platform even when a consumer disables it, and compares each of the
-four selections with expectations written in the check.
+data on each platform even when a consumer disables it, and compares the stock
+and creator-only selections with expectations written in the check.
 
 `ai.kiro.cli.prompts` holds the consumer's own edits: an attribute set of
 `{ target; match; replace; }` entries. `target` is one of the three promoted
@@ -413,14 +413,14 @@ prompts (`agents.workflow.creator`, `agents.workflow.planner`,
 `workflow.orchestration`), `match` is non-empty, and an empty `replace` deletes
 the match. The entries are declared once in the shared Kiro record for the lib
 factory, Home Manager and devenv. `lib/mkKiro.nix` lowers them and the enabled
-tweaks into one manifest. An empty `prompts` set adds no edits; enabled tweaks
-still apply. An empty selection passed straight to `withBundlePatches` equals
-stock: the stock server stays selected, the package keeps its stock name and
-nothing warns. A populated module selection replaces rather than composes with
-an already-patched package manifest. A refused entry names itself, and an entry
-with no managed package warns. A custom selection dispatches to its own server
-with `--set`, so an inherited server path cannot override it. Entries obey the
-tweaks' checks, including no overlap with a tweak's edit.
+tweaks into one manifest. Set an entry's `enable` to false to omit it. If no
+edits are selected, including when all entries are disabled or
+`withBundlePatches` receives an empty selection, Kiro keeps the stock server and
+package name without warning. A populated module selection replaces rather than
+composes with an already-patched package manifest. A refused entry names itself,
+and an entry with no managed package warns. A custom selection dispatches to its
+own server with `--set`, so an inherited server path cannot override it. Entries
+obey the tweaks' checks, including no overlap with a tweak's edit.
 `module-kiro-custom-prompts-parity` checks the wrapper against the literal
 manifest on both backends, the empty selections against stock, and the
 custom-only dispatch.
@@ -444,11 +444,24 @@ workspace-folder path read, not that the read belongs to a particular callback.
 For the mode reader it checks the session argument and its `workspacePaths`
 field read.
 
-All tweaks still default off. Delegate routing supplies `mkDefault true` for
-workflow tweaks only on its reached managed workflow CLI; explicit false wins.
-The workflow tweaks retain the existing relative file-check guidance and
-deletion of vendor worktree ownership/merge guidance. Prompt files, additional
-roots and engine-default changes are separate work.
+The optional `worktrees = { base; location; };` selection changes only the base
+value and the worktree path in the orchestration prompt. `upstream` uses the tip
+of the session branch's configured upstream, or its own tip if it has none. On
+detached HEAD it uses that commit. `remote-default` uses the local symbolic HEAD
+of the branch's remote, `origin`, or the sole remote, in that order. An
+unresolvable base keeps the trigger and brief instruction, gives the reason and
+tells Kiro not to create a worktree in that session. The turn and other prompt
+edits still apply. `location` names the parent of `<name>`;
+`../{{repo}}-worktrees` puts it beside the primary checkout, even from a linked
+worktree. Absolute locations stay absolute. A path with backticks stays one
+literal code span; a newline in the path raises an error. Without a repo root
+the two fragments stay unchanged; literal edits still apply.
+
+The creator tweak defaults off. On a reached managed workflow CLI, delegate
+routing defaults it on and supplies the overridable `allowWorktreeCreation`
+prompt edit. That edit removes only the prohibition on creating the worktree.
+Keep the prohibition with
+`ai.kiro.cli.prompts.allowWorktreeCreation.enable = false`.
 
 Inherited overrides have deliberate precedence: all-off uses `--set-default` for
 the server, preserving a caller's explicit `KIRO_KAS_SERVER_PATH`. Any managed
@@ -467,13 +480,14 @@ at evaluation from a derivation output.
 `kiro-kas-extraction` covers discovery/architecture/checksum and unsafe archive
 refusals. `kiro-bundle-patch` covers edit matching, intersection and digest
 refusal, literal replacement and its round trip through Node on a synthetic
-bundle. `kiro-bundle-patch-drift` checks every vendor selection, the real native
-ONNX module, WASM solving, shipped ripgrep, and ACP initialization.
-`kiro-kas-dispatch` exercises the real wrapped `kiro-cli`, CLI/ACP, fresh/stale
-homes, override precedence and a client on the binary's v2 list, plus the raw
-`acp --agent-engine=v3` measurement on the stock binary. The FHS contract check
-separately inspects the command paths inside the synthesized root; nested
-bubblewrap execution is not portable inside a Nix build sandbox.
+bundle. `kiro-bundle-patch-drift` checks stock, the creator tweak alone and the
+delegate-routing edits, the real native ONNX module, WASM solving, shipped
+ripgrep, and ACP initialization. `kiro-kas-dispatch` exercises the real wrapped
+`kiro-cli`, CLI/ACP, fresh/stale homes, override precedence and a client on the
+binary's v2 list, plus the raw `acp --agent-engine=v3` measurement on the stock
+binary. The FHS contract check separately inspects the command paths inside the
+synthesized root; nested bubblewrap execution is not portable inside a Nix build
+sandbox.
 
 ### `extraPackages` — a PATH prefix, not an FHS rebuild
 

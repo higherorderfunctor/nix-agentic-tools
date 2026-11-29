@@ -7,6 +7,7 @@ rec {
     prompts ? {},
     replace ? [],
     sessionRoots ? false,
+    worktrees ? {},
     ...
   } @ patches:
   # tryEval can catch this assertion, but not an unexpected-function-argument error.
@@ -14,6 +15,7 @@ rec {
     assert builtins.isAttrs prompts;
     assert builtins.isList replace && builtins.all builtins.isString replace;
     assert builtins.isBool sessionRoots;
+    assert builtins.isAttrs worktrees;
       removeAttrs patches (builtins.filter (name: patches.${name} == false || patches.${name} == [] || patches.${name} == {}) (builtins.attrNames patches));
 
   # SINGLE definition of "which file is the kiro chat binary", shared by the

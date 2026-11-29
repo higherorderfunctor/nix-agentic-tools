@@ -530,7 +530,7 @@ in {
       in
         builtins.all (
           eval:
-            builtins.all (warns eval) ["relativeFileCheckPaths" "stripVendorWorktreeSteering"]
+            warns eval "relativeFileCheckPaths"
         ) [evalHm evalDevenv]
     );
 
@@ -1143,7 +1143,7 @@ in {
         nested == []
     );
 
-    # Both tweaks default off and select package-bound patches on either backend.
+    # The creator tweak defaults off and selects a package-bound patch on either backend.
     module-kiro-tweaks-default-off-and-parity = mkTest "kiro-tweaks-default-off-and-parity" (
       let
         forks = eval: select: name: let
@@ -1164,16 +1164,18 @@ in {
           };
         in
           !a.config.ai.kiro.cli.tweaks.${name} && soleFork (kiroWrappedDrvs (select a)) (kiroWrappedDrvs (select b));
-        names = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
       in
-        builtins.all (forks evalHm (v: v.config.home.packages)) names
-        && builtins.all (forks evalDevenv (v: v.config.packages)) names
+        forks evalHm (v: v.config.home.packages) "relativeFileCheckPaths"
+        && forks evalDevenv (v: v.config.packages) "relativeFileCheckPaths"
     );
 
     # One `ai.kiro.cli.prompts` definition serves the lib factory, Home Manager and
     # devenv. Each backend's wrapper must equal the one built from the literal
     # manifest below. Empty package selections keep the stock wrapper; a custom-only
     # selection uses `--set` so an inherited path cannot override its server.
+    # Disabled entries are dropped: only-disabled equals stock, a disabled entry
+    # beside an active one equals the active one alone, and a null package with
+    # only disabled entries stays silent.
     module-kiro-custom-prompts-parity = let
       entry = replace: {
         inherit replace;
@@ -1205,6 +1207,9 @@ in {
       in {
         "a custom selection forks the stock wrapper" = soleFork (drv {inherit prompts;}) (drv {});
         "a custom selection matches the explicit package manifest" = soleSame (drv {inherit prompts;}) (drv {package = patched;});
+        "a disabled entry does not warn with a null package" = warnings {prompts.heading.enable = false;} == [];
+        "a disabled entry does not affect an active entry" = soleSame (drv {prompts = prompts // {skip.enable = false;};}) (drv {inherit prompts;});
+        "a selection with only a disabled entry keeps the stock wrapper" = soleSame (drv {prompts.heading.enable = false;}) (drv {});
         "an empty match is refused" = rejects (entry "" // {match = "";});
         "an empty replacement matches explicit package deletion" = soleSame (drv {prompts.x = entry "";}) (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts.x = entry "";};});
         "an empty selection does not warn with a null package" = warnings {prompts = {};} == [];
@@ -1220,6 +1225,14 @@ in {
           expected = true;
           invalid = [];
           valid = true;
+        };
+        "a non-record worktree selection cannot silently select stock" = rejectsChange (worktrees: (pkgs.ai.kiro-cli.withBundlePatches {inherit worktrees;}).kas.drvPath != pkgs.ai.kiro-cli.kas.drvPath) {
+          expected = true;
+          invalid = false;
+          valid = {
+            base = "upstream";
+            location = "../parents";
+          };
         };
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
         hm = checkRows "Kiro Home Manager custom prompts" (rows evalHm (v: v.config.home.packages));

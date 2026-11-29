@@ -13,7 +13,10 @@
   prompts = patches.prompts or {};
   replace = patches.replace or [];
   sessionRoots = patches.sessionRoots or false;
+  worktrees = patches.worktrees or {};
+  sessionFill = prompts != {} || worktrees != {};
   promptsFile = pkgs.writeText "kiro-prompt-edits.json" (builtins.toJSON prompts);
+  worktreesFile = pkgs.writeText "kiro-worktrees.json" (builtins.toJSON worktrees);
 in
   pkgs.stdenvNoCC.mkDerivation {
     pname = "kiro-cli-kas" + lib.optionalString selected "-patched";
@@ -35,10 +38,12 @@ in
       # Facts come from the ORIGINAL bytes: the patcher validates every edit against
       # them, then splices once. The original prompts ship under share/ whatever is selected.
       ${vu.kiroPromptFactsExtractScript pkgs} "$server" > "$TMPDIR/prompt-leaves.json"
-      ${lib.optionalString (prompts != {}) "PATH=${lib.makeBinPath [pkgs.git]}:$PATH"} python3 ${./kiro-bundle-patch.py} "$server" "$TMPDIR/prompt-leaves.json" "$server" \
+      ${lib.optionalString sessionFill "PATH=${lib.makeBinPath [pkgs.git]}:$PATH"} python3 ${./kiro-bundle-patch.py} "$server" "$TMPDIR/prompt-leaves.json" "$server" \
         ${lib.optionalString sessionRoots "--roots-runtime ${../src}"} \
         --export-leaves "$out/share/kiro/vendorSteering" \
-        ${lib.optionalString (prompts != {}) "--prompts ${promptsFile} --session-fill ${../src}"} \
+        ${lib.optionalString (prompts != {}) "--prompts ${promptsFile}"} \
+        ${lib.optionalString (worktrees != {}) "--worktrees ${worktreesFile}"} \
+        ${lib.optionalString sessionFill "--session-fill ${../src}"} \
         ${lib.concatMapStringsSep " " (name: "--replace ${lib.escapeShellArg name}") (lib.sort builtins.lessThan (lib.unique replace))}
       ${lib.optionalString sessionRoots ''
         node ${../src/patch-session-roots.mjs} "$server" ${pkgs.typescript_5}/lib/node_modules/typescript

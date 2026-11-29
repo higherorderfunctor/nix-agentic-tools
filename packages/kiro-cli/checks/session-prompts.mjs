@@ -12,7 +12,7 @@ import vm from "node:vm";
 // AST, and runs them (Kiro's `subagentPrompt` and the orchestration block of
 // `createDefinitionForMode`) for several working directories in turn. Vendor
 // text is read at run time to choose anchors and is never printed.
-// Usage: `node session-prompts.mjs <acp-server.js> <typescript> [<patcher> <extractor> <src>]`.
+// Usage: `node session-prompts.mjs <acp-server.js> <typescript> [<patcher> <extractor> <src> [<worktrees-only bundle> <combined bundle> <consumer marker>]]`.
 const here = import.meta.dirname;
 const [
   pinned,
@@ -20,6 +20,9 @@ const [
   patcher = path.join(here, "../lib/kiro-bundle-patch.py"),
   extractor = path.join(here, "../extract/prompts.mjs"),
   src = path.join(here, "../src"),
+  installed,
+  combined,
+  marker,
 ] = process.argv.slice(2);
 const ts = createRequire(import.meta.url)(typescript);
 const scratch = fs.realpathSync(
@@ -34,10 +37,12 @@ const extract = (bundle) =>
       maxBuffer: 1 << 26,
     }),
   );
-const patch = (name, entries, source = pinned) => {
+const patch = (name, entries, worktrees, source = pinned) => {
   const out = path.join(scratch, name);
   fs.mkdirSync(out);
   fs.writeFileSync(path.join(scratch, `${name}.json`), JSON.stringify(entries));
+  const selection = path.join(out, "worktrees.json");
+  if (worktrees) fs.writeFileSync(selection, JSON.stringify(worktrees));
   const run = spawnSync(
     "python3",
     [
@@ -47,6 +52,7 @@ const patch = (name, entries, source = pinned) => {
       path.join(out, "acp-server.js"),
       "--prompts",
       path.join(scratch, `${name}.json`),
+      ...(worktrees ? ["--worktrees", selection] : []),
       "--session-fill",
       src,
     ],
@@ -83,7 +89,7 @@ const dir = (...parts) =>
   path.join(scratch, ...parts);
 const repo = (name) => (
   git(dir(name), "init", "-q"),
-  git(path.join(scratch, name), "commit", "-q", "--allow-empty", "-m", "x"),
+  git(path.join(scratch, name), "commit", "-q", "--allow-empty", "-m", name),
   path.join(scratch, name)
 );
 
@@ -128,15 +134,15 @@ try {
   const { out, run } = patch("filled", entries);
   expect("patch", run.status === 0, run.stderr);
   const patched = path.join(out, "acp-server.js");
-  const bundle = fs.readFileSync(patched, "utf8");
-  const file = ts.createSourceFile(
-    patched,
-    bundle,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.JS,
-  );
-
+  const parse = (bundle) =>
+    ts.createSourceFile(
+      bundle,
+      fs.readFileSync(bundle, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.JS,
+    );
+  const file = parse(patched);
   const module = await import(path.join(out, "session-prompts.mjs"));
 
   // The readers, found as the vendor names them, not as the patcher does.
@@ -149,14 +155,10 @@ try {
     return found;
   };
   // Read the actual patched literals; their steering use is no longer the stock extractor shape.
+  const literalFor = (leaf) => (node) =>
+    ts.isStringLiteral(node) && node.text.includes(`LITERAL-${leaf}`);
   const after = Object.fromEntries(
-    Object.keys(facts).map((leaf) => [
-      leaf,
-      find(
-        (node) =>
-          ts.isStringLiteral(node) && node.text.includes(`LITERAL-${leaf}`),
-      ),
-    ]),
+    Object.keys(facts).map((leaf) => [leaf, find(literalFor(leaf))]),
   );
   const named = (name) => (node) => node.name?.text === name;
   const registered = find(
@@ -165,28 +167,12 @@ try {
   const agentReader = find(
     (n) => ts.isFunctionDeclaration(n) && named(registered)(n),
   );
-  const method = find(
-    (n) => ts.isMethodDeclaration(n) && named("createDefinitionForMode")(n),
-  );
-  const block = find(
-    (n) =>
-      ts.isObjectLiteralExpression(n) &&
-      n.properties.some(
-        (p) => p.name?.text === "text" && ts.isAwaitExpression(p.initializer),
-      ),
-    method,
-  );
-  expect(
-    "orchestration block is in createDefinitionForMode",
-    block !== undefined,
-  );
   const render = find(
     (n) =>
       ts.isCallExpression(n) &&
       n.arguments[1]?.getText(file).endsWith(".promptContext"),
     agentReader,
   ).expression.text;
-  const session = method.parameters[0].name.text;
   // Kiro's own registration (its `trim` of the text after the front matter) and
   // Mustache render, evaluated from the bundle; the YAML reader is stubbed. The scope below maps
   // other unresolved identifiers to identity functions.
@@ -254,15 +240,32 @@ try {
       }),
     })(text, { safeParse: (data) => ({ success: true, data }) }).prompt;
   const agent = await evaluate(agentReader.getText(file), kiro);
-  const steering = (cwd, text) => {
+  const steeringReader = (syntax) => {
+    const method = find(
+      (n) => ts.isMethodDeclaration(n) && named("createDefinitionForMode")(n),
+      syntax,
+    );
+    const block = find(
+      (n) =>
+        ts.isObjectLiteralExpression(n) &&
+        n.properties.some(
+          (p) => p.name?.text === "text" && ts.isAwaitExpression(p.initializer),
+        ),
+      method,
+    );
+    const session = method.parameters[0].name.text;
     const binding = block.properties.find((p) => p.name.text === "text")
       .initializer.expression.arguments[1].text;
-    return evaluate(`(async () => (${block.getText(file)}))()`, {
-      ...kiro,
-      [binding]: text,
-      [session]: { workspacePaths: [cwd] },
-    }).then((filled) => filled.text);
+    const code = `(async () => (${block.getText(syntax)}))()`;
+    return (cwd, text, fill = module.fillPrompt) =>
+      evaluate(code, {
+        ...kiro,
+        __kiroFillPrompt: fill,
+        [binding]: text,
+        [session]: { workspacePaths: [cwd] },
+      }).then((filled) => filled.text);
   };
+  const steering = steeringReader(file);
 
   const primary = repo("primary");
   const odd = repo("odd$&name");
@@ -453,13 +456,269 @@ try {
     ],
   ]) {
     fs.writeFileSync(drift, changed);
-    const { run } = patch(`drift-${label}`, entries, drift);
+    const { run } = patch(`drift-${label}`, entries, undefined, drift);
     expect(
       label,
       run.status === 1 && run.stderr.includes(reason),
       "build did not refuse the changed reader contract",
     );
   }
+  const prohibition = " Do not create the worktree yourself.";
+  const routing = { target: orchestration, match: prohibition, replace: "" };
+  const baseSentenceLength = 214;
+  const stockBaseSentence = stock
+    .split("\n\n")[20]
+    .slice(0, baseSentenceLength);
+  // The first 17 words state the trigger and what to say in the brief.
+  const briefInstruction = stockBaseSentence.split(" ").slice(0, 17).join(" ");
+  const absolute = path.join(scratch, "absolute$&{{native}}");
+  const variant = async (base, location, label = base) => {
+    const { out, run } = patch(
+      label,
+      { ...entries, routing },
+      { base, location },
+    );
+    if (run.status !== 0)
+      throw new Error(`worktree patch failed: ${run.stderr}`);
+    const { fillPrompt } = await import(path.join(out, "session-prompts.mjs"));
+    const variantFile = parse(path.join(out, "acp-server.js"));
+    const { text } = find(literalFor(orchestration), variantFile);
+    expect(base, text === after[orchestration].text.replace(prohibition, ""));
+    return (cwd) => steering(cwd, text, fillPrompt);
+  };
+  const upstreamMode = await variant("upstream", "../{{repo}}-worktrees");
+  const newlineMode = await variant("upstream", "../line\nbreak", "newline");
+  const remoteMode = await variant("remote-default", absolute);
+  const oid = (cwd) => git(cwd, "rev-parse", "HEAD").toString().trim();
+  const commit = (cwd, name) =>
+    git(cwd, "commit", "-qm", name, "--allow-empty");
+  const tracked = oid(odd);
+  commit(odd, "remote tip");
+  const remoteTip = oid(odd);
+  commit(linked, "local tip");
+  const local = oid(linked);
+  const detached = path.join(scratch, "detached");
+  git(odd, "worktree", "add", "-q", "--detach", detached, remoteTip);
+  commit(detached, "detached tip");
+  const initial = base.replace(prohibition, "");
+  const consumerMatch = entries[`${orchestration}-session`].match;
+  const sibling = path.join(scratch, "odd$&name-worktrees");
+  const baseSentence = (hash) => `${briefInstruction} commit \`${hash}\`.`;
+  const setupText = (body, sentence, parent) =>
+    body
+      .replace(stockBaseSentence, sentence)
+      .replace(".worktrees/<name>", () => `${parent}/<name>`);
+  const check = async (
+    label,
+    cwd,
+    root,
+    hash,
+    parent,
+    read = upstreamMode,
+    reason,
+  ) => {
+    const body = expected(initial, consumerMatch, root);
+    const sentence = reason
+      ? `${briefInstruction} no base is available. Do not create a worktree this session: ${reason}.`
+      : baseSentence(hash);
+    expect(
+      label,
+      (await read(cwd)) === (root ? setupText(body, sentence, parent) : body),
+      "base or refusal, location, or surrounding bytes differ",
+    );
+  };
+  const tickRepo = repo("two``ticks");
+  const tickBody = expected(initial, consumerMatch, tickRepo);
+  expect(
+    "backticks in the worktree parent cannot end the location span",
+    (await upstreamMode(tickRepo)) ===
+      tickBody
+        .replace(stockBaseSentence, baseSentence(oid(tickRepo)))
+        .replace(
+          "`.worktrees/<name>`",
+          () =>
+            "```" + path.join(scratch, "two``ticks-worktrees/<name>") + "```",
+        ),
+  );
+  await rejects(
+    newlineMode(linked),
+    /worktree location contains a newline/,
+    "a multiline configured parent cannot split the location span",
+  );
+  await check("local tip", linked, odd, local, sibling);
+  await check("detached tip", detached, odd, oid(detached), sibling);
+  await check("primary tip", odd, odd, remoteTip, sibling);
+  await check("no root", dir("nongit"));
+  for (const name of ["origin", "upstream"])
+    git(odd, "remote", "add", name, ".");
+  const tracking = "refs/remotes/upstream/topic";
+  git(odd, "update-ref", tracking, tracked);
+  git(linked, "branch", "--set-upstream-to=upstream/topic");
+  await check("upstream tip", linked, odd, tracked, sibling);
+  const remoteHead = "refs/remotes/upstream/HEAD";
+  const trunk = "refs/remotes/upstream/trunk";
+  git(odd, "update-ref", trunk, remoteTip);
+  git(odd, "symbolic-ref", remoteHead, trunk);
+  await check("symbolic default", linked, odd, remoteTip, absolute, remoteMode);
+  for (const [bundle, expectedText, label] of [
+    [installed, stock, "worktrees-only"],
+    [
+      combined,
+      stock.replace(prohibition, "").replace("\n", "\n" + marker + "\n"),
+      "worktrees with routing and consumer edits",
+    ],
+  ]) {
+    if (!bundle) continue;
+    const { fillPrompt } = await import(
+      path.join(path.dirname(bundle), "session-prompts.mjs")
+    );
+    const syntax = parse(bundle);
+    const { text } = find(
+      (n) => ts.isStringLiteral(n) && n.text.startsWith(stock.split("\n")[0]),
+      syntax,
+    );
+    const read = steeringReader(syntax);
+    if (bundle === installed)
+      expect(
+        "packaged worktrees-only build preserves the stock literal",
+        text === stock,
+      );
+    expect(
+      `packaged ${label} reader preserves the selected edits alongside the upstream commit and sibling location`,
+      (await read(linked, text, fillPrompt)) ===
+        setupText(expectedText, baseSentence(tracked), sibling),
+    );
+  }
+
+  const withGitEnv = async (vars, run) => {
+    const before = Object.fromEntries(
+      Object.keys(vars).map((key) => [key, process.env[key]]),
+    );
+    try {
+      Object.assign(process.env, vars);
+      await run();
+    } finally {
+      for (const [key, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+  const nested = path.join(odd, "under-ceiling", "nested");
+  fs.mkdirSync(nested, { recursive: true });
+  await withGitEnv({ GIT_CEILING_DIRECTORIES: path.dirname(nested) }, () =>
+    check("repository discovery stops at the inherited ceiling", nested),
+  );
+  const { worktreeBase } = await import(path.join(out, "repo-root.mjs"));
+  expect(
+    "unknown base modes must not resolve HEAD",
+    (await worktreeBase(odd, "unknown")).reason ===
+      "unknown worktree base mode",
+  );
+  const branchRemote = `branch.${git(linked, "branch", "--show-current").toString().trim()}.remote`;
+  for (const [label, override] of Object.entries({
+    "a foreign config cannot redirect the upstream": {
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: branchRemote,
+      GIT_CONFIG_VALUE_0: "missing",
+    },
+    "a foreign object directory cannot hide the upstream commit": {
+      GIT_OBJECT_DIRECTORY: path.join(primary, ".git", "objects"),
+    },
+  }))
+    await withGitEnv(override, () =>
+      check(label, linked, odd, tracked, sibling),
+    );
+
+  const refuses = (label, read, parent, reason) =>
+    check(label, linked, odd, undefined, parent, read, reason);
+  git(odd, "update-ref", "--no-deref", "-d", remoteHead);
+  await refuses(
+    "missing symbolic default",
+    remoteMode,
+    absolute,
+    "missing local symbolic remote HEAD",
+  );
+  git(odd, "update-ref", "-d", tracking);
+  await refuses(
+    "stale upstream",
+    upstreamMode,
+    sibling,
+    "@{upstream} does not resolve to a local commit",
+  );
+  git(linked, "config", branchRemote, "missing");
+  await refuses(
+    "configured remote is absent despite origin",
+    remoteMode,
+    absolute,
+    "the configured branch remote does not exist",
+  );
+  git(linked, "config", "--unset", branchRemote);
+  git(odd, "update-ref", "refs/remotes/origin/trunk", tracked);
+  git(
+    odd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/trunk",
+  );
+  await check(
+    "origin wins without a branch remote even among several remotes",
+    linked,
+    odd,
+    tracked,
+    absolute,
+    remoteMode,
+  );
+  // A dangling symbolic target must not resolve to a same-named tag.
+  const originTopic = "refs/remotes/origin/topic";
+  git(odd, "symbolic-ref", "refs/remotes/origin/HEAD", originTopic);
+  git(odd, "update-ref", `refs/tags/${originTopic}`, tracked);
+  await refuses(
+    "a dangling remote default is refused, not guessed",
+    remoteMode,
+    absolute,
+    "the remote default branch does not resolve to a local commit",
+  );
+  git(odd, "update-ref", "-d", `refs/tags/${originTopic}`);
+  git(odd, "update-ref", originTopic, String(git(odd, "write-tree")).trim());
+  await refuses(
+    "a remote default that is not a commit is refused by label, not name",
+    remoteMode,
+    absolute,
+    "the remote default branch does not resolve to a local commit",
+  );
+  git(odd, "update-ref", "-d", originTopic);
+  git(
+    odd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/trunk",
+  );
+  await check(
+    "detached remote-default uses origin, not the detached tip",
+    detached,
+    odd,
+    tracked,
+    absolute,
+    remoteMode,
+  );
+  git(odd, "remote", "remove", "origin");
+  git(odd, "symbolic-ref", remoteHead, trunk);
+  await check(
+    "a sole non-origin remote supplies the base",
+    linked,
+    odd,
+    remoteTip,
+    absolute,
+    remoteMode,
+  );
+  git(odd, "remote", "add", "mirror", ".");
+  await refuses(
+    "multiple remotes without origin",
+    remoteMode,
+    absolute,
+    "no remote can be selected for remote-default",
+  );
 
   const duplicate = entries[`${orchestration}-literal`].match;
   const boundary = stock.indexOf(duplicate);
@@ -635,5 +894,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  "PASS: session-prompts fills both readers per session and keeps the original without a root",
+  "PASS: session-prompts fills both readers and worktree setup per session; unresolved bases refuse",
 );

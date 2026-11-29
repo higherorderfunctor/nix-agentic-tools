@@ -125,6 +125,28 @@ class PatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "leaf nested.s: missing or invalid kind"):
             patcher.prompt_leaves({"nested": {"s": {k: v for k, v in RAW_FACTS["s"].items() if k != "kind"}}})
 
+    def test_worktrees_manifest_requires_a_known_base_and_nonempty_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = "Synthetic base. Put it at `.worktrees/<name>`"
+            literal = json.dumps(text).encode()
+            (root / "in.js").write_bytes(literal)
+            fact = {"start": 0, "end": len(literal), "text": text, "kind": "StringLiteral"}
+            (root / "facts").write_text(json.dumps({"workflow": {"orchestration": fact}}))
+            (root / "out").write_bytes(b"untouched")
+            invalid = "worktrees requires base (upstream or remote-default) and a nonempty location"
+            for regression, base, location, diagnostic in (
+                ("unknown mode cannot reach span selection", "typo", "../worktrees", invalid),
+                ("empty location cannot resolve against the primary checkout", "upstream", "", invalid),
+                ("valid manifest reaches the pinned base digest", "upstream", "../worktrees", "worktrees.base: the selected text differs from its pinned digest"),
+            ):
+                with self.subTest(regression=regression):
+                    (root / "manifest").write_text(json.dumps({"base": base, "location": location}))
+                    result = subprocess.run([sys.executable, patcher.__file__, root / "in.js", root / "facts", root / "out", "--worktrees", root / "manifest"], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stderr, f"FAIL: kiro-bundle-patch: {diagnostic}\n")
+                    self.assertEqual((root / "out").read_bytes(), b"untouched")
+
     def test_span_edits_cannot_ignore_or_omit_a_digest(self):
         for until, sha256 in (("end", ""), ("", "digest")):
             with self.subTest(until=until), self.assertRaisesRegex(ValueError, "x: until and sha256"):
