@@ -686,6 +686,19 @@ try {
   git(odd, "update-ref", "-d", "refs/tags/refs/remotes/origin/topic");
   git(
     odd,
+    "update-ref",
+    "refs/remotes/origin/topic",
+    String(git(odd, "write-tree")).trim(),
+  );
+  await refuses(
+    "a remote default that is not a commit is refused by label, not name",
+    remoteMode,
+    absolute,
+    "the remote default branch does not resolve to a local commit",
+  );
+  git(odd, "update-ref", "-d", "refs/remotes/origin/topic");
+  git(
+    odd,
     "symbolic-ref",
     "refs/remotes/origin/HEAD",
     "refs/remotes/origin/trunk",

@@ -97,6 +97,9 @@ function gitOptional(cwd, ...args) {
 // The remote names its default branch, and a reason reaches prompt text, so a
 // reason never repeats that name.
 const remoteDefaultLabel = "the remote default branch";
+const unresolved = (label) => ({
+  reason: `${label} does not resolve to a local commit`,
+});
 
 // Resolve the session directory's base for the given mode, without fetching.
 // Returns a local `{ oid }` or `{ reason }` for an unresolvable ref.
@@ -135,10 +138,7 @@ export async function worktreeBase(cwd, mode) {
     )
       .split("\n")
       .find((line) => line.startsWith(`${ref} `));
-    if (!exact)
-      return {
-        reason: `${remoteDefaultLabel} does not resolve to a local commit`,
-      };
+    if (!exact) return unresolved(remoteDefaultLabel);
     target = exact.slice(ref.length + 1);
   } else if ((await config("merge")) !== undefined) ref = "@{upstream}";
   const oid = await gitOptional(
@@ -148,11 +148,8 @@ export async function worktreeBase(cwd, mode) {
     "--verify",
     `${target ?? ref}^{commit}`,
   );
-  return oid
-    ? { oid }
-    : {
-        reason: `${target === undefined ? ref : remoteDefaultLabel} does not resolve to a local commit`,
-      };
+  if (oid) return { oid };
+  return unresolved(mode === "remote-default" ? remoteDefaultLabel : ref);
 }
 
 // Mustache has no escape for `{{`, so each inserted `{` is printed by swapping
