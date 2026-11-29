@@ -1,7 +1,8 @@
 """Compile named edits to Kiro's workflow prompts and splice them into the KAS bundle.
 
 Input: the bundle, the extractor's text-mode facts (`extract/prompts.mjs`, run once on
-the ORIGINAL bytes), and the selected tweak names. Output: the bundle with each
+the ORIGINAL bytes), the selected tweak names, and optionally a consumer's `prompts`
+entries (`{key: {target, match, replace}}`, edit id `prompts.<key>`). Output: the bundle with each
 edited prompt's literal replaced, and optionally the three original prompts as
 plain text files. `lib/kas.nix` calls it at build time.
 
@@ -220,18 +221,37 @@ def export_leaves(facts, directory):
         (directory / f"{name}.txt").write_text(fact.text, encoding="utf-8")
 
 
+def custom_edit(key, entry):
+    """Parse one public manifest entry without exposing its text in diagnostics."""
+    fields = {"match", "replace", "target"}
+    if not isinstance(entry, dict) or entry.keys() != fields or not all(isinstance(value, str) for value in entry.values()):
+        raise ValueError(f"prompts.{key}: expected string fields match, replace, target")
+    return Edit(f"prompts.{key}", entry["target"], entry["match"], entry["replace"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("facts", type=Path, help="text-mode output of extract/prompts.mjs for the source")
     parser.add_argument("destination", type=Path)
     parser.add_argument("--export-leaves", type=Path, help="directory for the original prompts as text")
+    parser.add_argument("--prompts", type=Path, help="JSON object of consumer edits: {key: {target, match, replace}}")
     parser.add_argument("--replace", action="append", choices=TWEAKS, default=[])
     args = parser.parse_args()
     names = sorted(set(args.replace))
     try:
         facts = prompt_leaves(json.loads(args.facts.read_text(encoding="utf-8")))
-        result, errors = patch(args.source.read_bytes(), facts, [edit for name in names for edit in TWEAKS[name]])
+        entries = json.loads(args.prompts.read_text(encoding="utf-8")) if args.prompts else {}
+        if not isinstance(entries, dict):
+            raise ValueError("--prompts: expected a manifest object")
+        custom, field_errors = [], []
+        for key, entry in sorted(entries.items()):
+            try:
+                custom.append(custom_edit(key, entry))
+            except ValueError as exc:
+                field_errors.append(str(exc))
+        result, errors = patch(args.source.read_bytes(), facts, [edit for name in names for edit in TWEAKS[name]] + custom)
+        errors = field_errors + errors
         for error in errors:
             print(f"FAIL: kiro-bundle-patch: {error}", file=sys.stderr)
         if errors:
@@ -239,7 +259,7 @@ def main():
         if args.export_leaves:
             export_leaves(facts, args.export_leaves)
         args.destination.write_bytes(result)
-    except (OSError, ValueError) as exc:
+    except (KeyError, OSError, TypeError, ValueError) as exc:
         print(f"FAIL: kiro-bundle-patch: {exc}", file=sys.stderr)
         return 1
     return 0

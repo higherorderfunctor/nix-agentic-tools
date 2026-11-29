@@ -147,6 +147,53 @@ class PatchTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("relativeFileCheckPaths.paragraph: unknown leaf agents.workflow.creator", result.stderr)
             self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
+            entries = root / "prompts.json"
+            entries.write_text(json.dumps({"mine": {"target": "nested.group.u", "match": "only", "replace": ""}}), encoding="utf-8")
+            self.assertEqual(cli(str(root / "custom.js"), "--prompts", str(entries)).returncode, 0)
+            self.assertEqual(self.evaluate((root / "custom.js").read_bytes())[2], 'joined "u" -u')
+            entries.write_text(json.dumps({"bad": {"target": "none", "match": "x", "replace": ""}}), encoding="utf-8")
+            result = cli(str(root / "kept.js"), "--prompts", str(entries))
+            self.assertEqual((result.returncode, (root / "kept.js").read_bytes()), (1, b"untouched"))
+            self.assertIn("prompts.bad: unknown leaf none", result.stderr)
+            valid = {"target": "nested.group.u", "match": "only", "replace": ""}
+            for regression, entry in (
+                ("a malformed entry is named instead of raising a bare field lookup", {k: v for k, v in valid.items() if k != "target"}),
+                ("an unknown entry field cannot be silently ignored", {**valid, "typo": ""}),
+                ("a non-string replacement is refused before splicing", {**valid, "replace": 7}),
+            ):
+                with self.subTest(regression=regression):
+                    entries.write_text(json.dumps({"bad": entry}), encoding="utf-8")
+                    result = cli(str(root / "kept.js"), "--prompts", str(entries))
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("prompts.bad: expected string fields match, replace, target", result.stderr)
+                    self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
+
+            with self.subTest(regression="a malformed entry must not mask an unmatched sibling"):
+                entries.write_text(json.dumps({"broken": {}, "missing": {**valid, "match": "absent"}}), encoding="utf-8")
+                result = cli(str(root / "kept.js"), "--prompts", str(entries), "--export-leaves", str(root / "refused"))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("prompts.broken: expected string fields match, replace, target", result.stderr)
+                self.assertIn("prompts.missing: expected exactly one match in nested.group.u, found 0", result.stderr)
+                self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
+                self.assertFalse((root / "refused").exists())
+            with self.subTest(regression="a list is not an empty prompts manifest"):
+                entries.write_text("[]", encoding="utf-8")
+                result = cli(str(root / "kept.js"), "--prompts", str(entries))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("--prompts: expected a manifest object", result.stderr)
+            with self.subTest(regression="a custom edit intersecting a built-in is not discarded"):
+                # Exercise the public CLI with one built-in anchor and a nested custom match.
+                tweak = "relativeFileCheckPaths"
+                site = next(edit for edit in patcher.TWEAKS[tweak] if edit.id.endswith(".gate-sentence"))
+                literal = json.dumps(site.match).encode()
+                (root / "in.js").write_bytes(literal)
+                fact = {"start": 0, "end": len(literal), "text": site.match, "kind": "StringLiteral"}
+                (root / "facts.json").write_text(json.dumps({"agents": {"workflow": {"creator": fact}}}), encoding="utf-8")
+                entries.write_text(json.dumps({"inside": {"target": site.leaf, "match": site.match[1:], "replace": "new"}}), encoding="utf-8")
+                result = cli(str(root / "kept.js"), "--replace", tweak, "--prompts", str(entries))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{site.id} and prompts.inside: selections intersect in {site.leaf}", result.stderr)
+                self.assertEqual((root / "kept.js").read_bytes(), b"untouched")
 
 if __name__ == "__main__":
     unittest.main()
