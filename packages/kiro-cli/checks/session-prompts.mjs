@@ -669,6 +669,27 @@ try {
     absolute,
     remoteMode,
   );
+  // A dangling symbolic target must not resolve to a same-named tag.
+  git(
+    odd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/topic",
+  );
+  git(odd, "update-ref", "refs/tags/refs/remotes/origin/topic", tracked);
+  await refuses(
+    "a dangling remote default is refused, not guessed",
+    remoteMode,
+    absolute,
+    "refs/remotes/origin/topic does not resolve to a local commit",
+  );
+  git(odd, "update-ref", "-d", "refs/tags/refs/remotes/origin/topic");
+  git(
+    odd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/trunk",
+  );
   await check(
     "detached remote-default uses origin, not the detached tip",
     detached,

@@ -122,6 +122,11 @@ export async function worktreeBase(cwd, mode) {
       `refs/remotes/${remote}/HEAD`,
     );
     if (!ref) return { reason: "missing local symbolic remote HEAD" };
+    // rev-parse would guess another ref (a same-named tag) for a dangling target.
+    if (
+      (await gitOptional(cwd, "show-ref", "--verify", "-q", ref)) === undefined
+    )
+      return { reason: `${ref} does not resolve to a local commit` };
   } else if ((await config("merge")) !== undefined) ref = "@{upstream}";
   const oid = await gitOptional(
     cwd,
