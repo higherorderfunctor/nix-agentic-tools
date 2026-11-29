@@ -79,9 +79,9 @@ Targets fall into three categories:
   no base-checkout format/build finalizer because it cannot observe changes
   committed only on target branches.
 
-  Semble's grouped script tracks the CLI, model2vec, vicinity and the grammar
-  wheels. Human-reviewed template hashes stay unchanged: a changed template
-  fails coverage until its derivative is reviewed.
+  Semble's grouped script tracks the pins listed in
+  `packages/semble/docs/semble.md`. Human-reviewed template hashes stay
+  unchanged: a changed template fails coverage until its derivative is reviewed.
 
 ### Packages are read from `ciPackages`
 

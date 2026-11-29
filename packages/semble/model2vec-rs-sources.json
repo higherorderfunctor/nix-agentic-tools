@@ -1,0 +1,8 @@
+{
+  "version": "0.5.1",
+  "src": {
+    "url": "https://files.pythonhosted.org/packages/source/m/model2vec-rs/model2vec_rs-0.5.1.tar.gz",
+    "hash": "sha256-2xqxp58G9eaw3AJHBKs75lb3G6yAp5KY73FFg4TNBto="
+  },
+  "cargoHash": "sha256-GYnJZewEm9bj7IUpoB/5jhWEsb2svKNmhkTQt5RRv9Y="
+}

@@ -12,7 +12,7 @@
   inherit (import ./contentCategories.nix) categories expand;
 
   # model2vec's accepted folder layouts (persistence/datamodels.py
-  # FOLDER_LAYOUTS in model2vec 0.8.1). A model directory must hold every file
+  # FOLDER_LAYOUTS in model2vec 0.11.0). A model directory must hold every file
   # of at least one of them.
   layouts = [
     ["config.json" "model.safetensors" "tokenizer.json"]

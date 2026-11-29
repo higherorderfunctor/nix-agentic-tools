@@ -475,14 +475,15 @@ same unforked file. The check validates the facts reader while leaving
 separate review gate reading the combined facts.
 
 Semble's grouped `--use-update-script` target tracks the CLI in `sources.json`
-and model2vec, semble-grammars and vicinity in `<dep>-sources.json`. Each
-vendored dependency selects the newest stable PyPI release satisfying its
-non-extra requirement in the pinned Semble release's PyPI `requires_dist`. The
-dependency rows read the Semble version from `sources.json` when they run, so
-the CLI runs first to apply a new release's bounds in the same sweep. MCP
-dependency pins also change Semble's `passthru.extracted` derivation because the
-SDK generates the `mcpTools` schemas. Human-reviewed template hashes remain a
-separate approval gate.
+and model2vec, model2vec-rs, semble-grammars and vicinity in
+`<dep>-sources.json`. Each vendored dependency selects the newest stable PyPI
+release satisfying the pinned parent's non-extra `requires_dist`. The CLI runs
+before its dependencies, and model2vec runs before model2vec-rs, so both sets of
+bounds apply in the same sweep. The Rust bindings build from the PyPI source
+distribution with its Python crate lock; the updater refreshes its Cargo vendor
+hash when that pin changes. MCP dependency pins also change Semble's
+`passthru.extracted` derivation because the SDK generates the `mcpTools`
+schemas. Human-reviewed template hashes remain a separate approval gate.
 
 ## Direct configuration
 
