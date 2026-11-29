@@ -22,12 +22,12 @@
   vu = packageLib;
   tsgolint = import ../../../../../tsgolint/packages/ai/devTools/tsgolint/package.nix {inherit inputs packageLib pkgs repoPath;};
 
-  rev = "b4f2f4dfd38d710ae806bd0af7bf20969a4b369b";
+  rev = "3c6e5d8f7e958f0d72c3c26fd96d7473d49ec66d";
   unpatchedSrc = pkgs.fetchFromGitHub {
     owner = "oxc-project";
     repo = "oxc";
     inherit rev;
-    hash = "sha256-BAXyNI9gLgrZWF+DJEjEEW1x7anwC7noO1xeucC7iiY=";
+    hash = "sha256-SY3axyyXP71TF5kfIbcI5HQ1xYAfGRhoypdl2yWX8Io=";
   };
   # Keep pnpm responsible for patching every peer variant. A name-only key
   # follows upstream versions; context application and the behavioral probe
@@ -77,7 +77,7 @@ in
       pnpm = pkgs.ai.generic.pnpm_11;
       fetcherVersion = 4;
       postInstall = verifyNapiPatch;
-      hash = "sha256-LAYEpCw3r24nTRalXrdI+IUt2pumnYUdxVDJoh9Pb2A=";
+      hash = "sha256-kxcGTxey+hnVLTliiZ3tpu9Q01EiQcUlWqDwcd7JgoA=";
     };
     # Validate cached dependency materialization too, before compiling Rust.
     preBuild = verifyNapiPatch + (prev.preBuild or "");
