@@ -13,8 +13,9 @@ use std::{
 use zeroize::Zeroizing;
 
 impl PrivateDirectory {
-    /// Read at most the reported length and get permission bits from the same handle.
-    /// Return `None` only for a missing name; refuse symlinks and non-regular files.
+    /// Return at most the reported length, with permission bits from the same handle.
+    /// Return `None` only for a missing name. Symlinks and non-regular files are refused;
+    /// one that cannot even be opened (such as a socket) fails as I/O on its path.
     pub fn read_existing(&self, name: &str) -> Result<Option<ExistingFile>, FsError> {
         let path = self.path().join(validate_child_name(name)?);
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
