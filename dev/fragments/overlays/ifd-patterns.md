@@ -369,7 +369,8 @@ frame in the target architecture's slice, followed directly by the SHA-256 hex
 of the decompressed payload, the checksum the binary itself accepts as
 `tui.js.sha256`. Exactly one bun-script frame with that adjacent checksum is
 required. Nothing executes, so Linux reads the Darwin release too (the
-`extracted` attribute set in `packages/ai/kiro-cli/package.nix`).
+`extracted` attribute set in
+`packages/kiro-cli/packages/ai/kiro-cli/package.nix`).
 
 The TypeScript AST probe requires one settings registry, one workspace
 allowlist, and a merge that consults that very set. It evaluates their validated
