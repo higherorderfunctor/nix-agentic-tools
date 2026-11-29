@@ -22,12 +22,12 @@
   vu = packageLib;
   tsgolint = import ../../../../../tsgolint/packages/ai/devTools/tsgolint/package.nix {inherit inputs packageLib pkgs repoPath;};
 
-  rev = "bac203189f79d1d593e4eebaca18cdaa40a58add";
+  rev = "b4f2f4dfd38d710ae806bd0af7bf20969a4b369b";
   unpatchedSrc = pkgs.fetchFromGitHub {
     owner = "oxc-project";
     repo = "oxc";
     inherit rev;
-    hash = "sha256-4G9FlO9BVjfzRcNNWXOkBq4KfXebm2V7NZe4ZkN6czM=";
+    hash = "sha256-BAXyNI9gLgrZWF+DJEjEEW1x7anwC7noO1xeucC7iiY=";
   };
   # Keep pnpm responsible for patching every peer variant. A name-only key
   # follows upstream versions; context application and the behavioral probe
