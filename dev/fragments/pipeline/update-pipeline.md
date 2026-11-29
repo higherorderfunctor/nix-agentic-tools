@@ -437,7 +437,7 @@ belt-and-braces, not the mechanism.
 package version. Its script changes committed facts directly, so a changed
 catalog is a source update even when the version stays the same. The updater
 validates JSON from the pinned unwrapped CLI before replacement and preserves
-suggestions on failure. See
-[the catalog contract](../../../packages/kiro-model-catalog/docs/model-catalog.md)
-and
-[workflow credential and failure handling](ci-update-workflow.md#authenticated-kiro-catalog-refresh).
+suggestions on failure. See the catalog contract in
+`packages/kiro-model-catalog/docs/model-catalog.md` and the workflow credential
+and failure handling in the "Authenticated Kiro catalog refresh" section of
+`dev/fragments/pipeline/ci-update-workflow.md`.

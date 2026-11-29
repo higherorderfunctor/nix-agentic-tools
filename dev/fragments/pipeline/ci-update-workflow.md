@@ -497,6 +497,6 @@ Only the `kiro-model-catalog` preparation step receives `KIRO_API_KEY`; PR CI
 and offline catalog checks receive no key. A `HELD BACK` result for this target
 fails the lane on the first sweep, after publication preserves any existing PR
 and uploads its receipt, even if the branch is preserved. Other targets retain
-the existing hold-back escalation policy. The
-[catalog contract](../../../packages/kiro-model-catalog/docs/model-catalog.md)
-owns refresh validation and isolation.
+the existing hold-back escalation policy. The catalog contract in
+`packages/kiro-model-catalog/docs/model-catalog.md` owns refresh validation and
+isolation.
