@@ -23,7 +23,7 @@ pub enum DirectoryProblem {
 /// A failed filesystem operation, invalid child name or directory policy refusal.
 #[derive(Debug, Error)]
 pub enum FsError {
-    #[error("{path}: {source}")]
+    #[error("{path}")]
     DescriptorIo { path: PathBuf, source: io::Error },
     #[error("expected one directory name, got {0:?}")]
     InvalidName(PathBuf),

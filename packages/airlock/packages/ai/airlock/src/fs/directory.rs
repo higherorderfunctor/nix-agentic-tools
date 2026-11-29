@@ -1,4 +1,4 @@
-// cspell:words ELOOP ENOTDIR fstat geteuid mkdirat NOENT NOTDIR RDONLY rustix RWXU statat
+// cspell:words ELOOP ENOTDIR fchmodat chmodat fstat geteuid mkdirat NOENT NOTDIR RDONLY rustix RWXU statat
 //! Resolve a caller's base, verify each directory before entering it, and keep
 //! the final descriptor so locking does not depend on reopening the same path.
 
@@ -13,9 +13,10 @@ use rustix::{
     process::{Uid, geteuid},
 };
 use std::{
+    ffi::CString,
     fs::File,
     io,
-    os::unix::fs::MetadataExt,
+    os::{fd::AsRawFd, unix::fs::MetadataExt},
     path::{Path, PathBuf},
 };
 
@@ -35,7 +36,8 @@ impl PrivateDirectory {
         }
         for name in children {
             let path = Path::new(name);
-            if path.file_name() != Some(path.as_os_str()) || path.as_os_str().is_empty() {
+            if path.file_name() != Some(path.as_os_str()) || name.is_empty() || name.contains('\0')
+            {
                 return Err(FsError::InvalidName(path.into()));
             }
         }
@@ -68,7 +70,7 @@ impl PrivateDirectory {
             open(&path, policy.ancestors.flags(), Mode::empty()).map_err(|e| io_at(&path, e))?;
         for name in children {
             path.push(name);
-            let child = policy.owned.open_child(&fd, name, &path)?;
+            let child = policy.owned.open_child(&fd, name, &path, user)?;
             let stat = fstat(&child).map_err(|e| io_at(&path, e))?;
             policy
                 .owned
@@ -119,11 +121,13 @@ impl DirPolicy {
         }
     }
 
+    /// Open or create a child. The walker verifies the owner and mode of the returned descriptor.
     fn open_child(
         self,
         parent: &rustix::fd::OwnedFd,
         name: &str,
         path: &Path,
+        user: Uid,
     ) -> Result<rustix::fd::OwnedFd, FsError> {
         let open = || openat(parent, name, self.flags(), Mode::empty());
         let result = match open() {
@@ -133,25 +137,48 @@ impl DirPolicy {
                     problem: DirectoryProblem::Missing,
                 })?;
                 match mkdirat(parent, name, mode) {
-                    Ok(()) | Err(Errno::EXIST) => open(),
+                    Ok(()) => {
+                        // rustix rejects no-follow chmodat on Linux; libc supports it.
+                        let child = CString::new(name).expect("validated child name");
+                        // SAFETY: parent and child remain valid for the duration of the call.
+                        if unsafe {
+                            libc::fchmodat(
+                                parent.as_raw_fd(),
+                                child.as_ptr(),
+                                mode.as_raw_mode() as _,
+                                libc::AT_SYMLINK_NOFOLLOW,
+                            )
+                        } != 0
+                        {
+                            return Err(io_at(path, io::Error::last_os_error()));
+                        }
+                        open()
+                    }
+                    Err(Errno::EXIST) => open(),
                     Err(e) => return Err(io_at(path, e)),
                 }
             }
             result => result,
         };
         result.map_err(|e| {
-            // O_DIRECTORY with O_NOFOLLOW can report ENOTDIR rather than ELOOP.
-            if matches!(e, Errno::NOTDIR | Errno::LOOP)
-                && statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
-                    .is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::Symlink)
+            if matches!(e, Errno::ACCESS | Errno::NOTDIR | Errno::LOOP)
+                && let Ok(stat) = statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
             {
-                FsError::UnsafeDirectory {
-                    path: path.into(),
-                    problem: DirectoryProblem::Symlink,
+                let problem = match FileType::from_raw_mode(stat.st_mode) {
+                    FileType::Directory => self
+                        .check(stat.st_uid, Mode::from_raw_mode(stat.st_mode), user)
+                        .err(),
+                    FileType::Symlink => Some(DirectoryProblem::Symlink),
+                    _ => None,
+                };
+                if let Some(problem) = problem {
+                    return FsError::UnsafeDirectory {
+                        path: path.into(),
+                        problem,
+                    };
                 }
-            } else {
-                io_at(path, e)
             }
+            io_at(path, e)
         })
     }
 }
@@ -168,6 +195,7 @@ mod tests {
         for (rule, owner, expected) in [
             (policy.owned, 1000, Ok(())),
             (policy.owned, 0, Err(DirectoryProblem::OtherOwner)),
+            (policy.owned, 1001, Err(DirectoryProblem::OtherOwner)),
             (policy.ancestors, 0, Ok(())),
             (policy.ancestors, 1001, Err(DirectoryProblem::OtherOwner)),
         ] {

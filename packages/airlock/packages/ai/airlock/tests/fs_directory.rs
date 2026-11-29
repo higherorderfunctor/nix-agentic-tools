@@ -62,16 +62,16 @@ fn rejects_links_and_shared_access_at_either_owned_position() {
         assert_eq!(target.read_dir().unwrap().count(), 0);
         fs::remove_file(&path).unwrap();
         fs::create_dir(&path).unwrap();
-        for mode in [0o750, 0o701] {
+        for mode in [0o001, 0o750, 0o701] {
             chmod(&path, mode);
             let error = walk(base).unwrap_err();
             assert!(
                 matches!(error, FsError::UnsafeDirectory {path: ref refused, problem: DirectoryProblem::ForbiddenPermissions} if refused == &path),
                 "{path:?} {mode:o}: {error}"
             );
+            chmod(&path, 0o700);
             assert_eq!(path.read_dir().unwrap().count(), 0);
         }
-        chmod(&path, 0o700);
     }
     walk(base).unwrap();
 }
@@ -109,7 +109,7 @@ fn does_not_create_missing_bases_or_accept_paths_as_child_names() {
         matches!(walk(&missing), Err(FsError::UnsafeAncestor {path, problem: DirectoryProblem::Missing}) if path == missing)
     );
     assert!(!missing.exists());
-    for name in ["", "..", ".", "/", "one/two"] {
+    for name in ["", "..", ".", "/", "one/two", "bad\0name"] {
         let error =
             PrivateDirectory::open(root.path(), &["first", name], WalkPolicy::PRIVATE).unwrap_err();
         assert!(matches!(error, FsError::InvalidName(path) if path == Path::new(name)));
