@@ -29,6 +29,8 @@ pub enum FsError {
     InvalidName(PathBuf),
     #[error(transparent)]
     Io(#[from] io::Error),
+    #[error("{path} is not a regular file")]
+    NotRegularFile { path: PathBuf },
     #[error("ancestor {path} {problem}")]
     UnsafeAncestor {
         path: PathBuf,

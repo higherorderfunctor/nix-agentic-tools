@@ -31,11 +31,6 @@ fn reads_one_file_and_distinguishes_missing_from_unreadable() {
     assert!(
         matches!(dir.read_existing("alias"), Err(FsError::DescriptorIo {source, ..}) if source.raw_os_error() == Some(libc::ELOOP))
     );
-    fs::create_dir(moved.join("folder")).unwrap();
-    fs::set_permissions(moved.join("folder"), fs::Permissions::from_mode(0o700)).unwrap();
-    assert!(
-        matches!(dir.read_existing("folder"), Err(FsError::Io(e)) if e.kind() == ErrorKind::IsADirectory)
-    );
     assert!(matches!(
         dir.read_existing("../absent"),
         Err(FsError::InvalidName(_))
@@ -43,23 +38,22 @@ fn reads_one_file_and_distinguishes_missing_from_unreadable() {
 }
 
 #[test]
-fn refuses_bytes_beyond_the_reported_length() {
+fn refuses_a_pipe_without_waiting_for_a_writer() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
     let dir = PrivateDirectory::open(root.path(), &["data"], WalkPolicy::PRIVATE).unwrap();
-    // A pipe reports zero length but supplies bytes, without racing a regular file writer.
     let pipe = dir.path().join("pipe");
     let name = std::ffi::CString::new(pipe.as_os_str().as_encoded_bytes()).unwrap();
     // SAFETY: name is a live, null-terminated path.
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
     fs::set_permissions(&pipe, fs::Permissions::from_mode(0o600)).unwrap();
-    std::thread::scope(|scope| {
-        scope.spawn(|| fs::write(&pipe, b"x").unwrap());
-        assert!(
-            matches!(dir.read_existing("pipe"), Err(FsError::DescriptorIo {path, source}) if path == pipe && source.to_string() == "changed while reading")
-        );
-    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(dir.read_existing("pipe")).unwrap());
+    let result = rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("read blocked waiting for a writer");
+    assert!(matches!(result, Err(FsError::NotRegularFile { path }) if path == pipe));
 }
 
 #[test]

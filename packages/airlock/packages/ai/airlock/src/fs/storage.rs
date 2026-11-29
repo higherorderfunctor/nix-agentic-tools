@@ -1,4 +1,4 @@
-// cspell:words fchmod linkat NOENT RDONLY rustix unlinkat WRONLY zeroize Zeroizing
+// cspell:words fchmod linkat NOENT NONBLOCK RDONLY rustix unlinkat WRONLY zeroize Zeroizing
 //! Read and publish files relative to the directory the caller verified.
 
 use super::{
@@ -13,19 +13,25 @@ use std::{
 use zeroize::Zeroizing;
 
 impl PrivateDirectory {
-    /// Read a named file from this directory, returning `None` only if the name is missing.
+    /// Read at most the reported length and get permission bits from the same handle.
+    /// Return `None` only for a missing name; refuse symlinks and non-regular files.
     pub fn read_existing(&self, name: &str) -> Result<Option<ExistingFile>, FsError> {
         let path = self.path().join(validate_child_name(name)?);
-        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
         let fd = match openat(&self.file, name, flags, Mode::empty()) {
             Ok(fd) => fd,
             Err(rustix::io::Errno::NOENT) => return Ok(None),
             Err(e) => return Err(io_at(&path, e)),
         };
-        let file = fs_err::File::from_parts(File::from(fd), path);
+        let mut file = fs_err::File::from_parts(File::from(fd), path);
         let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(FsError::NotRegularFile {
+                path: file.path().into(),
+            });
+        }
         let mode = Mode::from_raw_mode((metadata.mode() & 0o777) as _);
-        // Reserve before reading. One extra byte detects growth without reallocating secret bytes.
+        // The extra byte catches growth between metadata and read, a race on regular files.
         let capacity = usize::try_from(metadata.len())
             .ok()
             .and_then(|len| len.checked_add(1))
@@ -34,13 +40,23 @@ impl PrivateDirectory {
         bytes
             .try_reserve_exact(capacity)
             .map_err(|e| io_at(file.path(), io::Error::other(e)))?;
-        (&file).take(capacity as u64).read_to_end(&mut bytes)?;
-        if bytes.len() == capacity {
+        bytes.resize(capacity, 0);
+        let mut filled = 0;
+        while filled < capacity {
+            match file.read(&mut bytes[filled..]) {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if filled == capacity {
             return Err(io_at(
                 file.path(),
                 io::Error::other("changed while reading"),
             ));
         }
+        bytes.truncate(filled);
         Ok(Some(ExistingFile { bytes, mode }))
     }
 
