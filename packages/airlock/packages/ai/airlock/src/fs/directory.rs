@@ -1,0 +1,177 @@
+// cspell:words ELOOP ENOTDIR fstat geteuid mkdirat NOENT NOTDIR RDONLY rustix RWXU statat
+//! Resolve a caller's base, verify each directory before entering it, and keep
+//! the final descriptor so locking does not depend on reopening the same path.
+
+use super::{
+    DirectoryProblem, FsError, WalkPolicy,
+    error::io_at,
+    policy::{DirPolicy, Owner, Symlinks},
+};
+use rustix::{
+    fs::{AtFlags, FileType, Mode, OFlags, fstat, mkdirat, open, openat, statat},
+    io::Errno,
+    process::{Uid, geteuid},
+};
+use std::{
+    fs::File,
+    io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
+
+/// A handle to the verified directory, even if its name is later replaced.
+#[derive(Debug)]
+pub struct PrivateDirectory {
+    path: PathBuf,
+    file: File,
+}
+
+impl PrivateDirectory {
+    /// Follow the base to its canonical ancestors. Open or create each child
+    /// under the last verified descriptor; each child must be a single name.
+    pub fn open(base: &Path, children: &[&str], policy: WalkPolicy) -> Result<Self, FsError> {
+        if children.is_empty() {
+            return Err(FsError::InvalidName(PathBuf::new()));
+        }
+        for name in children {
+            let path = Path::new(name);
+            if path.file_name() != Some(path.as_os_str()) || path.as_os_str().is_empty() {
+                return Err(FsError::InvalidName(path.into()));
+            }
+        }
+        let mut path = fs_err::canonicalize(base).map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                FsError::UnsafeAncestor {
+                    path: base.into(),
+                    problem: DirectoryProblem::Missing,
+                }
+            } else {
+                e.into()
+            }
+        })?;
+        let user = geteuid();
+        for ancestor in path.ancestors() {
+            let metadata = fs_err::metadata(ancestor)?;
+            policy
+                .ancestors
+                .check(
+                    metadata.uid(),
+                    Mode::from_raw_mode(metadata.mode() as _),
+                    user,
+                )
+                .map_err(|problem| FsError::UnsafeAncestor {
+                    path: ancestor.into(),
+                    problem,
+                })?;
+        }
+        let mut fd =
+            open(&path, policy.ancestors.flags(), Mode::empty()).map_err(|e| io_at(&path, e))?;
+        for name in children {
+            path.push(name);
+            let child = policy.owned.open_child(&fd, name, &path)?;
+            let stat = fstat(&child).map_err(|e| io_at(&path, e))?;
+            policy
+                .owned
+                .check(stat.st_uid, Mode::from_raw_mode(stat.st_mode), user)
+                .map_err(|problem| FsError::UnsafeDirectory {
+                    path: path.clone(),
+                    problem,
+                })?;
+            fd = child;
+        }
+        Ok(Self {
+            path,
+            file: fd.into(),
+        })
+    }
+
+    /// The canonical base followed by the verified child names.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Take an exclusive advisory lock on this directory's descriptor. This
+    /// serializes concurrent users of the same directory until the returned handle drops.
+    pub fn lock(self) -> Result<Self, FsError> {
+        self.file.lock().map_err(|e| io_at(&self.path, e))?;
+        Ok(self)
+    }
+}
+
+impl DirPolicy {
+    fn check(self, owner: u32, mode: Mode, user: Uid) -> Result<(), DirectoryProblem> {
+        if owner != user.as_raw()
+            && !(matches!(self.owner, Owner::UserOrRoot) && owner == Uid::ROOT.as_raw())
+        {
+            Err(DirectoryProblem::OtherOwner)
+        } else if mode.intersects(self.forbidden) {
+            Err(DirectoryProblem::ForbiddenPermissions)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn flags(self) -> OFlags {
+        let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC;
+        match self.symlinks {
+            Symlinks::Follow => flags,
+            Symlinks::Refuse => flags | OFlags::NOFOLLOW,
+        }
+    }
+
+    fn open_child(
+        self,
+        parent: &rustix::fd::OwnedFd,
+        name: &str,
+        path: &Path,
+    ) -> Result<rustix::fd::OwnedFd, FsError> {
+        let open = || openat(parent, name, self.flags(), Mode::empty());
+        let result = match open() {
+            Err(Errno::NOENT) => {
+                let mode = self.create.ok_or_else(|| FsError::UnsafeDirectory {
+                    path: path.into(),
+                    problem: DirectoryProblem::Missing,
+                })?;
+                match mkdirat(parent, name, mode) {
+                    Ok(()) | Err(Errno::EXIST) => open(),
+                    Err(e) => return Err(io_at(path, e)),
+                }
+            }
+            result => result,
+        };
+        result.map_err(|e| {
+            // O_DIRECTORY with O_NOFOLLOW can report ENOTDIR rather than ELOOP.
+            if matches!(e, Errno::NOTDIR | Errno::LOOP)
+                && statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
+                    .is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::Symlink)
+            {
+                FsError::UnsafeDirectory {
+                    path: path.into(),
+                    problem: DirectoryProblem::Symlink,
+                }
+            } else {
+                io_at(path, e)
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Unprivileged callers cannot create a fixture owned by another user.
+    #[test]
+    fn owner_rules_distinguish_root_from_an_unrelated_user() {
+        let policy = WalkPolicy::PRIVATE;
+        let user = Uid::from_raw(1000);
+        for (rule, owner, expected) in [
+            (policy.owned, 1000, Ok(())),
+            (policy.owned, 0, Err(DirectoryProblem::OtherOwner)),
+            (policy.ancestors, 0, Ok(())),
+            (policy.ancestors, 1001, Err(DirectoryProblem::OtherOwner)),
+        ] {
+            assert_eq!(rule.check(owner, Mode::RWXU, user), expected);
+        }
+    }
+}

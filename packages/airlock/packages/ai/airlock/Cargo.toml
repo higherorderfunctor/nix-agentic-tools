@@ -1,3 +1,4 @@
+# cspell:words rustix thiserror
 [package]
 name = "airlock"
 description = "Local egress proxy for coding harnesses"
@@ -7,12 +8,16 @@ license.workspace = true
 
 [dependencies]
 clap.workspace = true
+fs-err.workspace = true
 h2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
 libc = "0.2"
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
