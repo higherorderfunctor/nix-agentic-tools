@@ -1192,27 +1192,35 @@ in {
             valid = entry "";
             expected = "";
           };
-        warnings = entries:
+        warnings = cli:
           (evaluate {
-            ai.kiro.cli = {
-              enable = true;
-              package = null;
-              prompts = entries;
-            };
+            ai.kiro.cli =
+              {
+                enable = true;
+                package = null;
+              }
+              // cli;
           }).config.warnings;
+        inertWarning = option: ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.${option}. Unset them or set ai.kiro.cli.package."];
       in {
         "a custom selection forks the stock wrapper" = soleFork (drv {inherit prompts;}) (drv {});
         "a custom selection matches the explicit package manifest" = soleSame (drv {inherit prompts;}) (drv {package = patched;});
         "an empty match is refused" = rejects (entry "" // {match = "";});
         "an empty replacement matches explicit package deletion" = soleSame (drv {prompts.x = entry "";}) (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts.x = entry "";};});
-        "an empty selection does not warn with a null package" = warnings {} == [];
+        "an empty selection does not warn with a null package" = warnings {prompts = {};} == [];
         "empty package prompts keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {prompts = {};};}) (drv {});
         "empty package replacements keep the stock wrapper" = soleSame (drv {package = pkgs.ai.kiro-cli.withBundlePatches {replace = [];};}) (drv {});
         "an unknown leaf is refused" = rejects (entry "" // {target = "agents.workflow.unknown";});
-        "a populated selection warns with a null package" = warnings prompts == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.prompts. Unset them or set ai.kiro.cli.package."];
+        "configured additional directories warn with a null package" = warnings {native.settings.chat.additionalDirectories = ["/extra"];} == inertWarning "native.settings.chat.additionalDirectories";
+        "a populated selection warns with a null package" = warnings {inherit prompts;} == inertWarning "prompts";
       };
       valid = checkRows "Kiro custom prompts parity" {
         "a misspelled factory key cannot select a managed server with no edits" = !(builtins.tryEval (pkgs.ai.kiro-cli.withBundlePatches {prompt = prompts;}).kas.drvPath).success;
+        "an empty list cannot silently select stock instead of a boolean roots selection" = rejectsChange (sessionRoots: (pkgs.ai.kiro-cli.withBundlePatches {inherit sessionRoots;}).kas.drvPath != pkgs.ai.kiro-cli.kas.drvPath) {
+          expected = true;
+          invalid = [];
+          valid = true;
+        };
         devenv = checkRows "Kiro devenv custom prompts" (rows evalDevenv (v: v.config.packages));
         hm = checkRows "Kiro Home Manager custom prompts" (rows evalHm (v: v.config.home.packages));
       };
@@ -1224,6 +1232,40 @@ in {
         needles = ["export KIRO_KAS_SERVER_PATH='${patched.kas}/node_modules/@kiro/agent/dist/server/acp-server.js'"];
         absentNeedles = ["KIRO_KAS_SERVER_PATH-"];
       };
+
+    # `chat.additionalDirectories` on both backends: the listed strings reach
+    # cli.json, a nonempty list forks the wrapper (the patched bundle), unset or
+    # `[]` leaves the stock one, a Nix path is refused, and devenv's project-file
+    # guard admits the key it would refuse for a global-only setting.
+    module-kiro-additional-directories = mkTest "kiro-additional-directories" (
+      let
+        listed = ["/srv/shared" "../sibling"];
+        config = native: {ai.kiro.cli = {enable = true;} // native;};
+        withRoots = roots: config {native.settings.chat.additionalDirectories = roots;};
+        rejectsWith = result: reason: lib.any (item: !item.assertion && lib.hasInfix reason item.message) result.config.assertions;
+        rows = evaluate: packages: let
+          drv = value: kiroWrappedDrvs (packages (evaluate value));
+          readRoots = roots: (evaluate (withRoots roots)).config.ai.kiro.cli.native.settings.chat.additionalDirectories;
+        in {
+          "a Nix path is rejected rather than coerced" = rejectsChange readRoots {
+            valid = listed;
+            invalid = [./relative];
+            expected = listed;
+          };
+          "a flat key cannot bypass the nested list type" = rejectsWith (evaluate (config {native.settings."chat.additionalDirectories" = "not-a-list";})) "Use the nested option ai.kiro.cli.native.settings.chat.additionalDirectories";
+          "the configured strings reach cli.json" = (kiroCliSettings (evaluate (withRoots listed)))."chat.additionalDirectories" == listed;
+          "the empty list keeps the stock wrapper" = soleSame (drv (withRoots [])) (drv (config {}));
+          "the nonempty list forks the stock wrapper" = soleFork (drv (withRoots listed)) (drv (config {}));
+        };
+      in
+        checkRows "Kiro additional directories" {
+          "a launcher KIRO_HOME cannot silently hide the delivered global roots" = rejectsWith (evalHm (lib.recursiveUpdate (withRoots listed) {ai.kiro.cli.environmentVariables.KIRO_HOME = "/elsewhere";})) "KIRO_HOME must match the Home Manager ai.kiro.configDir";
+          "a nondefault project configDir cannot silently lose the roots" = rejectsWith (evalDevenv (lib.recursiveUpdate (withRoots listed) {ai.kiro.configDir = ".custom";})) "devenv must deliver the project settings under ai.kiro.configDir";
+          "devenv admits the workspace setting" = builtins.all (a: a.assertion) (evalDevenv (withRoots listed)).config.assertions;
+          "devenv options and wrapper" = checkRows "Kiro devenv additional directories" (rows evalDevenv (v: v.config.packages));
+          "Home Manager options and wrapper" = checkRows "Kiro Home Manager additional directories" (rows evalHm (v: v.config.home.packages));
+        }
+    );
 
     # `trustedMcpTools` lowers to v3 allow rules in permissions.yaml, the only
     # trust KAS reads, and Home Manager is the only backend that declares it:

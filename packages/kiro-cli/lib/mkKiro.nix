@@ -677,6 +677,10 @@
   in
     [
       {
+        assertion = !(cfg.cli.native.settings ? ${additionalDirectoriesKey});
+        message = "Use the nested option ${additionalDirectoriesOption}, not the flat key \"${additionalDirectoriesKey}\".";
+      }
+      {
         # No resolved package at all (`package = null`) means no wrapper is
         # built, so this constraint — which is about what the WRAPPER can
         # select from — does not apply; it must not fire on null alone.
@@ -897,7 +901,7 @@
     if patches == {} || package == null
     then package
     else if !(package ? withBundlePatches)
-    then throw "ai.kiro.cli.tweaks and ai.kiro.cli.prompts require a package exposing passthru.withBundlePatches (use this flake's kiro-cli package)."
+    then throw "ai.kiro.cli.tweaks, ai.kiro.cli.prompts and chat.additionalDirectories require a package exposing passthru.withBundlePatches (use this flake's kiro-cli package)."
     else package.withBundlePatches patches;
 
   # resolvePackage selects the package variant from these module options.
@@ -906,7 +910,12 @@
     packaging.normalizeBundlePatches {
       prompts = lib.mapAttrs (_: entry: {inherit (entry) match replace target;}) cfg.cli.prompts;
       replace = lib.filter (name: cfg.cli.tweaks.${name}) tweakNames;
+      sessionRoots = hasAdditionalDirectories cfg;
     };
+  additionalDirectoriesKey = "chat.additionalDirectories";
+  additionalDirectoriesOption = "ai.kiro.cli.native.settings.${additionalDirectoriesKey}";
+  defaultConfigDir = ".kiro";
+  hasAdditionalDirectories = cfg: !builtins.elem (cfg.cli.native.settings.chat.additionalDirectories or null) [null []];
 
   # Kiro honors a PROJECT-LOCAL `.kiro/settings/cli.json` only for the keys on
   # the allowlist its TUI carries; everything else in that file is read and
@@ -932,9 +941,14 @@
   flattenKiroSettings = aiCommon.flattenDotKeysUntil kiroSettingKeys;
   flatNativeSettings = cfg: flattenKiroSettings (aiCommon.filterNulls cfg.cli.native.settings);
 
-  # The extracted lists omit these Rust-side global settings. These are
-  # complete literal file keys; object-valued settings remain opaque below them.
-  knownNativeSettingKeys = lib.unique (kiroSettingKeys ++ ["app.disableAutoupdates" "telemetry.enabled"]);
+  # The extracted lists omit these Rust-side global settings and the key the
+  # session-roots patch reads. These are complete literal file keys;
+  # object-valued settings remain opaque below them.
+  knownNativeSettingKeys = lib.unique (kiroSettingKeys ++ ["app.disableAutoupdates" additionalDirectoriesKey "telemetry.enabled"]);
+
+  # The patch reads the project file itself, so devenv delivers this key
+  # beyond the TUI's allowlist.
+  workspaceHonoredSettings = workspaceOverridableSettings ++ [additionalDirectoriesKey];
   nativeSettingsKnown = openKeys.fromPaths {
     names = knownNativeSettingKeys;
     paths = [];
@@ -956,7 +970,7 @@
   # keys are correct, and asserting there would reject a working config.
   mkDevenvWorkspaceSettingsAssertions = cfg: let
     written = nativeSettingKeys cfg;
-    dropped = builtins.filter (k: !(builtins.elem k workspaceOverridableSettings)) written;
+    dropped = builtins.filter (k: !(builtins.elem k workspaceHonoredSettings)) written;
     listed = lib.concatStringsSep ", " dropped;
   in
     lib.optional (dropped != []) {
@@ -968,7 +982,7 @@
         silently discarded at runtime: ${listed}
 
         Workspace-overridable keys for the pinned kiro:
-        ${lib.concatStringsSep ", " workspaceOverridableSettings}
+        ${lib.concatStringsSep ", " workspaceHonoredSettings}
 
         Keys outside that list cannot be delivered at project scope. Configure
         global-only settings under home-manager (`ai.kiro.cli.native.settings`, which owns the global
@@ -1292,6 +1306,23 @@ in
                         Availability depends on your account; any string is accepted.
                       '';
                     };
+                    additionalDirectories = lib.mkOption {
+                      type = lib.types.nullOr (lib.types.listOf lib.types.nonEmptyStr);
+                      default = null;
+                      description = ''
+                        Extra workspace roots for new and resumed sessions. A fork with
+                        a cwd uses only its request roots; without a cwd it uses its
+                        parent's supplied roots. Use strings, not
+                        Nix paths. The global and the project file both contribute;
+                        lists add to the roots the client sends. A relative global
+                        entry resolves beside `settings/cli.json` under `KIRO_HOME`
+                        (or `~/.kiro`), a project entry from the session's cwd.
+                        Membership grants no write and the root's `.kiro/settings/mcp.json`
+                        is not read. A nonempty list installs a patched KAS bundle on
+                        both backends and overrides an inherited `KIRO_KAS_SERVER_PATH`;
+                        unset, the stock bundle runs.
+                      '';
+                    };
                     enableC2s = lib.mkOption {
                       type = lib.types.nullOr lib.types.bool;
                       default = null;
@@ -1490,7 +1521,7 @@ in
       # option so consumers can override without forking the factory.
       configDir = lib.mkOption {
         type = lib.types.str;
-        default = ".kiro";
+        default = defaultConfigDir;
         description = "Config directory relative to HOME / devenv root.";
       };
       # -- Hooks -----------------------------------------------------------
@@ -1599,6 +1630,7 @@ in
     config = {
       backend,
       cfg,
+      config,
       launcherEnvironmentDefaults,
       mergedEnvironmentVariables,
       nativeAgents,
@@ -1634,6 +1666,17 @@ in
           ignored)
         )) (builtins.attrNames cfg.hooks);
       nativeAgentPlans = lib.mapAttrs mkNativeAgentPlan nativeAgents;
+      globalKiroHome = mergedEnvironmentVariables.KIRO_HOME or (config.home.sessionVariables.KIRO_HOME or "");
+      rootsFileReadable =
+        if isHm
+        then
+          (
+            if globalKiroHome == ""
+            then "${config.home.homeDirectory}/${defaultConfigDir}"
+            else globalKiroHome
+          )
+          == "${config.home.homeDirectory}/${cfg.configDir}"
+        else cfg.configDir == defaultConfigDir;
       settingsDir = "${cfg.configDir}/settings";
       kiroSecrets = (import ./mcpSecrets.nix {inherit lib;}).renderKiroSecrets mergedServers;
       # "Did the consumer actually write this" test, shared with
@@ -1691,6 +1734,11 @@ in
             active = cfg.cli.prompts != {};
             explicit = explicitAt [["ai" "kiro" "cli" "prompts"]];
             name = "ai.kiro.cli.prompts";
+          }
+          {
+            active = hasAdditionalDirectories cfg;
+            explicit = explicitAt [["ai" "kiro" "cli" "native" "settings"]];
+            name = additionalDirectoriesOption;
           }
         ]
         ++ [
@@ -1762,6 +1810,18 @@ in
           {
             assertions =
               mkAssertions cfg
+              ++ [
+                {
+                  assertion = !(hasAdditionalDirectories cfg) || rootsFileReadable;
+                  message =
+                    "${additionalDirectoriesOption}: "
+                    + (
+                      if isHm
+                      then "KIRO_HOME must match the Home Manager ai.kiro.configDir delivery directory."
+                      else "devenv must deliver the project settings under ai.kiro.configDir = ${defaultConfigDir}."
+                    );
+                }
+              ]
               ++ usageTracking.assertions cfg (mergedEnvironmentVariables // launcherEnvironmentDefaults)
               ++ mkAgentFormatAssertions nativeAgentPlans
               ++ lib.optionals (!isHm) (mkDevenvWorkspaceSettingsAssertions cfg);

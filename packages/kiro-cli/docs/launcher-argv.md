@@ -382,10 +382,11 @@ and fetched build inputs are not a second installed runtime. Ordinary
 input-addressed builds share identical selections, but do not promise
 cross-release deduplication merely because two releases contain equal payloads.
 
-`passthru.withBundlePatches` takes one manifest, `{}` or
-`{ prompts; replace; }`, and selects the enabled tweaks and the consumer's
-`prompts` entries at build time; `withRolloutFeatures` and `unwrapped` preserve
-that selection. The factory uses the same selector on both backends.
+`passthru.withBundlePatches` takes one manifest. Its optional `replace` and
+`prompts` fields select tweaks and consumer prompt edits. The boolean
+`sessionRoots` field (default `false`) enables the `chat.additionalDirectories`
+patch. An empty manifest keeps stock KAS. `withRolloutFeatures` and `unwrapped`
+preserve the selection. The factory uses the same selector on both backends.
 `lib/kas.nix` runs the extractor once on the original bytes, and
 `lib/kiro-bundle-patch.py` turns each selected tweak into named edits on one
 prompt's decoded text, ids like `relativeFileCheckPaths.paragraph`. Every edit

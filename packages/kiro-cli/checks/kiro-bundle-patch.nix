@@ -2,7 +2,7 @@
   package = pkgs.ai.kiro-cli;
   heading = "# Workflow Orchestration";
   marker = "[authored package check]";
-  patched = package.withBundlePatches {
+  promptPatches = {
     prompts.heading = {
       target = "workflow.orchestration";
       match = heading;
@@ -10,6 +10,12 @@
     };
     replace = ["relativeFileCheckPaths" "stripVendorWorktreeSteering"];
   };
+  tweaked = package.withBundlePatches promptPatches;
+  patched = package.withBundlePatches (promptPatches
+    // {
+      prompts.heading = promptPatches.prompts.heading // {replace = "${marker} {{repo}}";};
+      sessionRoots = true;
+    });
   wrap = package:
     (import ../lib/wrapPackage.nix {
       inherit pkgs;
@@ -45,12 +51,28 @@ in {
         python3 ${./kiro-bundle-patch.py} ${../lib/kiro-bundle-patch.py}
         touch "$out"
       '';
+    # The session-roots patch on the pinned bundle, run against the real vendor
+    # functions it touches.
+    kiro-additional-roots =
+      pkgs.runCommandLocal "kiro-cli-additional-roots-check" {
+        nativeBuildInputs = [pkgs.nodejs];
+      } ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        node ${./additional-roots.mjs} ${server package.kas} ${pkgs.typescript_5}/lib/node_modules/typescript ${../src}
+        touch "$out"
+      '';
     kiro-kas-dispatch =
       pkgs.runCommandLocal "kiro-cli-kas-dispatch-check" {
         nativeBuildInputs = [pkgs.python3];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
+        server=${server patched.kas}
+        for module in additional-roots session-prompts; do
+          test -s "$(dirname "$server")/$module.mjs"
+          grep -Fq "from\"./$module.mjs\"" "$server"
+        done
         python3 ${./kas-dispatch.py} ${variants} ${./kas-smoke.py}
         touch "$out"
       '';
@@ -96,8 +118,8 @@ in {
         shopt -s inherit_errexit 2>/dev/null || :
         ${extractPrompts} ${server package.kas} > stock-leaves.json
         python3 ${./kas-vendor-patches.py} ${../lib/kiro-bundle-patch.py} ${server package.kas} stock-leaves.json \
-          ${extractPrompts} ${package.kas} ${patched.kas} ${pkgs.lib.escapeShellArg marker}
-        python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server patched.kas}
+          ${extractPrompts} ${package.kas} ${tweaked.kas} ${pkgs.lib.escapeShellArg marker}
+        python3 ${./kas-smoke.py} ${pkgs.nodejs}/bin/node ${server tweaked.kas}
         touch "$out"
       '';
   };

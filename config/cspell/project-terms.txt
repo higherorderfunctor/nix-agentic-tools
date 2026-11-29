@@ -302,6 +302,7 @@ kiro
 kirocli
 kirocrew
 kirodotdev
+kiroignore
 klauspost
 kvim
 ldflags
