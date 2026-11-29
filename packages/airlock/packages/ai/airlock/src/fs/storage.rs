@@ -1,7 +1,9 @@
 // cspell:words fchmod linkat NOENT RDONLY rustix unlinkat WRONLY zeroize Zeroizing
 //! Read and publish files relative to the directory the caller verified.
 
-use super::{ExistingFile, FsError, PrivateDirectory, directory::child_name, error::io_at};
+use super::{
+    ExistingFile, FsError, PrivateDirectory, directory::validate_child_name, error::io_at,
+};
 use rustix::fs::{AtFlags, Mode, OFlags, fchmod, linkat, openat, unlinkat};
 use std::{
     fs::File,
@@ -13,31 +15,42 @@ use zeroize::Zeroizing;
 impl PrivateDirectory {
     /// Read a named file from this directory, returning `None` only if the name is missing.
     pub fn read_existing(&self, name: &str) -> Result<Option<ExistingFile>, FsError> {
-        let path = self.path().join(child_name(name)?);
+        let path = self.path().join(validate_child_name(name)?);
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let fd = match openat(&self.file, name, flags, Mode::empty()) {
             Ok(fd) => fd,
             Err(rustix::io::Errno::NOENT) => return Ok(None),
             Err(e) => return Err(io_at(&path, e)),
         };
-        let mut file = fs_err::File::from_parts(File::from(fd), path);
+        let file = fs_err::File::from_parts(File::from(fd), path);
         let metadata = file.metadata()?;
         let mode = Mode::from_raw_mode((metadata.mode() & 0o777) as _);
-        // Leave room for the EOF probe so a growing buffer never leaves copies that are not zeroed.
+        // Reserve before reading. One extra byte detects growth without reallocating secret bytes.
         let capacity = usize::try_from(metadata.len())
-            .unwrap_or(0)
-            .saturating_add(1);
-        let mut bytes = Zeroizing::new(Vec::with_capacity(capacity));
-        file.read_to_end(&mut bytes)?;
+            .ok()
+            .and_then(|len| len.checked_add(1))
+            .ok_or_else(|| io_at(file.path(), io::Error::other("file too large to read")))?;
+        let mut bytes = Zeroizing::new(Vec::new());
+        bytes
+            .try_reserve_exact(capacity)
+            .map_err(|e| io_at(file.path(), io::Error::other(e)))?;
+        (&file).take(capacity as u64).read_to_end(&mut bytes)?;
+        if bytes.len() == capacity {
+            return Err(io_at(
+                file.path(),
+                io::Error::other("changed while reading"),
+            ));
+        }
         Ok(Some(ExistingFile { bytes, mode }))
     }
 
     /// Publish complete, synced bytes under a new name. Never replace an existing entry.
+    /// Removes its temporary file when it can.
     pub fn publish(&self, name: &str, mode: Mode, contents: &[u8]) -> Result<(), FsError> {
-        let path = self.path().join(child_name(name)?);
+        let path = self.path().join(validate_child_name(name)?);
         let dir = &self.file;
         let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC;
-        // tempfile supplies collision retries; creation and cleanup must use our descriptor.
+        // The directory path only prefixes candidate names. All I/O uses the descriptor.
         let temp = tempfile::Builder::new()
             .disable_cleanup(true)
             .make_in(self.path(), |candidate| {

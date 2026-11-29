@@ -27,7 +27,7 @@ pub struct PrivateDirectory {
     pub(super) file: File,
 }
 
-pub(super) fn child_name(name: &str) -> Result<&str, FsError> {
+pub(super) fn validate_child_name(name: &str) -> Result<&str, FsError> {
     let path = Path::new(name);
     if path.file_name() != Some(path.as_os_str()) || name.is_empty() || name.contains('\0') {
         return Err(FsError::InvalidName(path.into()));
@@ -43,7 +43,7 @@ impl PrivateDirectory {
             return Err(FsError::InvalidName(PathBuf::new()));
         }
         for name in children {
-            child_name(name)?;
+            validate_child_name(name)?;
         }
         let mut path = fs_err::canonicalize(base).map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
