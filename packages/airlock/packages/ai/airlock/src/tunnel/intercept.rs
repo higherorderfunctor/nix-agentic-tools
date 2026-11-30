@@ -47,6 +47,8 @@ pub enum InterceptError {
 pub(crate) enum ExchangeError {
     #[error(transparent)]
     Connect(#[from] crate::upstream::UpstreamError),
+    #[error("destination is not selected for interception")]
+    Unselected,
     #[error("client SNI does not match the selected destination")]
     Name,
     #[error("origin TLS handshake failed: {0}")]
@@ -86,6 +88,44 @@ pub(crate) struct Interceptor {
 fn protocols() -> Vec<Vec<u8>> {
     vec![b"http/1.1".to_vec()]
 }
+/// Combine usable native roots with every certificate in the explicitly configured bundle.
+fn upstream_roots(
+    native: rustls_native_certs::CertificateResult,
+    extra: Option<&Path>,
+) -> Result<RootCertStore, InterceptError> {
+    let mut roots = RootCertStore::empty();
+    roots.add_parsable_certificates(native.certs);
+    if let Some(path) = extra {
+        let bundle = fs::read(path)?;
+        let blocks = pem::parse_many(&bundle)?;
+        // parse_many can stop before a partial block. Account for every boundary in the file.
+        let boundaries = bundle
+            .split(|&b| b == b'\n')
+            .map(<[u8]>::trim_ascii)
+            .filter(|line| line.starts_with(b"-----BEGIN") || line.starts_with(b"-----END"));
+        let certificate_pair = [
+            b"-----BEGIN CERTIFICATE-----".as_slice(),
+            b"-----END CERTIFICATE-----".as_slice(),
+        ];
+        if blocks.is_empty()
+            || blocks.iter().any(|p| p.tag() != "CERTIFICATE")
+            || !boundaries.eq(blocks.iter().flat_map(|_| certificate_pair))
+        {
+            return Err(InterceptError::Roots);
+        }
+        for block in blocks {
+            roots.add(block.into_contents().into())?;
+        }
+    }
+    if roots.is_empty() {
+        if !native.errors.is_empty() {
+            return Err(InterceptError::NativeRoots(native.errors));
+        }
+        return Err(InterceptError::Roots);
+    }
+    Ok(roots)
+}
+
 impl Interceptor {
     /// Load the origin trust roots and allocate one leaf slot per selected name.
     pub(crate) fn new(
@@ -93,26 +133,7 @@ impl Interceptor {
         destinations: BTreeMap<String, BTreeSet<u16>>,
         extra: Option<&Path>,
     ) -> Result<Self, InterceptError> {
-        let mut roots = RootCertStore::empty();
-        let native = rustls_native_certs::load_native_certs();
-        if !native.errors.is_empty() {
-            return Err(InterceptError::NativeRoots(native.errors));
-        }
-        for cert in native.certs {
-            roots.add(cert)?;
-        }
-        if let Some(path) = extra {
-            let blocks = pem::parse_many(fs::read(path)?)?;
-            if blocks.is_empty() || blocks.iter().any(|p| p.tag() != "CERTIFICATE") {
-                return Err(InterceptError::Roots);
-            }
-            for block in blocks {
-                roots.add(block.into_contents().into())?;
-            }
-        }
-        if roots.is_empty() {
-            return Err(InterceptError::Roots);
-        }
+        let roots = upstream_roots(rustls_native_certs::load_native_certs(), extra)?;
         let mut upstream = ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
@@ -137,7 +158,11 @@ impl Interceptor {
         })
     }
     pub(crate) fn contains(&self, target: &ConnectTarget) -> bool {
-        target.dns_destination().is_some_and(|(host, port)| {
+        self.selected_destination(target).is_some()
+    }
+    /// Return the canonical DNS name and port only if the policy selects that pair.
+    fn selected_destination<'a>(&self, target: &'a ConnectTarget) -> Option<(&'a str, u16)> {
+        target.dns_destination().filter(|&(host, port)| {
             self.destinations
                 .get(host)
                 .is_some_and(|d| d.ports.contains(&port))
@@ -149,7 +174,9 @@ impl Interceptor {
         client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
         target: ConnectTarget,
     ) -> Result<(), ExchangeError> {
-        let (name, port) = target.dns_destination().ok_or(ExchangeError::Name)?;
+        let (name, port) = self
+            .selected_destination(&target)
+            .ok_or(ExchangeError::Unselected)?;
         let host = name.to_owned();
         let (client, origin) = timeout(CONNECT_TIMEOUT, async {
             let hello = LazyConfigAcceptor::new(Acceptor::default(), client).await?;

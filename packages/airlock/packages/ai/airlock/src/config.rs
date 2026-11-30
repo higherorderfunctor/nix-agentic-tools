@@ -5,7 +5,6 @@ use std::{
     fmt, fs, io,
     net::IpAddr,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 pub use crate::http::authority::TargetError;
@@ -81,12 +80,15 @@ fn interception_object<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Interce
 }
 
 #[derive(Default)]
-pub struct Selection(Option<Arc<Interceptor>>);
+pub struct Selection(Option<Interceptor>);
 
 impl Selection {
+    pub(crate) fn interceptor(&self) -> Option<&Interceptor> {
+        self.0.as_ref()
+    }
+
     pub(crate) fn contains(&self, target: &ConnectTarget) -> bool {
-        self.0
-            .as_ref()
+        self.interceptor()
             .is_some_and(|policy| policy.contains(target))
     }
 }
@@ -199,11 +201,11 @@ impl Config {
                 &RuntimeBase::home(config.base.clone())?,
                 &config.instance.parse()?,
             )?;
-            selection.0 = Some(Arc::new(Interceptor::new(
+            selection.0 = Some(Interceptor::new(
                 authority,
                 destinations,
                 config.upstream_roots.as_deref(),
-            )?));
+            )?);
         }
         Ok(selection)
     }

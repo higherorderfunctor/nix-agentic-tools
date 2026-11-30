@@ -12,7 +12,3 @@ mod upstream;
 #[cfg(test)]
 #[path = "../tests/common/private_root.rs"]
 mod private_root;
-
-#[cfg(test)]
-#[path = "../tests/common/tls.rs"]
-mod tls_fixture;

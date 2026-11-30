@@ -42,10 +42,16 @@ impl Reply {
     }
 
     /// Build the public response without putting diagnostic causes on the wire.
-    pub(crate) fn response(self) -> Response<Bytes> {
+    pub(super) fn response(self) -> Response<Bytes> {
         let mut response = Response::new(Bytes::new());
         let (status, text) = match self {
-            Self::InnerFailed(InnerError::Destination) => (
+            Self::InnerFailed(
+                InnerError::Destination
+                | InnerError::Header(_)
+                | InnerError::Authority(_)
+                | InnerError::Target(_)
+                | InnerError::ForwardedHost(_),
+            ) => (
                 StatusCode::BAD_REQUEST,
                 "inner request must match CONNECT destination\n",
             ),

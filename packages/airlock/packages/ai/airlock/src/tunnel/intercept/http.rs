@@ -28,6 +28,14 @@ pub(crate) enum InnerError {
     #[error("inner authority does not match the selected destination")]
     Destination,
     #[error(transparent)]
+    Header(#[from] hyper::header::ToStrError),
+    #[error(transparent)]
+    Authority(#[from] hyper::http::uri::InvalidUri),
+    #[error(transparent)]
+    Target(#[from] crate::http::authority::TargetError),
+    #[error(transparent)]
+    ForwardedHost(#[from] hyper::header::InvalidHeaderValue),
+    #[error(transparent)]
     Message(#[from] MessageError),
     #[error(transparent)]
     Upstream(#[from] hyper::Error),
@@ -64,13 +72,14 @@ pub(super) async fn serve(
     }
 }
 
+/// Forward an inner request on the authenticated origin sender, returning a cleaned response or typed rejection.
 async fn forward(
     request: Request<Incoming>,
     host: &str,
     port: u16,
     sender: &Mutex<SendRequest<RelayBody>>,
 ) -> Result<ProxyResponse, InnerError> {
-    let authority = original_authority(&request, host, port).ok_or(InnerError::Destination)?;
+    let authority = validated_forwarded_host(&request, host, port)?;
     let mut request = prepare_request(request)?;
     request.headers_mut().insert(HOST, authority);
     *request.uri_mut() = request
@@ -87,14 +96,18 @@ async fn forward(
 }
 
 /// Require both authorities to match. Absolute form supplies the forwarded Host (RFC 9112 §3.2.2).
-pub(super) fn original_authority<B>(
+pub(super) fn validated_forwarded_host<B>(
     request: &Request<B>,
     host: &str,
     port: u16,
-) -> Option<HeaderValue> {
+) -> Result<HeaderValue, InnerError> {
     let matches = |a: &Authority| {
-        ConnectTarget::from_authority(a, NonZeroU16::new(443))
-            .is_ok_and(|t| t.dns_destination() == Some((host, port)))
+        let target = ConnectTarget::from_authority(a, NonZeroU16::new(443))?;
+        if target.dns_destination() == Some((host, port)) {
+            Ok(())
+        } else {
+            Err(InnerError::Destination)
+        }
     };
     let uri = request.uri();
     if request.method() == Method::CONNECT
@@ -102,16 +115,19 @@ pub(super) fn original_authority<B>(
         || !(uri.path().starts_with('/') || (request.method() == Method::OPTIONS && uri == "*"))
         || uri.scheme_str().is_some_and(|s| s != "https")
     {
-        return None;
+        return Err(InnerError::Destination);
     }
     let mut headers = request.headers().get_all(HOST).iter();
-    let header = headers.next()?;
-    if headers.next().is_some() || !matches(&header.to_str().ok()?.parse().ok()?) {
-        return None;
+    let header = headers.next().ok_or(InnerError::Destination)?;
+    if headers.next().is_some() {
+        return Err(InnerError::Destination);
     }
+    matches(&header.to_str()?.parse()?)?;
     match uri.authority() {
-        Some(a) if matches(a) => HeaderValue::from_str(a.as_str()).ok(),
-        Some(_) => None,
-        None => Some(header.clone()),
+        Some(a) => {
+            matches(a)?;
+            Ok(HeaderValue::from_str(a.as_str())?)
+        }
+        None => Ok(header.clone()),
     }
 }

@@ -6,7 +6,7 @@ use crate::ca::{RuntimeBase, init};
 use hyper::{Request, header::HOST};
 
 #[test]
-fn one_leaf_per_selected_name_renews_until_ca_expiry() {
+fn cached_leaf_renews_before_expiry_until_ca_expires() {
     let Some(root) = crate::private_root::trusted_root() else {
         return;
     };
@@ -18,7 +18,7 @@ fn one_leaf_per_selected_name_renews_until_ca_expiry() {
     let host = "selected.test";
     let policy = Interceptor::new(
         authority,
-        [(host.to_owned(), [443, 8443].into())].into(),
+        [(host.to_owned(), [443].into())].into(),
         Some(&certificate),
     )
     .unwrap();
@@ -80,8 +80,27 @@ fn preserve_default_port_spelling_of_host_or_absolute_authority() {
             .body(())
             .unwrap();
         assert_eq!(
-            http::original_authority(&request, "example.test", 443).unwrap(),
+            http::validated_forwarded_host(&request, "example.test", 443).unwrap(),
             expected
         );
     }
+}
+
+#[test]
+fn malformed_host_keeps_the_parse_cause() {
+    use http::InnerError;
+    let reject = |bytes: &[u8]| {
+        let request = Request::builder()
+            .uri("/")
+            .header(HOST, bytes)
+            .body(())
+            .unwrap();
+        http::validated_forwarded_host(&request, "example.test", 443).unwrap_err()
+    };
+    assert!(matches!(reject(b"\xff"), InnerError::Header(_)));
+    assert!(matches!(reject(b"["), InnerError::Authority(_)));
+    assert!(matches!(
+        reject(b"example.test:zero"),
+        InnerError::Target(crate::http::authority::TargetError::NotDecimalPort)
+    ));
 }
