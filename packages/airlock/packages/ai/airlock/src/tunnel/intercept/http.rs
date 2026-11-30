@@ -12,21 +12,21 @@ use hyper::{
     Method, Request, Version,
     body::Incoming,
     client::conn::{http1, http2},
-    header::{CONNECTION, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE},
+    header::{CONNECTION, HOST, HeaderValue, TE, TRANSFER_ENCODING, UPGRADE},
     http::uri::Authority,
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::{
     convert::Infallible,
-    future::Future,
+    future::{Future, poll_fn},
     num::NonZeroU16,
     pin::Pin,
     sync::{Arc, Mutex as StdMutex, Weak},
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    sync::Mutex,
+    sync::{Mutex, watch},
     task::JoinSet,
 };
 
@@ -54,14 +54,31 @@ pub(crate) enum InnerError {
 pub(super) struct OriginTasks(Arc<StdMutex<JoinSet<()>>>);
 
 #[derive(Clone)]
-struct OriginExecutor(Weak<StdMutex<JoinSet<()>>>);
+struct OriginExecutor(Weak<StdMutex<JoinSet<()>>>, watch::Sender<bool>);
 
 impl<F: Future<Output = ()> + Send + 'static> hyper::rt::Executor<F> for OriginExecutor {
     fn execute(&self, future: F) {
         if let Some(tasks) = self.0.upgrade() {
             let mut tasks = tasks.lock().unwrap();
             while tasks.try_join_next().is_some() {}
-            tasks.spawn(future);
+            if !self.1.is_closed() {
+                // During setup, notify connect after the socket pump processes frames.
+                let setup = self.1.clone();
+                tasks.spawn(async move {
+                    let mut future = std::pin::pin!(future);
+                    tokio::select! {
+                        () = poll_fn(|cx| {
+                            let progress = future.as_mut().poll(cx);
+                            let _ = setup.send(progress.is_ready());
+                            progress
+                        }) => return,
+                        () = setup.closed() => {},
+                    }
+                    future.await;
+                });
+            } else {
+                tasks.spawn(future);
+            }
         }
     }
 }
@@ -81,11 +98,22 @@ impl OriginTasks {
         &self,
         io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
         h2: bool,
-    ) -> Result<Origin, hyper::Error> {
+    ) -> Result<Origin, super::ExchangeError> {
         let io = TokioIo::new(io);
         Ok(if h2 {
-            let executor = OriginExecutor(Arc::downgrade(&self.0));
-            let (sender, driver) = http2::handshake(executor, io).await?;
+            let (progress, mut setup) = watch::channel(false);
+            let executor = OriginExecutor(Arc::downgrade(&self.0), progress);
+            let (sender, driver) = http2::Builder::new(executor)
+                .initial_max_send_streams(0)
+                .handshake(io)
+                .await?;
+            // Hyper's sender.ready() only checks for closure. h2 replaces zero
+            // with the peer's stream limit when it processes initial SETTINGS.
+            while driver.current_max_send_streams() == 0 {
+                if setup.changed().await.is_err() || *setup.borrow_and_update() {
+                    return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+                }
+            }
             Origin {
                 sender: Sender::H2(sender),
                 driver: Box::pin(driver),
@@ -145,6 +173,7 @@ async fn forward(
         .ok_or(InnerError::Destination)?
         .clone();
     let method = request.method().clone();
+    let accepts_trailers = request.headers().contains_key(TE);
     let result = match &mut *sender.lock().await {
         Sender::H1(sender) => {
             request.headers_mut().insert(HOST, authority);
@@ -167,7 +196,7 @@ async fn forward(
             sender.send_request(request).await?
         }
     };
-    Ok(prepare_response(result, &method)?.map(Either::Right))
+    Ok(prepare_response(result, &method, accepts_trailers)?.map(Either::Right))
 }
 
 /// Require both authorities to match. Absolute form supplies the forwarded Host (RFC 9112 §3.2.2).

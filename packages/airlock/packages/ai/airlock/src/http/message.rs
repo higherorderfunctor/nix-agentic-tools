@@ -79,6 +79,7 @@ pub(crate) fn prepare_request(
 pub(crate) fn prepare_response(
     mut response: Response<Incoming>,
     method: &Method,
+    accepts_trailers: bool,
 ) -> Result<Response<RelayBody>, MessageError> {
     if response.status().is_informational() {
         return Err(MessageError::Informational);
@@ -99,9 +100,18 @@ pub(crate) fn prepare_response(
             response.status(),
             StatusCode::NO_CONTENT | StatusCode::NOT_MODIFIED
         )
-        && let Some(length) = response.body().size_hint().exact()
     {
-        response.headers_mut().insert(CONTENT_LENGTH, length.into());
+        // Hyper can forward only declared trailers to HTTP/1 and needs chunked framing.
+        if response.version() == Version::HTTP_2
+            && (accepts_trailers || response.headers().contains_key(TRAILER))
+        {
+            response.headers_mut().remove(CONTENT_LENGTH);
+            response
+                .headers_mut()
+                .insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        } else if let Some(length) = response.body().size_hint().exact() {
+            response.headers_mut().insert(CONTENT_LENGTH, length.into());
+        }
     }
     let representation_length = response.status() == StatusCode::NOT_MODIFIED
         && response.headers().contains_key(CONTENT_LENGTH);
@@ -247,7 +257,7 @@ async fn malformed_connection_names_keep_the_parse_error_in_both_directions() {
                 let (parts, body) = request.into_parts();
                 let mut response = Response::new(body);
                 *response.headers_mut() = parts.headers;
-                prepare_response(response, &parts.method).err()
+                prepare_response(response, &parts.method, false).err()
             }
         }
         .expect("malformed Connection accepted");

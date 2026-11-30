@@ -581,46 +581,70 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
 
 #[tokio::test]
 async fn reset_or_deadline_during_origin_tls_setup_closes_the_accepted_tunnel() {
+    for transport in TRANSPORTS {
+        stalled_setup(transport, true, false).await;
+    }
+    // Exercise both timeout phases in one real deadline interval.
+    tokio::join!(
+        stalled_setup(Transport::Http2, false, false),
+        stalled_setup(Transport::Http2, false, true)
+    );
+}
+
+async fn stalled_setup(transport: Transport, reset: bool, stall_settings: bool) {
     let Some(directory) = private_root::trusted_root() else {
         return;
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let target = listener.local_addr().unwrap();
-    let (_child, address) = proxy(&directory, target, None);
-    for (transport, reset) in TRANSPORTS
-        .map(|t| (t, true))
-        .into_iter()
-        .chain([(Transport::Http2, false)])
-    {
-        let (socket, guards) =
-            outer::resettable(address, &format!("localhost:{}", target.port()), transport).await;
-        let connector = TlsConnector::from(instance_client_config(&directory));
-        let exchange = connector.connect(ServerName::try_from("localhost").unwrap(), socket);
-        let mut exchange = Box::pin(exchange);
-        let client_hello = async {
-            let (socket, _) = listener.accept().await.unwrap();
-            tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket)
+    let (config, root) = h2_origin_config();
+    let (_child, address) = proxy(&directory, target, Some(&root));
+    let (socket, guards) =
+        outer::resettable(address, &format!("localhost:{}", target.port()), transport).await;
+    let connector = TlsConnector::from(instance_client_config(&directory));
+    let exchange = connector.connect(ServerName::try_from("localhost").unwrap(), socket);
+    let mut exchange = Box::pin(exchange);
+    let client_hello = async {
+        let (socket, _) = listener.accept().await.unwrap();
+        tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket)
+            .await
+            .unwrap_or_else(|error| panic!("{transport:?}: invalid ClientHello: {error}"))
+    };
+    let hello = tokio::select! {
+        _ = &mut exchange => panic!("{transport:?}: client handshake ended before origin ClientHello"),
+        origin = timeout(LIMIT, client_hello) => origin.unwrap_or_else(|_| panic!("{transport:?}: no origin ClientHello")),
+    };
+    let mut origin: outer::BoxIo = if stall_settings {
+        let mut tls = hello.into_stream(config).await.unwrap();
+        let mut preface = [0; 24];
+        timeout(LIMIT, tls.read_exact(&mut preface))
+            .await
+            .expect("Http2: no origin preface")
+            .unwrap();
+        assert_eq!(&preface, b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
+        Box::new(tls)
+    } else {
+        Box::new(hello.io)
+    };
+    if !reset {
+        // The CLI setup deadline runs on a separate clock.
+        assert!(
+            timeout(Duration::from_secs(10) + LIMIT, exchange)
                 .await
-                .unwrap_or_else(|error| panic!("{transport:?}: invalid ClientHello: {error}"))
-                .io
-        };
-        let mut origin = tokio::select! {
-            _ = &mut exchange => panic!("{transport:?}: client handshake ended before origin ClientHello"),
-            origin = timeout(LIMIT, client_hello) => origin.unwrap_or_else(|_| panic!("{transport:?}: no origin ClientHello")),
-        };
-        if !reset {
-            // The CLI setup deadline runs on a separate clock.
-            assert!(
-                timeout(Duration::from_secs(10) + LIMIT, exchange)
-                    .await
-                    .expect("Http2: setup deadline did not close the tunnel")
-                    .is_err()
-            );
-        } else if let Some(send) = &guards.reset {
-            send.lock().await.send_reset(h2::Reason::CANCEL);
-        } else {
-            drop(exchange);
-        }
+                .expect("Http2: setup deadline did not close the tunnel")
+                .is_err()
+        );
+    } else if let Some(send) = &guards.reset {
+        send.lock().await.send_reset(h2::Reason::CANCEL);
+    } else {
+        drop(exchange);
+    }
+    if stall_settings {
+        // The client SETTINGS can follow its preface before the connection closes.
+        let _ = timeout(LIMIT, origin.read_to_end(&mut Vec::new()))
+            .await
+            .expect("Http2: SETTINGS deadline did not close origin");
+    } else {
         let closed = timeout(LIMIT, origin.read(&mut [0]))
             .await
             .unwrap_or_else(|_| panic!("{transport:?}: reset or deadline did not close origin"));
@@ -673,6 +697,7 @@ async fn h1_upload_and_response_stream_with_trailers_on_one_h2_origin() {
             assert!(!trailers.contains_key("x-hop"));
             let head = Response::builder()
                 .header("trailer", "x-end")
+                .header("content-length", 6)
                 .body(())
                 .unwrap();
             let mut body = response.send_response(head, false).unwrap();
@@ -705,7 +730,11 @@ async fn h1_upload_and_response_stream_with_trailers_on_one_h2_origin() {
         .write_all(b"3\r\ntwo\r\n0\r\nx-end: upload\r\nx-hop: remove\r\n\r\n")
         .await
         .unwrap();
-    assert!(headers(&mut client).await.starts_with("HTTP/1.1 200"));
+    let head = headers(&mut client).await;
+    assert!(
+        head.starts_with("HTTP/1.1 200") && head.contains("transfer-encoding: chunked"),
+        "{head}"
+    );
     let mut first = [0; 8];
     timeout(LIMIT, client.read_exact(&mut first))
         .await
