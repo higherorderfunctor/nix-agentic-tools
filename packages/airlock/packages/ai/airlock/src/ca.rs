@@ -37,6 +37,7 @@ impl Authority {
         Self::load(&directory, &certificate)
     }
 
+    /// For open and init, validate the certificate and key in the locked directory as an authority.
     fn load(directory: &PrivateDirectory, certificate: &ExistingFile) -> Result<Self, CaError> {
         let certificate_path = directory.path().join(CA_CERTIFICATE);
         let key_path = directory.path().join(CA_KEY);
@@ -63,6 +64,7 @@ impl Authority {
     }
 }
 
+/// For open and init, return the locked instance directory under `base` using the given walk policy.
 fn open_directory(
     base: &RuntimeBase,
     instance: &Instance,

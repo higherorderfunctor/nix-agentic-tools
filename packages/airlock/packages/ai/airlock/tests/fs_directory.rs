@@ -24,21 +24,6 @@ fn chmod(path: &Path, mode: u32) {
 }
 
 #[test]
-fn existing_private_walk_leaves_a_missing_child_absent() {
-    let Some(root) = trusted_root() else { return };
-    let parent = PrivateDirectory::open(root.path(), &["parent"], WalkPolicy::PRIVATE).unwrap();
-    let result = PrivateDirectory::open(
-        root.path(),
-        &["parent", "leaf"],
-        WalkPolicy::EXISTING_PRIVATE,
-    );
-    assert!(
-        matches!(result, Err(FsError::UnsafeDirectory {path, problem: DirectoryProblem::Missing}) if path == parent.path().join("leaf"))
-    );
-    assert_eq!(parent.path().read_dir().unwrap().count(), 0);
-}
-
-#[test]
 fn creates_private_children_below_the_canonical_base() {
     let Some(root) = trusted_root() else { return };
     let base = root.path().join("base");

@@ -1,4 +1,4 @@
-//! Exercise CA initialization through its library and CLI, from selecting a base to reusing a valid pair.
+//! Exercise CA initialization and read-only checks through the library and CLI.
 // cspell:words rustix
 #[path = "common/private_root.rs"]
 mod private_root;
@@ -6,10 +6,11 @@ mod private_root;
 mod process;
 
 use std::{
+    collections::BTreeMap,
     ffi::OsStr,
     fs::{self, File},
     os::unix::ffi::OsStrExt,
-    os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Output, Stdio},
     thread,
@@ -161,6 +162,31 @@ fn entries(directory: &Path) -> usize {
     fs::read_dir(directory).expect("read CA directory").count()
 }
 
+#[track_caller]
+fn without_changing_pair<T>(directory: &Path, operation: impl FnOnce() -> T) -> T {
+    let snapshot = || {
+        fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                let metadata = path.symlink_metadata().unwrap();
+                (
+                    entry.file_name(),
+                    (fs::read(path).unwrap(), metadata.mode(), metadata.ino()),
+                )
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = snapshot();
+    let result = operation();
+    assert!(
+        snapshot() == before,
+        "check changed the CA directory entries or files"
+    );
+    result
+}
+
 #[test]
 fn init_generates_a_valid_private_pair_and_does_not_rotate_it() {
     let Some(root) = trusted_root() else { return };
@@ -236,13 +262,16 @@ fn ca_commands_report_only_the_explicit_instances_certificate_path() {
         .or_else(|_| create(OsStr::new("base")))
         .unwrap();
     let directory = runtime.join("airlock/work_2-b");
-    for action in ["init", "check"] {
-        let output = in_runtime(&runtime)
+    let run = |action| {
+        in_runtime(&runtime)
             .args(["ca", action, "--instance", "work_2-b"])
             .output()
-            .unwrap();
-        assert_reports_certificate(&output, &directory.join("ca.pem"));
-    }
+            .unwrap()
+    };
+    let certificate = directory.join("ca.pem");
+    assert_reports_certificate(&run("init"), &certificate);
+    let output = without_changing_pair(&directory, || run("check"));
+    assert_reports_certificate(&output, &certificate);
     assert_eq!(mode(&directory.join("ca.key")), 0o600);
 }
 
@@ -686,16 +715,22 @@ fn check_refuses_missing_or_partial_material_without_repair() {
         .unwrap();
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
-    assert!(matches!(
-        check(),
-        Err(CaError::Fs(FsError::UnsafeDirectory {
-            problem: DirectoryProblem::Missing,
-            ..
-        }))
-    ));
-    assert_eq!(root.path().read_dir().unwrap().count(), 0);
-
-    material.create_directory();
+    let parent = material.directory.parent().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "directory {} is missing and may not be created",
+            parent.display()
+        )),
+        "{stderr}"
+    );
+    for missing in [parent, &material.directory] {
+        assert!(
+            matches!(check(), Err(CaError::Fs(FsError::UnsafeDirectory { path, problem: DirectoryProblem::Missing })) if path == missing)
+        );
+        assert_eq!(entries(missing.parent().unwrap()), 0);
+        fs::DirBuilder::new().mode(0o700).create(missing).unwrap();
+    }
     assert!(
         matches!(check(), Err(CaError::MissingCertificate {path}) if path == material.certificate)
     );
@@ -725,7 +760,7 @@ fn check_retains_the_validated_pair_and_refuses_exposed_or_invalid_material() {
     let path = material.init().unwrap();
     let instance = "default".parse().unwrap();
     let check = || Authority::open(&material.base, &instance);
-    let authority = check().unwrap();
+    let authority = without_changing_pair(&material.directory, check).unwrap();
     let (certificate, key) = material.pair();
     assert_eq!(authority.certificate_path(), path);
     assert_eq!(
@@ -746,6 +781,6 @@ fn check_retains_the_validated_pair_and_refuses_exposed_or_invalid_material() {
 
     set_mode(&material.key, 0o600);
     fs::write(&path, b"invalid").unwrap();
-    assert!(matches!(check(), Err(CaError::InvalidPem {path: refused, ..}) if refused == path));
-    assert_eq!(fs::read(path).unwrap(), b"invalid");
+    let result = without_changing_pair(&material.directory, check);
+    assert!(matches!(result, Err(CaError::InvalidPem {path: refused, ..}) if refused == path));
 }

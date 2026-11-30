@@ -1,4 +1,4 @@
-//! Turn the CLI instance name and environment into the path CA init uses.
+//! Turn the CLI instance name and environment into the path to its CA directory.
 
 use std::{
     env,
@@ -8,7 +8,7 @@ use std::{
 
 use super::CaError;
 
-/// The validated path component CA init uses to identify an instance.
+/// The validated path component that identifies a CA instance.
 #[derive(Clone)]
 pub struct Instance(String);
 
