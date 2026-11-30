@@ -307,17 +307,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1795812078,
-        "narHash": "sha256-MYJbLVcpDtUKnMbtSGM8kS5Pao7X5H914NGZyjK9nk4=",
+        "lastModified": 1795987137,
+        "narHash": "sha256-+hloVKPBhNnYvtFdsQHO90YGICBEw+n3X6478r1V9Ek=",
         "owner": "purpleclay",
         "repo": "go-overlay",
-        "rev": "c91103ec130b3f310d0dbb11876146b298368b1b",
+        "rev": "27cb6cade3ddc032820b891b32b370bb64119ac3",
         "type": "github"
       },
       "original": {
         "owner": "purpleclay",
         "repo": "go-overlay",
-        "rev": "c91103ec130b3f310d0dbb11876146b298368b1b",
+        "rev": "27cb6cade3ddc032820b891b32b370bb64119ac3",
         "type": "github"
       }
     },
