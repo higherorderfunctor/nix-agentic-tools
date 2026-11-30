@@ -1,6 +1,5 @@
 // cspell:words RGRP RUSR rustix RWXG RWXO WUSR Zeroizing
-//! For `ca::init`, generate and publish a new pair or check the two files
-//! already on disk before they can be used.
+//! Generate and publish a new pair, or validate an existing pair for reuse.
 
 use std::path::Path;
 
@@ -12,7 +11,7 @@ use time::{Duration, OffsetDateTime};
 use x509_parser::{certificate::X509Certificate, parse_x509_certificate};
 use zeroize::Zeroizing;
 
-use super::{CA_CERTIFICATE, CA_KEY, CaError, PemLabel};
+use super::{Authority, CA_CERTIFICATE, CA_KEY, CaError, PemLabel};
 use crate::fs::{ExistingFile, PrivateDirectory};
 
 const CA_NAME: &str = "airlock local CA";
@@ -59,14 +58,13 @@ fn generate(directory: &Path) -> Result<(String, Zeroizing<String>), CaError> {
     Ok((certificate.pem(), Zeroizing::new(key.serialize_pem())))
 }
 
-/// Let init reuse a pair only if the key is private and the certificate is a
-/// currently valid CA signed by that key. Paths identify rejected files.
+/// Retain the signing key and certificate only after checking the opened pair.
 pub(super) fn validate(
     certificate_path: &Path,
     certificate: &ExistingFile,
     key_path: &Path,
     key: &ExistingFile,
-) -> Result<(), CaError> {
+) -> Result<Authority, CaError> {
     check_key_permissions(key_path, key.mode)?;
     let key_der = Zeroizing::new(read_pem_block(key_path, &key.bytes, PemLabel::PrivateKey)?);
     let key = parse_private_key(key_path, &key_der)?;
@@ -78,7 +76,12 @@ pub(super) fn validate(
     check_certificate_signing_usage(certificate_path, &certificate)?;
     check_current_validity(certificate_path, &certificate)?;
     check_key_matches(certificate_path, &certificate, key_path, &key)?;
-    check_self_signature(certificate_path, &certificate)
+    check_self_signature(certificate_path, &certificate)?;
+    Ok(Authority {
+        certificate_path: certificate_path.to_owned(),
+        certificate_der,
+        key,
+    })
 }
 
 /// Reject even read-only group or other access to the private key.

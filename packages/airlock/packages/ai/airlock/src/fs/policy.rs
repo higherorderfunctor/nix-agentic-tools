@@ -44,6 +44,15 @@ pub struct WalkPolicy {
 }
 
 impl WalkPolicy {
+    /// Require every private child to exist; never create missing directories.
+    pub const EXISTING_PRIVATE: Self = Self {
+        owned: DirPolicy {
+            create: None,
+            ..PRIVATE
+        },
+        ..Self::PRIVATE
+    };
+
     pub const PRIVATE: Self = Self {
         ancestors: SHARED_PARENT,
         owned: PRIVATE,

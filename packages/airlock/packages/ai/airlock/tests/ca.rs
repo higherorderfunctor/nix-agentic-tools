@@ -17,14 +17,14 @@ use std::{
 };
 
 use airlock::{
-    ca::{self, CaError, PemLabel, RuntimeBase},
-    fs::FsError,
+    ca::{self, Authority, CaError, PemLabel, RuntimeBase},
+    fs::{DirectoryProblem, FsError},
 };
 use private_root::trusted_root;
 use process::{command, in_runtime};
 use rcgen::{
     BasicConstraints, CertificateParams, CustomExtension, DistinguishedName, DnType,
-    ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
+    ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose, PublicKeyData,
 };
 use rustix::fs::Mode;
 use tempfile::TempDir;
@@ -221,7 +221,7 @@ fn assert_reports_certificate(output: &Output, path: &Path) {
 }
 
 #[test]
-fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
+fn ca_commands_report_only_the_explicit_instances_certificate_path() {
     let Some(root) = trusted_root() else { return };
     // A non-UTF-8 base checks the raw-bytes output; filesystems that refuse
     // such names (as macOS does) still check exact output with a plain name.
@@ -236,12 +236,13 @@ fn ca_init_cli_reports_only_the_explicit_instances_certificate_path() {
         .or_else(|_| create(OsStr::new("base")))
         .unwrap();
     let directory = runtime.join("airlock/work_2-b");
-    let output = in_runtime(&runtime)
-        .args(["ca", "init", "--instance", "work_2-b"])
-        .output()
-        .expect("run Airlock CA init");
-
-    assert_reports_certificate(&output, &directory.join("ca.pem"));
+    for action in ["init", "check"] {
+        let output = in_runtime(&runtime)
+            .args(["ca", action, "--instance", "work_2-b"])
+            .output()
+            .unwrap();
+        assert_reports_certificate(&output, &directory.join("ca.pem"));
+    }
     assert_eq!(mode(&directory.join("ca.key")), 0o600);
 }
 
@@ -671,4 +672,80 @@ fn an_empty_airlock_home_does_not_override_xdg_runtime_dir() {
         .output()
         .expect("run Airlock CA init");
     assert_reports_certificate(&output, &material.certificate);
+}
+
+#[test]
+fn check_refuses_missing_or_partial_material_without_repair() {
+    let Some(root) = trusted_root() else { return };
+    let material = Material::new(&root);
+    let instance = "default".parse().unwrap();
+    let check = || Authority::open(&material.base, &instance);
+    let output = in_runtime(root.path())
+        .args(["ca", "check"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(matches!(
+        check(),
+        Err(CaError::Fs(FsError::UnsafeDirectory {
+            problem: DirectoryProblem::Missing,
+            ..
+        }))
+    ));
+    assert_eq!(root.path().read_dir().unwrap().count(), 0);
+
+    material.create_directory();
+    assert!(
+        matches!(check(), Err(CaError::MissingCertificate {path}) if path == material.certificate)
+    );
+    assert_eq!(material.directory.read_dir().unwrap().count(), 0);
+    for lone in [&material.key, &material.certificate] {
+        fs::write(lone, b"original bytes").unwrap();
+        let result = check();
+        if lone == &material.key {
+            assert!(
+                matches!(result, Err(CaError::MissingCertificate {path}) if path == material.certificate)
+            );
+        } else {
+            assert!(
+                matches!(result, Err(CaError::MissingKey {key_path, ..}) if key_path == material.key)
+            );
+        }
+        assert_eq!(material.directory.read_dir().unwrap().count(), 1);
+        assert_eq!(fs::read(lone).unwrap(), b"original bytes");
+        fs::remove_file(lone).unwrap();
+    }
+}
+
+#[test]
+fn check_retains_the_validated_pair_and_refuses_exposed_or_invalid_material() {
+    let Some(root) = trusted_root() else { return };
+    let material = Material::new(&root);
+    let path = material.init().unwrap();
+    let instance = "default".parse().unwrap();
+    let check = || Authority::open(&material.base, &instance);
+    let authority = check().unwrap();
+    let (certificate, key) = material.pair();
+    assert_eq!(authority.certificate_path(), path);
+    assert_eq!(
+        authority.certificate_der(),
+        pem::parse(&certificate).unwrap().contents()
+    );
+    let (_, parsed) = x509_parser::parse_x509_certificate(authority.certificate_der()).unwrap();
+    assert_eq!(
+        authority.signing_key().subject_public_key_info(),
+        parsed.public_key().raw
+    );
+
+    set_mode(&material.key, 0o640);
+    assert!(matches!(check(), Err(CaError::ExposedKey {path, ..}) if path == material.key));
+    assert_eq!(material.directory.read_dir().unwrap().count(), 2);
+    assert_eq!(mode(&material.key), 0o640);
+    assert_eq!(material.pair(), (certificate, key));
+
+    set_mode(&material.key, 0o600);
+    fs::write(&path, b"invalid").unwrap();
+    assert!(matches!(check(), Err(CaError::InvalidPem {path: refused, ..}) if refused == path));
+    assert_eq!(fs::read(path).unwrap(), b"invalid");
 }
