@@ -1,8 +1,8 @@
 # Kimchi factory (mkKimchi)
 
-> **Last verified:** 2026-11-27 — Kimchi 1.42.3 reads saved model effort from
-> user config. The extractor counts the inline property read and the factory
-> leaves the preference under Kimchi's ownership.
+> **Last verified:** 2026-11-30 — Kimchi 1.43.1 reads saved model thinking
+> levels from user config. The extractor counts the inline property read and the
+> factory leaves the preference under Kimchi's ownership.
 >
 > **Settled — do not relitigate.** Walking `main()`'s body in place was tried on
 > PR #2747 and rejected: two review rounds found false fixed-variable facts from
@@ -138,9 +138,9 @@ of the harness file are outside that census. For example,
 `src/extensions/telemetry/config-snapshot.ts` reads harness settings for launch
 telemetry, so a key upstream adds there meets the closed submodule as an unknown
 option with no drift signal. The `modelEffortDefaults` read in
-`src/config.ts:1106-1119` remains visible in the sidecar. Its annotation leaves
-the saved per-mode and per-model effort choices to Kimchi's ACP writer
-(`src/modes/acp/server.ts:1196`). The config.json shapes of `teleport`,
+`src/config.ts:1106-1121` remains visible in the sidecar. Its annotation leaves
+the saved thinking level for each model to Kimchi's ACP writer
+(`src/modes/acp/server.ts:1246`). The config.json shapes of `teleport`,
 `gitTokens` and the `surveys` record have no declared type, so they are written
 by hand and pinned both ways to their readers' runtime guards
 (`readTeleportCompactHintEnabled`, `readGitToken`, `readSurveyConfig`): every
@@ -374,7 +374,7 @@ logout changes nothing the next launch reads. Locked by
 `module-kimchi-git-tokens` and `ai-module-kimchi-settings`.
 
 Devenv's project copy is 0400 because Kimchi warns when a group or other user
-can read `config.json` (`src/config.ts:599-610,758-761`). Its `skillPaths`
+can read `config.json` (`src/config.ts:601-613,761-764`). Its `skillPaths`
 default stays unset so the project inherits the user list.
 
 `ai.kimchi.permissions` mirrors Kimchi's `.strict()` zod schema key for key
@@ -457,7 +457,7 @@ declared by `ai.kimchi.projectTrust` under Home Manager, saved by Kimchi's trust
 prompt without it. Headless and ACP sessions honor that decision or the
 user-global `defaultProjectTrust`. `--approve` is a run-scoped override for CLI
 and TUI only: ACP resolves trust again for each session without it
-(`src/modes/acp/server.ts:4376-4389`), so an unattended ACP client needs the
+(`src/modes/acp/server.ts:4700-4713`), so an unattended ACP client needs the
 persisted decision or `defaultProjectTrust`. Root `AGENTS.md` is the upstream
 exception: Kimchi's context loader walks ancestors directly without consulting
 the project-scope gate.
@@ -529,7 +529,7 @@ Kimchi loads installed package agents, then `<agentDir>/agents/*.md`, then a
 trusted project's `.kimchi/agents/*.md`. It identifies agents by filename
 (`src/extensions/agents/personas/custom-agents.ts:34-48,81-93`). In `/agents`,
 Edit, Disable and Enable can write those files in place, and Create and Eject
-add new ones (`src/extensions/agents/index.ts:3157-3287,3482-3483`). Each agent
+add new ones (`src/extensions/agents/index.ts:3213-3343,3538-3539`). Each agent
 stages `method = "ro"`, forwarded at `mkDefault`, and takes the engine's
 read-only mode: one real file per agent in a real directory. Ungated
 `migrationConfig` declares its directory ledger in `ai.kimchi.legacyLedgers`,
@@ -570,9 +570,9 @@ would write the path itself as the agent's text. Locked by
 ## Hooks: project `hooks.json` only
 
 The CLI registers Bash, Claude Code, plugin package and Kimchi hook adapters
-(`src/cli.ts:996,1025,1030-1031`). The Kimchi hook adapter serves `ai.hooks`: it
-reads `.kimchi/hooks.json` and `hooks.local.json` in the Claude shape, timeouts
-in seconds, from a trusted project only, and never writes them
+(`src/cli.ts:1018,1047,1052-1053`). The Kimchi hook adapter serves `ai.hooks`:
+it reads `.kimchi/hooks.json` and `hooks.local.json` in the Claude shape,
+timeouts in seconds, from a trusted project only, and never writes them
 (`src/extensions/kimchi-hooks/definition.ts:31-36`). So devenv writes the shared
 groups followed by `ai.kimchi.hooks` (typed over Kimchi's own 20 events) into
 `.kimchi/hooks.json`, rendered by `lib/ai/hooks.nix`'s `render`, the same one

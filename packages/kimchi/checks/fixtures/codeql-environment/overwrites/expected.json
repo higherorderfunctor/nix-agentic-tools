@@ -22,6 +22,11 @@
       "readBy": ["kimchi"],
       "type": "string"
     },
+    "IMPORTED_EARLY": {
+      "consumerOverridable": true,
+      "readBy": ["kimchi"],
+      "type": "string"
+    },
     "IN_ARRAY": {
       "consumerOverridable": true,
       "readBy": ["kimchi"],

@@ -12,7 +12,7 @@
       "excluded": "secrets; set `ai.kimchi.gitTokens`, which Home Manager reads from files at activation instead of writing them into the Nix store"
     },
     "modelEffortDefaults": {
-      "ignored": "Kimchi persists ACP model effort choices by app mode and model in the user config"
+      "ignored": "Kimchi persists ACP thinking levels by model in the user config"
     }
   },
   "environment": {
@@ -87,7 +87,7 @@
     },
     "KIMCHI_CLIPBOARD_FORCE": { "controls": "clipboard backend override" },
     "KIMCHI_CODING_AGENT_DIR": {
-      "controls": "Kimchi harness configuration directory (pi's ENV_AGENT_DIR, named from Kimchi's piConfig.name)"
+      "controls": "harness directory. The caller's value selects auth.json for the stored-credential fallback in --ssh-proxy mode. Normal startup sets the directory itself"
     },
     "KIMCHI_CODING_AGENT_SESSION_DIR": {
       "controls": "pi session storage directory (pi's ENV_SESSION_DIR, named from Kimchi's piConfig.name)"

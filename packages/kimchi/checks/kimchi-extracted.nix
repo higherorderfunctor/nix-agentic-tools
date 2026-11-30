@@ -97,11 +97,11 @@
             "$inline_config" 'readConfigObject(configPath).modelEffortDefaults'
           inline_mutant config-inline-delete src/config.ts \
             "$inline_config" 'delete readConfigObject(configPath)?.modelEffortDefaults'
-          inline_call="return parseModelEffortDefaults($inline_config)"
+          inline_call="return parseModelThinkingLevelDefaults($inline_config)"
           inline_mutant config-inline-shadow src/config.ts \
             "$inline_call" $'function readConfigObject(_path: string) { return {} }\n\t'"$inline_call"
           inline_mutant config-inline-detached src/config.ts \
-            "$inline_call" "const saved = $inline_config;"$'\n\t'"return parseModelEffortDefaults(saved)"
+            "$inline_call" "const saved = $inline_config;"$'\n\t'"return parseModelThinkingLevelDefaults(saved)"
           inline_mutant config-inline-callee src/config.ts \
             "$inline_config" "$inline_config()"
           mutant "$kimchi" config-inline-unattributable src/config.ts \

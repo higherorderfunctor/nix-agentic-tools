@@ -95,7 +95,7 @@ diff --git i/src/modes/acp/server.ts w/src/modes/acp/server.ts
 index 0a8ad85..7363176 100644
 --- i/src/modes/acp/server.ts
 +++ w/src/modes/acp/server.ts
-@@ -159,7 +159,7 @@ import {
+@@ -165,7 +165,7 @@ import {
  import { prWatchCommandArgs, runPRWatchCommand } from "../../extensions/pr-watch/command.js"
  import { getPRWatcher } from "../../extensions/pr-watch/index.js"
  import { formatPRWatchStatus } from "../../extensions/pr-watch/presentation.js"
@@ -103,16 +103,16 @@ index 0a8ad85..7363176 100644
 +import { isPRWatchResourceEnabled, setPRMonitoringPermitted } from "../../extensions/pr-watch/session-policy.js"
  import { isRefusal, refusalText } from "../../extensions/refused-turns.js"
  import { cancelActiveReview } from "../../extensions/review-command/active-runs.js"
- import { modelSupportsImages } from "../../extensions/vision-support.js"
-@@ -697,7 +697,7 @@ export class KimchiAcpAgent {
+ import { setSessionMessagesPermitted } from "../../extensions/session-messages/session-policy.js"
+@@ -732,7 +732,7 @@ export class KimchiAcpAgent {
  					// clients feature-detect the gate; emission is opt-in gated.
  					[BACKGROUND_RUNS_CAPABILITY]: true,
  					[MCP_OAUTH_TURN_CAPABILITY]: true,
 -					[PR_MONITORING_CAPABILITY]: true,
 +					[PR_MONITORING_CAPABILITY]: isPRWatchResourceEnabled(),
- 					[MODEL_EFFORT_CAPABILITY]: MODEL_EFFORT_VERSION,
+ 					[SESSION_MESSAGES_CAPABILITY]: true,
+ 					[MODEL_THINKING_CAPABILITY]: MODEL_THINKING_VERSION,
  					// Cast AI SSO login via the stepwise `_kimchi.dev/sso_*` ext
- 					// methods. Clients gate their SSO UI on this flag.
 @@ -1617,7 +1617,7 @@ export class KimchiAcpAgent {
  			return { stopReason: "end_turn" }
  		}
@@ -122,15 +122,15 @@ index 0a8ad85..7363176 100644
  				? prWatchCommandArgs(text)
  				: undefined
  		if (prWatchArgs !== undefined) {
-@@ -3498,7 +3498,7 @@ export class KimchiAcpAgent {
+@@ -3783,7 +3783,7 @@ export class KimchiAcpAgent {
  					sessionUpdate: "available_commands_update",
  					availableCommands: composeAvailableCommands(
  						record.skillCommands,
 -						getClientOptedIntoPRMonitoring(this.clientCapabilities),
 +						isPRWatchResourceEnabled() && getClientOptedIntoPRMonitoring(this.clientCapabilities),
+ 						getClientOptedIntoSessionMessages(this.clientCapabilities),
  					),
  				},
- 			})
 diff --git i/src/resources/definitions.ts w/src/resources/definitions.ts
 index 8e4b08b..cac118c 100644
 --- i/src/resources/definitions.ts

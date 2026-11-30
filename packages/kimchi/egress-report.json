@@ -51,7 +51,9 @@
       "resources",
       "review",
       "seed-remote-completion",
+      "seed-remote-running",
       "session-costs",
+      "session-messages",
       "ssh-config",
       "stats",
       "status",
@@ -221,7 +223,7 @@
         "src/extensions/billing/status.ts:189",
         "src/extensions/billing/status.ts:225",
         "src/extensions/memory/backend.ts:130",
-        "src/models.ts:254",
+        "src/models.ts:256",
         "src/utils/http.ts:90"
       ],
       "consumerOverridable": true,
@@ -311,8 +313,8 @@
   ],
   "header": {
     "facts": {
-      "kimchiSourceHash": "sha256-ZDGjDZ4AHEqkPI4otGHbulDhsW0pKPg24XmD0fBM2As=",
-      "kimchiVersion": "1.42.4",
+      "kimchiSourceHash": "sha256-z8KYEsi1klFY/7QLsgQtnsAyp6RvwcwNUb1Gllcvlgc=",
+      "kimchiVersion": "1.43.1",
       "piVersion": "1.3.0"
     },
     "provenance": {
@@ -330,8 +332,8 @@
       "urlPathLiterals": "scan.mjs: TypeScript AST over Kimchi's tree, regex over pi's dist and Go"
     },
     "scan": {
-      "kimchiSourceHash": "sha256-ZDGjDZ4AHEqkPI4otGHbulDhsW0pKPg24XmD0fBM2As=",
-      "kimchiVersion": "1.42.4",
+      "kimchiSourceHash": "sha256-z8KYEsi1klFY/7QLsgQtnsAyp6RvwcwNUb1Gllcvlgc=",
+      "kimchiVersion": "1.43.1",
       "piVersion": "1.3.0",
       "scannerVersion": "2.0.0"
     }
@@ -929,7 +931,7 @@
         "src/extensions/billing/status.ts:189",
         "src/extensions/billing/status.ts:225",
         "src/extensions/memory/backend.ts:130",
-        "src/models.ts:254",
+        "src/models.ts:256",
         "src/utils/http.ts:90"
       ],
       "files": ["src/regions.ts"],
@@ -940,7 +942,7 @@
         "src/extensions/billing/status.ts:189",
         "src/extensions/billing/status.ts:225",
         "src/extensions/memory/backend.ts:130",
-        "src/models.ts:254",
+        "src/models.ts:256",
         "src/utils/http.ts:90"
       ],
       "files": ["src/auth/oauth-legacy-test-utils.ts", "src/regions.ts"],
@@ -3506,7 +3508,7 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:946",
+          "origin": "src/config.ts:949",
           "value": "KIMCHI_BASE_URL"
         },
         {
@@ -3533,7 +3535,7 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:946",
+          "origin": "src/config.ts:949",
           "value": "KIMCHI_BASE_URL"
         },
         {
@@ -3575,7 +3577,7 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:946",
+          "origin": "src/config.ts:949",
           "value": "KIMCHI_BASE_URL"
         },
         {
@@ -3677,7 +3679,7 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:1029",
+          "origin": "src/config.ts:1033",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
@@ -3719,7 +3721,7 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:1029",
+          "origin": "src/config.ts:1033",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
@@ -3848,7 +3850,7 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:1029",
+          "origin": "src/config.ts:1033",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
@@ -3914,13 +3916,13 @@
       "bundledModule": null,
       "file": "src/models.ts",
       "library": "fetch",
-      "line": 254,
+      "line": 256,
       "readBy": "kimchi",
       "targets": [
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:946",
+          "origin": "src/config.ts:949",
           "value": "KIMCHI_BASE_URL"
         },
         {
@@ -4001,31 +4003,31 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:1029",
+          "origin": "src/config.ts:1033",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/agents/index.ts:1320",
+          "origin": "src/extensions/agents/index.ts:1346",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/agents/manager/agent-manager.ts:1336",
+          "origin": "src/extensions/agents/manager/agent-manager.ts:1337",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/agents/manager/agent-manager.ts:1350",
+          "origin": "src/extensions/agents/manager/agent-manager.ts:1352",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/agents/manager/agent-manager.ts:620",
+          "origin": "src/extensions/agents/manager/agent-manager.ts:621",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
@@ -4055,37 +4057,37 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/remote-run/post-completion.ts:346",
+          "origin": "src/extensions/remote-run/post-completion.ts:347",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/remote-run/post-completion.ts:513",
+          "origin": "src/extensions/remote-run/post-completion.ts:514",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/remote-run/post-completion.ts:541",
+          "origin": "src/extensions/remote-run/post-completion.ts:542",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/remote-run/post-completion.ts:799",
+          "origin": "src/extensions/remote-run/post-completion.ts:800",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/remote-run/post-completion.ts:988",
+          "origin": "src/extensions/remote-run/post-completion.ts:989",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/extensions/remote-run/sandbox-git.ts:118",
+          "origin": "src/extensions/remote-run/sandbox-git.ts:113",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
@@ -4172,13 +4174,13 @@
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:946",
+          "origin": "src/config.ts:949",
           "value": "KIMCHI_BASE_URL"
         },
         {
           "host": null,
           "kind": "env",
-          "origin": "src/config.ts:1029",
+          "origin": "src/config.ts:1033",
           "value": "KIMCHI_REMOTE_ENDPOINT"
         },
         {
@@ -5673,7 +5675,7 @@
       "file": "src/models.ts",
       "guards": [],
       "library": "fetch",
-      "line": 254,
+      "line": 256,
       "readBy": "kimchi",
       "status": "no modeled local guard"
     },
@@ -6178,7 +6180,10 @@
       "value": "/ai-optimizer/v1beta/workspace-tokens:exchange"
     },
     {
-      "files": ["kimchi/tools/proxy-helper/pkg/cast/cast.go"],
+      "files": [
+        "kimchi/tests/e2e/tui/support/fake-openai-server.ts",
+        "kimchi/tools/proxy-helper/pkg/cast/cast.go"
+      ],
       "value": "/ai-optimizer/v1beta/workspace-tokens:verifyKey"
     },
     {

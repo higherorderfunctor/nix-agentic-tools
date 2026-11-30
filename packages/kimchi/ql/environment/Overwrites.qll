@@ -93,11 +93,109 @@ Variable parameterVariable(Function callee, int index) {
   )
 }
 
+/** A bare call with one known synchronous function declaration as its target. */
+FunctionDeclStmt synchronousCallee(CallExpr call) {
+  call.getCallee() instanceof VarAccess and
+  exists(DataFlow::InvokeNode invoke |
+    invoke.asExpr() = call and
+    result = invoke.getACallee() and
+    not exists(Function other | other = invoke.getACallee() and other != result)
+  ) and
+  not result.isAsync() and
+  not result.isGenerator()
+}
+
+/** Another call or construction in the same helper takes the live environment and could change it; source order need not be execution order. */
+predicate hasCompetingEnvCall(Expr site) {
+  exists(InvokeExpr other |
+    other != site and other.getEnclosingFunction() = site.getEnclosingFunction() and
+    envReadSource().flowsTo(DataFlow::valueNode(other.getAnArgument()))
+  )
+}
+
+/** A test selecting the branch containing `site`, or whose outcome is still known there after an early return. */
+private Expr controllingTest(Expr site) {
+  exists(ConditionGuardNode guard |
+    guard.dominates(site.getBasicBlock()) and result = guard.getTest()
+  )
+  or
+  // The CFG can split compound tests into individual guards, and emits none for switch cases.
+  exists(AstNode branch | branch = site.getParent*() |
+    exists(IfStmt choice | branch = choice.getAControlledStmt() and result = choice.getCondition())
+    or
+    exists(ConditionalExpr choice | branch = choice.getABranch() and result = choice.getCondition())
+    or
+    exists(LogicalBinaryExpr choice |
+      branch = choice.getRightOperand() and result = choice.getLeftOperand()
+    )
+    or
+    exists(SwitchStmt choice, Case arm, int i |
+      branch = arm.getABodyStmt() and arm = choice.getCase(i) and
+      (
+        result = choice.getExpr()
+        or
+        exists(int j | result = choice.getCase(j).getExpr() and (j <= i or arm.isDefault()))
+      )
+    )
+  )
+  or
+  // A compound early-return test need not leave a single known guard outcome at the join.
+  exists(IfStmt choice, ReachableBasicBlock target |
+    target = site.getBasicBlock() and not site.getParent*() = choice and
+    choice.getBasicBlock().(ReachableBasicBlock).strictlyDominates(target) and
+    exists(Stmt arm | arm = choice.getAControlledStmt() |
+      not target = arm.getBasicBlock().getASuccessor*()
+    ) and
+    result = choice.getCondition()
+  )
+}
+
+/** A handoff or read that depends on a test of one of its own helper's parameters. */
+private predicate parameterControls(Expr site) {
+  exists(Function helper, VarAccess use |
+    helper = site.getEnclosingFunction() and helper = use.getEnclosingFunction() and
+    use.(VarUse).getVariable() = helper.getAParameter().getAVariable() and
+    use.getParent*() = controllingTest(site)
+  )
+}
+
+/** Follow synchronous launch calls for diagnostics; require independent handoffs for read witnesses. */
+predicate launchCall(Stmt statement, CallExpr call, boolean forReadWitness) {
+  exists(synchronousCallee(call)) and
+  (
+    forReadWitness = false
+    or
+    forReadWitness = true and
+    not parameterControls(call) and
+    not hasCompetingEnvCall(call)
+  ) and
+  (
+    call.getParent*() = statement and not exists(call.getEnclosingFunction())
+    or
+    exists(CallExpr parentCall |
+      launchCall(statement, parentCall, forReadWitness) and
+      call.getEnclosingFunction() = synchronousCallee(parentCall)
+    )
+  )
+}
+
+/** The live environment passed directly to a synchronous helper during launch. */
+predicate launchEnvArgument(Stmt statement, Expr arg, boolean forReadWitness) {
+  exists(CallExpr call |
+    launchCall(statement, call, forReadWitness) and
+    exists(call.getEnclosingFunction()) and
+    arg = call.getAnArgument() and
+    arg = envObject().asExpr()
+  )
+}
+
 /** A declared function receiving the environment, directly from entry or through a known helper. */
 predicate handedTo(Expr arg, Function callee, int index) {
   exists(DataFlow::InvokeNode call |
     (
       arg = envObject().asExpr() and arg.getFile() = entry().getFile()
+      or
+      launchEnvArgument(scanned(_), arg, false)
       or
       exists(Function parent, int parameter |
         handedTo(_, parent, parameter) and
@@ -147,6 +245,19 @@ string statementRead(Stmt s) {
   exists(Expr arg, Function callee, int index |
     arg.getParent*() = s and handedTo(arg, callee, index) and result = parameterRead(callee, index)
   )
+  or
+  exists(Expr arg, CallExpr call, FunctionDeclStmt callee, int index, DataFlow::PropRead read |
+    launchEnvArgument(s, arg, true) and
+    arg = call.getArgument(index) and
+    callee = synchronousCallee(call) and
+    read.getBase().asExpr().(VarAccess).getVariable() =
+      callee.getParameter(index).(SimpleParameter).getVariable() and
+    read.asExpr().getEnclosingFunction() = callee and
+    not parameterControls(read.asExpr()) and
+    not hasCompetingEnvCall(read.asExpr()) and
+    listedRead(read, result) and
+    not launchWriteCanPrecede(s, result)
+  )
 }
 
 /** Names read before the scan starts: in the function declarations of entry.ts. */
@@ -168,6 +279,43 @@ Module staticImport(Module from_) {
   or
   exists(ReExportDeclaration d |
     d.getTopLevel() = from_ and not d.isTypeOnly() and result = d.getReExportedModule()
+  )
+}
+
+/** A write-like operation on a tracked property or the process environment itself. */
+AstNode liveEnvWrite(string name) {
+  listedRead(_, name) and
+  exists(DataFlow::Node base, string key |
+    (
+      exists(DataFlow::PropWrite write |
+        result = write.getAstNode() and
+        base = write.getBase() and
+        (key = write.getPropertyName() or not exists(write.getPropertyName()) and key = "<computed>")
+      )
+      or
+      exists(PropAccess target |
+        (target = result.(DeleteExpr).getOperand() or target = result.(UpdateExpr).getOperand()) and
+        base = DataFlow::valueNode(target.getBase()) and
+        (key = memberName(target) or not exists(memberName(target)) and key = "<computed>")
+      )
+    ) and
+    (
+      envReadSource().flowsTo(base) and (key = name or key = "<computed>")
+      or
+      NodeJSLib::process().flowsTo(base) and (key = "env" or key = "<computed>")
+    )
+  )
+}
+
+/** A possible earlier write defeats the imported read as evidence of caller input. */
+predicate launchWriteCanPrecede(Stmt statement, string name) {
+  exists(AstNode site | site = liveEnvWrite(name) |
+    (
+      site.getFile() != entry().getFile() and
+      site.getFile() = staticImport+(entry()).getFile()
+      or
+      exists(int i, int j | scanned(i) = statement and j <= i and site.getParent*() = scanned(j))
+    )
   )
 }
 
