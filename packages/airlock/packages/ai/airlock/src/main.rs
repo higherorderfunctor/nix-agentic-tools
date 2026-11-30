@@ -40,11 +40,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             };
             Ok(server::run(listen)?)
         }
-        Command::Ca {
-            command: CaCommand::Init { instance },
-        } => {
+        Command::Ca { command } => {
             let base = ca::RuntimeBase::from_environment()?;
-            let path = ca::init(&base, &instance)?;
+            let path = match command {
+                CaCommand::Check(args) => ca::Authority::open(&base, &args.instance)?
+                    .certificate_path()
+                    .to_owned(),
+                CaCommand::Init(args) => ca::init(&base, &args.instance)?,
+            };
             let mut stdout = io::stdout().lock();
             stdout.write_all(path.as_os_str().as_bytes())?;
             stdout.write_all(b"\n")?;

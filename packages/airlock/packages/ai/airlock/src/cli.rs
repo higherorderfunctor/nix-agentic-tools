@@ -33,10 +33,15 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum CaCommand {
+    /// Check an existing CA without creating or repairing it and print its certificate path.
+    Check(CaArgs),
     /// Create or validate a private local CA and print its public certificate path.
-    Init {
-        /// The instance whose runtime directory holds the CA.
-        #[arg(long, value_name = "NAME", default_value = "default")]
-        instance: Instance,
-    },
+    Init(CaArgs),
+}
+
+#[derive(clap::Args)]
+pub struct CaArgs {
+    /// The instance whose runtime directory holds the CA.
+    #[arg(long, value_name = "NAME", default_value = "default")]
+    pub instance: Instance,
 }

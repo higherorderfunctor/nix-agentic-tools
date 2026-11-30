@@ -19,6 +19,8 @@ pub enum CaError {
     InvalidInstanceName,
     #[error("{path} does not exist: create it, or point AIRLOCK_HOME elsewhere")]
     MissingAirlockHome { path: PathBuf },
+    #[error("CA certificate {path} does not exist")]
+    MissingCertificate { path: PathBuf },
     #[error("{certificate_path} exists without {key_path}; remove it before creating a new CA")]
     MissingKey {
         certificate_path: PathBuf,

@@ -149,6 +149,9 @@ Init validates and reuses an existing pair. It refuses an invalid pair or a lone
 `ca.pem`. If init is interrupted after publishing a readable `ca.key` but before
 publishing the certificate, the next init replaces that key.
 
+`airlock ca check [--instance NAME]` validates the existing pair and prints the
+same certificate path. It never creates directories or repairs missing files.
+
 Airlock protects the key from other local users. The sandbox guards against
 processes running as the same user, including the LLM harness.
 
