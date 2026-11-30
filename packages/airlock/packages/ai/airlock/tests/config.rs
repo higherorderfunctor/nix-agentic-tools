@@ -1,6 +1,11 @@
+#[path = "common/private_root.rs"]
+mod private_root;
+#[path = "common/process.rs"]
+mod process;
+
 use std::fs;
 
-use airlock::config::{Config, ConfigError};
+use airlock::config::{Config, ConfigError, SelectionError};
 
 #[test]
 fn rejects_missing_file_or_non_object_config() {
@@ -15,6 +20,18 @@ fn rejects_missing_file_or_non_object_config() {
 fn rejects_invalid_object_fields_and_trailing_data() {
     let file = tempfile::NamedTempFile::new().unwrap();
     for (input, reason) in [
+        (
+            r#"{"listen":{"host":"127.0.0.1","port":0},"interception":null}"#,
+            "an interception object",
+        ),
+        (
+            r#"{"listen":{"host":"127.0.0.1","port":0},"interception":["/base",["a:443"],"main"]}"#,
+            "an interception object",
+        ),
+        (
+            r#"{"listen":{"host":"127.0.0.1","port":0},"extra":{}}"#,
+            "unknown field `extra`",
+        ),
         ("{}", "missing field `listen`"),
         (r#"{"listen":"127.0.0.1:80"}"#, "a listen object"),
         (r#"{"listen":["127.0.0.1",80]}"#, "a listen object"),
@@ -39,7 +56,7 @@ fn rejects_invalid_object_fields_and_trailing_data() {
         ),
         (
             r#"{"listen":{"host":"127.0.0.1","port":0},"interception":{}}"#,
-            "unknown field `interception`",
+            "missing field `base`",
         ),
         (
             r#"{"listen":{"host":"127.0.0.1","port":0}} trailing"#,
@@ -63,4 +80,62 @@ fn non_loopback_config_error_names_the_file() {
         panic!("expected non-loopback config error")
     };
     assert_eq!(path, file.path());
+}
+
+#[test]
+fn partial_ca_refuses_startup_before_bind_without_repair() {
+    let Some(root) = private_root::trusted_root() else {
+        return;
+    };
+    let base = airlock::ca::RuntimeBase::home(root.path().into()).unwrap();
+    let cert = airlock::ca::init(&base, &"selected".parse().unwrap()).unwrap();
+    let original = fs::read(&cert).unwrap();
+    let key = cert.with_file_name("ca.key");
+    fs::remove_file(&key).unwrap();
+    let path = root.path().join("config.json");
+    let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    fs::write(
+        &path,
+        serde_json::json!({"listen":{"host":"127.0.0.1","port":occupied.local_addr().unwrap().port()}, "interception": {
+            "base":root.path(), "instance":"selected", "destinations":["example.test:443"]
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    let output = process::command()
+        .args(["serve", "--config"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains(path.to_str().unwrap()), "{stderr}");
+    assert!(stderr.contains("ca.key"), "{stderr}");
+    assert_eq!(fs::read(cert).unwrap(), original);
+    assert!(!key.exists());
+}
+
+#[test]
+fn selection_rejects_bad_or_duplicate_names_before_opening_ca() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    for names in [
+        vec![],
+        vec!["example.test"],
+        vec!["127.0.0.1:443"],
+        vec!["127.0.0.1.:443"],
+        vec!["[::1]:443"],
+        vec!["*.example.test:443"],
+        vec!["example.test:0"],
+        vec!["example.test:443", "EXAMPLE.test.:443"],
+    ] {
+        fs::write(file.path(),serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception":{"base":"/missing", "instance":"main", "destinations":names}}).to_string()).unwrap();
+        assert!(
+            matches!(
+                Config::read(file.path()).unwrap().selection(file.path()),
+                Err(ConfigError::Interception {path, source: SelectionError::Empty | SelectionError::Destination(_) | SelectionError::Duplicate(_)}) if path == file.path()
+            ),
+            "{names:?}"
+        );
+    }
 }

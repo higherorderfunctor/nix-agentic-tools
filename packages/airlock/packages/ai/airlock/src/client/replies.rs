@@ -87,6 +87,7 @@ impl Reply {
                 },
             },
             Self::PrepareFailed(error) => match error {
+                PrepareError::Selected => (StatusCode::FORBIDDEN, "selected tunnel unavailable\n"),
                 PrepareError::InvalidTarget(_) => {
                     (StatusCode::BAD_REQUEST, "malformed CONNECT target\n")
                 }

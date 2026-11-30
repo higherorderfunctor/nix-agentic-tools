@@ -5,6 +5,7 @@
 use std::io;
 
 use crate::{
+    config::Selection,
     http::authority::{ConnectTarget, TargetError},
     upstream::{CONNECT_TIMEOUT, UpstreamError, connect_upstream},
 };
@@ -19,6 +20,8 @@ use tokio::{
 /// Why a driver cannot accept CONNECT; only the reply layer chooses the public message.
 #[derive(Debug, Error)]
 pub(crate) enum PrepareError {
+    #[error("selected destination requires interception")]
+    Selected,
     #[error(transparent)]
     InvalidTarget(#[from] TargetError),
     #[error(transparent)]
@@ -33,8 +36,15 @@ pub(crate) fn connect_deadline() -> Instant {
 }
 
 /// Validate the target and open its socket before either driver accepts the tunnel.
-pub(crate) async fn prepare(target: &Uri, deadline: Instant) -> Result<TcpStream, PrepareError> {
+pub(crate) async fn prepare(
+    target: &Uri,
+    deadline: Instant,
+    selection: &Selection,
+) -> Result<TcpStream, PrepareError> {
     let target = ConnectTarget::parse(target)?;
+    if selection.contains(&target) {
+        return Err(PrepareError::Selected);
+    }
     Ok(timeout_at(deadline, connect_upstream(target)).await??)
 }
 

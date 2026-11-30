@@ -31,14 +31,17 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
         Command::Serve { listen, config } => {
-            let listen = match config {
+            let (listen, selection) = match config {
                 Some(path) => {
-                    let listen = Config::read(&path)?.listen;
-                    (listen.host, listen.port).into()
+                    let config = Config::read(&path)?;
+                    (
+                        (config.listen.host, config.listen.port).into(),
+                        config.selection(&path)?,
+                    )
                 }
-                None => listen,
+                None => (listen, Default::default()),
             };
-            Ok(server::run(listen)?)
+            Ok(server::run(listen, selection)?)
         }
         Command::Ca { command } => {
             let base = ca::RuntimeBase::from_environment()?;

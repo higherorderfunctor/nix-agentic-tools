@@ -226,6 +226,26 @@
       "default instance produces the native service and claims, not activation" = serviceContract backend;
       "inference and network instances with the same name remain independent" = inferenceIndependent backend;
       "instance is registered with both proxy origins and an Airlock claim" = registered backend;
+      "interception renders the named CA and selected destinations" = let
+        evaluated = evaluate backend {
+          ai.airlock.instances.selected = {
+            settings.interception.destinations = ["example.test:443"];
+            stateDir = "/run/test-selected";
+          };
+        };
+      in
+        builtins.fromJSON evaluated.config.ai.services.airlock-selected.files.config.content
+        == {
+          interception = {
+            base = "/run/test-selected";
+            destinations = ["example.test:443"];
+            instance = "selected";
+          };
+          listen = {
+            host = "127.0.0.1";
+            port = 8318;
+          };
+        };
       "listen cannot disagree with the claimed port" = rejectsChange (listen: (evaluate backend {ai.airlock.instances.main.settings = {inherit listen;};}).config.ai.services.airlock-main.files.config.content) {
         valid = {
           host = "127.0.0.1";

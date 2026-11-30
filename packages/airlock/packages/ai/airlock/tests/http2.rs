@@ -1,4 +1,6 @@
 mod common;
+#[path = "common/private_root.rs"]
+mod private_root;
 
 use std::{future::poll_fn, net::SocketAddr, time::Duration};
 
@@ -35,7 +37,7 @@ impl Client {
 
     async fn open_tunnel(
         &self,
-        target: SocketAddr,
+        target: impl ToString,
     ) -> (h2::client::ResponseFuture, SendStream<Bytes>) {
         let mut sender = self.sender.clone().ready().await.unwrap();
         let request = Request::builder()
@@ -49,7 +51,7 @@ impl Client {
 
     async fn request_tunnel(
         &self,
-        target: SocketAddr,
+        target: impl ToString,
     ) -> (SendStream<Bytes>, Response<RecvStream>) {
         let (response, send) = self.open_tunnel(target).await;
         let response = timeout(Duration::from_secs(2), response)
@@ -428,4 +430,62 @@ async fn shutdown_keeps_http2_driver_polling_during_active_drain() {
         .unwrap()
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn selected_connect_is_refused_on_both_protocols_but_another_port_relays_bytes() {
+    let Some(root) = private_root::trusted_root() else {
+        return;
+    };
+    let base = airlock::ca::RuntimeBase::home(root.path().into()).unwrap();
+    airlock::ca::init(&base, &"selected".parse().unwrap()).unwrap();
+    let selected = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = selected.local_addr().unwrap().port();
+    let path = root.path().join("config.json");
+    std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
+        "base": root.path(), "instance":"selected", "destinations":[format!("LOCALHOST.:{port}")]
+    }}).to_string()).unwrap();
+    let policy = airlock::config::Config::read(&path)
+        .unwrap()
+        .selection(&path)
+        .unwrap();
+    let server = common::start_with(policy).await;
+    let target = format!("localhost:{port}");
+    let mut socket = server.client().await;
+    let refused = request(&mut socket, "CONNECT", &target).await;
+    assert!(
+        refused.starts_with("HTTP/1.1 403 ") && refused.ends_with("selected tunnel unavailable\n"),
+        "{refused}"
+    );
+    let h2 = Client::connect(server.address).await;
+    let (_, response) = h2.request_tunnel(&target).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        read_all(&mut response.into_body()).await,
+        b"selected tunnel unavailable\n"
+    );
+    assert!(
+        timeout(Duration::from_millis(50), selected.accept())
+            .await
+            .is_err()
+    );
+    let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = format!("localhost:{}", opaque.local_addr().unwrap().port());
+    assert!(
+        request(&mut socket, "CONNECT", &target)
+            .await
+            .starts_with("HTTP/1.1 200 ")
+    );
+    timeout(Duration::from_secs(2), async {
+        let (mut origin, _) = opaque.accept().await.unwrap();
+        origin.write_all(b"opaque\0bytes").await.unwrap();
+        let mut bytes = [0; 12];
+        socket.read_exact(&mut bytes).await.unwrap();
+        assert_eq!(&bytes, b"opaque\0bytes");
+    })
+    .await
+    .unwrap();
+    drop(socket);
+    drop(h2);
+    server.stop().await;
 }

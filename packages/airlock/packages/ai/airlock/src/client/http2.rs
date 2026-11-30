@@ -23,6 +23,7 @@ use tokio::{
 
 use crate::{
     client::{protocol::Prefixed, replies::Reply, until_first_request},
+    config::Selection,
     tunnel,
 };
 
@@ -31,7 +32,7 @@ const MAX_STREAMS: usize = 32;
 // reserved for it.
 const MAX_FRAME_CHUNK: usize = 8192;
 
-pub(crate) async fn serve(socket: Prefixed, deadline: Instant) {
+pub(crate) async fn serve(socket: Prefixed, deadline: Instant, selection: Arc<Selection>) {
     let handshake = h2::server::Builder::new()
         .max_concurrent_streams(MAX_STREAMS as u32)
         .handshake::<_, Bytes>(socket);
@@ -39,11 +40,20 @@ pub(crate) async fn serve(socket: Prefixed, deadline: Instant) {
         return;
     };
     let started = Notify::new();
-    until_first_request(&started, deadline, accept_streams(connection, &started)).await;
+    until_first_request(
+        &started,
+        deadline,
+        accept_streams(connection, &started, selection),
+    )
+    .await;
 }
 
 /// Run each accepted stream as a job until the client closes the connection.
-async fn accept_streams(mut connection: Connection<Prefixed, Bytes>, started: &Notify) {
+async fn accept_streams(
+    mut connection: Connection<Prefixed, Bytes>,
+    started: &Notify,
+    selection: Arc<Selection>,
+) {
     let mut jobs = JoinSet::new();
     loop {
         let available = jobs.len() < MAX_STREAMS;
@@ -63,7 +73,7 @@ async fn accept_streams(mut connection: Connection<Prefixed, Bytes>, started: &N
             }) => match accepted {
                 Some(Ok((request, respond))) => {
                     started.notify_one();
-                    jobs.spawn(handle(request, respond));
+                    jobs.spawn(handle(request, respond, selection.clone()));
                 }
                 _ => break,
             }
@@ -73,7 +83,11 @@ async fn accept_streams(mut connection: Connection<Prefixed, Bytes>, started: &N
 }
 
 /// Send a local reply or keep an accepted CONNECT stream open for its relay.
-async fn handle(request: Request<RecvStream>, mut respond: SendResponse<Bytes>) {
+async fn handle(
+    request: Request<RecvStream>,
+    mut respond: SendResponse<Bytes>,
+    selection: Arc<Selection>,
+) {
     if request.method() != Method::CONNECT {
         let _ = send_reply(&mut respond, Reply::route(request.method(), request.uri()));
         return;
@@ -82,7 +96,7 @@ async fn handle(request: Request<RecvStream>, mut respond: SendResponse<Bytes>) 
     let prepared = tokio::select! {
         biased;
         _ = poll_fn(|cx| respond.poll_reset(cx)) => return,
-        result = tunnel::prepare(request.uri(), deadline) => result,
+        result = tunnel::prepare(request.uri(), deadline, &selection) => result,
     };
     let upstream = match prepared {
         Ok(upstream) => upstream,

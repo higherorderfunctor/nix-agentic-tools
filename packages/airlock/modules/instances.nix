@@ -9,6 +9,11 @@ backend: {
   lib,
   ...
 }: let
+  derivedString = lib.mkOption {
+    internal = true;
+    readOnly = true;
+    type = lib.types.str;
+  };
   instances = import ../../ai-module/lib/instances.nix {inherit lib;};
   # The launcher exports the rendered file's path under this name; serve reads it.
   configVariable = "AIRLOCK_CONFIG";
@@ -18,7 +23,15 @@ in {
       arguments = _: ''serve --config "''$${configVariable}"'';
       inherit backend;
       defaultPort = 8318;
-      derived = {instance, ...}: {
+      derived = {
+        instance,
+        name,
+        ...
+      }: {
+        interception = {
+          base = instance.stateDir;
+          instance = name;
+        };
         listen = {
           host = instances.loopbackHost;
           inherit (instance) port;
@@ -28,25 +41,38 @@ in {
       packagePath = "airlock";
       packageText = import ../../../lib/ai/nat-package-text.nix {inherit lib;} "airlock";
       render = settings: {
-        content = builtins.toJSON settings;
+        content =
+          builtins.toJSON ({inherit (settings) listen;}
+            // lib.optionalAttrs (settings.interception.destinations != null) {inherit (settings) interception;});
         schema = ../packages/ai/airlock/config.schema.json;
         secrets = {};
       };
       settingsType = lib.types.submodule {
-        options.listen = lib.mkOption {
-          type = lib.types.submodule {
-            options = {
-              host = lib.mkOption {
-                type = lib.types.str;
-                description = "Instance loopback IP address.";
-              };
-              port = lib.mkOption {
-                type = lib.types.port;
-                description = "Instance listen port.";
+        options = {
+          interception = {
+            base = derivedString;
+            destinations = lib.mkOption {
+              type = lib.types.nullOr (lib.types.nonEmptyListOf lib.types.str);
+              default = null;
+              description = "Exact DNS name:port destinations requiring interception. When set, startup checks the existing instance CA and refuses selected tunnels. Other tunnels stay opaque.";
+            };
+            instance = derivedString;
+          };
+          listen = lib.mkOption {
+            type = lib.types.submodule {
+              options = {
+                host = lib.mkOption {
+                  type = lib.types.str;
+                  description = "Instance loopback IP address.";
+                };
+                port = lib.mkOption {
+                  type = lib.types.port;
+                  description = "Instance listen port.";
+                };
               };
             };
+            description = "The instance fixes the listen host and port.";
           };
-          description = "The instance fixes the listen host and port.";
         };
       };
       tool = "Airlock";

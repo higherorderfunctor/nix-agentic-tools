@@ -17,12 +17,18 @@ use tokio::{
 
 use crate::{
     client::{protocol::Prefixed, replies::Reply, until_first_request},
+    config::Selection,
     forward::Forwarder,
     http::message::ProxyResponse,
     tunnel,
 };
 
-pub(crate) async fn serve(socket: Prefixed, deadline: Instant, header_timeout: Duration) {
+pub(crate) async fn serve(
+    socket: Prefixed,
+    deadline: Instant,
+    header_timeout: Duration,
+    selection: &Selection,
+) {
     let Ok(monitor) = error_monitor(socket.socket()) else {
         return;
     };
@@ -35,7 +41,7 @@ pub(crate) async fn serve(socket: Prefixed, deadline: Instant, header_timeout: D
     let observed = Arc::clone(&started);
     let service = service_fn(|request| {
         observed.notify_one();
-        handle(request, sender.clone(), &forwarder)
+        handle(request, sender.clone(), &forwarder, selection)
     });
     let connection = http1::Builder::new()
         .timer(TokioTimer::new())
@@ -102,8 +108,9 @@ impl PendingTunnel {
 async fn open_tunnel(
     mut request: Request<Incoming>,
     deadline: Instant,
+    selection: &Selection,
 ) -> Result<PendingTunnel, tunnel::PrepareError> {
-    let upstream = tunnel::prepare(request.uri(), deadline).await?;
+    let upstream = tunnel::prepare(request.uri(), deadline, selection).await?;
     Ok(PendingTunnel {
         upgrade: hyper::upgrade::on(&mut request),
         upstream,
@@ -115,9 +122,10 @@ async fn handle(
     request: Request<Incoming>,
     sender: mpsc::Sender<PendingTunnel>,
     forwarder: &Mutex<Forwarder>,
+    selection: &Selection,
 ) -> Result<ProxyResponse, Infallible> {
     let reply = if request.method() == Method::CONNECT {
-        match open_tunnel(request, tunnel::connect_deadline()).await {
+        match open_tunnel(request, tunnel::connect_deadline(), selection).await {
             Err(error) => Reply::PrepareFailed(error),
             Ok(pending) => {
                 if sender.send(pending).await.is_ok() {

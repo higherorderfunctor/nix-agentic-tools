@@ -54,6 +54,14 @@ pub(crate) enum TargetError {
 }
 
 impl ConnectTarget {
+    /// Exact DNS policy ignores a trailing root dot; dialing still preserves it.
+    pub(crate) fn dns_destination(&self) -> Option<(&str, u16)> {
+        match &self.host {
+            Host::Name(name) => Some((name.trim_end_matches('.'), self.port.get())),
+            Host::Address(_) => None,
+        }
+    }
+
     pub(crate) fn into_parts(self) -> (Host, u16) {
         (self.host, self.port.get())
     }

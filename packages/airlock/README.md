@@ -62,7 +62,15 @@ curl --http2-prior-knowledge http://127.0.0.1:9000/health
 `listen`, `host`, and `port` are required; unknown fields are rejected. The
 [JSON Schema](packages/ai/airlock/config.schema.json) checks only the file’s
 shape. The parser also rejects duplicate keys and requires a loopback IP address
-with a port. Neither startup mode needs a CA or a runtime directory.
+with a port. Plain startup needs no CA or runtime directory.
+
+An optional `interception` object takes an absolute `base` (the `AIRLOCK_HOME`
+used by `ca init`), an `instance` name and a nonempty `destinations` list such
+as `["example.com:443"]`. Startup checks the existing CA before binding. It
+never creates or repairs it. Both CONNECT protocols currently return `403` for
+these exact DNS names and ports; no client TLS is terminated. Case and a final
+DNS root dot do not change selection. Other destinations still tunnel opaque
+bytes.
 
 The listen address also accepts IPv6 loopback (`::1` in JSON, `[::1]:9000` on
 the CLI) and port `0` to choose a free port. Startup prints the bound address.
@@ -89,6 +97,10 @@ to their absolute-form destinations.
 ai.airlock.instances.main = {};
 ai.proxy.instance = "main"; # both protocols default to "http://127.0.0.1:8318"
 ```
+
+Set `settings.interception.destinations` on an instance to enable selection. The
+launcher renders its `stateDir` as the CA base and its name as the CA instance.
+Initialize the pair there before starting the service.
 
 See [Network Proxy](../../dev/fragments/ai-proxy/ai-proxy.md) for runtime
 selection, protocol defaults and native overrides.
