@@ -117,7 +117,7 @@ async fn http1_and_prior_knowledge_http2_share_one_listener() {
 async fn refused_connect_ends_with_a_bad_gateway_reply() {
     let server = start().await;
     let client = Client::connect(server.address).await;
-    let (_reserved, target) = closed_loopback_address();
+    let target = closed_loopback_address().await;
     let (_send, response) = client.request_tunnel(target).await;
     assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
     let body = timeout(Duration::from_secs(2), read_all(&mut response.into_body()))
