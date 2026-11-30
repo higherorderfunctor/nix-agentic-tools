@@ -40,10 +40,28 @@ in {
       owner = "airlock";
       packagePath = "airlock";
       packageText = import ../../../lib/ai/nat-package-text.nix {inherit lib;} "airlock";
+      prepareState = {
+        instance,
+        stateRoot,
+      }: let
+        inherit (instance.settings) interception;
+        # The default home has two children beneath the backend state root.
+        # A home outside that root is provisioned beneath its existing parent.
+        parent =
+          if lib.hasPrefix "${stateRoot}/" instance.stateDir
+          then stateRoot
+          else builtins.dirOf instance.stateDir;
+      in
+        if interception.destinations == null
+        then null
+        else ''
+          export AIRLOCK_HOME=${lib.escapeShellArg interception.base}
+          ${lib.getExe instance.package} ca init --instance ${lib.escapeShellArg interception.instance} --create-home-under ${lib.escapeShellArg parent}
+        '';
       render = settings: {
         content =
           builtins.toJSON ({inherit (settings) listen;}
-            // lib.optionalAttrs (settings.interception.destinations != null) {inherit (settings) interception;});
+            // lib.optionalAttrs (settings.interception.destinations != null) {interception = lib.filterAttrs (_: v: v != null) settings.interception;});
         schema = ../packages/ai/airlock/config.schema.json;
         secrets = {};
       };
@@ -54,9 +72,14 @@ in {
             destinations = lib.mkOption {
               type = lib.types.nullOr (lib.types.nonEmptyListOf lib.types.str);
               default = null;
-              description = "Exact DNS name:port destinations requiring interception. Selected HTTP/1 and HTTP/2 CONNECT tunnels use the existing instance CA. Other tunnels stay opaque.";
+              description = "Exact DNS name:port destinations to intercept on HTTP/1 and HTTP/2 CONNECT. When set, the service initializes the instance CA before serving. Unselected tunnels stay opaque.";
             };
             instance = derivedString;
+            upstream_roots = lib.mkOption {
+              type = lib.types.nullOr lib.types.pathInStore;
+              default = null;
+              description = "Optional store-backed PEM bundle of additional trusted upstream certificate authorities.";
+            };
           };
           listen = lib.mkOption {
             type = lib.types.submodule {

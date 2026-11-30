@@ -638,6 +638,28 @@ fn airlock_home_creates_and_reports_its_canonical_runtime_directory() {
     assert!(certificate.is_file());
 }
 
+#[test]
+fn managed_home_provisions_only_private_children_of_the_existing_parent() {
+    let Some(root) = trusted_root() else { return };
+    let child = root.path().join("airlock");
+    let home = child.join("main");
+    let init = || {
+        command()
+            .args(["ca", "init", "--instance", "main", "--create-home-under"])
+            .arg(root.path())
+            .env("AIRLOCK_HOME", &home)
+            .output()
+            .unwrap()
+    };
+    let destination = root.path().join("elsewhere");
+    fs::create_dir(&destination).unwrap();
+    symlink(&destination, &child).unwrap();
+    assert!(!init().status.success());
+    assert_eq!(entries(&destination), 0);
+    fs::remove_file(&child).unwrap();
+    assert_reports_certificate(&init(), &home.join("runtime/main/ca.pem"));
+}
+
 /// Both routes must reject a link below the base without writing into its destination.
 fn assert_owned_link_refused(variable: &str, relative: &str) {
     let Some(root) = trusted_root() else { return };

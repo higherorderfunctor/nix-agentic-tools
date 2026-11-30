@@ -36,7 +36,13 @@ pub enum CaCommand {
     /// Check an existing CA without creating or repairing it and print its certificate path.
     Check(CaArgs),
     /// Create or validate a private local CA and print its public certificate path.
-    Init(CaArgs),
+    Init {
+        #[command(flatten)]
+        args: CaArgs,
+        /// Provision AIRLOCK_HOME below this existing, trusted parent before initialization.
+        #[arg(long, value_name = "DIRECTORY")]
+        create_home_under: Option<PathBuf>,
+    },
 }
 
 #[derive(clap::Args)]

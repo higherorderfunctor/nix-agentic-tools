@@ -49,7 +49,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 CaCommand::Check(args) => ca::Authority::open(&base, &args.instance)?
                     .certificate_path()
                     .to_owned(),
-                CaCommand::Init(args) => ca::init(&base, &args.instance)?,
+                CaCommand::Init {
+                    args,
+                    create_home_under,
+                } => {
+                    if let Some(parent) = create_home_under {
+                        base.provision_home(&parent)?;
+                    }
+                    ca::init(&base, &args.instance)?
+                }
             };
             let mut stdout = io::stdout().lock();
             stdout.write_all(path.as_os_str().as_bytes())?;

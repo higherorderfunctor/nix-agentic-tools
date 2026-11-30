@@ -114,7 +114,13 @@ ai.proxy.instance = "main"; # both protocols default to "http://127.0.0.1:8318"
 
 Set `settings.interception.destinations` on an instance to enable selection. The
 launcher renders its `stateDir` as the CA base and its name as the CA instance.
-Initialize the pair there before starting the service.
+Before `serve`, the launcher runs `airlock ca init --instance <name>` with
+`AIRLOCK_HOME` set to `stateDir`. It creates the private state directories under
+the existing backend state root (or under the existing parent for a custom path
+outside that root). Missing or unsafe parents stop startup; there is no shared
+temporary fallback for the CA. Restarting reuses the CA. Plain instances skip
+initialization. Set `settings.interception.upstream_roots` to a store-backed PEM
+bundle to trust additional upstream authorities.
 
 See [Network Proxy](../../dev/fragments/ai-proxy/ai-proxy.md) for runtime
 selection, protocol defaults and native overrides.
@@ -212,7 +218,8 @@ points.
 `checks.airlock-instances` covers module wiring, port and name claims, proxy
 registration, selection defaults and overrides, and Claude settings delivery.
 `checks.airlock-instance-runtime` starts each backend's generated service
-launcher and requests `/health` at a configured nondefault port. Rust protocol
-tests run through the Nix package's `doCheck`. The Nix sandbox skips
-interception tests that need a trusted root; the VM check
+launcher with and without interception, requests `/health`, and checks that a
+missing or unsafe CA parent prevents startup. Rust protocol tests run through
+the Nix package's `doCheck`. The Nix sandbox skips interception tests that need
+a trusted root; the VM check
 `./checks/airlock-tests#checks.x86_64-linux.airlock-tests` runs them.

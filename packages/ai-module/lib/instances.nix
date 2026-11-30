@@ -61,6 +61,7 @@ in {
     packagePath,
     packageText,
     preStart ? _: "",
+    prepareState ? _: null,
     render,
     settingsType,
     tool,
@@ -139,18 +140,32 @@ in {
 
     config.ai.${owner}.services = lib.mapAttrs' (name: instance: let
       rendered = render instance.settings;
+      # An owner with stricter filesystem policy prepares state before cd,
+      # instead of letting mkdir/chmod touch an unverified path.
+      prepare = prepareState {
+        inherit instance;
+        stateRoot = stateRoots.${backend}.value top;
+      };
       state = map lib.escapeShellArg ([instance.stateDir] ++ directories instance);
+      prepareDefault = ''
+        ${pkgs.coreutils}/bin/mkdir -p ${toString state}
+        ${pkgs.coreutils}/bin/chmod 0700 ${toString state}
+      '';
       # The tool resolves relative paths (CLIProxyAPI's `.env` and `logs/`)
       # against its working directory, so it runs in its own state.
       run = strictShellApplication pkgs {
         name = "${owner}-${name}";
-        text = ''
-          ${pkgs.coreutils}/bin/mkdir -p ${toString state}
-          ${pkgs.coreutils}/bin/chmod 0700 ${toString state}
-          cd ${lib.escapeShellArg instance.stateDir}
-          ${preStart instance}
-          exec ${lib.getExe instance.package} ${arguments instance}
-        '';
+        text =
+          (
+            if prepare == null
+            then prepareDefault
+            else prepare
+          )
+          + ''
+            cd ${lib.escapeShellArg instance.stateDir}
+            ${preStart instance}
+            exec ${lib.getExe instance.package} ${arguments instance}
+          '';
       };
     in
       lib.nameValuePair "${owner}-${name}" {

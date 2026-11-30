@@ -15,6 +15,8 @@ pub enum CaError {
     // Location and storage
     #[error(transparent)]
     Fs(#[from] FsError),
+    #[error("--create-home-under requires AIRLOCK_HOME beneath absolute parent {parent}")]
+    InvalidHomeParent { parent: PathBuf },
     #[error("an instance name is one or more ASCII letters, digits, `_` or `-`")]
     InvalidInstanceName,
     #[error("{path} does not exist: create it, or point AIRLOCK_HOME elsewhere")]
