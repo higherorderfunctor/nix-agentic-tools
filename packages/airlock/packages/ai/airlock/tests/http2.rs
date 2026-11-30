@@ -1,6 +1,10 @@
+#[path = "common/cli_server.rs"]
+mod cli_server;
 mod common;
 #[path = "common/private_root.rs"]
 mod private_root;
+#[path = "common/process.rs"]
+mod process;
 
 use std::{future::poll_fn, net::SocketAddr, time::Duration};
 
@@ -88,6 +92,12 @@ async fn read_all(recv: &mut RecvStream) -> Vec<u8> {
     result
 }
 
+async fn refused_body(response: Response<RecvStream>) -> Vec<u8> {
+    timeout(Duration::from_secs(2), read_all(&mut response.into_body()))
+        .await
+        .expect("refused CONNECT stream must end")
+}
+
 #[tokio::test]
 async fn http1_and_prior_knowledge_http2_share_one_listener() {
     let server = start().await;
@@ -122,10 +132,10 @@ async fn refused_connect_ends_with_a_bad_gateway_reply() {
     let target = closed_loopback_address().await;
     let (_send, response) = client.request_tunnel(target).await;
     assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
-    let body = timeout(Duration::from_secs(2), read_all(&mut response.into_body()))
-        .await
-        .expect("refused CONNECT stream must end");
-    assert_eq!(body, b"upstream connection failed\n");
+    assert_eq!(
+        refused_body(response).await,
+        b"upstream connection failed\n"
+    );
     drop(client);
     server.stop().await;
 }
@@ -433,7 +443,7 @@ async fn shutdown_keeps_http2_driver_polling_during_active_drain() {
 }
 
 #[tokio::test]
-async fn selected_connect_is_refused_on_both_protocols_but_another_port_relays_bytes() {
+async fn configured_connect_refuses_exact_destinations_and_relays_other_tunnels() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
@@ -441,51 +451,52 @@ async fn selected_connect_is_refused_on_both_protocols_but_another_port_relays_b
     airlock::ca::init(&base, &"selected".parse().unwrap()).unwrap();
     let selected = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = selected.local_addr().unwrap().port();
+    let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let opaque_port = opaque.local_addr().unwrap().port();
+    let other = format!("other.test:{opaque_port}");
     let path = root.path().join("config.json");
     std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
-        "base": root.path(), "instance":"selected", "destinations":[format!("LOCALHOST.:{port}")]
+        "base": root.path(), "instance":"selected", "destinations":[&other, format!("LOCALHOST.:{port}")]
     }}).to_string()).unwrap();
-    let policy = airlock::config::Config::read(&path)
-        .unwrap()
-        .selection(&path)
-        .unwrap();
-    let server = common::start_with(policy).await;
-    let target = format!("localhost:{port}");
-    let mut socket = server.client().await;
-    let refused = request(&mut socket, "CONNECT", &target).await;
-    assert!(
-        refused.starts_with("HTTP/1.1 403 ") && refused.ends_with("selected tunnel unavailable\n"),
-        "{refused}"
-    );
-    let h2 = Client::connect(server.address).await;
-    let (_, response) = h2.request_tunnel(&target).await;
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(
-        read_all(&mut response.into_body()).await,
-        b"selected tunnel unavailable\n"
-    );
-    assert!(
-        timeout(Duration::from_millis(50), selected.accept())
-            .await
-            .is_err()
-    );
-    let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let target = format!("localhost:{}", opaque.local_addr().unwrap().port());
+    let (_child, address) =
+        cli_server::start(process::command().args(["serve", "--config"]).arg(&path));
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    let h2 = Client::connect(address).await;
+    for (target, listener) in [(other, &opaque), (format!("localhost:{port}"), &selected)] {
+        const REFUSAL: &str = "selected tunnel unavailable\n";
+        let refused = request(&mut socket, "CONNECT", &target).await;
+        let (headers, body) = refused.split_once("\r\n\r\n").unwrap();
+        assert!(headers.starts_with("HTTP/1.1 403 "), "{target}: {headers}");
+        assert_eq!(body, REFUSAL);
+        let (_, response) = h2.request_tunnel(&target).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(refused_body(response).await, REFUSAL.as_bytes());
+        assert!(
+            timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err(),
+            "unexpected dial for {target}"
+        );
+    }
+    let target = format!("localhost:{opaque_port}");
     assert!(
         request(&mut socket, "CONNECT", &target)
             .await
             .starts_with("HTTP/1.1 200 ")
     );
+    let (_send, response) = h2.request_tunnel(&target).await;
+    assert_eq!(response.status(), StatusCode::OK);
     timeout(Duration::from_secs(2), async {
-        let (mut origin, _) = opaque.accept().await.unwrap();
-        origin.write_all(b"opaque\0bytes").await.unwrap();
-        let mut bytes = [0; 12];
+        const PAYLOAD: &[u8] = b"opaque\0bytes";
+        for _ in 0..2 {
+            let (mut origin, _) = opaque.accept().await.unwrap();
+            origin.write_all(PAYLOAD).await.unwrap();
+        }
+        let mut bytes = [0; PAYLOAD.len()];
         socket.read_exact(&mut bytes).await.unwrap();
-        assert_eq!(&bytes, b"opaque\0bytes");
+        assert_eq!(bytes, PAYLOAD);
+        assert_eq!(read_all(&mut response.into_body()).await, PAYLOAD);
     })
     .await
-    .unwrap();
-    drop(socket);
-    drop(h2);
-    server.stop().await;
+    .expect("both tunnels relay opaque bytes");
 }

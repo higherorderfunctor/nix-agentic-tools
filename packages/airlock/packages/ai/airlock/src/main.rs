@@ -36,7 +36,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                     let config = Config::read(&path)?;
                     (
                         (config.listen.host, config.listen.port).into(),
-                        config.selection(&path)?,
+                        config.interception_policy(&path)?,
                     )
                 }
                 None => (listen, Default::default()),

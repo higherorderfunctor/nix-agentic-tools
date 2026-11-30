@@ -3,9 +3,9 @@ mod private_root;
 #[path = "common/process.rs"]
 mod process;
 
-use std::fs;
+use std::{error::Error, fs};
 
-use airlock::config::{Config, ConfigError, SelectionError};
+use airlock::config::{Config, ConfigError, SelectionError, TargetError};
 
 #[test]
 fn rejects_missing_file_or_non_object_config() {
@@ -119,23 +119,56 @@ fn partial_ca_refuses_startup_before_bind_without_repair() {
 #[test]
 fn selection_rejects_bad_or_duplicate_names_before_opening_ca() {
     let file = tempfile::NamedTempFile::new().unwrap();
-    for names in [
-        vec![],
-        vec!["example.test"],
-        vec!["127.0.0.1:443"],
-        vec!["127.0.0.1.:443"],
-        vec!["[::1]:443"],
-        vec!["*.example.test:443"],
-        vec!["example.test:0"],
-        vec!["example.test:443", "EXAMPLE.test.:443"],
-    ] {
+    let reject = |names: &[&str]| {
         fs::write(file.path(),serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception":{"base":"/missing", "instance":"main", "destinations":names}}).to_string()).unwrap();
-        assert!(
-            matches!(
-                Config::read(file.path()).unwrap().selection(file.path()),
-                Err(ConfigError::Interception {path, source: SelectionError::Empty | SelectionError::Destination(_) | SelectionError::Duplicate(_)}) if path == file.path()
-            ),
-            "{names:?}"
-        );
+        let Err(error) = Config::read(file.path())
+            .unwrap()
+            .interception_policy(file.path())
+        else {
+            panic!("expected invalid selection: {names:?}")
+        };
+        assert!(error.source().is_some_and(|e| e.is::<SelectionError>()));
+        let ConfigError::Interception { path, source } = error else {
+            panic!("expected interception error")
+        };
+        assert_eq!(path, file.path());
+        source
+    };
+    assert!(matches!(reject(&[]), SelectionError::Empty));
+    for name in ["127.0.0.1:443", "127.0.0.1.:443", "[::1]:443"] {
+        assert!(matches!(reject(&[name]), SelectionError::DnsNameRequired(raw) if raw == name));
     }
+    let target_error = |name: &str| {
+        let error = reject(&[name]);
+        assert!(error.source().is_some_and(|e| e.is::<TargetError>()));
+        let SelectionError::Target { raw, cause } = error else {
+            panic!("expected target error for {name}")
+        };
+        assert_eq!(raw, name);
+        cause
+    };
+    assert!(matches!(
+        target_error("example.test"),
+        TargetError::NotDecimalPort
+    ));
+    assert!(matches!(
+        target_error("*.example.test:443"),
+        TargetError::InvalidName
+    ));
+    assert!(matches!(
+        target_error("example.test:0"),
+        TargetError::PortRange(_)
+    ));
+    let malformed = "bad host:443";
+    let error = reject(&[malformed]);
+    assert!(
+        error
+            .source()
+            .is_some_and(|e| e.is::<hyper::http::uri::InvalidUri>())
+    );
+    assert!(matches!(error, SelectionError::Uri {raw, ..} if raw == malformed));
+    let duplicate = "EXAMPLE.test.:443";
+    assert!(
+        matches!(reject(&["example.test:443", duplicate]), SelectionError::Duplicate(raw) if raw == duplicate)
+    );
 }

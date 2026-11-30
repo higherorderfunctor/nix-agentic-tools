@@ -4,11 +4,11 @@ Airlock is a local egress proxy for coding harnesses, built from the in-tree
 Rust workspace.
 
 The server listens only on IP loopback addresses and detects HTTP/1.1 or
-cleartext HTTP/2 prior knowledge on the same port. CONNECT opens a TCP tunnel to
-a hostname or IP address with an explicit port, forwarding opaque bytes without
-TLS interception. Native HTTPS client authentication is unchanged. The listener
-currently accepts CONNECT without proxy authentication; configuration and domain
-policy are not implemented yet.
+cleartext HTTP/2 prior knowledge on the same port. CONNECT refuses destinations
+selected in the configuration. For other destinations it opens a TCP tunnel to
+the requested hostname or IP address and explicit port, forwarding opaque bytes
+without TLS interception. Native HTTPS client authentication is unchanged. Proxy
+authentication is not implemented.
 
 Cleartext clients choose HTTP/2 by sending its prior-knowledge preface; HTTP/1.1
 clients use the same listener automatically. The proxy listener does not yet

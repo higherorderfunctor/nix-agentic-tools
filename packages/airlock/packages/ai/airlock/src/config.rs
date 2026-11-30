@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub use crate::http::authority::TargetError;
 use crate::{
     ca::{Authority, CaError, RuntimeBase},
     http::authority::ConnectTarget,
@@ -89,14 +90,26 @@ impl Selection {
 
 #[derive(Debug, Error)]
 pub enum SelectionError {
+    #[error(transparent)]
+    Ca(#[from] CaError),
     #[error("interception requires DNS-name:port destinations, got {0:?}")]
-    Destination(String),
+    DnsNameRequired(String),
     #[error("duplicate interception destination: {0}")]
     Duplicate(String),
     #[error("interception requires at least one destination")]
     Empty,
-    #[error(transparent)]
-    Ca(#[from] CaError),
+    #[error("invalid interception destination {raw:?}")]
+    Target {
+        raw: String,
+        #[source]
+        cause: TargetError,
+    },
+    #[error("invalid interception destination URI {raw:?}")]
+    Uri {
+        raw: String,
+        #[source]
+        cause: hyper::http::uri::InvalidUri,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -130,30 +143,35 @@ pub enum ConfigError {
 }
 
 impl Config {
-    /// Validate selection and the existing CA before the listener binds. Plain
-    /// service needs neither a runtime base nor a signing pair.
-    pub fn selection(&self, path: &Path) -> Result<Selection, ConfigError> {
-        self.validate_selection()
+    /// Return the startup policy only after opening the configured CA, if any.
+    pub fn interception_policy(&self, path: &Path) -> Result<Selection, ConfigError> {
+        self.build_selection()
             .map_err(|source| ConfigError::Interception {
                 path: path.into(),
                 source,
             })
     }
 
-    fn validate_selection(&self) -> Result<Selection, SelectionError> {
+    /// Validate the destinations and open the configured CA before returning the selection;
+    /// without an `interception` object the selection is empty and no CA is opened.
+    fn build_selection(&self) -> Result<Selection, SelectionError> {
         let mut selection = Selection::default();
         if let Some(config) = &self.interception {
             if config.destinations.is_empty() {
                 return Err(SelectionError::Empty);
             }
             for raw in &config.destinations {
-                let target = raw
-                    .parse()
-                    .ok()
-                    .and_then(|uri| ConnectTarget::parse(&uri).ok());
+                let uri = raw.parse().map_err(|cause| SelectionError::Uri {
+                    raw: raw.clone(),
+                    cause,
+                })?;
+                let target =
+                    ConnectTarget::parse(&uri).map_err(|cause| SelectionError::Target {
+                        raw: raw.clone(),
+                        cause,
+                    })?;
                 let (host, port) = target
-                    .as_ref()
-                    .and_then(ConnectTarget::dns_destination)
+                    .dns_destination()
                     .filter(|(host, _)| {
                         !host
                             .rsplit('.')
@@ -162,7 +180,7 @@ impl Config {
                             .bytes()
                             .all(|b| b.is_ascii_digit())
                     })
-                    .ok_or_else(|| SelectionError::Destination(raw.clone()))?;
+                    .ok_or_else(|| SelectionError::DnsNameRequired(raw.clone()))?;
                 if !selection.0.entry(host.to_owned()).or_default().insert(port) {
                     return Err(SelectionError::Duplicate(raw.clone()));
                 }

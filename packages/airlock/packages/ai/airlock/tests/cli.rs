@@ -1,25 +1,15 @@
+#[path = "common/cli_server.rs"]
+mod cli_server;
 #[path = "common/process.rs"]
 mod process;
 
 use std::{
-    io::{BufRead, BufReader, Read, Write},
-    net::{SocketAddr, TcpStream},
-    process::{Child, Stdio},
-    sync::mpsc,
+    io::{Read, Write},
+    net::TcpStream,
     time::{Duration, Instant},
 };
 
 use process::command;
-
-// Reap the child even if an assertion fails.
-struct Process(Child);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 #[test]
 fn generated_help_describes_each_command() {
@@ -163,24 +153,7 @@ fn serve_reports_readiness_and_exits_cleanly_on_both_signals() {
         } else {
             serve.args([option, "127.0.0.1:0"]);
         }
-        let child = serve.stdout(Stdio::piped()).spawn().unwrap();
-        let mut child = Process(child);
-        let stdout = child.0.stdout.take().unwrap();
-        let (sender, receiver) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = String::new();
-            BufReader::new(stdout).read_line(&mut line).unwrap();
-            let _ = sender.send(line);
-        });
-        let line = receiver
-            .recv_timeout(Duration::from_secs(3))
-            .expect("readiness output");
-        let address: SocketAddr = line
-            .trim()
-            .strip_prefix("airlock listening on ")
-            .expect("reported bound address")
-            .parse()
-            .unwrap();
+        let (mut child, address) = cli_server::start(&mut serve);
         assert_eq!(address.ip(), expected_ip);
         let mut socket = TcpStream::connect(address).unwrap();
         socket
