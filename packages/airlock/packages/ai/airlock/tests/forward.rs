@@ -715,7 +715,7 @@ async fn forwarding_after_half_close(method: &'static str, body: &'static str) {
 }
 
 #[tokio::test]
-async fn http_forwarding_preserves_request_trailers() {
+async fn http_forwarding_filters_round_trip_trailers() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (head_sent, head_seen) = oneshot::channel();
@@ -723,6 +723,10 @@ async fn http_forwarding_preserves_request_trailers() {
         let (mut socket, _) = listener.accept().await.unwrap();
         let head = message(&mut socket).await;
         assert!(head.contains("trailer: x-request-signature\r\n"), "{head}");
+        assert!(
+            !head.contains("x-hop") && !head.contains("proxy-connection"),
+            "{head}"
+        );
         assert!(head.contains("\r\nte: trailers\r\n"), "{head}");
         assert!(head.contains("\r\nconnection: TE\r\n"), "{head}");
         head_sent.send(()).unwrap();
@@ -732,19 +736,19 @@ async fn http_forwarding_preserves_request_trailers() {
         )
         .await
         .expect("request trailer forwards");
-        assert!(body.starts_with(b"4\r\nbody\r\n"), "{body:?}");
-        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: x-response-signature\r\n\r\n4\r\nbody\r\n0\r\nx-response-signature: def\r\n\r\n").await.unwrap();
+        assert_eq!(body, b"4\r\nbody\r\n0\r\nx-request-signature: abc\r\n\r\n");
+        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: x-hop\r\nTrailer: proxy-connection, x-hop, x-response-signature\r\n\r\n4\r\nbody\r\n0\r\nproxy-connection: forbidden\r\nx-hop: forbidden\r\nx-response-signature: def\r\n\r\n").await.unwrap();
     });
     let proxy = start().await;
     let mut socket = proxy.client().await;
-    send_request(&mut socket, &format!("POST http://{address}/trailers HTTP/1.1\r\nHost: {address}\r\nTransfer-Encoding: chunked\r\nTE: trailers\r\nTrailer: x-request-signature\r\n\r\n")).await;
+    send_request(&mut socket, &format!("POST http://{address}/trailers HTTP/1.1\r\nHost: {address}\r\nTransfer-Encoding: chunked\r\nTE: trailers\r\nConnection: x-hop\r\nTrailer: proxy-connection, x-hop, x-request-signature\r\n\r\n")).await;
     timeout(Duration::from_secs(2), head_seen)
         .await
         .unwrap()
         .unwrap();
     send_request(
         &mut socket,
-        "4\r\nbody\r\n0\r\nx-request-signature: abc\r\n\r\n",
+        "4\r\nbody\r\n0\r\nproxy-connection: forbidden\r\nx-hop: forbidden\r\nx-request-signature: abc\r\n\r\n",
     )
     .await;
     let response = timeout(
@@ -757,6 +761,14 @@ async fn http_forwarding_preserves_request_trailers() {
     assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
     assert!(
         response.contains("trailer: x-response-signature\r\n"),
+        "{response}"
+    );
+    assert!(
+        !response.contains("x-hop") && !response.contains("proxy-connection"),
+        "{response}"
+    );
+    assert!(
+        response.ends_with("\r\n\r\n4\r\nbody\r\n0\r\nx-response-signature: def\r\n\r\n"),
         "{response}"
     );
     upstream.await.unwrap();
@@ -840,71 +852,53 @@ async fn http_forwarding_rejects_upstream_switching_protocols() {
 }
 
 #[tokio::test]
-async fn http_forwarding_preserves_response_trailers() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let upstream = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        let head = message(&mut socket).await;
-        // Like hyper's HTTP/1 server, require TE before sending response trailers.
-        assert!(head.contains("\r\nte: trailers\r\n"), "{head}");
-        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTrailer: x-signature\r\n\r\n4\r\nbody\r\n0\r\nx-signature: abc\r\n\r\n").await.unwrap();
-    });
-    let proxy = start().await;
-    let mut socket = proxy.client().await;
-    send_request(
-        &mut socket,
-        &format!(
-            "GET http://{address}/trailers HTTP/1.1\r\nHost: {address}\r\nTE: trailers\r\n\r\n"
-        ),
-    )
-    .await;
-    let head = message(&mut socket).await;
-    assert!(head.contains("trailer: x-signature\r\n"), "{head}");
-    let body = timeout(
-        Duration::from_secs(2),
-        read_until_marker(&mut socket, b"0\r\nx-signature: abc\r\n\r\n"),
-    )
-    .await
-    .expect("response trailer forwards");
-    assert!(body.starts_with(b"4\r\nbody\r\n"), "{body:?}");
-    upstream.await.unwrap();
-    drop(socket);
-    proxy.stop().await;
-}
-
-#[tokio::test]
-async fn http_forwarding_preserves_head_representation_length() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let upstream = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.unwrap();
-        message(&mut socket).await;
-        socket
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 42\r\n\r\n")
+async fn http_forwarding_preserves_representation_length() {
+    for (method, status, length) in [
+        ("HEAD", "200 OK", Some(42)),
+        ("GET", "304 Not Modified", Some(42)),
+        ("GET", "204 No Content", None),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let upstream = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            message(&mut socket).await;
+            socket
+                .write_all(
+                    format!(
+                        "HTTP/1.1 {status}\r\n{}\r\n",
+                        length.map_or(String::new(), |n| format!("Content-Length: {n}\r\n"))
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+        });
+        let proxy = start().await;
+        let mut socket = proxy.client().await;
+        let request = format!(
+            "{method} http://{address}/metadata HTTP/1.1\r\nHost: {address}\r\nIf-None-Match: *\r\nConnection: close\r\n\r\n"
+        );
+        send_request(&mut socket, &request).await;
+        let mut response = String::new();
+        timeout(Duration::from_secs(2), socket.read_to_string(&mut response))
             .await
+            .unwrap()
             .unwrap();
-    });
-    let proxy = start().await;
-    let mut socket = proxy.client().await;
-    send_request(
-        &mut socket,
-        &format!("HEAD http://{address}/metadata HTTP/1.1\r\nHost: {address}\r\n\r\n"),
-    )
-    .await;
-    let response = timeout(
-        Duration::from_secs(2),
-        read_until_marker(&mut socket, b"\r\n\r\n"),
-    )
-    .await
-    .unwrap();
-    let response = String::from_utf8(response).unwrap();
-    assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
-    assert!(response.contains("content-length: 42\r\n"), "{response}");
-    assert!(response.ends_with("\r\n\r\n"), "{response}");
-    upstream.await.unwrap();
-    drop(socket);
-    proxy.stop().await;
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status}")),
+            "{response}"
+        );
+        assert_eq!(
+            response.lines().find(|l| l.starts_with("content-length:")),
+            length.map(|n| format!("content-length: {n}")).as_deref(),
+            "{response}"
+        );
+        assert!(response.ends_with("\r\n\r\n"), "{response}");
+        upstream.await.unwrap();
+        drop(socket);
+        proxy.stop().await;
+    }
 }
 
 #[tokio::test]

@@ -12,7 +12,7 @@ use tokio::{
 use crate::{
     http::{
         authority::{ConnectTarget, TargetError},
-        message::{MessageError, prepare_request, prepare_response},
+        message::{MessageError, RelayBody, prepare_request, prepare_response},
     },
     upstream::{CONNECT_TIMEOUT, UpstreamError, connect_upstream},
 };
@@ -51,11 +51,11 @@ impl Forwarder {
 
     pub(crate) async fn forward(
         &mut self,
-        mut request: Request<Incoming>,
-    ) -> Result<Response<Incoming>, ForwardError> {
+        request: Request<Incoming>,
+    ) -> Result<Response<RelayBody>, ForwardError> {
         let (authority, target) = ConnectTarget::http(request.uri())?;
         let authority = authority.as_str().to_owned();
-        prepare_request(&mut request)?;
+        let mut request = prepare_request(request)?;
         request.headers_mut().insert(
             hyper::header::HOST,
             HeaderValue::from_str(&authority).expect("validated authority is header-safe"),
@@ -78,8 +78,8 @@ impl Forwarder {
             self.current = None;
             timeout(CONNECT_TIMEOUT, Upstream::open(authority, target)).await??
         };
-        let mut response = upstream.sender.send_request(request).await?;
-        prepare_response(&mut response, &method)?;
+        let response = upstream.sender.send_request(request).await?;
+        let response = prepare_response(response, &method)?;
         self.current = Some(upstream);
         Ok(response)
     }
@@ -88,7 +88,7 @@ impl Forwarder {
 struct Upstream {
     authority: String,
     driver: JoinHandle<()>,
-    sender: http1::SendRequest<Incoming>,
+    sender: http1::SendRequest<RelayBody>,
 }
 
 impl Upstream {

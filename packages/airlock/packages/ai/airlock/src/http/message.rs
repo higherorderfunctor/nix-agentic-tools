@@ -2,18 +2,24 @@
 //! HTTP messages relayed between a client and an upstream server: the shared
 //! response type and the hop-by-hop cleanup each relayed request and response
 //! needs.
+use std::{
+    collections::HashSet,
+    pin::Pin,
+    task::{Context, Poll, ready},
+};
+
 use http_body_util::{Either, Full};
 use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Version,
-    body::{Body, Bytes, Incoming},
+    body::{Body, Bytes, Frame, Incoming, SizeHint},
     header::{
         CONNECTION, CONTENT_LENGTH, HeaderName, HeaderValue, PROXY_AUTHENTICATE,
-        PROXY_AUTHORIZATION, TE, TRANSFER_ENCODING, UPGRADE,
+        PROXY_AUTHORIZATION, TE, TRAILER, TRANSFER_ENCODING, UPGRADE,
     },
 };
 
 /// Either an error Airlock wrote itself or the upstream's streamed response.
-pub(crate) type ProxyResponse = Response<Either<Full<Bytes>, Incoming>>;
+pub(crate) type ProxyResponse = Response<Either<Full<Bytes>, RelayBody>>;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum MessageError {
@@ -31,7 +37,9 @@ pub(crate) enum MessageError {
     ResponseConnection,
 }
 
-pub(crate) fn prepare_request(request: &mut Request<Incoming>) -> Result<(), MessageError> {
+pub(crate) fn prepare_request(
+    mut request: Request<Incoming>,
+) -> Result<Request<RelayBody>, MessageError> {
     if request.version() != Version::HTTP_11 {
         return Err(MessageError::Version);
     }
@@ -44,9 +52,8 @@ pub(crate) fn prepare_request(request: &mut Request<Incoming>) -> Result<(), Mes
             .split(|byte| *byte == b',')
             .any(|token| token.trim_ascii().eq_ignore_ascii_case(b"trailers"))
     });
-    if !strip_hop_by_hop(request.headers_mut()) {
-        return Err(MessageError::RequestConnection);
-    }
+    let stripped =
+        strip_hop_by_hop(request.headers_mut()).ok_or(MessageError::RequestConnection)?;
     if accepts_trailers {
         request
             .headers_mut()
@@ -55,13 +62,17 @@ pub(crate) fn prepare_request(request: &mut Request<Incoming>) -> Result<(), Mes
             .headers_mut()
             .insert(CONNECTION, HeaderValue::from_static("TE"));
     }
-    Ok(())
+    Ok(request.map(|inner| RelayBody {
+        inner,
+        stripped,
+        representation_length: false,
+    }))
 }
 
 pub(crate) fn prepare_response(
-    response: &mut Response<Incoming>,
+    mut response: Response<Incoming>,
     method: &Method,
-) -> Result<(), MessageError> {
+) -> Result<Response<RelayBody>, MessageError> {
     if response.status().is_informational() {
         return Err(MessageError::Informational);
     }
@@ -72,9 +83,8 @@ pub(crate) fn prepare_response(
     {
         return Err(MessageError::Framing);
     }
-    if !strip_hop_by_hop(response.headers_mut()) {
-        return Err(MessageError::ResponseConnection);
-    }
+    let stripped =
+        strip_hop_by_hop(response.headers_mut()).ok_or(MessageError::ResponseConnection)?;
     response.headers_mut().remove(TRANSFER_ENCODING);
     // 204 forbids Content-Length; HEAD and 304 lengths describe the representation.
     if method != Method::HEAD
@@ -86,7 +96,13 @@ pub(crate) fn prepare_response(
     {
         response.headers_mut().insert(CONTENT_LENGTH, length.into());
     }
-    Ok(())
+    let representation_length = response.status() == StatusCode::NOT_MODIFIED
+        && response.headers().contains_key(CONTENT_LENGTH);
+    Ok(response.map(|inner| RelayBody {
+        inner,
+        stripped,
+        representation_length,
+    }))
 }
 
 fn supported_transfer_encoding(headers: &HeaderMap<HeaderValue>) -> bool {
@@ -105,88 +121,88 @@ fn supported_transfer_encoding(headers: &HeaderMap<HeaderValue>) -> bool {
     }
 }
 
-fn strip_hop_by_hop(headers: &mut HeaderMap<HeaderValue>) -> bool {
-    let mut connection_named = Vec::new();
-    for value in headers.get_all(CONNECTION) {
-        for token in value.as_bytes().split(|byte| *byte == b',') {
-            let token = token.trim_ascii();
-            if token.is_empty() {
-                continue;
-            }
-            let Ok(name) = HeaderName::from_bytes(token) else {
-                return false;
-            };
-            connection_named.push(name);
-        }
-    }
+fn field_names(
+    headers: &HeaderMap,
+    field: HeaderName,
+) -> impl Iterator<Item = Result<HeaderName, hyper::header::InvalidHeaderName>> {
+    headers
+        .get_all(field)
+        .iter()
+        .flat_map(|value| value.as_bytes().split(|&b| b == b','))
+        .map(<[u8]>::trim_ascii)
+        .filter(|token| !token.is_empty())
+        .map(HeaderName::from_bytes)
+}
 
-    headers.remove(CONNECTION);
-    for name in connection_named {
-        // Keep validated chunked framing for HTTP/1 requests, including GET/HEAD.
-        if name != TRANSFER_ENCODING {
-            headers.remove(name);
-        }
-    }
-
-    for name in [
+fn strip_hop_by_hop(headers: &mut HeaderMap) -> Option<HashSet<HeaderName>> {
+    let mut stripped: HashSet<_> = field_names(headers, CONNECTION)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    stripped.extend([
+        CONNECTION,
         HeaderName::from_static("keep-alive"),
         HeaderName::from_static("proxy-connection"),
         PROXY_AUTHENTICATE,
         PROXY_AUTHORIZATION,
         TE,
+        TRANSFER_ENCODING,
         UPGRADE,
-    ] {
-        headers.remove(name);
+    ]);
+    for name in &stripped {
+        // Keep validated chunked framing for HTTP/1 requests, including GET/HEAD.
+        if name != TRANSFER_ENCODING {
+            headers.remove(name);
+        }
     }
-    true
+    stripped.insert(TRAILER);
+    let declarations: Vec<_> = field_names(headers, TRAILER)
+        .filter_map(Result::ok)
+        .filter(|name| !stripped.contains(name))
+        .collect();
+    headers.remove(TRAILER);
+    for name in declarations {
+        headers.append(TRAILER, HeaderValue::from(name));
+    }
+    Some(stripped)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use hyper_util::rt::TokioIo;
-    use tokio::io::AsyncWriteExt;
+pub(crate) struct RelayBody {
+    inner: Incoming,
+    stripped: HashSet<HeaderName>,
+    // Hyper drops a 304's explicit length for an already-ended body. Offer an
+    // unknown-length stream instead; the status still suppresses all body bytes.
+    representation_length: bool,
+}
 
-    #[tokio::test]
-    async fn empty_statuses_do_not_regenerate_content_length() {
-        for (head, expected) in [
-            ("HTTP/1.1 204 No Content\r\n\r\n", None),
-            (
-                "HTTP/1.1 304 Not Modified\r\nContent-Length: 42\r\n\r\n",
-                Some("42"),
-            ),
-        ] {
-            let (client, mut server) = tokio::io::duplex(1024);
-            let (mut sender, connection) =
-                hyper::client::conn::http1::handshake::<_, Full<Bytes>>(TokioIo::new(client))
-                    .await
-                    .unwrap();
-            let driver = tokio::spawn(connection);
-            let upstream = tokio::spawn(async move {
-                use tokio::io::AsyncReadExt;
-                let mut request = [0; 1024];
-                assert!(server.read(&mut request).await.unwrap() > 0);
-                server.write_all(head.as_bytes()).await.unwrap();
-            });
-            let mut response = sender
-                .send_request(
-                    Request::builder()
-                        .uri("/")
-                        .body(Full::new(Bytes::new()))
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            prepare_response(&mut response, &Method::GET).unwrap();
-            assert_eq!(
-                response
-                    .headers()
-                    .get(CONTENT_LENGTH)
-                    .map(|value| value.to_str().unwrap()),
-                expected
-            );
-            upstream.await.unwrap();
-            driver.abort();
+impl Body for RelayBody {
+    type Data = Bytes;
+    type Error = hyper::Error;
+
+    fn is_end_stream(&self) -> bool {
+        !self.representation_length && self.inner.is_end_stream()
+    }
+    fn size_hint(&self) -> SizeHint {
+        if self.representation_length {
+            SizeHint::default()
+        } else {
+            self.inner.size_hint()
         }
+    }
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, hyper::Error>>> {
+        let mut frame = ready!(Pin::new(&mut self.inner).poll_frame(cx));
+        if let Some(Ok(frame)) = &mut frame
+            && let Some(trailers) = frame.trailers_mut()
+        {
+            for name in &self.stripped {
+                trailers.remove(name);
+            }
+            if trailers.is_empty() {
+                return Poll::Ready(None);
+            }
+        }
+        Poll::Ready(frame)
     }
 }
