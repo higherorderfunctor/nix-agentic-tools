@@ -5,12 +5,14 @@ use std::{
     fmt, fs, io,
     net::IpAddr,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 pub use crate::http::authority::TargetError;
 use crate::{
     ca::{Authority, CaError, RuntimeBase},
     http::authority::ConnectTarget,
+    tunnel::intercept::{InterceptError, Interceptor},
 };
 use serde::{
     Deserialize, Deserializer,
@@ -47,6 +49,7 @@ struct Interception {
     base: PathBuf,
     destinations: Vec<String>,
     instance: String,
+    upstream_roots: Option<PathBuf>,
 }
 
 // Serde structs also accept positional arrays. Requiring a map here keeps
@@ -78,13 +81,13 @@ fn interception_object<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Interce
 }
 
 #[derive(Default)]
-pub struct Selection(BTreeMap<String, BTreeSet<u16>>);
+pub struct Selection(Option<Arc<Interceptor>>);
 
 impl Selection {
     pub(crate) fn contains(&self, target: &ConnectTarget) -> bool {
-        target
-            .dns_destination()
-            .is_some_and(|(host, port)| self.0.get(host).is_some_and(|ports| ports.contains(&port)))
+        self.0
+            .as_ref()
+            .is_some_and(|policy| policy.contains(target))
     }
 }
 
@@ -98,6 +101,8 @@ pub enum SelectionError {
     Duplicate(String),
     #[error("interception requires at least one destination")]
     Empty,
+    #[error(transparent)]
+    Interception(#[from] InterceptError),
     #[error("invalid interception destination {raw:?}")]
     Target {
         raw: String,
@@ -160,6 +165,7 @@ impl Config {
             if config.destinations.is_empty() {
                 return Err(SelectionError::Empty);
             }
+            let mut destinations = BTreeMap::<String, BTreeSet<u16>>::new();
             for raw in &config.destinations {
                 let uri = raw.parse().map_err(|cause| SelectionError::Uri {
                     raw: raw.clone(),
@@ -181,14 +187,23 @@ impl Config {
                             .all(|b| b.is_ascii_digit())
                     })
                     .ok_or_else(|| SelectionError::DnsNameRequired(raw.clone()))?;
-                if !selection.0.entry(host.to_owned()).or_default().insert(port) {
+                if !destinations
+                    .entry(host.to_owned())
+                    .or_default()
+                    .insert(port)
+                {
                     return Err(SelectionError::Duplicate(raw.clone()));
                 }
             }
-            Authority::open(
+            let authority = Authority::open(
                 &RuntimeBase::home(config.base.clone())?,
                 &config.instance.parse()?,
             )?;
+            selection.0 = Some(Arc::new(Interceptor::new(
+                authority,
+                destinations,
+                config.upstream_roots.as_deref(),
+            )?));
         }
         Ok(selection)
     }

@@ -11,7 +11,7 @@ use time::{Duration, OffsetDateTime};
 use x509_parser::{certificate::X509Certificate, parse_x509_certificate};
 use zeroize::Zeroizing;
 
-use super::{Authority, CA_CERTIFICATE, CA_KEY, CaError, PemLabel};
+use super::{Authority, CA_CERTIFICATE, CA_KEY, CaError, PemLabel, Validity};
 use crate::fs::{ExistingFile, PrivateDirectory};
 
 const CA_NAME: &str = "airlock local CA";
@@ -19,7 +19,7 @@ const CA_NAME: &str = "airlock local CA";
 // new CA; a year outlasts that session without minting a long-lived root.
 const CA_VALIDITY: Duration = Duration::days(365);
 const CERTIFICATE_MODE: Mode = KEY_MODE.union(Mode::RGRP).union(Mode::ROTH);
-const CLOCK_SKEW: Duration = Duration::hours(1);
+pub(crate) const CLOCK_SKEW: Duration = Duration::hours(1);
 const KEY_MODE: Mode = Mode::RUSR.union(Mode::WUSR);
 
 /// Publish the key before the certificate. If the certificate cannot be
@@ -74,11 +74,12 @@ pub(super) fn validate(
     check_self_issued(certificate_path, &certificate)?;
     check_certificate_authority(certificate_path, &certificate)?;
     check_certificate_signing_usage(certificate_path, &certificate)?;
-    check_current_validity(certificate_path, &certificate)?;
+    let validity = check_current_validity(certificate_path, &certificate)?;
     check_key_matches(certificate_path, &certificate, key_path, &key)?;
     check_self_signature(certificate_path, &certificate)?;
     Ok(Authority {
         certificate_path: certificate_path.to_owned(),
+        validity,
         certificate_der,
         key,
     })
@@ -188,15 +189,21 @@ fn check_certificate_signing_usage(
 }
 
 /// Require the current time to be strictly inside the certificate's dates.
-fn check_current_validity(path: &Path, certificate: &X509Certificate<'_>) -> Result<(), CaError> {
-    let validity = certificate.validity();
-    let now = OffsetDateTime::now_utc();
-    if now <= validity.not_before.to_datetime() || now >= validity.not_after.to_datetime() {
+fn check_current_validity(
+    path: &Path,
+    certificate: &X509Certificate<'_>,
+) -> Result<Validity, CaError> {
+    let dates = certificate.validity();
+    let validity = Validity {
+        start: dates.not_before.to_datetime(),
+        end: dates.not_after.to_datetime(),
+    };
+    if !validity.contains(OffsetDateTime::now_utc()) {
         return Err(CaError::CertificateOutsideValidity {
             path: path.to_owned(),
         });
     }
-    Ok(())
+    Ok(validity)
 }
 
 /// Check that the private key corresponds to the certificate's public key.
@@ -226,10 +233,6 @@ fn check_self_signature(path: &Path, certificate: &X509Certificate<'_>) -> Resul
 }
 
 #[cfg(test)]
-#[path = "../../tests/common/private_root.rs"]
-mod private_root;
-
-#[cfg(test)]
 mod tests {
     use crate::fs::{FsError, WalkPolicy};
     use std::fs;
@@ -238,7 +241,7 @@ mod tests {
 
     #[test]
     fn failed_certificate_write_removes_the_new_key_and_keeps_the_existing_certificate() {
-        let Some(root) = private_root::trusted_root() else {
+        let Some(root) = crate::private_root::trusted_root() else {
             return;
         };
         let directory =

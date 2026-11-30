@@ -1,4 +1,4 @@
-# cspell:words rcgen rustix serde thiserror zeroize
+# cspell:words rcgen rustix rustls serde thiserror zeroize
 [package]
 name = "airlock"
 description = "Local egress proxy for coding harnesses"
@@ -17,12 +17,15 @@ libc = "0.2"
 pem.workspace = true
 rcgen.workspace = true
 rustix.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
 x509-parser.workspace = true
 zeroize.workspace = true
 

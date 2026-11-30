@@ -8,20 +8,35 @@ mod material;
 use std::path::{Path, PathBuf};
 
 use rcgen::{KeyPair, SigningKey};
+use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use crate::fs::{DirectoryProblem, ExistingFile, FsError, PrivateDirectory, WalkPolicy};
 
 pub use error::{CaError, PemLabel};
 pub use location::{Instance, RuntimeBase};
+pub(crate) use material::CLOCK_SKEW;
 
 const CA_CERTIFICATE: &str = "ca.pem";
 const CA_KEY: &str = "ca.key";
+
+#[derive(Clone, Copy)]
+pub(crate) struct Validity {
+    pub(crate) start: OffsetDateTime,
+    pub(crate) end: OffsetDateTime,
+}
+
+impl Validity {
+    pub(crate) fn contains(self, now: OffsetDateTime) -> bool {
+        self.start < now && now < self.end
+    }
+}
 
 /// A checked CA certificate and its matching in-memory signer.
 pub struct Authority {
     certificate_path: PathBuf,
     certificate_der: Vec<u8>,
+    pub(crate) validity: Validity,
     key: Zeroizing<KeyPair>,
 }
 

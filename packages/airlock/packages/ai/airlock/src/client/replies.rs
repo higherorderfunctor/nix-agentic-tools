@@ -1,5 +1,6 @@
 //! Both drivers send the same status, headers and body for the same case.
 //! Each driver handles its own protocol framing.
+use crate::tunnel::intercept::http::InnerError;
 use crate::{forward::ForwardError, http::message::MessageError, tunnel::PrepareError};
 use hyper::{
     Method, Response, StatusCode, Uri,
@@ -8,7 +9,7 @@ use hyper::{
 };
 
 /// Responses Airlock sends itself, rather than relaying bytes from upstream.
-pub(super) enum Reply {
+pub(crate) enum Reply {
     Healthy,
     NotFound,
     GetRequired,
@@ -16,9 +17,15 @@ pub(super) enum Reply {
     TunnelClosed,
     PrepareFailed(PrepareError),
     ForwardFailed(ForwardError),
+    InnerFailed(InnerError),
 }
 
 impl Reply {
+    pub(crate) fn proxy_response(self) -> crate::http::message::ProxyResponse {
+        self.response()
+            .map(|body| http_body_util::Either::Left(http_body_util::Full::new(body)))
+    }
+
     /// Select a reply for a request to Airlock rather than an upstream host.
     pub(super) fn route(method: &Method, uri: &Uri) -> Self {
         if uri.path() != "/health" {
@@ -35,9 +42,13 @@ impl Reply {
     }
 
     /// Build the public response without putting diagnostic causes on the wire.
-    pub(super) fn response(self) -> Response<Bytes> {
+    pub(crate) fn response(self) -> Response<Bytes> {
         let mut response = Response::new(Bytes::new());
         let (status, text) = match self {
+            Self::InnerFailed(InnerError::Destination) => (
+                StatusCode::BAD_REQUEST,
+                "inner request must match CONNECT destination\n",
+            ),
             Self::Healthy => (StatusCode::OK, "ok\n"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not found\n"),
             Self::GetRequired => {
@@ -51,40 +62,45 @@ impl Reply {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "tunnel connection closed\n",
             ),
-            Self::ForwardFailed(error) => match error {
-                ForwardError::Target(_) => {
-                    (StatusCode::BAD_REQUEST, "malformed HTTP proxy target\n")
+
+            Self::ForwardFailed(ForwardError::Target(_)) => {
+                (StatusCode::BAD_REQUEST, "malformed HTTP proxy target\n")
+            }
+            Self::ForwardFailed(
+                ForwardError::Connect(_) | ForwardError::Handshake(_) | ForwardError::TimedOut(_),
+            ) => (StatusCode::BAD_GATEWAY, "upstream connect failed\n"),
+            Self::ForwardFailed(ForwardError::Request(_))
+            | Self::InnerFailed(InnerError::Upstream(_)) => {
+                (StatusCode::BAD_GATEWAY, "upstream request failed\n")
+            }
+            Self::InnerFailed(InnerError::Message(MessageError::Version)) => (
+                StatusCode::HTTP_VERSION_NOT_SUPPORTED,
+                "HTTP/1.1 requests are required\n",
+            ),
+            Self::ForwardFailed(ForwardError::Message(message))
+            | Self::InnerFailed(InnerError::Message(message)) => match message {
+                MessageError::Version => (
+                    StatusCode::HTTP_VERSION_NOT_SUPPORTED,
+                    "HTTP/1.1 absolute-form requests are required\n",
+                ),
+                MessageError::RequestCoding => (
+                    StatusCode::BAD_REQUEST,
+                    "unsupported request transfer coding\n",
+                ),
+                MessageError::RequestConnection(_) | MessageError::EarlyDataNomination => {
+                    (StatusCode::BAD_REQUEST, "malformed Connection header\n")
                 }
-                ForwardError::Connect(_)
-                | ForwardError::Handshake(_)
-                | ForwardError::TimedOut(_) => {
-                    (StatusCode::BAD_GATEWAY, "upstream connect failed\n")
+                MessageError::Informational => (
+                    StatusCode::BAD_GATEWAY,
+                    "upstream informational responses are unsupported\n",
+                ),
+                MessageError::Framing => {
+                    (StatusCode::BAD_GATEWAY, "unsupported upstream framing\n")
                 }
-                ForwardError::Request(_) => (StatusCode::BAD_GATEWAY, "upstream request failed\n"),
-                ForwardError::Message(message) => match message {
-                    MessageError::Version => (
-                        StatusCode::HTTP_VERSION_NOT_SUPPORTED,
-                        "HTTP/1.1 absolute-form requests are required\n",
-                    ),
-                    MessageError::RequestCoding => (
-                        StatusCode::BAD_REQUEST,
-                        "unsupported request transfer coding\n",
-                    ),
-                    MessageError::RequestConnection(_) | MessageError::EarlyDataNomination => {
-                        (StatusCode::BAD_REQUEST, "malformed Connection header\n")
-                    }
-                    MessageError::Informational => (
-                        StatusCode::BAD_GATEWAY,
-                        "upstream informational responses are unsupported\n",
-                    ),
-                    MessageError::Framing => {
-                        (StatusCode::BAD_GATEWAY, "unsupported upstream framing\n")
-                    }
-                    MessageError::ResponseConnection(_) => (
-                        StatusCode::BAD_GATEWAY,
-                        "malformed upstream Connection header\n",
-                    ),
-                },
+                MessageError::ResponseConnection(_) => (
+                    StatusCode::BAD_GATEWAY,
+                    "malformed upstream Connection header\n",
+                ),
             },
             Self::PrepareFailed(error) => match error {
                 PrepareError::Selected => (StatusCode::FORBIDDEN, "selected tunnel unavailable\n"),
