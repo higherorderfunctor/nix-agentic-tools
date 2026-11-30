@@ -99,11 +99,7 @@ async fn handle(
         result = tunnel::prepare(request.uri(), deadline, &selection) => result,
     };
     let upstream = match prepared {
-        Ok(tunnel::Prepared::Opaque(upstream)) => upstream,
-        Ok(tunnel::Prepared::Selected(..)) => {
-            let _ = send_reply(&mut respond, Reply::SelectedTunnelUnavailable);
-            return;
-        }
+        Ok(upstream) => upstream,
         Err(error) => {
             let _ = send_reply(&mut respond, Reply::PrepareFailed(error));
             return;
@@ -119,7 +115,7 @@ async fn handle(
     tokio::select! {
         biased;
         _ = poll_fn(|cx| reset.lock().unwrap().poll_reset(cx)) => {}
-        _ = tunnel::relay(TunnelIo::new(request.into_body(), send), upstream) => {}
+        _ = upstream.relay(TunnelIo::new(request.into_body(), send)) => {}
     }
 }
 

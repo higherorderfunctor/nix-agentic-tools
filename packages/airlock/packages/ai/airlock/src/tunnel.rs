@@ -2,7 +2,6 @@
 //! Classify the checked CONNECT destination before either protocol replies.
 //! Opaque tunnels dial immediately. Interception waits for client SNI.
 pub(crate) mod intercept;
-use std::io;
 
 use crate::{
     config::Selection,
@@ -59,12 +58,21 @@ pub(crate) async fn prepare<'a>(
     ))
 }
 
-/// Copy bytes both ways until both sides have closed, so one side's
-/// half-close still lets the other finish sending.
-pub(crate) async fn relay(
-    mut client: impl AsyncRead + AsyncWrite + Unpin,
-    mut upstream: TcpStream,
-) -> io::Result<()> {
-    tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
-    Ok(())
+impl Prepared<'_> {
+    /// Both drivers own this future until the exchange finishes or the client resets.
+    pub(crate) async fn relay(
+        self,
+        mut client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    ) {
+        match self {
+            Self::Opaque(mut upstream) => {
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+            }
+            Self::Selected(policy, target) => {
+                if let Err(error) = policy.relay(client, target).await {
+                    eprintln!("airlock: selected CONNECT: {error}");
+                }
+            }
+        }
+    }
 }

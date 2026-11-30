@@ -6,79 +6,23 @@ mod private_root;
 #[path = "common/process.rs"]
 mod process;
 
-use std::{future::poll_fn, net::SocketAddr, time::Duration};
+use std::{future::poll_fn, time::Duration};
 
 use common::{closed_loopback_address, request, start, wait_for_listener_release};
-use h2::{RecvStream, SendStream, client::SendRequest};
-use hyper::{Request, Response, StatusCode, Version, body::Bytes};
+use h2::{RecvStream, SendStream};
+use hyper::{Request, Response, StatusCode, body::Bytes};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
-    task::JoinHandle,
+    net::TcpListener,
     time::timeout,
 };
 
-struct Client {
-    sender: SendRequest<Bytes>,
-    driver: JoinHandle<Result<(), h2::Error>>,
-}
+#[path = "common/h2_client.rs"]
+mod h2_client;
+use h2_client::Client;
 
-impl Drop for Client {
-    fn drop(&mut self) {
-        self.driver.abort();
-    }
-}
-
-impl Client {
-    async fn connect(address: SocketAddr) -> Self {
-        let socket = TcpStream::connect(address).await.unwrap();
-        let (sender, connection) = h2::client::handshake(socket).await.unwrap();
-        Self {
-            sender,
-            driver: tokio::spawn(connection),
-        }
-    }
-
-    async fn open_tunnel(
-        &self,
-        target: impl ToString,
-    ) -> (h2::client::ResponseFuture, SendStream<Bytes>) {
-        let mut sender = self.sender.clone().ready().await.unwrap();
-        let request = Request::builder()
-            .method("CONNECT")
-            .uri(target.to_string())
-            .version(Version::HTTP_2)
-            .body(())
-            .unwrap();
-        sender.send_request(request, false).unwrap()
-    }
-
-    async fn request_tunnel(
-        &self,
-        target: impl ToString,
-    ) -> (SendStream<Bytes>, Response<RecvStream>) {
-        let (response, send) = self.open_tunnel(target).await;
-        let response = timeout(Duration::from_secs(2), response)
-            .await
-            .unwrap()
-            .unwrap();
-        (send, response)
-    }
-
-    async fn tunnel(&self, target: SocketAddr) -> (SendStream<Bytes>, RecvStream) {
-        let (send, response) = self.request_tunnel(target).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        (send, response.into_body())
-    }
-}
-
-async fn send_all(send: &mut SendStream<Bytes>, mut bytes: Bytes) {
-    while !bytes.is_empty() {
-        send.reserve_capacity(bytes.len());
-        let capacity = poll_fn(|cx| send.poll_capacity(cx)).await.unwrap().unwrap();
-        let count = capacity.min(bytes.len());
-        send.send_data(bytes.split_to(count), false).unwrap();
-    }
+async fn send_all(send: &mut SendStream<Bytes>, bytes: Bytes) {
+    h2_client::write(send, bytes).await.unwrap();
     send.send_data(Bytes::new(), true).unwrap();
 }
 
@@ -443,7 +387,7 @@ async fn shutdown_keeps_http2_driver_polling_during_active_drain() {
 }
 
 #[tokio::test]
-async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
+async fn stalled_selected_stream_does_not_block_an_opaque_stream_on_the_same_connection() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
@@ -454,9 +398,10 @@ async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
     let port = selected.local_addr().unwrap().port();
     let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let opaque_port = opaque.local_addr().unwrap().port();
+    let other = format!("other.test:{opaque_port}");
     let path = root.path().join("config.json");
     std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
-        "base": root.path(), "instance":"selected", "upstream_roots":ca_path, "destinations":[format!("LOCALHOST.:{port}")]
+        "base": root.path(), "instance":"selected", "upstream_roots":ca_path, "destinations":[&other, format!("LOCALHOST.:{port}")]
     }}).to_string()).unwrap();
     let (_child, address) = cli_server::start(
         process::command()
@@ -466,17 +411,8 @@ async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
             .arg(&path),
     );
     let h2 = Client::connect(address).await;
-    let target = format!("localhost:{port}");
-    const REFUSAL: &str = "selected tunnel unavailable\n";
-    let (_, response) = h2.request_tunnel(&target).await;
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(refused_body(response).await, REFUSAL.as_bytes());
-    assert!(
-        timeout(Duration::from_millis(50), selected.accept())
-            .await
-            .is_err(),
-        "unexpected dial for {target}"
-    );
+    let (mut stalled, _recv) = h2.tunnel(format!("localhost:{port}")).await;
+    let (_other_send, _other_recv) = h2.tunnel(other).await;
     let target = format!("localhost:{opaque_port}");
     let (_send, response) = h2.request_tunnel(&target).await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -489,4 +425,10 @@ async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
     })
     .await
     .expect("the unselected H2 tunnel relays opaque bytes");
+    assert!(
+        timeout(Duration::from_millis(50), selected.accept())
+            .await
+            .is_err()
+    );
+    stalled.send_reset(h2::Reason::CANCEL);
 }

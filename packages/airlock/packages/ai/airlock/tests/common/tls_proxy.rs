@@ -4,7 +4,11 @@ use airlock::ca::{self, RuntimeBase};
 use rustls::pki_types::ServerName;
 use std::{fs, io, net::SocketAddr, process::Stdio, time::Duration};
 use tempfile::TempDir;
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    net::TcpStream,
+    time::timeout,
+};
 use tokio_rustls::TlsConnector;
 pub const LIMIT: Duration = Duration::from_secs(3);
 /// Send CONNECT and return the socket after the proxy accepts it.
@@ -54,11 +58,11 @@ pub fn instance_client_config(directory: &TempDir) -> std::sync::Arc<rustls::Cli
     client_config(&directory.path().join("runtime/default/ca.pem"))
 }
 
-pub async fn tls_client(
+pub async fn tls_client<T: AsyncRead + AsyncWrite + Unpin>(
     directory: &TempDir,
-    socket: TcpStream,
+    socket: T,
     name: &str,
-) -> io::Result<tokio_rustls::client::TlsStream<TcpStream>> {
+) -> io::Result<tokio_rustls::client::TlsStream<T>> {
     timeout(
         LIMIT,
         TlsConnector::from(instance_client_config(directory))

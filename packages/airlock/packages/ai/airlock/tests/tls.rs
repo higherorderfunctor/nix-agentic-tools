@@ -3,6 +3,10 @@
 mod cli_server;
 #[allow(dead_code)]
 mod common;
+#[path = "common/h2_client.rs"]
+mod h2_client;
+#[path = "common/outer.rs"]
+mod outer;
 #[path = "common/process.rs"]
 mod process;
 
@@ -41,7 +45,13 @@ async fn response_chunk(reader: &mut (impl tokio::io::AsyncBufRead + Unpin)) -> 
 }
 
 #[tokio::test]
-async fn selected_h1_connect_preserves_native_payload_and_streams_sse() {
+async fn selected_h1_and_h2_connect_preserve_native_payload_and_stream_sse() {
+    for h2 in [false, true] {
+        selected_exchange(h2).await;
+    }
+}
+
+async fn selected_exchange(h2: bool) {
     let Some(directory) = private_root::trusted_root() else {
         return;
     };
@@ -91,7 +101,8 @@ async fn selected_h1_connect_preserves_native_payload_and_streams_sse() {
         socket.shutdown().await.unwrap();
     });
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
+    let (socket, guards) =
+        outer::connect(address, &format!("localhost:{}", target.port()), h2).await;
     let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
     assert_eq!(
         client.get_ref().1.alpn_protocol(),
@@ -127,6 +138,7 @@ async fn selected_h1_connect_preserves_native_payload_and_streams_sse() {
     .expect("stream events before deadline");
     upstream.await.unwrap();
     drop(client);
+    drop(guards);
 }
 
 #[tokio::test]
@@ -138,8 +150,11 @@ async fn sni_mismatch_and_plaintext_never_connect_to_the_selected_upstream() {
     let target = listener.local_addr().unwrap();
     let (_, root) = fixture_certificate("localhost");
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
-    assert!(tls_client(&directory, socket, "wrong.test").await.is_err());
+    for h2 in [false, true] {
+        let (socket, _guards) =
+            outer::connect(address, &format!("localhost:{}", target.port()), h2).await;
+        assert!(tls_client(&directory, socket, "wrong.test").await.is_err());
+    }
 
     let mut socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     socket
@@ -229,57 +244,62 @@ async fn upstream_untrusted_wrong_name_and_expired_certificates_fail_before_down
             "UnknownIssuer",
         ),
     ] {
-        let Some(directory) = private_root::trusted_root() else {
-            return;
-        };
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let target = listener.local_addr().unwrap();
-        let mut params = rcgen::CertificateParams::new(vec![host.to_owned()]).unwrap();
-        // Distinguish the self-signed origin from the unrelated fallback root by issuer name.
-        params
-            .distinguished_name
-            .push(rcgen::DnType::CommonName, host);
-        if expired {
-            let now = time::OffsetDateTime::now_utc();
-            params.not_before = now - time::Duration::days(2);
-            params.not_after = now - time::Duration::days(1);
-        }
-        let (config, root) = tls_config::certificate_from_params(params);
-        let upstream = tokio::spawn(async move {
-            let (socket, _) = listener.accept().await.unwrap();
-            let error = TlsAcceptor::from(config).accept(socket).await.unwrap_err();
-            assert!(
-                matches!(error.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
+        for h2 in [false, true] {
+            let Some(directory) = private_root::trusted_root() else {
+                return;
+            };
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let target = listener.local_addr().unwrap();
+            let mut params = rcgen::CertificateParams::new(vec![host.to_owned()]).unwrap();
+            // Distinguish the self-signed origin from the unrelated fallback root by issuer name.
+            params
+                .distinguished_name
+                .push(rcgen::DnType::CommonName, host);
+            if expired {
+                let now = time::OffsetDateTime::now_utc();
+                params.not_before = now - time::Duration::days(2);
+                params.not_after = now - time::Duration::days(1);
+            }
+            let (config, root) = tls_config::certificate_from_params(params);
+            let upstream = tokio::spawn(async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                let error = TlsAcceptor::from(config).accept(socket).await.unwrap_err();
+                assert!(
+                    matches!(error.get_ref().and_then(|e| e.downcast_ref::<rustls::Error>()),
                 Some(rustls::Error::AlertReceived(actual)) if *actual == alert),
+                    "{case}: {error}"
+                );
+            });
+            let (log, stderr) = UnixStream::pair().unwrap();
+            log.set_read_timeout(Some(LIMIT)).unwrap();
+            let (_child, address) = tls::proxy_with_stderr(
+                &directory,
+                target,
+                trusted.then_some(root.as_str()),
+                OwnedFd::from(stderr).into(),
+            );
+            let (socket, guards) =
+                outer::connect(address, &format!("localhost:{}", target.port()), h2).await;
+            let error = tls_client(&directory, socket, "localhost")
+                .await
+                .err()
+                .expect("origin certificate failure");
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::UnexpectedEof,
                 "{case}: {error}"
             );
-        });
-        let (log, stderr) = UnixStream::pair().unwrap();
-        log.set_read_timeout(Some(LIMIT)).unwrap();
-        let (_child, address) = tls::proxy_with_stderr(
-            &directory,
-            target,
-            trusted.then_some(root.as_str()),
-            OwnedFd::from(stderr).into(),
-        );
-        let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
-        let error = tls_client(&directory, socket, "localhost")
-            .await
-            .unwrap_err();
-        assert_eq!(
-            error.kind(),
-            std::io::ErrorKind::UnexpectedEof,
-            "{case}: {error}"
-        );
-        timeout(LIMIT, upstream).await.unwrap().unwrap();
-        let mut line = String::new();
-        BufReader::new(log)
-            .read_line(&mut line)
-            .expect("missing relay diagnostic");
-        assert!(
-            line.contains("origin TLS handshake failed") && line.contains(cause),
-            "{case}: {line}"
-        );
+            timeout(LIMIT, upstream).await.unwrap().unwrap();
+            let mut line = String::new();
+            BufReader::new(log)
+                .read_line(&mut line)
+                .expect("missing relay diagnostic");
+            assert!(
+                line.contains("origin TLS handshake failed") && line.contains(cause),
+                "{case}: {line}"
+            );
+            drop(guards);
+        }
     }
 }
 
@@ -437,46 +457,107 @@ async fn selected_tls_half_close_keeps_the_pending_response_alive() {
 }
 
 #[tokio::test]
-async fn pipelined_h1_reset_cancels_owned_tls_upstream() {
+async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstream() {
+    for h2 in [false, true] {
+        let Some(directory) = private_root::trusted_root() else {
+            return;
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target = listener.local_addr().unwrap();
+        let (config, root) = fixture_certificate("localhost");
+        let (received, request_seen) = oneshot::channel();
+        let upstream = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = TlsAcceptor::from(config).accept(socket).await.unwrap();
+            assert!(
+                headers(&mut socket)
+                    .await
+                    .starts_with("GET /pending HTTP/1.1")
+            );
+            received.send(()).unwrap();
+            let result = socket.read(&mut [0]).await;
+            assert!(result.is_err() || result.unwrap() == 0);
+        });
+        let (_child, address) = proxy(&directory, target, Some(&root));
+        let authority = format!("localhost:{}", target.port());
+        let (socket, guards) = if h2 {
+            outer::connect(address, &authority, true).await
+        } else {
+            let socket = connect_tunnel(address, &authority).await;
+            socket.set_zero_linger().unwrap();
+            (Box::new(socket) as outer::BoxIo, outer::Guards::default())
+        };
+        let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
+        let request = format!(
+            "GET /pending HTTP/1.1\r\nHost: localhost:{}\r\n\r\n",
+            target.port()
+        );
+        client
+            .write_all(request.repeat(2).as_bytes())
+            .await
+            .unwrap();
+        timeout(LIMIT, request_seen).await.unwrap().unwrap();
+        if h2 {
+            // END_STREAM is a half-close, not cancellation. The independent
+            // observer must still see the later reset during header wait.
+            client.shutdown().await.unwrap();
+            let mut upstream = upstream;
+            assert!(
+                timeout(Duration::from_millis(50), &mut upstream)
+                    .await
+                    .is_err()
+            );
+            guards
+                .reset
+                .as_ref()
+                .unwrap()
+                .lock()
+                .await
+                .send_reset(h2::Reason::CANCEL);
+            timeout(LIMIT, upstream).await.unwrap().unwrap();
+            drop(client);
+        } else {
+            drop(client);
+            timeout(LIMIT, upstream).await.unwrap().unwrap();
+        }
+        drop(guards);
+        let mut health = tokio::net::TcpStream::connect(address).await.unwrap();
+        assert!(
+            common::request(&mut health, "GET", "/health")
+                .await
+                .starts_with("HTTP/1.1 200")
+        );
+        drop(health);
+    }
+}
+
+#[tokio::test]
+async fn h2_reset_during_origin_tls_setup_closes_origin() {
     let Some(directory) = private_root::trusted_root() else {
         return;
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let target = listener.local_addr().unwrap();
-    let (config, root) = fixture_certificate("localhost");
-    let (received, request_seen) = oneshot::channel();
-    let upstream = tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let mut socket = TlsAcceptor::from(config).accept(socket).await.unwrap();
-        assert!(
-            headers(&mut socket)
-                .await
-                .starts_with("GET /pending HTTP/1.1")
-        );
-        received.send(()).unwrap();
-        let result = socket.read(&mut [0]).await;
-        assert!(result.is_err() || result.unwrap() == 0);
-    });
-    let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
-    socket.set_zero_linger().unwrap();
-    let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
-    let request = format!(
-        "GET /pending HTTP/1.1\r\nHost: localhost:{}\r\n\r\n",
-        target.port()
-    );
-    client
-        .write_all(request.repeat(2).as_bytes())
+    let (_child, address) = proxy(&directory, target, None);
+    let (socket, guards) =
+        outer::connect(address, &format!("localhost:{}", target.port()), true).await;
+    let exchange = tls_client(&directory, socket, "localhost");
+    tokio::pin!(exchange);
+    let (mut origin, _) = tokio::select! {
+        _ = &mut exchange => panic!("client handshake ended before origin TLS"),
+        accepted = timeout(LIMIT, listener.accept()) => accepted.unwrap().unwrap(),
+    };
+    // The origin withholds its TLS handshake. Only the stream reset should end the dial.
+    guards
+        .reset
+        .as_ref()
+        .unwrap()
+        .lock()
         .await
-        .unwrap();
-    timeout(LIMIT, request_seen).await.unwrap().unwrap();
-    drop(client);
-    timeout(LIMIT, upstream).await.unwrap().unwrap();
-    let mut health = tokio::net::TcpStream::connect(address).await.unwrap();
-    assert!(
-        common::request(&mut health, "GET", "/health")
-            .await
-            .starts_with("HTTP/1.1 200")
-    );
-    drop(health);
+        .send_reset(h2::Reason::CANCEL);
+    let mut bytes = Vec::new();
+    let _ = timeout(LIMIT, origin.read_to_end(&mut bytes))
+        .await
+        .expect("reset must close origin during TLS setup");
+    drop(guards);
 }

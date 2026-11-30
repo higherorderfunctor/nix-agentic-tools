@@ -14,7 +14,6 @@ pub(crate) enum Reply {
     NotFound,
     GetRequired,
     TunnelAccepted,
-    SelectedTunnelUnavailable,
     TunnelClosed,
     PrepareFailed(PrepareError),
     ForwardFailed(ForwardError),
@@ -63,9 +62,6 @@ impl Reply {
                     .headers_mut()
                     .insert(ALLOW, HeaderValue::from_static("GET"));
                 (StatusCode::METHOD_NOT_ALLOWED, "GET required\n")
-            }
-            Self::SelectedTunnelUnavailable => {
-                (StatusCode::FORBIDDEN, "selected tunnel unavailable\n")
             }
             Self::TunnelAccepted => (StatusCode::OK, ""),
             Self::TunnelClosed => (
