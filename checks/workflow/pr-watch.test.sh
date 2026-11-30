@@ -4,7 +4,7 @@
 #   bash checks/workflow/pr-watch.test.sh [path/to/pr-watch.sh]
 #
 # The stub serves fixtures from $FIX/<pr>/<poll>/<kind>.json, where <kind> is
-# meta, threads, checks or runs and <poll> counts that PR's meta calls. A poll
+# checks, comments, meta, runs or threads and <poll> counts that PR's meta calls. A poll
 # without a fixture reuses the latest earlier one; no fixture at all, or a
 # "<kind>.fail" file, makes the call fail. A "<kind>.hang" file makes it hang,
 # and "<kind>.hang-term" makes it hang while ignoring TERM. A checks.oid file
@@ -29,6 +29,7 @@ for arg; do
     oid=*) oid=${arg#oid=} ;;
     pr=*) pr=${arg#pr=} ;;
     *reviewThreads*) kind=threads ;;
+    *'comments(first:100'*) kind=comments ;;
     *statusCheckRollup*) kind=checks ;;
     repos/*/actions/runs*) kind=runs ;;
   esac
@@ -52,6 +53,7 @@ for ((p = poll; p >= 1; p--)); do
   candidate="$FIX/$pr/$p/$kind"
   if [ -e "$candidate.json" ]; then
     if [ -e "$candidate.oid" ]; then [ "$oid" = "$(cat "$candidate.oid")" ] || exit 1; fi
+    if [[ $kind == comments && " $* " != *" --paginate "* ]]; then exec head -n 1 "$candidate.json"; fi
     exec cat "$candidate.json"
   fi
 done
@@ -70,8 +72,10 @@ meta() {
     mergeStateStatus: \"BLOCKED\", autoMergeRequest: null, reviews: {nodes: []}} | ${1:-.} |
     {data: {repository: {pullRequest: .}}}"
 }
-threads() { jq -nc "[${1:-}] | {data: {repository: {pullRequest: {reviewThreads:
+pr_page() { jq -nc --arg field "$1" "[${2:-}] | {data: {repository: {pullRequest: {(\$field):
   {pageInfo: {hasNextPage: false, endCursor: null}, nodes: .}}}}}"; }
+threads() { pr_page reviewThreads "${1:-}"; }
+comments() { pr_page comments "${1:-}"; }
 checks() { jq -nc "[${1:-}] | {data: {repository: {object: {statusCheckRollup:
   {contexts: {pageInfo: {hasNextPage: false, endCursor: null}, nodes: .}}}}}}"; }
 check() { # check NAME STATUS CONCLUSION RUN JOB
@@ -88,6 +92,7 @@ fresh() {
 	put 1 1 meta "$(meta)"
 	put 1 1 threads "$(threads)"
 	put 1 1 checks "$(checks)"
+	put 1 1 comments "$(comments)"
 }
 
 pass=0 fail=0
@@ -248,6 +253,65 @@ put 1 2 threads "$(threads '{id: "T1", isResolved: false, path: "a.sh", line: 1,
   {id: "T3", isResolved: false, path: "dev/x.sh", line: 12, comments: {nodes: [{body: "Quote this.\nWhy."}]}}')"
 expect "new unresolved thread" 0 "#1 thread-new dev/x.sh:12 Quote this."
 
+# A later close makes a missed comment fail immediately instead of timing out.
+comment='{id:"C1",author:{login:"reader"},viewerDidAuthor:false,lastEditedAt:null,updatedAt:"2026-11-01T12:00:00Z",body:"Started"}'
+fresh
+put 1 3 meta "$(meta '.state = "CLOSED"')"
+put 1 2 comments "$(comments "$comment")"
+expect 'new conversation comment' 0 '#1 comment-new reader: Started'
+
+fresh
+put 1 3 meta "$(meta '.state = "CLOSED"')"
+put 1 1 comments "$(comments "$comment")"
+put 1 2 comments "$(comments "$comment | .lastEditedAt = \"2026-11-01T12:01:00Z\"")"
+expect 'edited timestamp with unchanged first line' 0 '#1 comment-edited reader: Started'
+
+# lastEditedAt has whole-second precision, so a tied timestamp still compares the body.
+fresh
+put 1 3 meta "$(meta '.state = "CLOSED"')"
+put 1 1 comments "$(comments "$comment | .lastEditedAt = \"2026-11-01T12:01:00Z\"")"
+put 1 2 comments "$(comments "$comment | .lastEditedAt = \"2026-11-01T12:01:00Z\" | .body = \"All clear\"")"
+expect 'edited body with a tied timestamp' 0 '#1 comment-edited reader: All clear'
+
+fresh
+put 1 1 comments "$(comments "$comment")"
+put 1 2 comments "$(comments "$comment | .updatedAt = \"2026-11-01T12:01:00Z\"")"
+put 1 3 meta "$(meta '.state = "CLOSED"')"
+expect 'minimizing a comment is not an edit' 0 '#1 closed'
+polls 3
+
+fresh
+put 1 2 comments "$(comments null)"
+put 1 2 meta "$(meta '.isDraft = true')"
+put 1 3 meta "$(meta)"
+put 1 3 comments "$(comments "$comment")"
+expect 'null comment node discards the poll; next complete poll reports' 0 '#1 comment-new reader: Started'
+polls 3
+
+fresh
+put 1 2 comments "$(comments "$comment | .viewerDidAuthor = true | .body = \"My note\"")"
+put 1 3 comments "$(comments "$comment | .id = \"C2\"")"
+put 1 4 meta "$(meta '.state = "CLOSED"')"
+expect 'skip own comment and wake on another author' 0 '#1 comment-new reader: Started'
+polls 3
+
+fresh
+put 1 1 comments "$(comments "$comment")"
+put 1 3 comments "$(comments "$comment, ($comment | .id = \"C2\" | .body = \"<!-- hidden\\nmetadata -->\\r\\n  \\r\\nVisible\\nMore\")")"
+put 1 4 meta "$(meta '.state = "CLOSED"')"
+expect 'unchanged comment stays quiet; HTML prefix leaves the visible line' 0 '#1 comment-new reader: Visible'
+polls 3
+
+fresh
+first_page=$(comments "range(100) as \$i | $comment | .id = (\$i|tostring) | .viewerDidAuthor = true" | jq -c '.data.repository.pullRequest.comments.pageInfo = {hasNextPage:true,endCursor:"next"}')
+put 1 2 comments "$first_page"
+put 1 2 meta "$(meta '.isDraft = true')"
+put 1 3 meta "$(meta)"
+put 1 3 comments "$first_page"$'\n'"$(comments "$comment | .body = \"<!-- hidden -->\"")"
+put 1 4 meta "$(meta '.state = "CLOSED"')"
+expect 'reject incomplete read; hidden comment on page two' 0 '#1 comment-new reader: (no body)'
+polls 3
+
 # Empty meta must not invent a head change. The incomplete checks and threads
 # snapshots each carry real metadata changes that must not be reported either.
 fresh
@@ -266,6 +330,7 @@ put 1 2 meta "$(meta '.isDraft = true')"
 put 2 1 meta "$(meta '.autoMergeRequest = {mergeMethod: "SQUASH"}')"
 put 2 1 threads "$(threads)"
 put 2 1 checks "$(checks)"
+put 2 1 comments "$(comments)"
 put 2 2 meta "$(meta '.state = "MERGED" | .autoMergeRequest = null')"
 expect "every event of the poll, across PRs" 0 "#1 draft
 #2 merged 5788f8d5
