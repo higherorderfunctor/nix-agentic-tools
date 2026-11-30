@@ -188,15 +188,28 @@ assert.match(
   server,
   /\[PR_MONITORING_CAPABILITY\]: isPRWatchResourceEnabled\(\),/,
 );
-const optIns = server
-  .match(/^.*getClientOptedIntoPRMonitoring\(.*$/gm)
-  .filter((line) => !line.includes("setPRMonitoringPermitted("));
-assert.ok(optIns.length > 0, "no ACP opt-in sites found; reassess the check");
-for (const line of optIns)
-  assert.match(
-    line,
-    /isPRWatchResourceEnabled\(\) && getClientOptedIntoPRMonitoring\(/,
+const gatedOptIn =
+  "isPRWatchResourceEnabled() && getClientOptedIntoPRMonitoring(this.clientCapabilities)";
+const normalizedServer = server.replace(/\s+/g, " ").replace(/\( /g, "(");
+for (const [site, expected] of [
+  ["command handling", `const prWatchArgs = ${gatedOptIn} &&`],
+  [
+    "command listing",
+    `composeAvailableCommands(record.skillCommands, ${gatedOptIn},`,
+  ],
+])
+  assert.ok(
+    normalizedServer.includes(expected),
+    `ACP ${site} must gate PR monitoring`,
   );
+
+for (const line of server.split("\n")) {
+  if (
+    line.includes("getClientOptedIntoPRMonitoring(") &&
+    !line.includes("setPRMonitoringPermitted(")
+  )
+    assert.ok(line.includes(gatedOptIn), `ungated ACP opt-in: ${line.trim()}`);
+}
 
 console.log(
   "PASS: pr-watch stays off by default and every entry point honours its resource",

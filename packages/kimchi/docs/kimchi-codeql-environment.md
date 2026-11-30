@@ -52,18 +52,53 @@ and in functions handed `process.env` counted first, a parameter's computed key
 evaluated like any other and refused when it cannot be. Known declared helpers
 may forward the environment through more helpers, local aliases and named object
 patterns with rest bindings. Those names count as reads before a later write;
-forwarding a rest copy to an unknown consumer still fails. There is a failure
-for every shape that makes the order unknowable. "After it suspends" follows the
+forwarding a rest copy to an unknown consumer still fails. The scan follows bare
+calls with one resolved synchronous function declaration through the launch call
+chain. A handoff or read controlled by a condition on a helper parameter does
+not count as evidence of caller input. This covers both a site nested in a
+branch and a site reached only after an early-return guard. The scan does not
+evaluate conditions, so it refuses the read whatever value reaches the
+parameter. The top-level entry gate is not a helper condition. The last helper
+must read the named property directly from the parameter receiving
+`process.env`. Any other ordinary call or `new` expression in the same helper
+could change the live environment if it reaches an argument by local data flow.
+The scan then refuses the read regardless of the other call's position. A
+tracked write to that key or a possible write through an unresolved key in an
+earlier or shared entry statement, or in a statically imported module, leaves
+the order unresolved. Deferred callbacks and other unproven imported reads
+retain the existing refusals. In Kimchi 1.43.1, `src/entry.ts:22-25` calls
+`runProxy` before assigning `KIMCHI_CODING_AGENT_DIR` for normal startup. Its
+stored-credential fallback reads the caller's directory through
+`src/ssh-proxy.ts:73-85` and `src/auth/stored-bearer.ts:11-14`, so the fact
+marks that variable as consumer-overridable. "After it suspends" follows the
 extractor's children-first walk by end position, not the control-flow graph,
 which would accept `if (c) { await 0 } else { process.env.X = "1" }`.
 
-Either query emits `fail` rows instead of guessing; the transform fails on any,
-naming each, and the `extracted` build fails with it.
+Either query can report a problem. The transform reports the remaining
+diagnostics and stops extraction, except for unresolved reads covered by the
+review described below.
+
+### Known limits of imported reads
+
+Two cases can yield a wrong `consumerOverridable: true`:
+
+- A flag copied before its test (`const enabled = useEnv; if (enabled)`) is not
+  traced back to the parameter, so it can let a guarded read count.
+- A call that takes `process.env` while an imported module initializes, outside
+  the helper, is not treated as an earlier write.
+
+The scan can also refuse a read that always runs: a call inside a `switch` case
+that every input reaches, or a call after a loop that every input eventually
+exits. When that read is the only one counted before a definite startup
+assignment, extraction rejects the unresolved imported read instead of
+publishing a wrong fact. Check the result by hand when a release uses one of
+these patterns. The intended follow-up is to replace the imported read witness
+with a reviewed declared fact.
 
 ### Reads beyond the former TypeScript extractor
 
 Destructuring `process.env` and a named `env` import from `node:process` count
-as real reads. Kimchi 1.42.3's `src/extensions/work-attribution/scope.ts:38`
+as real reads. Kimchi 1.43.1's `src/extensions/work-attribution/scope.ts:38`
 reads `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` through
 an object pattern; the carried pi bundle also reads `HOMEDRIVE`, `HOMEPATH` and
 `AWS_EXECUTION_ENV`.
@@ -166,8 +201,13 @@ from std-env's provider table: `["GITHUB_ACTIONS"]` and
 and constant helper arguments and a binding assigned a string literal before its
 computed read. A guarded region table with a hyphenated key checks multiple
 values through uppercase, replacement and a helper's template argument. The
-overwrites fixture checks reads through helper forwarding, aliases and rest
-copies before writes. A new shape goes into one of these trees, not into a
+overwrites fixture checks reads through helper forwarding, aliases, rest copies
+and a synchronous imported call chain before writes. The fail-sources fixture
+checks deferred calls and reads, async functions and generators, indirect and
+ambiguous targets, aliases, and reads following possible writes. It also checks
+parameter-controlled branches with literal, locally bound and defaulted flags,
+an early-return guard, and handoffs where another call or `new` expression takes
+the live environment. A new shape goes into one of these trees, not into a
 mutant of the real source: a real-tree mutant costs a database build each.
 
 `kimchi-codeql-environment-review-guard` feeds decoded query rows directly to

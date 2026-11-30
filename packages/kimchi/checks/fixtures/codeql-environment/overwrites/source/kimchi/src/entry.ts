@@ -1,4 +1,8 @@
 import process from "node:process";
+import { launchProxy } from "./proxy.js";
+
+if (process.argv.includes("--proxy")) launchProxy();
+process.env.IMPORTED_EARLY = "fixed";
 
 const early = process.env.READ_FIRST;
 process.env.READ_FIRST = "1";
