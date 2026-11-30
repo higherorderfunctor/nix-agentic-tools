@@ -1,7 +1,12 @@
 //! The listener: bind a loopback address, accept connections up to a limit,
 //! hand each to the HTTP/1 or HTTP/2 driver its first bytes select, and drain
 //! them on shutdown.
-use std::{future::Future, io, net::SocketAddr, time::Duration};
+use std::{
+    future::Future,
+    io,
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 use tokio::{
     net::{TcpListener, TcpStream},
@@ -41,14 +46,23 @@ pub fn run(listen: SocketAddr) -> io::Result<()> {
     result
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("listen address must be loopback")]
+pub struct NonLoopback;
+
+/// Check the listen address before accepting a config file or binding a socket.
+pub(crate) fn require_loopback(host: IpAddr) -> Result<(), NonLoopback> {
+    if host.is_loopback() {
+        Ok(())
+    } else {
+        Err(NonLoopback)
+    }
+}
+
 /// Bind an IP loopback address; wildcard and external listeners are rejected.
 pub async fn bind(listen: SocketAddr) -> io::Result<TcpListener> {
-    if !listen.ip().is_loopback() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "listen address must be loopback",
-        ));
-    }
+    require_loopback(listen.ip())
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     TcpListener::bind(listen).await
 }
 

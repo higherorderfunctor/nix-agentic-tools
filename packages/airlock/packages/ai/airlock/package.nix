@@ -25,6 +25,7 @@
       (lib.fileset.maybeMissing (cargoRoot + "/rust-toolchain"))
       (lib.fileset.maybeMissing (cargoRoot + "/rust-toolchain.toml"))
       ./Cargo.toml
+      ./config.schema.json
       ./src
       ./tests
     ];

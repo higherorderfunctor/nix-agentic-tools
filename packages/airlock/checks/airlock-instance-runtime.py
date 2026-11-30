@@ -1,6 +1,7 @@
 """Check service wiring through each backend's generated outer launcher."""
 
 import http.client
+import json
 import os
 import subprocess
 import sys
@@ -9,7 +10,8 @@ import time
 from pathlib import Path
 
 
-def readiness(backend, launcher, listen):
+def assert_launcher_serves_config(backend, launcher, listen):
+    """Run launcher; assert its argv uses serve --config, that file holds listen (the expected address), /health answers there, and it shuts down."""
     host, port = listen.rsplit(":", 1)
     port = int(port)
     with tempfile.TemporaryDirectory(prefix="airlock-launcher-") as directory:
@@ -27,6 +29,10 @@ def readiness(backend, launcher, listen):
                         assert response.status == 200, (backend, response.status)
                         body = response.read()
                         assert body == b"ok\n", (backend, body)
+                        argv = Path(f"/proc/{child.pid}/cmdline").read_bytes().split(b"\0")
+                        assert argv[1:-2] == [b"serve", b"--config"], (backend, argv)
+                        config = Path(os.fsdecode(argv[-2]))
+                        assert json.loads(config.read_text()) == {"listen": {"host": host, "port": port}}, (backend, config)
                         break
                     except OSError:
                         assert time.monotonic() < deadline, f"{backend} service readiness timed out"
@@ -51,4 +57,4 @@ def readiness(backend, launcher, listen):
 if __name__ == "__main__":
     listen, hm, devenv = sys.argv[1:]
     for backend, launcher in [("hm", hm), ("devenv", devenv)]:
-        readiness(backend, launcher, listen)
+        assert_launcher_serves_config(backend, launcher, listen)

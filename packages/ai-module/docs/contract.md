@@ -99,11 +99,13 @@ equal-priority definitions there fail with conflict text naming
 Declare a daemon through `ai.<owner>.services`; enabled owners forward to
 `ai.services`. Keys match `^[a-z0-9][a-z0-9_-]*$`. Fields are `command`
 (nonempty argv), `enable`, `environment` (strings, redact references or secret
-files), `files` (JSON `content` with `{$NAME}` placeholders, `secrets` NAME →
-reference or secret file, and the `variable` exported with the path), `ports`,
-`restart` and `restartOnChange` (absolute paths). A strict launcher reads
-secrets at start, renders each file and each `redact.types.secretFile` value
-0600 into a 0700 `$XDG_RUNTIME_DIR/ai-service-<key>` directory, or
+files), `files` (JSON `content` with `{$NAME}` placeholders, optional `schema`
+as a Nix path or tracked store path to the JSON Schema checked at build time,
+`secrets` NAME → reference or secret file, and the `variable` exported with the
+path), `ports`, `restart` and `restartOnChange` (absolute paths). A strict
+launcher reads secrets at start, renders each file and each
+`redact.types.secretFile` value 0600 into a 0700
+`$XDG_RUNTIME_DIR/ai-service-<key>` directory, or
 `${TMPDIR:-/tmp}/ai-service-<uid>-<key>` without XDG_RUNTIME_DIR, both read
 after the declared environment applies, and execs argv on every backend; a
 secret file is delivered as its path. The root must exist; an existing service

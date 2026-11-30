@@ -7,7 +7,7 @@
   pkgs,
   ...
 }: let
-  inherit (harness) checkRows claudeSettings evalDevenv evalHm launchdAgentRunsLauncher mkTest;
+  inherit (harness) checkRows claudeSettings evalDevenv evalHm launchdAgentRunsLauncher mkTest rejectsChange;
   evaluate = backend:
     if backend == "hm"
     then evalHm
@@ -73,13 +73,23 @@
     == ["airlock"]
     && config.ai.claims.port."8318" == ["airlock:airlock-main.ports.main"]
     && entry.environment == {}
-    && entry.files == {}
+    && entry.files
+    == {
+      config = {
+        content = ''{"listen":{"host":"127.0.0.1","port":8318}}'';
+        schema = ../packages/ai/airlock/config.schema.json;
+        secrets = {};
+        variable = "AIRLOCK_CONFIG";
+      };
+    }
     && native
     && noAirlockActivation config;
   portDerived = backend: let
     inherit (configuredClaude backend {}) config;
   in
-    config.ai.claims.port."8400" == ["airlock:airlock-main.ports.main"];
+    config.ai.services.airlock-main.files.config.content
+    == ''{"listen":{"host":"127.0.0.1","port":8400}}''
+    && config.ai.claims.port."8400" == ["airlock:airlock-main.ports.main"];
   # Read the launchers the native managers actually run, not the inner service command.
   launcher = backend:
     if backend == "hm"
@@ -216,6 +226,17 @@
       "default instance produces the native service and claims, not activation" = serviceContract backend;
       "inference and network instances with the same name remain independent" = inferenceIndependent backend;
       "instance is registered with both proxy origins and an Airlock claim" = registered backend;
+      "listen cannot disagree with the claimed port" = rejectsChange (listen: (evaluate backend {ai.airlock.instances.main.settings = {inherit listen;};}).config.ai.services.airlock-main.files.config.content) {
+        valid = {
+          host = "127.0.0.1";
+          port = 8318;
+        };
+        invalid = {
+          host = "127.0.0.1";
+          port = 9999;
+        };
+        expected = ''{"listen":{"host":"127.0.0.1","port":8318}}'';
+      };
       "no declaration creates no service or activation" = let
         config = empty backend;
       in

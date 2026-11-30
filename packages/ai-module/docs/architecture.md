@@ -1,6 +1,6 @@
 # ai-module architecture decisions
 
-> **Last verified:** 2026-11-19 — the vetted layer, secret, service, instance
+> **Last verified:** 2026-11-29 — the vetted layer, secret, service, instance
 > and claim decisions live here; Home Manager on Darwin runs `ai.services` as
 > launchd agents.
 
@@ -37,7 +37,9 @@
   JSON content with `{$NAME}` placeholders, the redact references that fill
   them, and the variable that carries the path. The generic launcher renders the
   file at each start, so secrets stay out of the store and no tool needs a
-  secret-file patch or its own start script. See
+  secret-file patch or its own start script. A file may set `schema` to a JSON
+  Schema path. Both backends build the template with `check-jsonschema` before
+  the service can start. The check covers placeholders, not runtime secrets. See
   `packages/ai-module/lib/services.nix` and `packages/ai-module/docs/DESIGN.md`,
   Services.
 - **Secret files are delivered by `ai.services`.** A setting that wants the path

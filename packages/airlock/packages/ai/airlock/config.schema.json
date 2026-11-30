@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "Listen": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "IPv4 or IPv6 loopback address.",
+          "format": "ip",
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["host", "port"],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Listener settings read by `serve --config`.",
+  "properties": {
+    "listen": {
+      "$ref": "#/$defs/Listen"
+    }
+  },
+  "required": ["listen"],
+  "title": "Config",
+  "type": "object"
+}

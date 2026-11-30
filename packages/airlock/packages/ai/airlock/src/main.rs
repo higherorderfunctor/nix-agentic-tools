@@ -7,7 +7,7 @@ use std::{
     process::ExitCode,
 };
 
-use airlock::{ca, server};
+use airlock::{ca, config::Config, server};
 use clap::Parser;
 use cli::{CaCommand, Cli, Command};
 
@@ -30,7 +30,16 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
-        Command::Serve { listen } => Ok(server::run(listen)?),
+        Command::Serve { listen, config } => {
+            let listen = match config {
+                Some(path) => {
+                    let listen = Config::read(&path)?.listen;
+                    (listen.host, listen.port).into()
+                }
+                None => listen,
+            };
+            Ok(server::run(listen)?)
+        }
         Command::Ca {
             command: CaCommand::Init { instance },
         } => {
