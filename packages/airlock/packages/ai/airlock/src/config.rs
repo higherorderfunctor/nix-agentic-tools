@@ -1,12 +1,21 @@
-// cspell:words serde
+// cspell:words rsplit serde thiserror
 //! The strict JSON document for `serve --config`.
 use std::{
-    fs, io,
+    collections::{BTreeMap, BTreeSet},
+    fmt, fs, io,
     net::IpAddr,
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
+pub use crate::http::authority::TargetError;
+use crate::{
+    ca::{Authority, CaError, RuntimeBase},
+    http::authority::ConnectTarget,
+};
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
+};
 use thiserror::Error;
 
 /// Listener settings read by `serve --config`.
@@ -17,8 +26,10 @@ pub struct Config {
     #[serde(deserialize_with = "listen_object")]
     #[cfg_attr(test, schemars(with = "Listen"))]
     pub listen: Listen,
+    #[serde(default, deserialize_with = "interception_object")]
+    #[cfg_attr(test, schemars(with = "Interception"))]
+    interception: Option<Interception>,
 }
-
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -29,24 +40,86 @@ pub struct Listen {
     pub port: u16,
 }
 
-// Serde structs also accept positional arrays. Require a map and pass its entries
-// directly to the derive so duplicate keys are not lost in an intermediate value.
-fn listen_object<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Listen, D::Error> {
-    struct Object;
-    impl<'de> serde::de::Visitor<'de> for Object {
-        type Value = Listen;
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("a listen object")
+#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+struct Interception {
+    base: PathBuf,
+    destinations: Vec<String>,
+    instance: String,
+}
+
+// Serde structs also accept positional arrays. Requiring a map here keeps
+// duplicate keys visible to each derived deserializer.
+fn object<'de, D, T>(d: D, expected: &'static str) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    struct Object<T>(&'static str, std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
+        type Value = T;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str(self.0)
         }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Listen, A::Error> {
-            Listen::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+        fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<T, M::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
         }
     }
-    de.deserialize_map(Object)
+    d.deserialize_map(Object(expected, std::marker::PhantomData))
+}
+
+fn listen_object<'de, D: Deserializer<'de>>(d: D) -> Result<Listen, D::Error> {
+    object(d, "a listen object")
+}
+
+fn interception_object<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Interception>, D::Error> {
+    object(d, "an interception object").map(Some)
+}
+
+#[derive(Default)]
+pub struct Selection(BTreeMap<String, BTreeSet<u16>>);
+
+impl Selection {
+    pub(crate) fn contains(&self, target: &ConnectTarget) -> bool {
+        target
+            .dns_destination()
+            .is_some_and(|(host, port)| self.0.get(host).is_some_and(|ports| ports.contains(&port)))
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum SelectionError {
+    #[error(transparent)]
+    Ca(#[from] CaError),
+    #[error("interception requires DNS-name:port destinations, got {0:?}")]
+    DnsNameRequired(String),
+    #[error("duplicate interception destination: {0}")]
+    Duplicate(String),
+    #[error("interception requires at least one destination")]
+    Empty,
+    #[error("invalid interception destination {raw:?}")]
+    Target {
+        raw: String,
+        #[source]
+        cause: TargetError,
+    },
+    #[error("invalid interception destination URI {raw:?}")]
+    Uri {
+        raw: String,
+        #[source]
+        cause: hyper::http::uri::InvalidUri,
+    },
 }
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
+    #[error("invalid config {path}")]
+    Interception {
+        path: PathBuf,
+        #[source]
+        source: SelectionError,
+    },
     #[error("invalid config {path}")]
     Listen {
         path: PathBuf,
@@ -70,6 +143,56 @@ pub enum ConfigError {
 }
 
 impl Config {
+    /// Return the startup policy only after opening the configured CA, if any.
+    pub fn interception_policy(&self, path: &Path) -> Result<Selection, ConfigError> {
+        self.build_selection()
+            .map_err(|source| ConfigError::Interception {
+                path: path.into(),
+                source,
+            })
+    }
+
+    /// Validate the destinations and open the configured CA before returning the selection;
+    /// without an `interception` object the selection is empty and no CA is opened.
+    fn build_selection(&self) -> Result<Selection, SelectionError> {
+        let mut selection = Selection::default();
+        if let Some(config) = &self.interception {
+            if config.destinations.is_empty() {
+                return Err(SelectionError::Empty);
+            }
+            for raw in &config.destinations {
+                let uri = raw.parse().map_err(|cause| SelectionError::Uri {
+                    raw: raw.clone(),
+                    cause,
+                })?;
+                let target =
+                    ConnectTarget::parse(&uri).map_err(|cause| SelectionError::Target {
+                        raw: raw.clone(),
+                        cause,
+                    })?;
+                let (host, port) = target
+                    .dns_destination()
+                    .filter(|(host, _)| {
+                        !host
+                            .rsplit('.')
+                            .next()
+                            .unwrap_or_default()
+                            .bytes()
+                            .all(|b| b.is_ascii_digit())
+                    })
+                    .ok_or_else(|| SelectionError::DnsNameRequired(raw.clone()))?;
+                if !selection.0.entry(host.to_owned()).or_default().insert(port) {
+                    return Err(SelectionError::Duplicate(raw.clone()));
+                }
+            }
+            Authority::open(
+                &RuntimeBase::home(config.base.clone())?,
+                &config.instance.parse()?,
+            )?;
+        }
+        Ok(selection)
+    }
+
     /// Read a strict JSON object for `serve`, rejecting non-loopback addresses before startup.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         let content = fs::read_to_string(path).map_err(|source| ConfigError::Read {

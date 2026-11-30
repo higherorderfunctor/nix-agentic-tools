@@ -1,5 +1,24 @@
 {
   "$defs": {
+    "Interception": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "destinations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "instance": {
+          "type": "string"
+        }
+      },
+      "required": ["base", "destinations", "instance"],
+      "type": "object"
+    },
     "Listen": {
       "additionalProperties": false,
       "properties": {
@@ -23,6 +42,9 @@
   "additionalProperties": false,
   "description": "Listener settings read by `serve --config`.",
   "properties": {
+    "interception": {
+      "$ref": "#/$defs/Interception"
+    },
     "listen": {
       "$ref": "#/$defs/Listen"
     }

@@ -38,7 +38,7 @@ pub(crate) enum Host {
 
 /// Why the request URI cannot identify a CONNECT destination.
 #[derive(Debug, Error)]
-pub(crate) enum TargetError {
+pub enum TargetError {
     #[error("expected a bare authority without credentials")]
     NotBareAuthority,
     #[error("expected an absolute HTTP target")]
@@ -54,6 +54,14 @@ pub(crate) enum TargetError {
 }
 
 impl ConnectTarget {
+    /// Exact DNS policy ignores a trailing root dot; dialing still preserves it.
+    pub(crate) fn dns_destination(&self) -> Option<(&str, u16)> {
+        match &self.host {
+            Host::Name(name) => Some((name.trim_end_matches('.'), self.port.get())),
+            Host::Address(_) => None,
+        }
+    }
+
     pub(crate) fn into_parts(self) -> (Host, u16) {
         (self.host, self.port.get())
     }
@@ -126,14 +134,10 @@ impl Host {
     }
 }
 
-/// Count the trailing dot toward the length limit but not as an empty label.
+/// The presentation limit excludes the optional trailing root dot.
 fn valid_dns_name(name: &str) -> bool {
-    name.len() <= MAX_DNS_NAME_BYTES
-        && name
-            .strip_suffix('.')
-            .unwrap_or(name)
-            .split('.')
-            .all(valid_dns_label)
+    let name = name.strip_suffix('.').unwrap_or(name);
+    name.len() <= MAX_DNS_NAME_BYTES && name.split('.').all(valid_dns_label)
 }
 
 /// A label may contain hyphens, but both ends must be letters or digits.
@@ -174,7 +178,7 @@ mod tests {
     #[test]
     fn dns_names_keep_the_root_dot_and_obey_both_length_limits() {
         let label = "a".repeat(63);
-        let boundary = format!("{label}.{label}.{label}.{}.", "b".repeat(60));
+        let boundary = format!("{label}.{label}.{label}.{}.", "b".repeat(61));
         for (case, name, expected) in [
             (
                 "preserve absolute name at both limits",
@@ -182,7 +186,12 @@ mod tests {
                 Some(boundary.as_str()),
             ),
             (
-                "count the root dot in the name limit",
+                "bare name at the limit",
+                boundary.trim_end_matches('.').to_owned(),
+                Some(boundary.trim_end_matches('.')),
+            ),
+            (
+                "enforce the name limit without the root dot",
                 format!("{}c.", boundary.trim_end_matches('.')),
                 None,
             ),

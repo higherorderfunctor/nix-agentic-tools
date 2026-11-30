@@ -8,6 +8,8 @@ use std::{
     time::Duration,
 };
 
+use crate::config::Selection;
+use std::sync::Arc;
 use tokio::{
     net::{TcpListener, TcpStream},
     signal::unix::{SignalKind, signal},
@@ -21,7 +23,7 @@ const PROCESS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
 
 /// Run the listener until SIGINT or SIGTERM, including bounded runtime teardown.
-pub fn run(listen: SocketAddr) -> io::Result<()> {
+pub fn run(listen: SocketAddr, selection: Selection) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -33,7 +35,7 @@ pub fn run(listen: SocketAddr) -> io::Result<()> {
         let listener = bind(listen).await?;
         println!("airlock listening on {}", listener.local_addr()?);
 
-        serve(listener, async {
+        serve(listener, selection, async {
             tokio::select! {
                 _ = interrupt.recv() => {}
                 _ = terminate.recv() => {}
@@ -67,7 +69,12 @@ pub async fn bind(listen: SocketAddr) -> io::Result<TcpListener> {
 }
 
 /// Own all accepted connections and drain them for at most three seconds.
-pub async fn serve(listener: TcpListener, shutdown: impl Future<Output = ()>) -> io::Result<()> {
+pub async fn serve(
+    listener: TcpListener,
+    selection: Selection,
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<()> {
+    let selection = Arc::new(selection);
     let mut connections = JoinSet::new();
     tokio::pin!(shutdown);
 
@@ -83,7 +90,7 @@ pub async fn serve(listener: TcpListener, shutdown: impl Future<Output = ()>) ->
             }
             accepted = listener.accept(), if connections.len() < MAX_CONNECTIONS => {
                 match accepted {
-                    Ok((socket, _)) => { connections.spawn(connection(socket)); }
+                    Ok((socket, _)) => { connections.spawn(connection(socket, selection.clone())); }
                     Err(error) => break Err(error),
                 }
             }
@@ -105,7 +112,7 @@ pub async fn serve(listener: TcpListener, shutdown: impl Future<Output = ()>) ->
 
 // Detection and the first request share one header deadline, so a client
 // cannot hold a connection slot by sending its first bytes slowly.
-async fn connection(socket: TcpStream) {
+async fn connection(socket: TcpStream, selection: Arc<Selection>) {
     let deadline = Instant::now() + HEADER_TIMEOUT;
     let Ok(Ok((socket, http2))) =
         timeout_at(deadline, crate::client::protocol::detect(socket)).await
@@ -113,8 +120,8 @@ async fn connection(socket: TcpStream) {
         return;
     };
     if http2 {
-        crate::client::http2::serve(socket, deadline).await;
+        crate::client::http2::serve(socket, deadline, selection).await;
     } else {
-        crate::client::http1::serve(socket, deadline, HEADER_TIMEOUT).await;
+        crate::client::http1::serve(socket, deadline, HEADER_TIMEOUT, &selection).await;
     }
 }
