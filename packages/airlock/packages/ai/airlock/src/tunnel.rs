@@ -2,11 +2,11 @@
 //! CONNECT tunnel steps both HTTP versions share: `prepare` checks the target
 //! and connects upstream before the client gets any reply, and `relay` copies
 //! bytes between the client stream and that upstream.
-use std::{io, time::Duration};
+use std::io;
 
 use crate::{
     http::authority::{ConnectTarget, TargetError},
-    upstream::{UpstreamError, connect_upstream},
+    upstream::{CONNECT_TIMEOUT, UpstreamError, connect_upstream},
 };
 use hyper::Uri;
 use thiserror::Error;
@@ -15,8 +15,6 @@ use tokio::{
     net::TcpStream,
     time::{Instant, error::Elapsed, timeout_at},
 };
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Why a driver cannot accept CONNECT; only the reply layer chooses the public message.
 #[derive(Debug, Error)]
