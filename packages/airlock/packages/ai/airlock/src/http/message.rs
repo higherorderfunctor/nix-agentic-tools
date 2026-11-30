@@ -45,9 +45,7 @@ pub(crate) fn prepare_request(
     if request.version() != Version::HTTP_11 {
         return Err(MessageError::Version);
     }
-    if !supported_transfer_encoding(request.headers()) {
-        return Err(MessageError::RequestCoding);
-    }
+    let supported_coding = supported_transfer_encoding(request.headers());
     let accepts_trailers = request.headers().get_all(TE).iter().any(|value| {
         value
             .as_bytes()
@@ -59,6 +57,9 @@ pub(crate) fn prepare_request(
     // RFC 8470 §5.1 forbids removing Early-Data when forwarding a request.
     if stripped.contains(&HeaderName::from_static("early-data")) {
         return Err(MessageError::EarlyDataNomination);
+    }
+    if !supported_coding {
+        return Err(MessageError::RequestCoding);
     }
     if accepts_trailers {
         request
@@ -211,16 +212,58 @@ impl Body for RelayBody {
     }
 }
 
-#[test]
-fn malformed_connection_names_keep_the_parse_error_in_both_directions() {
-    use MessageError::{RequestConnection, ResponseConnection};
+#[tokio::test]
+async fn malformed_connection_names_keep_the_parse_error_in_both_directions() {
     use std::error::Error;
-    for direction in [RequestConnection, ResponseConnection] {
-        let mut headers = HeaderMap::new();
-        headers.insert(CONNECTION, HeaderValue::from_static("invalid name"));
-        let error = strip_hop_by_hop(&mut headers)
-            .map_err(direction)
-            .unwrap_err();
-        assert!(error.source().unwrap().is::<InvalidHeaderName>(), "{error}");
+
+    /// Parse a request with a malformed `Connection` name through Hyper, so
+    /// both directions get a real `Incoming` body; the response row reuses
+    /// that empty body and the request's headers.
+    async fn malformed_connection_request() -> Request<Incoming> {
+        use hyper::{server::conn::http1, service::service_fn};
+        use hyper_util::rt::TokioIo;
+        use std::{cell::OnceCell, convert::Infallible};
+
+        let wire = b"GET / HTTP/1.1\r\nConnection: invalid name\r\n\r\n";
+        let io = tokio::io::join(wire.as_slice(), tokio::io::sink());
+        let received = OnceCell::new();
+        let service = service_fn(|request| {
+            received.set(request).unwrap();
+            std::future::ready(Ok::<_, Infallible>(Response::new(Full::new(Bytes::new()))))
+        });
+        http1::Builder::new()
+            .half_close(true)
+            .serve_connection(TokioIo::new(io), service)
+            .await
+            .unwrap();
+        received.into_inner().expect("parsed request")
+    }
+
+    for direction in ["request", "response"] {
+        let request = malformed_connection_request().await;
+        let error = match direction {
+            "request" => prepare_request(request).err(),
+            _ => {
+                let (parts, body) = request.into_parts();
+                let mut response = Response::new(body);
+                *response.headers_mut() = parts.headers;
+                prepare_response(response, &parts.method).err()
+            }
+        }
+        .expect("malformed Connection accepted");
+        assert!(
+            matches!(
+                (direction, &error),
+                ("request", MessageError::RequestConnection(_))
+                    | ("response", MessageError::ResponseConnection(_))
+            ),
+            "{direction}: {error:?}"
+        );
+        assert!(
+            error
+                .source()
+                .is_some_and(|cause| cause.is::<InvalidHeaderName>()),
+            "{direction}: {error}"
+        );
     }
 }

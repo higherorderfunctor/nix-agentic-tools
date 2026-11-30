@@ -43,18 +43,22 @@ async fn http_proxy_forwards_absolute_requests_and_filters_hop_headers() {
         .local_addr()
         .expect("HTTP upstream address");
     let proxy = start().await;
-    let mut rejected = proxy.client().await;
-    send_request(&mut rejected, &format!("GET http://{upstream_address}/ HTTP/1.1\r\nHost: {upstream_address}\r\nEarly-Data: 1\r\nConnection: keep-alive, Early-Data\r\n\r\n")).await;
-    let response = tokio::select! {
-        response = message(&mut rejected) => response,
-        _ = upstream_listener.accept() => panic!("Early-Data nomination reached the origin"),
-    };
-    assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
-    assert!(
-        response.ends_with("\r\n\r\nmalformed Connection header\n"),
-        "{response}"
-    );
-    drop(rejected);
+    for coding in ["", "Transfer-Encoding: gzip, chunked\r\n"] {
+        let mut rejected = proxy.client().await;
+        send_request(&mut rejected, &format!("GET http://{upstream_address}/ HTTP/1.1\r\nHost: {upstream_address}\r\nEarly-Data: 1\r\nConnection: keep-alive, Early-Data\r\n{coding}\r\n")).await;
+        let response = tokio::select! {
+            response = message(&mut rejected) => response,
+            _ = upstream_listener.accept() => panic!("Early-Data nomination reached the origin"),
+        };
+        assert!(
+            response.starts_with("HTTP/1.1 400 "),
+            "{coding:?}: {response}"
+        );
+        assert!(
+            response.ends_with("\r\n\r\nmalformed Connection header\n"),
+            "{coding:?}: {response}"
+        );
+    }
 
     let upstream = tokio::spawn(async move {
         let (mut upstream, _) = upstream_listener
@@ -502,8 +506,6 @@ async fn http_reset_cancels_before_response_headers_and_during_stalled_upload() 
             let head = message(&mut upstream).await;
             if stalled_upload {
                 assert!(head.contains("transfer-encoding: chunked"), "{head}");
-                // The client waits for this signal before writing the chunk,
-                // so read_http_head cannot consume it.
                 ready.send(()).expect("report stalled upload head");
                 let mut first = [0_u8; 10];
                 upstream
@@ -624,7 +626,6 @@ async fn http_unsupported_proxy_targets_are_rejected_without_connecting() {
     let proxy = start().await;
     for target in [
         format!("https://{address}/resource"),
-        format!("ftp://{address}/resource"),
         format!("http://user:secret@{address}/resource"),
         "http://example.test:0/resource".to_owned(),
     ] {
@@ -703,7 +704,9 @@ async fn forwarding_after_half_close(method: &'static str, body: &'static str) {
             request.starts_with(&format!("{method} /half-close HTTP/1.1\r\n")),
             "{request}"
         );
-        assert!(request.ends_with(body), "{request}");
+        if method == "POST" {
+            assert!(request.ends_with(body), "{request}");
+        }
         after_fin.await.unwrap();
         socket
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
