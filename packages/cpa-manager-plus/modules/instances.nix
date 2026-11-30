@@ -73,7 +73,7 @@ in {
         config =
           {
             dataDir = instance.stateDir;
-            httpAddr = "127.0.0.1:${toString instance.port}";
+            httpAddr = instances.loopbackAddress instance;
           }
           // lib.optionalAttrs (selected ? url) {cpaUpstreamUrl = lib.mkDefault selected.url;};
         environment = lib.optionalAttrs (selected ? url && key != null) {CPA_MANAGEMENT_KEY = lib.mkDefault key;};

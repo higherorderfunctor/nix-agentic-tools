@@ -202,7 +202,8 @@
     environment = {};
     inherit files;
   };
-  fileLauncher = entry:
+  fileLauncher = fileLauncherWith pkgs;
+  fileLauncherWith = pkgs: entry:
     services.mkLauncher {
       inherit entry pkgs;
       name = "files-test";
@@ -327,6 +328,44 @@
 in {
   checks =
     {
+      ai-module-service-json-schema = let
+        launcherWith = packages: content:
+          fileLauncherWith packages (fileEntry {
+            config = {
+              inherit content;
+              schema = pkgs.writeText "schema.json" (builtins.toJSON {type = "string";});
+              secrets = {};
+              variable = "SERVICE_CONFIG";
+            };
+          });
+        # Catch the template's build failure, not the launcher's: Nix never
+        # starts a builder whose dependency failed. Its receiver gets the
+        # marker only if the template failed with the schema diagnostic.
+        expectRejection =
+          pkgs
+          // {
+            writeTextFile = args:
+              pkgs.testers.testBuildFailure' {
+                drv = pkgs.writeTextFile args;
+                expectedBuilderLogEntries = ["42 is not of type 'string'"];
+                script = ''
+                  set -euETo pipefail
+                  shopt -s inherit_errexit 2>/dev/null || :
+                  echo '"rejected"' > "$out"
+                '';
+              };
+          };
+      in
+        pkgs.runCommandLocal "ai-module-service-json-schema" {} ''
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          export RECEIVED="$PWD" XDG_RUNTIME_DIR="$TMPDIR"
+          ${launcherWith pkgs ''"valid"''}/bin/ai-service-files-test
+          grep -Fx '"valid"' config.json
+          ${launcherWith expectRejection "42"}/bin/ai-service-files-test
+          grep -Fx '"rejected"' config.json
+          touch "$out"
+        '';
       ai-module-services-launcher = pkgs.runCommandLocal "ai-module-services-launcher" {} ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :

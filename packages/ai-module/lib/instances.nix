@@ -19,9 +19,11 @@
     };
   };
   # Selection uses loopback, matching owner bind defaults.
-  origin = instance: "http://127.0.0.1:${toString instance.port}";
+  loopbackHost = "127.0.0.1";
+  loopbackAddress = instance: "${loopbackHost}:${toString instance.port}";
+  origin = instance: "http://${loopbackAddress instance}";
 in {
-  inherit origin;
+  inherit loopbackAddress loopbackHost origin;
   # The `origin` of the enabled instance `name`, or why `option` cannot
   # select it.
   select = {
@@ -41,7 +43,7 @@ in {
   # The owner module for one backend (`hm` or `devenv`). `derived` gives the
   # settings an instance fixes (its port, its state paths), which merge with
   # the consumer's and conflict on a different value; `render` turns settings
-  # into `{ content; secrets; environment? }`; `variable` carries the rendered
+  # into `{ content; secrets; environment?; schema? }`; `variable` carries the rendered
   # file's path; `arguments` are the shell words after the executable, per instance,
   # and `directories` the state subdirectories created with `stateDir`.
   # `preStart` is shell the run script runs in `stateDir`, with `variable`
@@ -158,6 +160,7 @@ in {
         environment = rendered.environment or {};
         files.config = {
           inherit (rendered) content secrets;
+          schema = rendered.schema or null;
           inherit variable;
         };
         ports.main = instance.port;

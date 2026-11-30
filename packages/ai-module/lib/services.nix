@@ -20,6 +20,13 @@
   fileEntry = lib.types.submodule {
     options = {
       content = lib.mkOption {type = lib.types.str;};
+      schema = lib.mkOption {
+        # A bare path string carries no build input, so the isolated check
+        # could not read it; only Nix paths and tracked store paths qualify.
+        type = lib.types.nullOr (lib.types.addCheck lib.types.path (schema: builtins.isPath schema || builtins.hasContext (toString schema)));
+        default = null;
+        description = "Nix path or tracked store path (such as a derivation output) of the JSON Schema checked before runtime secrets are filled.";
+      };
       secrets = defaulted (lib.types.attrsOf (redact.types.orSecretFile redact.types.redacted)) {};
       variable = lib.mkOption {type = lib.types.strMatching identifier;};
     };
@@ -142,6 +149,19 @@
     fi
     ${coreutils}/chmod 0700 "$_ai_dir"
   '';
+  # Build the exact template consumed by jq. Validation never sees runtime secrets.
+  writeJsonTemplate = pkgs: name: file:
+    pkgs.writeTextFile {
+      inherit name;
+      text = file.content;
+      checkPhase = lib.optionalString (file.schema or null != null) ''
+        (
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          ${lib.getExe pkgs.check-jsonschema} --schemafile ${lib.escapeShellArg "${file.schema}"} "$out"
+        )
+      '';
+    };
   # Each file is rendered to `<key>.json`: jq replaces every placeholder with
   # its slot as a JSON string, the value or a secret file's path, into a 0600
   # temporary copy renamed in place, so the daemon never reads a partial
@@ -160,7 +180,7 @@
       # shellcheck disable=SC2016
       ${lib.concatMapStrings (slot: slot.variable + "=\"$" + slot.variable + "\" ") own}${pkgs.jq}/bin/jq --argjson tokens ${lib.escapeShellArg (builtins.toJSON tokens)} \
         'walk(. as $value | if type == "string" and ($tokens | has($value)) then $ENV[$tokens[$value]] else . end)' \
-        ${pkgs.writeText "ai-service-${name}-${key}.json" file.content} > "$_ai_file"
+        ${writeJsonTemplate pkgs "ai-service-${name}-${key}.json" file} > "$_ai_file"
       ${coreutils}/mv -f -- "$_ai_file" ${target}
       export ${file.variable}=${target}
     '';
