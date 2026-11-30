@@ -28,12 +28,16 @@ use crate::{
 };
 
 const MAX_STREAMS: usize = 32;
+const STREAM_WINDOW: u32 = 65_535;
 // Bytes sent to the client per DATA frame; bounds each copy and the window
 // reserved for it.
 const MAX_FRAME_CHUNK: usize = 8192;
 
 pub(crate) async fn serve(socket: Prefixed, deadline: Instant, selection: Arc<Selection>) {
     let handshake = h2::server::Builder::new()
+        .initial_window_size(STREAM_WINDOW)
+        // At most 2,097,120 unread DATA bytes per connection, one full window per stream.
+        .initial_connection_window_size(STREAM_WINDOW * MAX_STREAMS as u32)
         .max_concurrent_streams(MAX_STREAMS as u32)
         .handshake::<_, Bytes>(socket);
     let Ok(Ok(connection)) = timeout_at(deadline, handshake).await else {
