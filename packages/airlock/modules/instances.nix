@@ -10,10 +10,12 @@ backend: {
   ...
 }: let
   instances = import ../../ai-module/lib/instances.nix {inherit lib;};
+  # The launcher exports the rendered file's path under this name; serve reads it.
+  configVariable = "AIRLOCK_CONFIG";
 in {
   imports = [
     (instances.module {
-      arguments = _: ''serve --config "$AIRLOCK_CONFIG"'';
+      arguments = _: ''serve --config "''$${configVariable}"'';
       inherit backend;
       defaultPort = 8318;
       derived = {instance, ...}: {listen = "127.0.0.1:${toString instance.port}";};
@@ -31,7 +33,7 @@ in {
         };
       };
       tool = "Airlock";
-      variable = "AIRLOCK_CONFIG";
+      variable = configVariable;
     })
   ];
 
