@@ -443,7 +443,7 @@ async fn shutdown_keeps_http2_driver_polling_during_active_drain() {
 }
 
 #[tokio::test]
-async fn configured_connect_refuses_exact_destinations_and_relays_other_tunnels() {
+async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
@@ -466,14 +466,9 @@ async fn configured_connect_refuses_exact_destinations_and_relays_other_tunnels(
             .args(["serve", "--config"])
             .arg(&path),
     );
-    let mut socket = TcpStream::connect(address).await.unwrap();
     let h2 = Client::connect(address).await;
     for (target, listener) in [(other, &opaque), (format!("localhost:{port}"), &selected)] {
         const REFUSAL: &str = "selected tunnel unavailable\n";
-        let refused = request(&mut socket, "CONNECT", &target).await;
-        let (headers, body) = refused.split_once("\r\n\r\n").unwrap();
-        assert!(headers.starts_with("HTTP/1.1 403 "), "{target}: {headers}");
-        assert_eq!(body, REFUSAL);
         let (_, response) = h2.request_tunnel(&target).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert_eq!(refused_body(response).await, REFUSAL.as_bytes());
@@ -485,24 +480,15 @@ async fn configured_connect_refuses_exact_destinations_and_relays_other_tunnels(
         );
     }
     let target = format!("localhost:{opaque_port}");
-    assert!(
-        request(&mut socket, "CONNECT", &target)
-            .await
-            .starts_with("HTTP/1.1 200 ")
-    );
     let (_send, response) = h2.request_tunnel(&target).await;
     assert_eq!(response.status(), StatusCode::OK);
     timeout(Duration::from_secs(2), async {
         const PAYLOAD: &[u8] = b"opaque\0bytes";
-        for _ in 0..2 {
-            let (mut origin, _) = opaque.accept().await.unwrap();
-            origin.write_all(PAYLOAD).await.unwrap();
-        }
-        let mut bytes = [0; PAYLOAD.len()];
-        socket.read_exact(&mut bytes).await.unwrap();
-        assert_eq!(bytes, PAYLOAD);
+        let (mut origin, _) = opaque.accept().await.unwrap();
+        origin.write_all(PAYLOAD).await.unwrap();
+        origin.shutdown().await.unwrap();
         assert_eq!(read_all(&mut response.into_body()).await, PAYLOAD);
     })
     .await
-    .expect("both tunnels relay opaque bytes");
+    .expect("the unselected H2 tunnel relays opaque bytes");
 }

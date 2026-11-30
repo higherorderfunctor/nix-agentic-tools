@@ -86,11 +86,6 @@ impl Selection {
     pub(crate) fn interceptor(&self) -> Option<&Interceptor> {
         self.0.as_ref()
     }
-
-    pub(crate) fn contains(&self, target: &ConnectTarget) -> bool {
-        self.interceptor()
-            .is_some_and(|policy| policy.contains(target))
-    }
 }
 
 #[derive(Debug, Error)]

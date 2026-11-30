@@ -99,7 +99,14 @@ async fn handle(
         result = tunnel::prepare(request.uri(), deadline, &selection) => result,
     };
     let upstream = match prepared {
-        Ok(upstream) => upstream,
+        Ok(tunnel::Prepared::Opaque(upstream)) => upstream,
+        Ok(tunnel::Prepared::Selected(..)) => {
+            let _ = send_reply(
+                &mut respond,
+                Reply::PrepareFailed(tunnel::PrepareError::Selected),
+            );
+            return;
+        }
         Err(error) => {
             let _ = send_reply(&mut respond, Reply::PrepareFailed(error));
             return;
