@@ -8,10 +8,7 @@ use std::{
 };
 
 use thiserror::Error;
-use tokio::{
-    sync::{AcquireError, Semaphore},
-    task::JoinError,
-};
+use tokio::{sync::Semaphore, task::JoinError};
 
 const MAX_RESOLUTIONS: usize = 16;
 // A DNS lookup blocks a thread and cannot be cancelled. This caps how many
@@ -23,8 +20,6 @@ static RESOLVER_SLOTS: LazyLock<Arc<Semaphore>> =
 /// What prevented a lookup from returning its addresses to the dialer.
 #[derive(Debug, Error)]
 pub(crate) enum ResolveError {
-    #[error(transparent)]
-    Closed(#[from] AcquireError),
     #[error(transparent)]
     Join(#[from] JoinError),
     #[error(transparent)]
@@ -46,7 +41,11 @@ async fn resolve<T: Send + 'static>(
     slots: Arc<Semaphore>,
     lookup: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> Result<T, ResolveError> {
-    let permit = slots.acquire_owned().await?;
+    // The slots are never closed, so acquiring only waits.
+    let permit = slots
+        .acquire_owned()
+        .await
+        .expect("resolver slots are never closed");
     Ok(tokio::task::spawn_blocking(move || {
         // A caller timing out drops its JoinHandle, not the blocking lookup.
         // Holding the permit inside the job keeps the slot taken until the

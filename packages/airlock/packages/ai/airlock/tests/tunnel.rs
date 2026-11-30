@@ -145,7 +145,7 @@ async fn malformed_targets_are_rejected_without_connecting() {
 async fn unavailable_target_returns_bad_gateway_and_keeps_http_usable() {
     let server = start().await;
     let mut socket = server.client().await;
-    let address = closed_loopback_address().await;
+    let (_reserved, address) = closed_loopback_address();
     let reply = request(&mut socket, "CONNECT", &address.to_string()).await;
     assert!(reply.starts_with("HTTP/1.1 502 "), "{reply}");
     assert!(

@@ -87,7 +87,10 @@ fn decimal_port(authority: &Authority) -> Result<NonZeroU16, TargetError> {
 impl Host {
     /// Brackets require an IPv6 literal; do not retry their contents as a DNS name.
     fn parse(host: &str) -> Result<Self, TargetError> {
-        if let Some(literal) = bracket_contents(host) {
+        if let Some(literal) = host
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
             let address = literal.parse::<Ipv6Addr>()?;
             return Ok(Self::Address(address.into()));
         }
@@ -99,11 +102,6 @@ impl Host {
         }
         Ok(Self::Name(host.to_ascii_lowercase()))
     }
-}
-
-/// Return the literal that must parse as IPv6, or None for an ordinary host.
-fn bracket_contents(host: &str) -> Option<&str> {
-    host.strip_prefix('[')?.strip_suffix(']')
 }
 
 /// Count the trailing dot toward the length limit but not as an empty label.
