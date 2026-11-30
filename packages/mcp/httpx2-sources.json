@@ -1,7 +1,7 @@
 {
-  "version": "2.16.2",
+  "version": "2.17.0",
   "src": {
-    "url": "https://github.com/pydantic/httpx2/archive/v2.16.2.tar.gz",
-    "hash": "sha256-2wvTzI8E+/QLzlwPKWLqI6uxgGTP6/9Sb2/q4u872tw="
+    "url": "https://github.com/pydantic/httpx2/archive/v2.17.0.tar.gz",
+    "hash": "sha256-2s0dJgK9EkLMtV4faBi0xZTYX68yOfY7rZdOoOHXcfM="
   }
 }
