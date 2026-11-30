@@ -602,18 +602,21 @@
   # no launcher and lowers the parts into `settings.env` instead.
   trustOrigins = appRecord.surfaceSupport.proxy.trust or null;
   deliversTrust = supportsPool "proxy" && trustOrigins != null;
-  proxyTrust =
-    proxyLib.resolveTrust config.ai.internal.proxyInstances (
-      if supportsPool "proxy"
-      then poolCfg.proxy
-      else config.ai.proxy
-    ) (
-      if deliversTrust
-      then trustOrigins cfg
-      else normalizedPool "proxy" config.ai.proxy
-    );
+  inherit
+    (proxyLib.resolveTrust config.ai.internal.proxyInstances (
+        if supportsPool "proxy"
+        then poolCfg.proxy
+        else config.ai.proxy
+      ) (
+        if deliversTrust
+        then trustOrigins cfg
+        else normalizedPool "proxy" config.ai.proxy
+      ))
+    clearInheritedProxyTrust
+    proxyTrust
+    ;
   callbackArgs = {
-    inherit proxyTrust;
+    inherit clearInheritedProxyTrust proxyTrust;
     inherit backend cfg config moduleEnvironmentVariables options;
     normalized = lib.genAttrs supportedSurfaces (pool: lib.getAttrFromPath (normalizedPath pool) cfg);
     launcherEnvironment =

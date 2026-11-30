@@ -260,6 +260,7 @@ in
     installPackage = {
       backend,
       cfg,
+      clearInheritedProxyTrust,
       proxyTrust,
       resolvedSettings,
       ...
@@ -273,6 +274,7 @@ in
             inherit backend;
             resolvedInference = resolvedSettings.inference;
           })
+          ++ lib.optional (clearInheritedProxyTrust != null) ("--run " + lib.escapeShellArg clearInheritedProxyTrust)
           ++ lib.optional (proxyTrust != null) ("--run "
             + lib.escapeShellArg ''
               NODE_EXTRA_CA_CERTS="$(${lib.getExe proxyTrust} ${

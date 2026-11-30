@@ -107,9 +107,17 @@ in {
   # were overridden or opted out. The runtime may also replace normalized values.
   resolveTrust = registry: selection: protocols: let
     entry = selected registry selection;
-  in
-    if (entry.trust or null) != null && lib.any (field: (protocols.${field} or null) != null && protocols.${field} == (entry.${field} or null)) fields
-    then entry.trust or null
-    else null;
+    helper = entry.trust or null;
+    active = helper != null && lib.any (field: (protocols.${field} or null) != null && protocols.${field} == (entry.${field} or null)) fields;
+  in {
+    proxyTrust =
+      if active
+      then helper
+      else null;
+    clearInheritedProxyTrust =
+      if active
+      then null
+      else helper.clearInherited or null;
+  };
   resolvedType = lib.types.submodule {options = protocolOptions;};
 }

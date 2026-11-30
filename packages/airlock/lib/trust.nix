@@ -8,6 +8,7 @@
   name = instance.settings.interception.instance;
   public = lib.escapeShellArg "${base}/public-${name}.pem";
   signer = lib.escapeShellArg "${base}/runtime/${name}";
+  bundleDir = "claude-airlock";
   bin = "${pkgs.coreutils}/bin";
   strictApplication = import ../../../lib/strict-shell-application.nix;
 in {
@@ -22,6 +23,11 @@ in {
   '';
   helper = strictApplication pkgs {
     name = "airlock-${name}-trust";
+    passthru.clearInherited = ''
+      if [[ -n "''${XDG_RUNTIME_DIR:-}" && "''${NODE_EXTRA_CA_CERTS:-}" == "$XDG_RUNTIME_DIR/${bundleDir}/"* ]]; then
+        unset NODE_EXTRA_CA_CERTS
+      fi
+    '';
     passthru.jailPermissions = c: [
       (c.add-runtime ''
         signer="$(${bin}/realpath -e -- ${signer})"
@@ -46,7 +52,7 @@ in {
         printf 'Unsafe client runtime directory: %s\n' "$runtime" >&2
         exit 1
       fi
-      directory="$runtime/claude-airlock"
+      directory="$runtime/${bundleDir}"
       umask 077
       ${bin}/mkdir -p -- "$directory"
       if ! private_dir "$directory"; then
@@ -62,7 +68,7 @@ in {
       ${bin}/cat -- "$ca" >>"$bundle"
       digest="$(${bin}/sha256sum <"$bundle")"
       target="$directory/''${digest%% *}.pem"
-      if [[ ! -f "$target" || -L "$target" ]] || ! ${pkgs.diffutils}/bin/cmp -s -- "$bundle" "$target"; then
+      if [[ ! -f "$target" || -L "$target" || ! -O "$target" || "$(${bin}/stat -c %a -- "$target")" != 600 ]] || ! ${pkgs.diffutils}/bin/cmp -s -- "$bundle" "$target"; then
         ${bin}/mv -fT -- "$bundle" "$target"
       fi
       printf '%s\n' "$target"

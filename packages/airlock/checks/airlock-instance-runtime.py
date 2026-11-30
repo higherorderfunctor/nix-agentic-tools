@@ -55,7 +55,7 @@ def assert_launcher_serves_config(backend, launcher, listen, expected_config):
             assert child.returncode == 0, (backend, child.returncode)
 
 
-def client_trust(runtime, ambient_client, native_client, certificate):
+def client_trust(runtime, ambient_client, native_client, certificate, overrides):
     inherited = runtime / "ambient.pem"
     inherited.write_bytes(b"ambient-root")
     env = os.environ | {"XDG_RUNTIME_DIR": str(runtime), "NODE_EXTRA_CA_CERTS": str(inherited)}
@@ -65,7 +65,7 @@ def client_trust(runtime, ambient_client, native_client, certificate):
     for launcher, prefix, arg in [(ambient_client, b"ambient-root", "two words"), (native_client, b"native-root", "signal")]:
         # Pass an inherited descriptor and compare the process identity across exec.
         # Bash opens fd 9 in the child; neither the wrapper nor the probe owns it.
-        for _ in range(2):
+        for attempt in range(2):
             child = subprocess.Popen(command(launcher, arg), env=env, stdout=subprocess.PIPE, text=True)
             out, _ = child.communicate(timeout=10)
             assert child.returncode == (-signal.SIGTERM if arg == "signal" else 42), child.returncode
@@ -75,6 +75,12 @@ def client_trust(runtime, ambient_client, native_client, certificate):
             path = runtime / "claude-airlock" / (hashlib.sha256(expected).hexdigest() + ".pem")
             assert Path(bundle) == path and path.read_bytes() == expected
             assert path.stat().st_mode & 0o777 == 0o600
+            if attempt == 0:
+                path.chmod(0o644)  # matching bytes alone must not permit reuse
+    for launcher in overrides:
+        for source, expected_env in [(path, "unset"), (inherited, str(inherited))]:
+            result = subprocess.run([launcher, "env"], env=env | {"NODE_EXTRA_CA_CERTS": str(source)}, capture_output=True, text=True, check=True, timeout=10)
+            assert result.stdout.splitlines() == [expected_env], result
     assert len(list((runtime / "claude-airlock").iterdir())) == 2
     inherited.unlink()
     rejected = subprocess.run(command(ambient_client, "refuse"), env=env, capture_output=True, timeout=10)
@@ -99,7 +105,7 @@ if __name__ == "__main__":
             sys.exit(0)
 
         assert mode == "intercepting", mode
-        ambient_client, native_client, jailed_client, bwrap, BASH = clients
+        ambient_client, native_client, jailed_client, bwrap, BASH, native_override, shared_override = clients
         for missing in [True, False]:
             if not missing:
                 parent.mkdir()
@@ -129,7 +135,7 @@ if __name__ == "__main__":
                 print("Skipping live jail: bubblewrap control could not start", file=sys.stderr)
         ca.rename(home / "hidden-signer")
         with tempfile.TemporaryDirectory() as runtime:
-            client_trust(Path(runtime), ambient_client, native_client, published)
+            client_trust(Path(runtime), ambient_client, native_client, published, [native_override, shared_override])
             denied = subprocess.run([jailed_client, "jail", str(ca / "ca.key")], env=os.environ | {"XDG_RUNTIME_DIR": runtime}, capture_output=True, timeout=10)
             assert denied.returncode != 0 and os.fsencode(ca) in denied.stderr, denied
         (home / "hidden-signer").rename(ca)

@@ -275,6 +275,7 @@
   probe = pkgs.writeShellScriptBin "claude" ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
+    if [[ $1 == env ]]; then printf '%s\n' "''${NODE_EXTRA_CA_CERTS-unset}"; exit 0; fi
     if [[ $1 == jail ]]; then
       [[ ! -e "$2" && -s "$NODE_EXTRA_CA_CERTS" ]]
       exit 0
@@ -294,24 +295,24 @@
       extra));
   installed = evaluated: builtins.head (evaluated.config.home.packages or evaluated.config.packages);
   nativeCa = pkgs.writeText "native-ca.pem" "native-root";
+  overrides = [
+    {
+      ai.claude.native.settings.env = {
+        HTTP_PROXY = external;
+        HTTPS_PROXY = external;
+      };
+    }
+    {
+      ai.claude.proxy = {
+        http = external;
+        https = null;
+      };
+    }
+  ];
   trustRows = backend: let
-    installedWith = extra: (installed (client backend extra)).name == "claude-launcher";
+    delivers = extra: !((claudeSettings (client backend (lib.recursiveUpdate extra {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = "native";}))).env ? NODE_EXTRA_CA_CERTS);
   in
     {
-      "both native proxy overrides remove trust" =
-        !installedWith {
-          ai.claude.native.settings.env = {
-            HTTP_PROXY = external;
-            HTTPS_PROXY = external;
-          };
-        };
-      "both protocol overrides remove trust" =
-        !installedWith {
-          ai.claude.proxy = {
-            http = external;
-            https = null;
-          };
-        };
       "a config-only client warns and retains native trust settings" = let
         evaluated = client backend {
           ai.claude = {
@@ -330,7 +331,7 @@
           if value == null
           then "null"
           else value
-        }" (installedWith {ai.claude.proxy.${field} = value;})) [null external]) ["http" "https"]);
+        }" (delivers {ai.claude.proxy.${field} = value;})) [null external]) ["http" "https"]);
   conditions = backend:
     {
       "configured port produces the expected claim" = portDerived backend;
@@ -417,13 +418,14 @@ in {
         in
           "${pkgs.python3}/bin/python3 ${./airlock-instance-runtime.py} "
           + lib.escapeShellArgs ([mode backend (parent intercepting) "127.0.0.1:18439" config (launcher backend intercepting)]
-            ++ lib.optionals intercepting [
-              (lib.getExe' (installed (client backend {})) "claude")
-              (lib.getExe' (installed (client backend {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = toString nativeCa;})) "claude")
-              (lib.getExe' (installed (client backend {ai.jail.enable = true;})) "claude")
-              (lib.getExe pkgs.bubblewrap)
-              pkgs.runtimeShell
-            ]);
+            ++ lib.optionals intercepting ([
+                (lib.getExe' (installed (client backend {})) "claude")
+                (lib.getExe' (installed (client backend {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = toString nativeCa;})) "claude")
+                (lib.getExe' (installed (client backend {ai.jail.enable = true;})) "claude")
+                (lib.getExe pkgs.bubblewrap)
+                pkgs.runtimeShell
+              ]
+              ++ map (extra: lib.getExe' (installed (client backend extra)) "claude") overrides));
       in
         pkgs.runCommandLocal "airlock-instance-runtime" {
           passthru.interceptingTest = pkgs.writeShellScript "airlock-intercepting-test" ''
