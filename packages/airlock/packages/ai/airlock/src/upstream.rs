@@ -11,29 +11,21 @@ use tokio::net::TcpStream;
 /// The stage that failed before a tunnel could reach its upstream.
 #[derive(Debug, Error)]
 pub(crate) enum UpstreamError {
-    #[error("could not resolve upstream name")]
-    Resolve {
-        #[source]
-        source: resolver::ResolveError,
-    },
-    #[error("could not open upstream socket")]
-    Dial {
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    Resolve(#[from] resolver::ResolveError),
+    #[error(transparent)]
+    Dial(#[from] io::Error),
 }
 
 /// Open the target's socket, preserving whether lookup or TCP failed.
 pub(crate) async fn connect_upstream(target: ConnectTarget) -> Result<TcpStream, UpstreamError> {
     let (host, port) = target.into_parts();
-    match host {
+    let stream = match host {
         Host::Address(ip) => TcpStream::connect((ip, port)).await,
         Host::Name(name) => {
-            let addresses = resolver::lookup(name, port)
-                .await
-                .map_err(|source| UpstreamError::Resolve { source })?;
+            let addresses = resolver::lookup(name, port).await?;
             TcpStream::connect(addresses.as_slice()).await
         }
-    }
-    .map_err(|source| UpstreamError::Dial { source })
+    }?;
+    Ok(stream)
 }

@@ -43,16 +43,10 @@ pub(crate) enum TargetError {
     NotBareAuthority,
     #[error("expected a decimal port")]
     NotDecimalPort,
-    #[error("expected a port between 1 and 65535")]
-    PortRange {
-        #[source]
-        source: ParseIntError,
-    },
-    #[error("expected an IPv6 address inside brackets")]
-    InvalidIpv6 {
-        #[source]
-        source: AddrParseError,
-    },
+    #[error(transparent)]
+    PortRange(#[from] ParseIntError),
+    #[error(transparent)]
+    InvalidIpv6(#[from] AddrParseError),
     #[error("invalid DNS name")]
     InvalidName,
 }
@@ -87,17 +81,14 @@ fn decimal_port(authority: &Authority) -> Result<NonZeroU16, TargetError> {
         .strip_prefix(':')
         .filter(|port| !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
         .ok_or(TargetError::NotDecimalPort)?;
-    port.parse()
-        .map_err(|source| TargetError::PortRange { source })
+    Ok(port.parse()?)
 }
 
 impl Host {
     /// Brackets require an IPv6 literal; do not retry their contents as a DNS name.
     fn parse(host: &str) -> Result<Self, TargetError> {
         if let Some(literal) = bracket_contents(host) {
-            let address = literal
-                .parse::<Ipv6Addr>()
-                .map_err(|source| TargetError::InvalidIpv6 { source })?;
+            let address = literal.parse::<Ipv6Addr>()?;
             return Ok(Self::Address(address.into()));
         }
         if let Ok(address) = host.parse::<Ipv4Addr>() {

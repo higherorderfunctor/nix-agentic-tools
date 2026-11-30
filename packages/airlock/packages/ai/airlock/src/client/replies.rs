@@ -51,13 +51,13 @@ impl Reply {
                 "tunnel connection closed\n",
             ),
             Self::PrepareFailed(error) => match error {
-                PrepareError::InvalidTarget { .. } => {
+                PrepareError::InvalidTarget(_) => {
                     (StatusCode::BAD_REQUEST, "malformed CONNECT target\n")
                 }
-                PrepareError::Connect { .. } => {
+                PrepareError::Connect(_) => {
                     (StatusCode::BAD_GATEWAY, "upstream connection failed\n")
                 }
-                PrepareError::TimedOut { .. } => (
+                PrepareError::TimedOut(_) => (
                     StatusCode::GATEWAY_TIMEOUT,
                     "upstream connection timed out\n",
                 ),
@@ -88,23 +88,17 @@ mod tests {
             .unwrap_err();
         for (error, status, body) in [
             (
-                PrepareError::InvalidTarget {
-                    source: TargetError::NotBareAuthority,
-                },
+                TargetError::NotBareAuthority.into(),
                 StatusCode::BAD_REQUEST,
                 "malformed CONNECT target\n",
             ),
             (
-                PrepareError::Connect {
-                    source: UpstreamError::Dial {
-                        source: io::Error::other("private dial detail"),
-                    },
-                },
+                UpstreamError::Dial(io::Error::other("private dial detail")).into(),
                 StatusCode::BAD_GATEWAY,
                 "upstream connection failed\n",
             ),
             (
-                PrepareError::TimedOut { source: elapsed },
+                elapsed.into(),
                 StatusCode::GATEWAY_TIMEOUT,
                 "upstream connection timed out\n",
             ),

@@ -21,21 +21,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Why a driver cannot accept CONNECT; only the reply layer chooses the public message.
 #[derive(Debug, Error)]
 pub(crate) enum PrepareError {
-    #[error("invalid CONNECT target")]
-    InvalidTarget {
-        #[source]
-        source: TargetError,
-    },
-    #[error("could not connect to upstream")]
-    Connect {
-        #[source]
-        source: UpstreamError,
-    },
-    #[error("CONNECT deadline expired")]
-    TimedOut {
-        #[source]
-        source: Elapsed,
-    },
+    #[error(transparent)]
+    InvalidTarget(#[from] TargetError),
+    #[error(transparent)]
+    Connect(#[from] UpstreamError),
+    #[error(transparent)]
+    TimedOut(#[from] Elapsed),
 }
 
 /// Start the same setup budget for both drivers, before either polls the dial.
@@ -45,12 +36,8 @@ pub(crate) fn connect_deadline() -> Instant {
 
 /// Validate the target and open its socket before either driver accepts the tunnel.
 pub(crate) async fn prepare(target: &Uri, deadline: Instant) -> Result<TcpStream, PrepareError> {
-    let target =
-        ConnectTarget::parse(target).map_err(|source| PrepareError::InvalidTarget { source })?;
-    timeout_at(deadline, connect_upstream(target))
-        .await
-        .map_err(|source| PrepareError::TimedOut { source })?
-        .map_err(|source| PrepareError::Connect { source })
+    let target = ConnectTarget::parse(target)?;
+    Ok(timeout_at(deadline, connect_upstream(target)).await??)
 }
 
 /// Copy bytes both ways until both sides have closed, so one side's

@@ -23,21 +23,12 @@ static RESOLVER_SLOTS: LazyLock<Arc<Semaphore>> =
 /// What prevented a lookup from returning its addresses to the dialer.
 #[derive(Debug, Error)]
 pub(crate) enum ResolveError {
-    #[error("resolver slots are closed")]
-    Closed {
-        #[source]
-        source: AcquireError,
-    },
-    #[error("lookup task did not finish")]
-    Join {
-        #[source]
-        source: JoinError,
-    },
-    #[error("name lookup failed")]
-    Lookup {
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    Closed(#[from] AcquireError),
+    #[error(transparent)]
+    Join(#[from] JoinError),
+    #[error(transparent)]
+    Lookup(#[from] io::Error),
 }
 
 /// Resolve a checked DNS name off the runtime thread for the upstream dialer.
@@ -55,20 +46,15 @@ async fn resolve<T: Send + 'static>(
     slots: Arc<Semaphore>,
     lookup: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> Result<T, ResolveError> {
-    let permit = slots
-        .acquire_owned()
-        .await
-        .map_err(|source| ResolveError::Closed { source })?;
-    tokio::task::spawn_blocking(move || {
+    let permit = slots.acquire_owned().await?;
+    Ok(tokio::task::spawn_blocking(move || {
         // A caller timing out drops its JoinHandle, not the blocking lookup.
         // Holding the permit inside the job keeps the slot taken until the
         // lookup really ends, so the cap counts running lookups, not callers.
         let _permit = permit;
         lookup()
     })
-    .await
-    .map_err(|source| ResolveError::Join { source })?
-    .map_err(|source| ResolveError::Lookup { source })
+    .await??)
 }
 
 // `resolve` is private, so the integration tests in tests/ cannot reach it.
