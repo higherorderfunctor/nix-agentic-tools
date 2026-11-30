@@ -10,10 +10,10 @@ import time
 from pathlib import Path
 
 
-def readiness(backend, launcher, listen):
+def assert_launcher_serves_config(backend, launcher, listen):
+    """Run launcher; assert its argv uses serve --config, that file holds listen (the expected address), /health answers there, and it shuts down."""
     host, port = listen.rsplit(":", 1)
     port = int(port)
-    assert port != 8318, "a default port would not prove the config was read"
     with tempfile.TemporaryDirectory(prefix="airlock-launcher-") as directory:
         environment = os.environ | {"XDG_RUNTIME_DIR": directory}
         with (Path(directory) / "output").open("w+") as output:
@@ -29,6 +29,10 @@ def readiness(backend, launcher, listen):
                         assert response.status == 200, (backend, response.status)
                         body = response.read()
                         assert body == b"ok\n", (backend, body)
+                        argv = Path(f"/proc/{child.pid}/cmdline").read_bytes().split(b"\0")
+                        assert argv[1:-2] == [b"serve", b"--config"], (backend, argv)
+                        config = Path(os.fsdecode(argv[-2]))
+                        assert json.loads(config.read_text()) == {"listen": {"host": host, "port": port}}, (backend, config)
                         break
                     except OSError:
                         assert time.monotonic() < deadline, f"{backend} service readiness timed out"
@@ -51,6 +55,6 @@ def readiness(backend, launcher, listen):
 
 
 if __name__ == "__main__":
-    config, hm, devenv = sys.argv[1:]
+    listen, hm, devenv = sys.argv[1:]
     for backend, launcher in [("hm", hm), ("devenv", devenv)]:
-        readiness(backend, launcher, json.loads(config)["listen"])
+        assert_launcher_serves_config(backend, launcher, listen)

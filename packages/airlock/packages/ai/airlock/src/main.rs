@@ -32,7 +32,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
         Command::Serve { listen, config } => {
             let listen = match config {
-                Some(path) => Config::read(&path)?.listen,
+                Some(path) => {
+                    let listen = Config::read(&path)?.listen;
+                    (listen.host, listen.port).into()
+                }
                 None => listen,
             };
             Ok(server::run(listen)?)

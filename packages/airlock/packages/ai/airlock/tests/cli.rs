@@ -119,19 +119,49 @@ fn ca_init_refuses_instance_names_that_are_not_one_plain_component() {
 }
 
 #[test]
+fn malformed_config_exits_with_the_file_and_parse_error() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(b"{]").unwrap();
+    let output = command()
+        .args(["serve", "--config"])
+        .arg(file.path())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains(file.path().to_str().unwrap()) && stderr.contains("key must be a string"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn serve_reports_readiness_and_exits_cleanly_on_both_signals() {
-    for signal in [libc::SIGINT, libc::SIGTERM] {
+    for (signal, option, expected_ip) in [
+        (
+            libc::SIGINT,
+            "--listen",
+            std::net::IpAddr::from([127, 0, 0, 1]),
+        ),
+        (
+            libc::SIGTERM,
+            "--config",
+            std::net::IpAddr::from(std::net::Ipv6Addr::LOCALHOST),
+        ),
+    ] {
         let mut config = tempfile::NamedTempFile::new().unwrap();
         let mut serve = command();
         serve
             .arg("serve")
             .env_remove("AIRLOCK_HOME")
             .env_remove("XDG_RUNTIME_DIR");
-        if signal == libc::SIGTERM {
-            config.write_all(br#"{"listen":"[::1]:0"}"#).unwrap();
-            serve.arg("--config").arg(config.path());
+        if option == "--config" {
+            config
+                .write_all(br#"{"listen":{"host":"::1","port":0}}"#)
+                .unwrap();
+            serve.arg(option).arg(config.path());
         } else {
-            serve.args(["--listen", "127.0.0.1:0"]);
+            serve.args([option, "127.0.0.1:0"]);
         }
         let child = serve.stdout(Stdio::piped()).spawn().unwrap();
         let mut child = Process(child);
@@ -151,7 +181,7 @@ fn serve_reports_readiness_and_exits_cleanly_on_both_signals() {
             .expect("reported bound address")
             .parse()
             .unwrap();
-        assert_eq!(address.is_ipv6(), signal == libc::SIGTERM);
+        assert_eq!(address.ip(), expected_ip);
         let mut socket = TcpStream::connect(address).unwrap();
         socket
             .set_read_timeout(Some(Duration::from_secs(2)))

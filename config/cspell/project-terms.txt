@@ -496,6 +496,7 @@ sandboxed
 sandboxing
 sarif
 schemafile
+schemars
 scriptable
 scrutinee
 sdiehl

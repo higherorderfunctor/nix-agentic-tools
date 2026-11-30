@@ -18,18 +18,35 @@ in {
       arguments = _: ''serve --config "''$${configVariable}"'';
       inherit backend;
       defaultPort = 8318;
-      derived = {instance, ...}: {listen = "127.0.0.1:${toString instance.port}";};
+      derived = {instance, ...}: {
+        listen = {
+          host = instances.loopbackHost;
+          inherit (instance) port;
+        };
+      };
       owner = "airlock";
       packagePath = "airlock";
       packageText = import ../../../lib/ai/nat-package-text.nix {inherit lib;} "airlock";
       render = settings: {
         content = builtins.toJSON settings;
+        schema = ../packages/ai/airlock/config.schema.json;
         secrets = {};
       };
       settingsType = lib.types.submodule {
         options.listen = lib.mkOption {
-          type = lib.types.str;
-          description = "The strict JSON listen address. The instance fixes it to `127.0.0.1:<port>`.";
+          type = lib.types.submodule {
+            options = {
+              host = lib.mkOption {
+                type = lib.types.str;
+                description = "Instance loopback IP address.";
+              };
+              port = lib.mkOption {
+                type = lib.types.port;
+                description = "Instance listen port.";
+              };
+            };
+          };
+          description = "The instance fixes the listen host and port.";
         };
       };
       tool = "Airlock";

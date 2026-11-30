@@ -58,20 +58,22 @@ curl --http2-prior-knowledge http://127.0.0.1:9000/health
 ```
 
 `airlock serve --config FILE` reads a JSON object such as
-`{"listen":"127.0.0.1:9000"}` instead of taking `--listen`. The `listen` field
-is required; unknown and duplicate fields are rejected. Neither startup mode
-needs a CA or a runtime directory.
+`{"listen":{"host":"127.0.0.1","port":9000}}` instead of taking `--listen`.
+`listen`, `host`, and `port` are required; unknown fields are rejected. The
+[JSON Schema](packages/ai/airlock/config.schema.json) checks only the file’s
+shape. The parser also rejects duplicate keys and requires a loopback IP address
+with a port. Neither startup mode needs a CA or a runtime directory.
 
-The listen address also accepts IPv6 loopback (`[::1]:9000`) and port `0` to
-choose a free port. Startup prints the bound address. The server owns at most
-128 accepted connections. Each HTTP/2 connection allows at most 32 concurrent
-streams and CONNECT jobs. The connection driver continues processing reset and
-flow-control frames while all job slots are occupied. A connection must deliver
-its first complete request within 10 seconds, including the HTTP/2 preface;
-later HTTP/1 header reads have their own 10-second deadline. Established tunnels
-have no lifetime timeout. SIGINT and SIGTERM stop accepting and allow existing
-connections up to 3 seconds to finish before closing them. Runtime teardown has
-a separate 10-second bound.
+The listen address also accepts IPv6 loopback (`::1` in JSON, `[::1]:9000` on
+the CLI) and port `0` to choose a free port. Startup prints the bound address.
+The server owns at most 128 accepted connections. Each HTTP/2 connection allows
+at most 32 concurrent streams and CONNECT jobs. The connection driver continues
+processing reset and flow-control frames while all job slots are occupied. A
+connection must deliver its first complete request within 10 seconds, including
+the HTTP/2 preface; later HTTP/1 header reads have their own 10-second deadline.
+Established tunnels have no lifetime timeout. SIGINT and SIGTERM stop accepting
+and allow existing connections up to 3 seconds to finish before closing them.
+Runtime teardown has a separate 10-second bound.
 
 ## Nix instances
 
