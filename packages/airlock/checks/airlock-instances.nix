@@ -27,11 +27,17 @@
     shopt -s inherit_errexit 2>/dev/null || :
     ${lib.getExe pkgs.openssl} x509 -in ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt -out "$out"
   '';
-  parent = "/build/airlock-service-parent";
+  parent = intercepting:
+    (
+      if intercepting
+      then "/home/tester"
+      else "/build"
+    )
+    + "/airlock-service-parent";
   runtimeOptions = intercepting: {
     ai.airlock.instances.main = {
       port = 18439;
-      stateDir = "${parent}/state";
+      stateDir = "${parent intercepting}/state";
       settings.interception = lib.optionalAttrs intercepting {
         destinations = ["example.test:443"];
         upstream_roots = "${extraRoot}";
@@ -57,14 +63,14 @@
   in
     builtins.head result.config.ai.services.airlock-main.command;
   ordered = backend: let
-    init = "ca init --instance main --create-home-under ${parent}";
+    init = "ca init --instance main --create-home-under ${parent true}";
     serve = ''serve --config "$AIRLOCK_CONFIG"'';
     selected = lib.splitString init (script backend true);
     plain = script backend false;
   in
     builtins.length selected
     == 2
-    && lib.hasInfix "export AIRLOCK_HOME=${parent}/state" (builtins.head selected)
+    && lib.hasInfix "export AIRLOCK_HOME=${parent true}/state" (builtins.head selected)
     && lib.hasInfix serve (builtins.elemAt selected 1)
     && !(lib.hasInfix "ca init" plain)
     && lib.hasInfix serve plain;
@@ -270,7 +276,7 @@
         builtins.fromJSON (builtins.unsafeDiscardStringContext content)
         == {
           interception = {
-            base = "${parent}/state";
+            base = "${parent true}/state";
             destinations = ["example.test:443"];
             instance = "main";
             upstream_roots = toString extraRoot;
@@ -313,20 +319,38 @@ in {
       );
     }
     // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      airlock-instance-runtime = pkgs.runCommandLocal "airlock-instance-runtime" {} ''
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
+      airlock-instance-runtime = let
+        backends = ["devenv" "hm"];
+        run = intercepting: backend: let
+          mode =
+            if intercepting
+            then "intercepting"
+            else "plain";
+          config = (runtime backend intercepting).ai.services.airlock-main.files.config.content;
+        in
+          "${pkgs.python3}/bin/python3 ${./airlock-instance-runtime.py} "
+          + lib.escapeShellArgs [mode backend (parent intercepting) "127.0.0.1:18439" config (launcher backend intercepting)];
+      in
+        pkgs.runCommandLocal "airlock-instance-runtime" {
+          passthru.interceptingTest = pkgs.writeShellScript "airlock-intercepting-test" ''
+            set -euETo pipefail
+            shopt -s inherit_errexit 2>/dev/null || :
+            ${lib.concatMapStringsSep "\n" (run true) backends}
+          '';
+        } ''
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
 
-        ${lib.concatMapStringsSep "\n" (backend: let
-          native = launcher backend true;
-          closure = pkgs.closureInfo {rootPaths = [(pkgs.writeText "airlock-launch-command" native)];};
-        in ''
-          ${pkgs.gnugrep}/bin/grep -Fx ${builtins.unsafeDiscardStringContext (toString extraRoot)} ${closure}/store-paths
-          ${pkgs.python3}/bin/python3 ${./airlock-instance-runtime.py} ${backend} ${parent} \
-            127.0.0.1:18439 ${lib.escapeShellArg (runtime backend true).ai.services.airlock-main.files.config.content} \
-            ${launcher backend false} ${native}
-        '') ["devenv" "hm"]}
-        echo "ok — both backends serve health and reject unsafe CA parents" >"$out"
-      '';
+          ${lib.concatMapStringsSep "\n" (backend: let
+              native = launcher backend true;
+              closure = pkgs.closureInfo {rootPaths = [(pkgs.writeText "airlock-launch-command" native)];};
+            in ''
+              ${pkgs.gnugrep}/bin/grep -Fx ${builtins.unsafeDiscardStringContext (toString extraRoot)} ${closure}/store-paths
+            '')
+            backends}
+          # CA init rejects the sandbox's overflow-owned /; the VM runs the intercepting cases.
+          ${lib.concatMapStringsSep "\n" (run false) backends}
+          echo "ok — both plain backends serve health without a CA" >"$out"
+        '';
     };
 }

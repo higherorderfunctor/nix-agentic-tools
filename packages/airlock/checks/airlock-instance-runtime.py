@@ -54,36 +54,41 @@ def assert_launcher_serves_config(backend, launcher, listen, expected_config):
 
 
 if __name__ == "__main__":
-    backend, parent, endpoint, config, plain, intercepting = sys.argv[1:]
+    mode, backend, parent, endpoint, config, launcher = sys.argv[1:]
     host, port = endpoint.rsplit(":", 1)
     listen = {"host": host, "port": int(port)}
     parent = Path(parent)
     home = parent / "state"
-    selected_config = json.loads(config)
-    assert selected_config["listen"] == listen
+    expected_config = json.loads(config)
+    assert expected_config["listen"] == listen
     assert not parent.exists(), f"fixture already exists: {parent}"
     try:
+        if mode == "plain":
+            assert expected_config == {"listen": listen}
+            parent.mkdir(mode=0o700)
+            assert_launcher_serves_config(backend, launcher, listen, expected_config)
+            assert not (home / "runtime").exists(), "plain service initialized a CA"
+            sys.exit(0)
+
+        assert mode == "intercepting", mode
         for missing in [True, False]:
             if not missing:
                 parent.mkdir()
                 parent.chmod(0o1777)
             with tempfile.TemporaryDirectory() as runtime:
                 failed = subprocess.run(
-                    [intercepting], env=os.environ | {"XDG_RUNTIME_DIR": runtime},
+                    [launcher], env=os.environ | {"XDG_RUNTIME_DIR": runtime},
                     capture_output=True, text=True, timeout=10,
                 )
             assert failed.returncode and str(parent) in failed.stderr, failed
             assert not home.exists(), "an unsafe or missing parent was used to create state"
 
         parent.chmod(0o700)
-        assert_launcher_serves_config(backend, plain, listen, {"listen": listen})
-        assert not (home / "runtime").exists(), "plain service initialized a CA"
-        home.rmdir()
-        assert_launcher_serves_config(backend, intercepting, listen, selected_config)
+        assert_launcher_serves_config(backend, launcher, listen, expected_config)
         ca = home / "runtime/main"
         cert = (ca / "ca.pem").read_bytes()
         assert cert and (ca / "ca.key").stat().st_mode & 0o777 == 0o600
-        assert_launcher_serves_config(backend, intercepting, listen, selected_config)
+        assert_launcher_serves_config(backend, launcher, listen, expected_config)
         assert (ca / "ca.pem").read_bytes() == cert, "restart replaced the CA"
     finally:
         if parent.exists():
