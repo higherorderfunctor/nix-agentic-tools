@@ -9,18 +9,25 @@ use crate::{
 };
 use http_body_util::Either;
 use hyper::{
-    Method, Request,
+    Method, Request, Version,
     body::Incoming,
-    client::conn::http1::SendRequest,
-    header::{HOST, HeaderValue, UPGRADE},
+    client::conn::{http1, http2},
+    header::{CONNECTION, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE},
     http::uri::Authority,
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
-use std::{convert::Infallible, num::NonZeroU16};
+use std::{
+    convert::Infallible,
+    future::Future,
+    num::NonZeroU16,
+    pin::Pin,
+    sync::{Arc, Mutex as StdMutex, Weak},
+};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::Mutex,
+    task::JoinSet,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -41,14 +48,65 @@ pub(crate) enum InnerError {
     Upstream(#[from] hyper::Error),
 }
 
+/// Hyper schedules its HTTP/2 socket and body pumps separately from its driver.
+/// Only the tunnel owns these tasks; an executor inside a task cannot keep them alive.
+#[derive(Default)]
+pub(super) struct OriginTasks(Arc<StdMutex<JoinSet<()>>>);
+
+#[derive(Clone)]
+struct OriginExecutor(Weak<StdMutex<JoinSet<()>>>);
+
+impl<F: Future<Output = ()> + Send + 'static> hyper::rt::Executor<F> for OriginExecutor {
+    fn execute(&self, future: F) {
+        if let Some(tasks) = self.0.upgrade() {
+            let mut tasks = tasks.lock().unwrap();
+            while tasks.try_join_next().is_some() {}
+            tasks.spawn(future);
+        }
+    }
+}
+
+enum Sender {
+    H1(http1::SendRequest<RelayBody>),
+    H2(http2::SendRequest<RelayBody>),
+}
+
+pub(super) struct Origin {
+    sender: Sender,
+    driver: Pin<Box<dyn Future<Output = Result<(), hyper::Error>> + Send>>,
+}
+
+impl OriginTasks {
+    pub(super) async fn connect(
+        &self,
+        io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+        h2: bool,
+    ) -> Result<Origin, hyper::Error> {
+        let io = TokioIo::new(io);
+        Ok(if h2 {
+            let executor = OriginExecutor(Arc::downgrade(&self.0));
+            let (sender, driver) = http2::handshake(executor, io).await?;
+            Origin {
+                sender: Sender::H2(sender),
+                driver: Box::pin(driver),
+            }
+        } else {
+            let (sender, driver) = http1::handshake(io).await?;
+            Origin {
+                sender: Sender::H1(sender),
+                driver: Box::pin(driver),
+            }
+        })
+    }
+}
+
 /// Serve inner HTTP/1 on the client TLS stream using only the authenticated origin stream.
 pub(super) async fn serve(
     client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    origin: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    Origin { sender, driver }: Origin,
     host: String,
     port: u16,
 ) -> Result<(), hyper::Error> {
-    let (sender, driver) = hyper::client::conn::http1::handshake(TokioIo::new(origin)).await?;
     let sender = Mutex::new(sender);
     let service = service_fn(|request| async {
         Ok::<_, Infallible>(match forward(request, &host, port, &sender).await {
@@ -77,21 +135,38 @@ async fn forward(
     request: Request<Incoming>,
     host: &str,
     port: u16,
-    sender: &Mutex<SendRequest<RelayBody>>,
+    sender: &Mutex<Sender>,
 ) -> Result<ProxyResponse, InnerError> {
     let authority = validated_forwarded_host(&request, host, port)?;
     let mut request = prepare_request(request)?;
-    request.headers_mut().insert(HOST, authority);
-    *request.uri_mut() = request
+    let path = request
         .uri()
         .path_and_query()
         .ok_or(InnerError::Destination)?
-        .clone()
-        .into();
+        .clone();
     let method = request.method().clone();
-    let mut sender = sender.lock().await;
-    sender.ready().await?;
-    let result = sender.send_request(request).await?;
+    let result = match &mut *sender.lock().await {
+        Sender::H1(sender) => {
+            request.headers_mut().insert(HOST, authority);
+            *request.uri_mut() = path.into();
+            sender.ready().await?;
+            sender.send_request(request).await?
+        }
+        Sender::H2(sender) => {
+            request.headers_mut().remove(CONNECTION);
+            request.headers_mut().remove(TRANSFER_ENCODING);
+            request.headers_mut().remove(HOST);
+            *request.version_mut() = Version::HTTP_2;
+            *request.uri_mut() = hyper::Uri::builder()
+                .scheme("https")
+                .authority(authority.as_bytes())
+                .path_and_query(path)
+                .build()
+                .map_err(|_| InnerError::Destination)?;
+            sender.ready().await?;
+            sender.send_request(request).await?
+        }
+    };
     Ok(prepare_response(result, &method)?.map(Either::Right))
 }
 

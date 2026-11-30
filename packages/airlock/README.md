@@ -75,8 +75,12 @@ tunnel opaque bytes.
 For a selected CONNECT, client SNI must match the destination. Airlock verifies
 the origin using the system trust roots plus any PEM certificates in
 `interception.upstream_roots` before it completes client TLS. The client must
-trust the instance CA. Airlock streams HTTP/1.1 requests and responses over the
-two TLS connections and refuses requests for other authorities.
+trust the instance CA. Inside the tunnel, the client uses HTTP/1.1. Airlock
+offers `h2` and `http/1.1` to the origin and streams requests and responses over
+one origin connection. Requests for other authorities are refused. Selected
+tunnels share a 10-second deadline for both TLS handshakes and origin HTTP
+setup. If setup fails after CONNECT was accepted, Airlock closes the tunnel
+rather than sending a second HTTP reply.
 
 The listen address also accepts IPv6 loopback (`::1` in JSON, `[::1]:9000` on
 the CLI) and port `0` to choose a free port. Startup prints the bound address.
