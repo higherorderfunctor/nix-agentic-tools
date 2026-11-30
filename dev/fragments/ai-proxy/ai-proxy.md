@@ -50,11 +50,11 @@ The two nullable nonempty string fields are `http` and `https`, delivered as
 `HTTP_PROXY` and `HTTPS_PROXY`. These select where a process's traffic leaves
 the machine. Inference credentials and model routing belong to
 `ai.settings.inference`. The nullable `instance` field selects a network proxy
-from `ai.internal.proxyInstances`; each entry declares `{enable; http; https;}`
-with both protocol origins required nonempty strings. Owners claim names in
-`ai.claims.proxy-instance`, separately from inference claims, so an Airlock
-`main` and a CPA `main` can coexist. Unknown or disabled selections fail
-evaluation, naming the option and registered instances.
+from `ai.internal.proxyInstances`; each entry declares
+`{enable; http; https; trust?;}` with both protocol origins required nonempty
+strings. Owners claim names in `ai.claims.proxy-instance`, separately from
+inference claims, so an Airlock `main` and a CPA `main` can coexist. Unknown or
+disabled selections fail evaluation, naming the option and registered instances.
 
 ```nix
 ai.airlock.instances.main = {};
@@ -104,6 +104,19 @@ namespace.
 Both Home Manager and devenv use the same declarations and lowering. Unsupported
 runtimes omit consumption in `surfaceSupport` and receive the library's default
 warning for a populated root request; they never accept a silent no-op.
+
+### Intercepting instances
+
+An intercepting instance registers a trust helper alongside its origins. Keep
+trust while either effective protocol still uses its instance origin. Overriding
+both, including with explicit null, removes trust. Claude checks its final
+native proxy settings because they override the shared defaults. Other clients
+warn when the selected instance needs trust they do not deliver.
+
+The managed Claude launcher sets `NODE_EXTRA_CA_CERTS` before exec. It extends
+native `settings.env.NODE_EXTRA_CA_CERTS` if supplied, otherwise the ambient
+value. A managed native CA path is omitted from the generated settings so Claude
+cannot overwrite the composed value. Existing built-in roots remain in effect.
 
 ### Runtime delivery
 

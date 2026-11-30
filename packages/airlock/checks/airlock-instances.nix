@@ -69,7 +69,7 @@
   serve = ''serve --config "$AIRLOCK_CONFIG"'';
   interceptingCommands = home: parentDir: [
     "export AIRLOCK_HOME=${home}"
-    "ca init --instance main --create-home-under ${parentDir}"
+    "ca init --instance main --create-home-under ${parentDir})\""
     serve
   ];
   trailingRoot = backend: let
@@ -152,6 +152,7 @@
     config.ai.internal.proxyInstances.main
     == {
       enable = true;
+      trust = null;
       http = "http://127.0.0.1:8318";
       https = "http://127.0.0.1:8318";
     }
@@ -271,6 +272,65 @@
     && config.ai.internal.inferenceInstances.main.url == "http://127.0.0.1:8317"
     && config.ai.internal.proxyInstances.main.https == origin
     && (claudeSettings evaluated).env.NO_PROXY == "127.0.0.1,localhost,::1";
+  probe = pkgs.writeShellScriptBin "claude" ''
+    set -euETo pipefail
+    shopt -s inherit_errexit 2>/dev/null || :
+    if [[ $1 == jail ]]; then
+      [[ ! -e "$2" && -s "$NODE_EXTRA_CA_CERTS" ]]
+      exit 0
+    fi
+    printf '%s\n' "$$" "$NODE_EXTRA_CA_CERTS" "$1" >&9
+    if [[ $1 == signal ]]; then kill -TERM "$$"; fi
+    exit 42
+  '';
+  client = backend: extra:
+    evaluate backend (lib.recursiveUpdate (runtimeOptions true) (lib.recursiveUpdate {
+        ai.claude = {
+          enable = true;
+          package = probe;
+        };
+        ai.proxy.instance = "main";
+      }
+      extra));
+  installed = evaluated: builtins.head (evaluated.config.home.packages or evaluated.config.packages);
+  nativeCa = pkgs.writeText "native-ca.pem" "native-root";
+  trustRows = backend: let
+    installedWith = extra: (installed (client backend extra)).name == "claude-launcher";
+  in
+    {
+      "both native proxy overrides remove trust" =
+        !installedWith {
+          ai.claude.native.settings.env = {
+            HTTP_PROXY = external;
+            HTTPS_PROXY = external;
+          };
+        };
+      "both protocol overrides remove trust" =
+        !installedWith {
+          ai.claude.proxy = {
+            http = external;
+            https = null;
+          };
+        };
+      "a config-only client warns and retains native trust settings" = let
+        evaluated = client backend {
+          ai.claude = {
+            package = null;
+            native.settings.env.NODE_EXTRA_CA_CERTS = "native";
+          };
+        };
+      in
+        builtins.any (lib.hasInfix "no managed launcher can deliver") evaluated.config.warnings && (claudeSettings evaluated).env.NODE_EXTRA_CA_CERTS == "native";
+      "native CA delivered at startup cannot overwrite the bundle later" = !((claudeSettings (client backend {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = "native";})).env ? NODE_EXTRA_CA_CERTS);
+      "unsupported consumers warn about trust separately from routing" = builtins.any (lib.hasInfix "codex does not deliver") (client backend {ai.codex.enable = true;}).config.warnings;
+    }
+    // lib.listToAttrs (lib.concatMap (field:
+      map (value:
+        lib.nameValuePair "trust survives ${field} = ${
+          if value == null
+          then "null"
+          else value
+        }" (installedWith {ai.claude.proxy.${field} = value;})) [null external]) ["http" "https"]);
   conditions = backend:
     {
       "configured port produces the expected claim" = portDerived backend;
@@ -331,6 +391,7 @@
           expected = ./airlock-instance-runtime.py;
         };
     }
+    // trustRows backend
     // lib.mapAttrs (_: selectedCorrectly backend) selectionCases
     // lib.mapAttrs (_: row: let
       evaluated = configuredClaude backend (lib.recursiveUpdate row.extra {ai.claude.enable = row.enableClaude or false;});
@@ -355,7 +416,14 @@ in {
           config = (runtime backend intercepting).ai.services.airlock-main.files.config.content;
         in
           "${pkgs.python3}/bin/python3 ${./airlock-instance-runtime.py} "
-          + lib.escapeShellArgs [mode backend (parent intercepting) "127.0.0.1:18439" config (launcher backend intercepting)];
+          + lib.escapeShellArgs ([mode backend (parent intercepting) "127.0.0.1:18439" config (launcher backend intercepting)]
+            ++ lib.optionals intercepting [
+              (lib.getExe' (installed (client backend {})) "claude")
+              (lib.getExe' (installed (client backend {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = toString nativeCa;})) "claude")
+              (lib.getExe' (installed (client backend {ai.jail.enable = true;})) "claude")
+              (lib.getExe pkgs.bubblewrap)
+              pkgs.runtimeShell
+            ]);
       in
         pkgs.runCommandLocal "airlock-instance-runtime" {
           passthru.interceptingTest = pkgs.writeShellScript "airlock-intercepting-test" ''

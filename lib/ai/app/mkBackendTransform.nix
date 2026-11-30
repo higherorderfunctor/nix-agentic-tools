@@ -600,7 +600,20 @@
   # `SHELL` from the resolved shell, then the consumer's pool LAST, so an
   # explicit entry (`environmentVariables.SHELL` included) wins. Claude has
   # no launcher and lowers the parts into `settings.env` instead.
+  trustOrigins = appRecord.surfaceSupport.proxy.trust or null;
+  deliversTrust = supportsPool "proxy" && trustOrigins != null;
+  proxyTrust =
+    proxyLib.resolveTrust config.ai.internal.proxyInstances (
+      if supportsPool "proxy"
+      then poolCfg.proxy
+      else config.ai.proxy
+    ) (
+      if deliversTrust
+      then trustOrigins cfg
+      else normalizedPool "proxy" config.ai.proxy
+    );
   callbackArgs = {
+    inherit proxyTrust;
     inherit backend cfg config moduleEnvironmentVariables options;
     normalized = lib.genAttrs supportedSurfaces (pool: lib.getAttrFromPath (normalizedPath pool) cfg);
     launcherEnvironment =
@@ -720,10 +733,16 @@
         inherit package;
         jail = config.ai.internal.jail;
         profile = callbackArgs.resolvedJail;
+        trustPermissions = proxyTrust.jailPermissions or (_: []);
       }
     else package;
   rawInstalledPackages = lib.optional (launcherPackage != null) (jailPackage (installPackageFn callbackArgs));
-  transformWarnings = deliveryWarnings ++ jailWarnings;
+  transformWarnings =
+    deliveryWarnings
+    ++ jailWarnings
+    ++ lib.optional
+    (cfg.enable && proxyTrust != null && !deliversTrust)
+    "${appRecord.name} does not deliver the selected intercepting proxy's CA. Configure the client's trust before routing TLS through that proxy.";
   installedPackages =
     if options ? warnings
     then rawInstalledPackages

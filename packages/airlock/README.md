@@ -151,6 +151,27 @@ $ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.nix-community.home
 On devenv, use `devenv processes up` and `devenv processes down`. Restart Claude
 and other selected runtimes after changing the selection.
 
+### Claude client trust
+
+On either backend, selecting an intercepting Airlock instance via `ai.proxy`
+lets the managed Claude launcher trust its public certificate. At service
+startup Airlock validates the pair; the service exports only the certificate as
+`public-<instance>.pem` in its state directory. Launching the client never runs
+`ca init` or `ca check`: both need access to signing material.
+
+The launcher extends the configured native or inherited `NODE_EXTRA_CA_CERTS`
+file, retaining the normal TLS roots. It publishes the resulting bundle under
+its SHA-256 in `$XDG_RUNTIME_DIR/claude-airlock/`, even with no inherited file.
+Bundles are private, reused, and last until the client runtime directory is
+removed. A missing publication, unreadable inherited file, or missing private
+runtime directory stops launch. Only the launched process tree gets this trust;
+no system or user trust store is changed. The CA is not name-constrained.
+
+A Linux launcher with `ai.jail` enabled masks the selected signer's directory
+before starting the client. This blocks direct access through that path; it does
+not isolate other same-user processes or remove previously inherited open file
+descriptors. Without a jail, the client has the user's normal file permissions.
+
 ## Local CA
 
 `airlock ca init [--instance NAME]` creates an instance's private local CA and

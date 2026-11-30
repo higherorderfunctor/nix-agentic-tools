@@ -40,13 +40,19 @@ since that variable independently disables updates.
 The base package's `$out/bin/claude` is the pre-built binary itself. With no
 launcher flags it is installed bare. A selection (`ai.settings.inference` or
 `ai.claude.settings.inference`) that resolves to a `cliproxyapi` backend
-installs the `claude-code-inference` launcher on both backends to unset
+installs the `claude-launcher` launcher on both backends to unset
 `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` before exec; the flag comes from that
 backend's lowering, so another backend's selection leaves the package unchanged
 unless its lowering asks for launcher flags. Claude Code 2.1.302 caches that
 descriptor before settings env applies, so clearing it in settings alone still
 sends the inherited key to the proxy. The endpoint and reference-reading
 `apiKeyHelper` stay in settings; no key is baked into the launcher.
+
+Selecting an intercepting network proxy also uses this launcher. It prepares
+`NODE_EXTRA_CA_CERTS` from the published certificate and the native or ambient
+extra CA file before exec, so Bun sees it at process startup. The generated
+settings omit the managed extra CA value. With `package = null` there is no
+launcher: the native setting remains and the module warns.
 
 Claude Code 2.1.157 and later discovers a plugin as a personal plugin at
 `<configDir>/skills/<name>` (yes, `skills/`, not `plugins/`), so nothing needs a

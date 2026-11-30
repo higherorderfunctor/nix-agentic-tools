@@ -588,8 +588,8 @@ non-empty list for `fileMatch` content.
   different thing and still is — that filters what SPAWNED commands inherit,
   while this pool configures the CLI process itself. Claude is the one
   exclusion: `ai.claude.native.settings.env` is its native equivalent and beats
-  process env. Its optional proxy launcher only suppresses the inherited API-key
-  descriptor before startup.
+  process env. Its optional launcher prepares the selected proxy CA bundle and
+  suppresses the inherited inference API-key descriptor before startup.
 
   **Never reach for Home Manager session variables or devenv `env` to deliver a
   runtime variable** — not for Codex, not for anything. An earlier revision of

@@ -158,7 +158,7 @@
   # so it is defined once here rather than duplicated per callback.
   # Claude settings env beats process env, so both the typed shell and the
   # module-contributed sandbox-safe SSH command ride settings.json. The optional
-  # proxy launcher only clears the inherited API-key descriptor before startup.
+  # launcher sets CA trust and clears inherited inference credentials before startup.
   #
   # mkDefault keeps an explicit `ai.claude.native.settings.env.<KEY>` winning, which
   # is the same precedence the wrapper harnesses get by merging module
@@ -257,7 +257,36 @@ in
     name = "claude";
     contextFilename = "CLAUDE.md";
     executables = ["claude"];
-    inherit (claudeInference) installPackage;
+    installPackage = {
+      backend,
+      cfg,
+      proxyTrust,
+      resolvedSettings,
+      ...
+    }: let
+      nativeCa = cfg.native.settings.env.NODE_EXTRA_CA_CERTS or null;
+    in
+      lib.ai.mkLauncher pkgs {
+        exe = "claude";
+        flags =
+          (claudeInference.launcherFlags {
+            inherit backend;
+            resolvedInference = resolvedSettings.inference;
+          })
+          ++ lib.optional (proxyTrust != null) ("--run "
+            + lib.escapeShellArg ''
+              NODE_EXTRA_CA_CERTS="$(${lib.getExe proxyTrust} ${
+                if nativeCa == null
+                then ''"''${NODE_EXTRA_CA_CERTS:-}"''
+                else lib.escapeShellArg nativeCa
+              })"
+              export NODE_EXTRA_CA_CERTS
+            '')
+          ++ lib.optionals (backend == "devenv")
+          ((import ./untrustedProjectDirs.nix {inherit lib pkgs;}).flags cfg.untrustedProjectAdditionalDirectories);
+        name = "claude-launcher";
+        inherit (cfg) package;
+      };
     surfaceSupport = {
       agents = {};
       context = {};
@@ -275,7 +304,12 @@ in
           reason = _: "Claude ignores per-server timeouts below 1000 ms; the timeout is omitted.";
         }
       ];
-      proxy = {};
+      # Native settings override shared proxy defaults. The same final origins
+      # select both the client bundle and the jailed signer mask.
+      proxy.trust = cfg: {
+        http = cfg.native.settings.env.HTTP_PROXY or null;
+        https = cfg.native.settings.env.HTTPS_PROXY or null;
+      };
       rules = {};
       settings.fields = ["inference" "reasoningEffort"];
       shell = {};
@@ -570,6 +604,7 @@ in
       mergedSkills,
       moduleEnvironmentVariables,
       options,
+      proxyTrust,
       resolvedSettings,
       resolvedShell,
       topHooks,
@@ -588,7 +623,12 @@ in
       # Every settings contribution reaches this one document through
       # `native.settings`, so a consumer's own key beats a generated default
       # by the ordinary option priorities.
-      settingsDocument = removeAttrs nativeSettings ["hooks"] // lib.optionalAttrs (hooks != {}) {inherit hooks;};
+      settingsDocument =
+        removeAttrs nativeSettings ["hooks"]
+        // lib.optionalAttrs (proxyTrust != null && cfg.package != null && nativeSettings.env or {} ? NODE_EXTRA_CA_CERTS) {
+          env = removeAttrs nativeSettings.env ["NODE_EXTRA_CA_CERTS"];
+        }
+        // lib.optionalAttrs (hooks != {}) {inherit hooks;};
       renderedServers = lib.mapAttrs renderTimeoutServer mergedServers;
       personalPluginFiles = lib.filterAttrs (_: value: value != {}) {
         ".mcp.json" = lib.optionalAttrs (mergedServers != {}) {mcpServers = renderedServers;};
@@ -630,6 +670,8 @@ in
               }
               != [])
             "ai.claude.settings.inference is selected but ai.claude.package is null; launch Claude with CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR unset, because only the managed launcher suppresses that inherited credential before startup."
+            ++ lib.optional (proxyTrust != null && cfg.package == null)
+            "ai.claude.package is null; no managed launcher can deliver the selected intercepting proxy's CA. Set NODE_EXTRA_CA_CERTS before starting Claude."
             ++ lib.optional (!isHm && cfg.plugins != {})
             "ai.claude.plugins is set but ${backend} does not deliver it to claude (reason: The devenv backend has no writer for this Claude surface.)";
         })
