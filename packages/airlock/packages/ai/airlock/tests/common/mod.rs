@@ -5,7 +5,7 @@ use std::{io, net::SocketAddr, time::Duration};
 use airlock::server;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
+    net::{TcpListener, TcpStream},
     sync::oneshot,
     task::JoinHandle,
     time::{sleep, timeout},
@@ -96,4 +96,15 @@ pub async fn request(socket: &mut TcpStream, method: &str, target: &str) -> Stri
         .await
         .unwrap();
     message(socket).await
+}
+
+/// Release a listening loopback port so a connect attempt is refused on Linux and macOS.
+/// A bound socket that never listens is refused on Linux but silently drops the SYN on
+/// macOS, so the released port is the portable form despite its small reuse window.
+#[allow(dead_code)]
+pub async fn closed_loopback_address() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    drop(listener);
+    address
 }

@@ -1,4 +1,4 @@
-// cspell:words Addrs
+// cspell:words Addrs thiserror
 //! DNS lookups for upstream hosts. A lookup blocks a thread, so every lookup
 //! runs on the blocking pool and waits for one of a fixed number of slots.
 use std::{
@@ -7,7 +7,8 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use tokio::sync::Semaphore;
+use thiserror::Error;
+use tokio::{sync::Semaphore, task::JoinError};
 
 const MAX_RESOLUTIONS: usize = 16;
 // A DNS lookup blocks a thread and cannot be cancelled. This caps how many
@@ -16,7 +17,17 @@ const MAX_RESOLUTIONS: usize = 16;
 static RESOLVER_SLOTS: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(MAX_RESOLUTIONS)));
 
-pub(crate) async fn lookup(host: String, port: u16) -> io::Result<Vec<SocketAddr>> {
+/// What prevented a lookup from returning its addresses to the dialer.
+#[derive(Debug, Error)]
+pub(crate) enum ResolveError {
+    #[error(transparent)]
+    Join(#[from] JoinError),
+    #[error(transparent)]
+    Lookup(#[from] io::Error),
+}
+
+/// Resolve a checked DNS name off the runtime thread for the upstream dialer.
+pub(crate) async fn lookup(host: String, port: u16) -> Result<Vec<SocketAddr>, ResolveError> {
     resolve(Arc::clone(&RESOLVER_SLOTS), move || {
         (host.as_str(), port)
             .to_socket_addrs()
@@ -25,20 +36,24 @@ pub(crate) async fn lookup(host: String, port: u16) -> io::Result<Vec<SocketAddr
     .await
 }
 
+/// Hold a slot until the blocking lookup finishes, even if its caller times out.
 async fn resolve<T: Send + 'static>(
     slots: Arc<Semaphore>,
     lookup: impl FnOnce() -> io::Result<T> + Send + 'static,
-) -> io::Result<T> {
-    let permit = slots.acquire_owned().await.map_err(io::Error::other)?;
-    tokio::task::spawn_blocking(move || {
+) -> Result<T, ResolveError> {
+    // The slots are never closed, so acquiring only waits.
+    let permit = slots
+        .acquire_owned()
+        .await
+        .expect("resolver slots are never closed");
+    Ok(tokio::task::spawn_blocking(move || {
         // A caller timing out drops its JoinHandle, not the blocking lookup.
         // Holding the permit inside the job keeps the slot taken until the
         // lookup really ends, so the cap counts running lookups, not callers.
         let _permit = permit;
         lookup()
     })
-    .await
-    .map_err(io::Error::other)?
+    .await??)
 }
 
 // `resolve` is private, so the integration tests in tests/ cannot reach it.
