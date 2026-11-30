@@ -894,7 +894,10 @@ async fn http_forwarding_preserves_representation_length() {
             length.map(|n| format!("content-length: {n}")).as_deref(),
             "{response}"
         );
-        assert!(response.ends_with("\r\n\r\n"), "{response}");
+        let (_, body) = response
+            .split_once("\r\n\r\n")
+            .expect("complete response head");
+        assert_eq!(body, "", "{response}");
         upstream.await.unwrap();
         drop(socket);
         proxy.stop().await;
