@@ -55,7 +55,9 @@ impl Reply {
                 ForwardError::Target(_) => {
                     (StatusCode::BAD_REQUEST, "malformed HTTP proxy target\n")
                 }
-                ForwardError::Setup(_) | ForwardError::TimedOut(_) => {
+                ForwardError::Connect(_)
+                | ForwardError::Handshake(_)
+                | ForwardError::TimedOut(_) => {
                     (StatusCode::BAD_GATEWAY, "upstream connect failed\n")
                 }
                 ForwardError::Request(_) => (StatusCode::BAD_GATEWAY, "upstream request failed\n"),
@@ -68,7 +70,7 @@ impl Reply {
                         StatusCode::BAD_REQUEST,
                         "unsupported request transfer coding\n",
                     ),
-                    MessageError::RequestConnection => {
+                    MessageError::RequestConnection(_) | MessageError::EarlyDataNomination => {
                         (StatusCode::BAD_REQUEST, "malformed Connection header\n")
                     }
                     MessageError::Informational => (
@@ -78,7 +80,7 @@ impl Reply {
                     MessageError::Framing => {
                         (StatusCode::BAD_GATEWAY, "unsupported upstream framing\n")
                     }
-                    MessageError::ResponseConnection => (
+                    MessageError::ResponseConnection(_) => (
                         StatusCode::BAD_GATEWAY,
                         "malformed upstream Connection header\n",
                     ),

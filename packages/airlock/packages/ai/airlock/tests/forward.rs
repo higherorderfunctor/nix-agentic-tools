@@ -42,6 +42,20 @@ async fn http_proxy_forwards_absolute_requests_and_filters_hop_headers() {
     let upstream_address = upstream_listener
         .local_addr()
         .expect("HTTP upstream address");
+    let proxy = start().await;
+    let mut rejected = proxy.client().await;
+    send_request(&mut rejected, &format!("GET http://{upstream_address}/ HTTP/1.1\r\nHost: {upstream_address}\r\nEarly-Data: 1\r\nConnection: keep-alive, Early-Data\r\n\r\n")).await;
+    let response = tokio::select! {
+        response = message(&mut rejected) => response,
+        _ = upstream_listener.accept() => panic!("Early-Data nomination reached the origin"),
+    };
+    assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
+    assert!(
+        response.ends_with("\r\n\r\nmalformed Connection header\n"),
+        "{response}"
+    );
+    drop(rejected);
+
     let upstream = tokio::spawn(async move {
         let (mut upstream, _) = upstream_listener
             .accept()
@@ -60,6 +74,7 @@ async fn http_proxy_forwards_absolute_requests_and_filters_hop_headers() {
             request.contains("authorization: Bearer retained\r\n"),
             "{request}"
         );
+        assert!(request.contains("\r\nearly-data: 1\r\n"), "{request}");
         assert!(!request.contains("proxy-authorization"), "{request}");
         assert!(!request.contains("proxy-connection"), "{request}");
         assert!(!request.contains("connection:"), "{request}");
@@ -77,14 +92,13 @@ async fn http_proxy_forwards_absolute_requests_and_filters_hop_headers() {
             .expect("write HTTP upstream response");
     });
 
-    let proxy = start().await;
     let mut socket = proxy.client().await;
     send_request(
         &mut socket,
         &format!(
             "POST http://{upstream_address}/path?query=1 HTTP/1.1\r\nHost: wrong.test\r\n\
              Authorization: Bearer retained\r\nProxy-Authorization: Basic secret\r\n\
-             Proxy-Connection: keep-alive\r\nConnection: x-request-hop\r\n\
+             Early-Data: 1\r\nProxy-Connection: keep-alive\r\nConnection: x-request-hop\r\n\
              X-Request-Hop: remove\r\nContent-Length: 0\r\n\r\n"
         ),
     )

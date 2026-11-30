@@ -24,19 +24,13 @@ pub(crate) enum ForwardError {
     #[error(transparent)]
     Message(#[from] MessageError),
     #[error(transparent)]
-    Setup(#[from] SetupError),
-    #[error(transparent)]
-    TimedOut(#[from] Elapsed),
-    #[error(transparent)]
-    Request(#[from] hyper::Error),
-}
-
-#[derive(Debug, Error)]
-pub(crate) enum SetupError {
-    #[error(transparent)]
     Connect(#[from] UpstreamError),
     #[error(transparent)]
     Handshake(#[from] hyper::Error),
+    #[error(transparent)]
+    TimedOut(#[from] Elapsed),
+    #[error(transparent)]
+    Request(hyper::Error),
 }
 
 /// HTTP/1 serves serial exchanges; only the current target's sender is cached.
@@ -78,7 +72,11 @@ impl Forwarder {
             self.current = None;
             timeout(CONNECT_TIMEOUT, Upstream::open(authority, target)).await??
         };
-        let response = upstream.sender.send_request(request).await?;
+        let response = upstream
+            .sender
+            .send_request(request)
+            .await
+            .map_err(ForwardError::Request)?;
         let response = prepare_response(response, &method)?;
         self.current = Some(upstream);
         Ok(response)
@@ -92,7 +90,7 @@ struct Upstream {
 }
 
 impl Upstream {
-    async fn open(authority: String, target: ConnectTarget) -> Result<Self, SetupError> {
+    async fn open(authority: String, target: ConnectTarget) -> Result<Self, ForwardError> {
         let socket = connect_upstream(target).await?;
         let (sender, connection) = http1::handshake(TokioIo::new(socket)).await?;
         let driver = tokio::spawn(async move {

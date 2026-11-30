@@ -13,7 +13,7 @@ use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Version,
     body::{Body, Bytes, Frame, Incoming, SizeHint},
     header::{
-        CONNECTION, CONTENT_LENGTH, HeaderName, HeaderValue, PROXY_AUTHENTICATE,
+        CONNECTION, CONTENT_LENGTH, HeaderName, HeaderValue, InvalidHeaderName, PROXY_AUTHENTICATE,
         PROXY_AUTHORIZATION, TE, TRAILER, TRANSFER_ENCODING, UPGRADE,
     },
 };
@@ -28,13 +28,15 @@ pub(crate) enum MessageError {
     #[error("unsupported request transfer coding")]
     RequestCoding,
     #[error("malformed request Connection header")]
-    RequestConnection,
+    RequestConnection(#[source] InvalidHeaderName),
+    #[error("request Connection header nominates Early-Data")]
+    EarlyDataNomination,
     #[error("informational upstream response")]
     Informational,
     #[error("unsupported upstream framing")]
     Framing,
     #[error("malformed upstream Connection header")]
-    ResponseConnection,
+    ResponseConnection(#[source] InvalidHeaderName),
 }
 
 pub(crate) fn prepare_request(
@@ -53,7 +55,11 @@ pub(crate) fn prepare_request(
             .any(|token| token.trim_ascii().eq_ignore_ascii_case(b"trailers"))
     });
     let stripped =
-        strip_hop_by_hop(request.headers_mut()).ok_or(MessageError::RequestConnection)?;
+        strip_hop_by_hop(request.headers_mut()).map_err(MessageError::RequestConnection)?;
+    // RFC 8470 §5.1 forbids removing Early-Data when forwarding a request.
+    if stripped.contains(&HeaderName::from_static("early-data")) {
+        return Err(MessageError::EarlyDataNomination);
+    }
     if accepts_trailers {
         request
             .headers_mut()
@@ -84,7 +90,7 @@ pub(crate) fn prepare_response(
         return Err(MessageError::Framing);
     }
     let stripped =
-        strip_hop_by_hop(response.headers_mut()).ok_or(MessageError::ResponseConnection)?;
+        strip_hop_by_hop(response.headers_mut()).map_err(MessageError::ResponseConnection)?;
     response.headers_mut().remove(TRANSFER_ENCODING);
     // 204 forbids Content-Length; HEAD and 304 lengths describe the representation.
     if method != Method::HEAD
@@ -124,7 +130,7 @@ fn supported_transfer_encoding(headers: &HeaderMap<HeaderValue>) -> bool {
 fn field_names(
     headers: &HeaderMap,
     field: HeaderName,
-) -> impl Iterator<Item = Result<HeaderName, hyper::header::InvalidHeaderName>> {
+) -> impl Iterator<Item = Result<HeaderName, InvalidHeaderName>> {
     headers
         .get_all(field)
         .iter()
@@ -134,10 +140,8 @@ fn field_names(
         .map(HeaderName::from_bytes)
 }
 
-fn strip_hop_by_hop(headers: &mut HeaderMap) -> Option<HashSet<HeaderName>> {
-    let mut stripped: HashSet<_> = field_names(headers, CONNECTION)
-        .collect::<Result<_, _>>()
-        .ok()?;
+fn strip_hop_by_hop(headers: &mut HeaderMap) -> Result<HashSet<HeaderName>, InvalidHeaderName> {
+    let mut stripped: HashSet<_> = field_names(headers, CONNECTION).collect::<Result<_, _>>()?;
     stripped.extend([
         CONNECTION,
         HeaderName::from_static("keep-alive"),
@@ -163,7 +167,7 @@ fn strip_hop_by_hop(headers: &mut HeaderMap) -> Option<HashSet<HeaderName>> {
     for name in declarations {
         headers.append(TRAILER, HeaderValue::from(name));
     }
-    Some(stripped)
+    Ok(stripped)
 }
 
 pub(crate) struct RelayBody {
@@ -204,5 +208,19 @@ impl Body for RelayBody {
             }
         }
         Poll::Ready(frame)
+    }
+}
+
+#[test]
+fn malformed_connection_names_keep_the_parse_error_in_both_directions() {
+    use MessageError::{RequestConnection, ResponseConnection};
+    use std::error::Error;
+    for direction in [RequestConnection, ResponseConnection] {
+        let mut headers = HeaderMap::new();
+        headers.insert(CONNECTION, HeaderValue::from_static("invalid name"));
+        let error = strip_hop_by_hop(&mut headers)
+            .map_err(direction)
+            .unwrap_err();
+        assert!(error.source().unwrap().is::<InvalidHeaderName>(), "{error}");
     }
 }
