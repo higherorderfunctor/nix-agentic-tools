@@ -57,9 +57,14 @@ curl --proxy http://127.0.0.1:9000 http://example.com/
 curl --http2-prior-knowledge http://127.0.0.1:9000/health
 ```
 
-`--listen` also accepts IPv6 loopback (`[::1]:9000`) and port `0` to choose a
-free port. Startup prints the bound address. The server owns at most 128
-accepted connections. Each HTTP/2 connection allows at most 32 concurrent
+`airlock serve --config FILE` reads a JSON object such as
+`{"listen":"127.0.0.1:9000"}` instead of taking `--listen`. The `listen` field
+is required; unknown and duplicate fields are rejected. Neither startup mode
+needs a CA or a runtime directory.
+
+The listen address also accepts IPv6 loopback (`[::1]:9000`) and port `0` to
+choose a free port. Startup prints the bound address. The server owns at most
+128 accepted connections. Each HTTP/2 connection allows at most 32 concurrent
 streams and CONNECT jobs. The connection driver continues processing reset and
 flow-control frames while all job slots are occupied. A connection must deliver
 its first complete request within 10 seconds, including the HTTP/2 preface;
@@ -71,10 +76,12 @@ a separate 10-second bound.
 ## Nix instances
 
 An `ai.airlock.instances.<name>` entry runs `airlock-<name>` on its loopback
-port (default 8318) through `ai.services`, on Home Manager and devenv alike.
-Selecting it defaults both `HTTP_PROXY` and `HTTPS_PROXY` to that listener for
-supported runtimes. HTTPS uses CONNECT, preserving credentials and TLS. Plain
-HTTP requests are forwarded to their absolute-form destinations.
+port (default 8318) through `ai.services`, on Home Manager and devenv alike. At
+startup, the launcher renders the instance port into the JSON config file and
+passes its path to `serve --config`. Selecting the instance defaults both
+`HTTP_PROXY` and `HTTPS_PROXY` to that listener for supported runtimes. HTTPS
+uses CONNECT, preserving credentials and TLS. Plain HTTP requests are forwarded
+to their absolute-form destinations.
 
 ```nix
 ai.airlock.instances.main = {};

@@ -1,6 +1,7 @@
 """Check service wiring through each backend's generated outer launcher."""
 
 import http.client
+import json
 import os
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from pathlib import Path
 def readiness(backend, launcher, listen):
     host, port = listen.rsplit(":", 1)
     port = int(port)
+    assert port != 8318, "a default port would not prove the config was read"
     with tempfile.TemporaryDirectory(prefix="airlock-launcher-") as directory:
         environment = os.environ | {"XDG_RUNTIME_DIR": directory}
         with (Path(directory) / "output").open("w+") as output:
@@ -49,6 +51,6 @@ def readiness(backend, launcher, listen):
 
 
 if __name__ == "__main__":
-    listen, hm, devenv = sys.argv[1:]
+    config, hm, devenv = sys.argv[1:]
     for backend, launcher in [("hm", hm), ("devenv", devenv)]:
-        readiness(backend, launcher, listen)
+        readiness(backend, launcher, json.loads(config)["listen"])

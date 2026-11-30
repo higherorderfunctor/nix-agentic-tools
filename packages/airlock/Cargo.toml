@@ -1,4 +1,4 @@
-# cspell:words rcgen rustix thiserror zeroize
+# cspell:words rcgen rustix serde thiserror zeroize
 [workspace]
 resolver = "3"
 members = ["packages/ai/airlock"]
@@ -26,6 +26,8 @@ rustix = { version = "1.1.5", default-features = false, features = [
   "process",
   "std",
 ] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = { version = "0.3.55", default-features = false, features = ["std"] }

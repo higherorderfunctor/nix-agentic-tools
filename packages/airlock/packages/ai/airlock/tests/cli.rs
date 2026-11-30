@@ -26,7 +26,10 @@ fn generated_help_describes_each_command() {
     // Each command takes a different help dispatch path.
     let rows: &[(&[&str], &[&str])] = &[
         (&["--help"], &["Usage:", "--version", "serve", "ca"]),
-        (&["serve", "--help"], &["--listen", "127.0.0.1:8318"]),
+        (
+            &["serve", "--help"],
+            &["--config <FILE>", "--listen", "127.0.0.1:8318"],
+        ),
         (&["ca", "--help"], &["init"]),
         (&["ca", "init", "--help"], &["--instance <NAME>", "default"]),
     ];
@@ -53,6 +56,11 @@ fn cli_rejects_invalid_commands_and_listen_addresses() {
         (
             &["serve", "--listen", "127.0.0.1:0", "extra"],
             "unexpected argument 'extra'",
+        ),
+        (&["serve", "--config"], "a value is required for '--config"),
+        (
+            &["serve", "--config", "file", "--listen", "127.0.0.1:0"],
+            "cannot be used with",
         ),
         // The CLI accepts numeric addresses only, then passes them to the bind guard.
         (
@@ -113,11 +121,19 @@ fn ca_init_refuses_instance_names_that_are_not_one_plain_component() {
 #[test]
 fn serve_reports_readiness_and_exits_cleanly_on_both_signals() {
     for signal in [libc::SIGINT, libc::SIGTERM] {
-        let child = command()
-            .args(["serve", "--listen", "127.0.0.1:0"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut config = tempfile::NamedTempFile::new().unwrap();
+        let mut serve = command();
+        serve
+            .arg("serve")
+            .env_remove("AIRLOCK_HOME")
+            .env_remove("XDG_RUNTIME_DIR");
+        if signal == libc::SIGTERM {
+            config.write_all(br#"{"listen":"[::1]:0"}"#).unwrap();
+            serve.arg("--config").arg(config.path());
+        } else {
+            serve.args(["--listen", "127.0.0.1:0"]);
+        }
+        let child = serve.stdout(Stdio::piped()).spawn().unwrap();
         let mut child = Process(child);
         let stdout = child.0.stdout.take().unwrap();
         let (sender, receiver) = mpsc::channel();
@@ -135,6 +151,7 @@ fn serve_reports_readiness_and_exits_cleanly_on_both_signals() {
             .expect("reported bound address")
             .parse()
             .unwrap();
+        assert_eq!(address.is_ipv6(), signal == libc::SIGTERM);
         let mut socket = TcpStream::connect(address).unwrap();
         socket
             .set_read_timeout(Some(Duration::from_secs(2)))
