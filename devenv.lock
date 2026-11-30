@@ -215,17 +215,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1795862343,
-        "narHash": "sha256-xkf+Ah1bckg6YoPSyL15rYN7RU71u9H6rfRixj8cvQo=",
+        "lastModified": 1795978559,
+        "narHash": "sha256-GCrozRzCejR6KaJjn4Noq5Annp17bCYeAJCjfaiICKQ=",
         "owner": "arxanas",
         "repo": "git-branchless",
-        "rev": "de489187cce58ce4a6c2359d6e1c5c0c1bb51904",
+        "rev": "425e7c52e3756e5fb00c4e3e0270fe90577b1ee8",
         "type": "github"
       },
       "original": {
         "owner": "arxanas",
         "repo": "git-branchless",
-        "rev": "de489187cce58ce4a6c2359d6e1c5c0c1bb51904",
+        "rev": "425e7c52e3756e5fb00c4e3e0270fe90577b1ee8",
         "type": "github"
       }
     },
