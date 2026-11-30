@@ -4813,77 +4813,6 @@
         "release_date": "2026-10-14",
         "type": "decision"
       },
-      "kimi-k2.7-code": {
-        "api": {
-          "chat-completions": {
-            "base_url": "https://opencode.ai/inference/go/openai/v1",
-            "capabilities": {
-              "tools": {
-                "choice": ["auto", "none"],
-                "strict": true,
-                "updates": []
-              }
-            },
-            "compatibility": { "reasoning_field": "reasoning_content" },
-            "sdk": {
-              "aisdk": "@ai-sdk/openai-compatible",
-              "opencodeai": "@opencode/ai/providers/openai-compatible"
-            }
-          }
-        },
-        "canonical_id": "moonshotai/kimi-k2.7-code",
-        "capabilities": {
-          "effort_updates": false,
-          "reasoning": { "supported": true },
-          "structured_output": true,
-          "system_updates": true,
-          "temperature": false,
-          "tools": { "supported": true },
-          "top_k": false,
-          "top_p": false
-        },
-        "cost": {
-          "text": {
-            "input": { "cache": { "read": 0.19 }, "price": 0.95 },
-            "output": { "price": 4 }
-          }
-        },
-        "description": "Coding-focused Kimi model, stronger on long-horizon repo work with less overthinking",
-        "family": "kimi-code",
-        "id": "kimi-k2.7-code",
-        "knowledge": "2025-01",
-        "last_updated": "2026-06-12",
-        "limit": { "context": 262144, "output": 262144 },
-        "modalities": {
-          "input": [
-            "text",
-            "image/jpeg",
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "image/bmp",
-            "image/heic",
-            "image/heif",
-            "video/mp4",
-            "video/mpeg",
-            "video/mov",
-            "video/avi",
-            "video/x-flv",
-            "video/mpg",
-            "video/webm",
-            "video/wmv",
-            "video/3gpp"
-          ],
-          "output": ["text"]
-        },
-        "name": "Kimi K2.7 Code",
-        "object": "model",
-        "open_weights": true,
-        "owned_by": "opencode",
-        "recommended_api": "chat-completions",
-        "release_date": "2026-06-12",
-        "type": "chat"
-      },
       "kimi-k3": {
         "api": {
           "chat-completions": {
@@ -5889,7 +5818,6 @@
         "hy4-preview": 30,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 10,
-        "kimi-k2.7-code": 60,
         "kimi-k3": 15,
         "kimi-k3.1-pro": 60,
         "longcat-2.5": 60,
@@ -5928,7 +5856,6 @@
         "hy4-preview": 120,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 40,
-        "kimi-k2.7-code": 180,
         "kimi-k3": 60,
         "kimi-k3.1-pro": 120,
         "longcat-2.5": 240,
@@ -5967,7 +5894,6 @@
         "hy4-preview": 35,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 15,
-        "kimi-k2.7-code": 65,
         "kimi-k3": 20,
         "kimi-k3.1-pro": 65,
         "longcat-2.5": 65,
