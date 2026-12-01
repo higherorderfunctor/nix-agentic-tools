@@ -313,8 +313,8 @@
   ],
   "header": {
     "facts": {
-      "kimchiSourceHash": "sha256-z8KYEsi1klFY/7QLsgQtnsAyp6RvwcwNUb1Gllcvlgc=",
-      "kimchiVersion": "1.43.1",
+      "kimchiSourceHash": "sha256-T84bnI4LepeEI8O6XSQKj7CvlDEAj89yfb/UrtB/73U=",
+      "kimchiVersion": "1.43.2",
       "piVersion": "1.3.0"
     },
     "provenance": {
@@ -332,8 +332,8 @@
       "urlPathLiterals": "scan.mjs: TypeScript AST over Kimchi's tree, regex over pi's dist and Go"
     },
     "scan": {
-      "kimchiSourceHash": "sha256-z8KYEsi1klFY/7QLsgQtnsAyp6RvwcwNUb1Gllcvlgc=",
-      "kimchiVersion": "1.43.1",
+      "kimchiSourceHash": "sha256-T84bnI4LepeEI8O6XSQKj7CvlDEAj89yfb/UrtB/73U=",
+      "kimchiVersion": "1.43.2",
       "piVersion": "1.3.0",
       "scannerVersion": "2.0.0"
     }
