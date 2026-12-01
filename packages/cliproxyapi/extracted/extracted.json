@@ -4506,54 +4506,6 @@
         "release_date": "2026-09-21",
         "type": "chat"
       },
-      "hungerg-free": {
-        "api": {
-          "chat-completions": {
-            "base_url": "https://opencode.ai/inference/go/openai/v1",
-            "capabilities": { "tools": { "updates": [] } },
-            "sdk": {
-              "aisdk": "@ai-sdk/openai-compatible",
-              "opencodeai": "@opencode/ai/providers/openai-compatible"
-            }
-          }
-        },
-        "capabilities": {
-          "effort_updates": false,
-          "reasoning": { "supported": true },
-          "system_updates": false,
-          "tools": { "supported": true }
-        },
-        "cost": {
-          "text": {
-            "input": { "cache": { "read": 0 }, "price": 0 },
-            "output": { "price": 0 }
-          }
-        },
-        "description": "Stealth reasoning model, free for a limited time",
-        "id": "hungerg-free",
-        "last_updated": "2026-11-24",
-        "limit": { "context": 1000000, "input": 1000000, "output": 65536 },
-        "modalities": {
-          "input": [
-            "text",
-            "image/jpeg",
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "video/mp4",
-            "video/quicktime",
-            "video/x-matroska"
-          ],
-          "output": ["text"]
-        },
-        "name": "HungerG Free",
-        "object": "model",
-        "open_weights": false,
-        "owned_by": "opencode",
-        "recommended_api": "chat-completions",
-        "release_date": "2026-11-24",
-        "type": "chat"
-      },
       "hy3": {
         "api": {
           "chat-completions": {
@@ -4645,11 +4597,12 @@
         "release_date": "2026-11-04",
         "type": "chat"
       },
-      "hy4-flash-free": {
+      "hy4-flash": {
         "api": {
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": { "tools": { "updates": [] } },
+            "compatibility": { "reasoning_field": "reasoning_content" },
             "sdk": {
               "aisdk": "@ai-sdk/openai-compatible",
               "opencodeai": "@opencode/ai/providers/openai-compatible"
@@ -4658,8 +4611,10 @@
         },
         "canonical_id": "tencent/hy4-flash",
         "capabilities": {
+          "cache": { "implicit": true },
           "effort_updates": false,
           "reasoning": { "effort": ["none", "high"], "supported": true },
+          "structured_output": true,
           "system_updates": false,
           "temperature": true,
           "tools": { "supported": true },
@@ -4668,14 +4623,14 @@
         },
         "cost": {
           "text": {
-            "input": { "cache": { "read": 0 }, "price": 0 },
-            "output": { "price": 0 }
+            "input": { "cache": { "read": 0.003 }, "price": 0.07 },
+            "output": { "price": 0.281 }
           }
         },
         "description": "Tencent's lower-cost Hy4 tier for everyday agent and productivity tasks, with image understanding and a 1M-token context window.",
-        "family": "hy-flash-free",
-        "id": "hy4-flash-free",
-        "last_updated": "2026-11-16",
+        "family": "hy-flash",
+        "id": "hy4-flash",
+        "last_updated": "2026-11-30",
         "limit": { "context": 1048576, "input": 983040, "output": 65536 },
         "modalities": {
           "input": [
@@ -4687,12 +4642,12 @@
           ],
           "output": ["text"]
         },
-        "name": "Hy4 flash Free",
+        "name": "Hy4 flash",
         "object": "model",
         "open_weights": true,
         "owned_by": "opencode",
         "recommended_api": "chat-completions",
-        "release_date": "2026-11-16",
+        "release_date": "2026-11-30",
         "type": "chat"
       },
       "hy4-preview": {
@@ -5700,7 +5655,7 @@
         "release_date": "2026-11-16",
         "type": "chat"
       },
-      "step-5-preview": {
+      "step-5": {
         "api": {
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
@@ -5712,19 +5667,11 @@
             }
           }
         },
-        "canonical_id": "stepfun/step-5-preview",
         "capabilities": {
           "effort_updates": false,
-          "reasoning": {
-            "effort": ["low", "medium", "high"],
-            "supported": true
-          },
-          "structured_output": true,
+          "reasoning": { "supported": true },
           "system_updates": false,
-          "temperature": true,
-          "tools": { "supported": true },
-          "top_k": true,
-          "top_p": true
+          "tools": { "supported": true }
         },
         "cost": {
           "text": {
@@ -5732,10 +5679,10 @@
             "output": { "price": 2.7 }
           }
         },
-        "description": "StepFun's next-generation flagship base model for coding and professional knowledge work, with native text, image, and video input and a 1M-token context window",
+        "description": "StepFun's flagship model for coding and professional knowledge work, with native text, image, and video input and a 1M-token context window",
         "family": "step",
-        "id": "step-5-preview",
-        "last_updated": "2026-09-20",
+        "id": "step-5",
+        "last_updated": "2026-11-30",
         "limit": { "context": 1000000, "input": 1000000, "output": 65536 },
         "modalities": {
           "input": [
@@ -5750,12 +5697,12 @@
           ],
           "output": ["text"]
         },
-        "name": "Step 5 Preview",
+        "name": "Step 5",
         "object": "model",
-        "open_weights": true,
+        "open_weights": false,
         "owned_by": "opencode",
         "recommended_api": "chat-completions",
-        "release_date": "2026-09-16",
+        "release_date": "2026-11-30",
         "type": "chat"
       },
       "text-embedding-3-small": {
@@ -5811,10 +5758,9 @@
         "gpt-6-luna": 15,
         "gpt-6-luna-decision": 10,
         "grok-4.7": 15,
-        "hungerg-free": "unlimited",
         "hy3": 60,
         "hy4": 60,
-        "hy4-flash-free": "unlimited",
+        "hy4-flash": 100,
         "hy4-preview": 30,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 10,
@@ -5832,7 +5778,7 @@
         "qwen3.8-flash": 30,
         "qwen3.8-max": 15,
         "qwen4-max": 15,
-        "step-5-preview": 15,
+        "step-5": 15,
         "text-embedding-3-small": 10
       },
       "go-plus": {
@@ -5849,10 +5795,9 @@
         "gpt-6-luna": 60,
         "gpt-6-luna-decision": 40,
         "grok-4.7": 60,
-        "hungerg-free": "unlimited",
         "hy3": 240,
         "hy4": 240,
-        "hy4-flash-free": "unlimited",
+        "hy4-flash": 200,
         "hy4-preview": 120,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 40,
@@ -5870,7 +5815,7 @@
         "qwen3.8-flash": 90,
         "qwen3.8-max": 60,
         "qwen4-max": 60,
-        "step-5-preview": 60,
+        "step-5": 60,
         "text-embedding-3-small": 40
       },
       "go-teams": {
@@ -5887,10 +5832,9 @@
         "gpt-6-luna": 20,
         "gpt-6-luna-decision": 15,
         "grok-4.7": 20,
-        "hungerg-free": "unlimited",
         "hy3": 65,
         "hy4": 65,
-        "hy4-flash-free": "unlimited",
+        "hy4-flash": 105,
         "hy4-preview": 35,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 15,
@@ -5908,7 +5852,7 @@
         "qwen3.8-flash": 35,
         "qwen3.8-max": 20,
         "qwen4-max": 20,
-        "step-5-preview": 20,
+        "step-5": 20,
         "text-embedding-3-small": 15
       }
     }
