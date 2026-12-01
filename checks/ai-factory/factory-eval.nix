@@ -145,11 +145,12 @@ in {
       in
         checkRows "declared backend support" (lib.genAttrs backends (backend: let
           evaluate = requests: (evaluateSupport backend record requests true).config;
-          expected = path: lib.optional (backend == "devenv") (deliveryWarning backend path reason);
+          rootWarnings = lib.optional (backend == "devenv") "ai.agents is set but devenv does not deliver it to testapp (reason: Only Home Manager delivers this surface.)";
+          runtimeWarnings = lib.optional (backend == "devenv") "ai.testapp.agents is set but devenv does not deliver it to testapp (reason: Only Home Manager delivers this surface.)";
         in
           checkRows backend ({
-              "root request identifies root input on the unsupported backend" = (evaluate request).warnings == expected "ai.agents";
-              "runtime request identifies runtime input on the unsupported backend" = (evaluate {testapp.agents = request.agents;}).warnings == expected "ai.testapp.agents";
+              "root request identifies root input on the unsupported backend" = (evaluate request).warnings == rootWarnings;
+              "runtime request identifies runtime input on the unsupported backend" = (evaluate {testapp.agents = request.agents;}).warnings == runtimeWarnings;
             }
             // lib.optionalAttrs (backend == "devenv") {
               # Only the unsupported backend consults the tombstone for this warning.
