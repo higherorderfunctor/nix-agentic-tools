@@ -535,8 +535,8 @@
     ],
     "header": {
       "scan": {
-        "kimchiSourceHash": "sha256-T84bnI4LepeEI8O6XSQKj7CvlDEAj89yfb/UrtB/73U=",
-        "kimchiVersion": "1.43.2",
+        "kimchiSourceHash": "sha256-ihpgZOPpq5zB5ywydyGcGPlLiWvl4IHVobWMgQ0adGs=",
+        "kimchiVersion": "1.43.4",
         "piVersion": "1.3.0",
         "scannerVersion": "2.0.0"
       }
@@ -10610,7 +10610,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 374
+        "line": 375
       }
     },
     {
@@ -10994,7 +10994,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 375
+        "line": 376
       }
     },
     {
@@ -17018,7 +17018,7 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 837
+        "line": 838
       }
     },
     {
@@ -17042,7 +17042,7 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 958
+        "line": 959
       }
     },
     {
@@ -17082,7 +17082,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 778
+        "line": 779
       },
       "kind": "boundary",
       "property": null,
@@ -17090,7 +17090,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 778
+        "line": 779
       }
     },
     {
@@ -17106,7 +17106,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 941
+        "line": 942
       },
       "kind": "boundary",
       "property": null,
@@ -17114,7 +17114,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 941
+        "line": 942
       }
     },
     {
@@ -17658,7 +17658,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 902
+        "line": 903
       },
       "kind": "boundary",
       "property": null,
@@ -17666,7 +17666,7 @@
       "site": {
         "column": 14,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 894
+        "line": 895
       }
     },
     {
@@ -17682,7 +17682,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 902
+        "line": 903
       },
       "kind": "boundary",
       "property": null,
@@ -17690,7 +17690,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 902
+        "line": 903
       }
     },
     {
@@ -17706,7 +17706,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 902
+        "line": 903
       },
       "kind": "boundary",
       "property": null,
@@ -17714,7 +17714,7 @@
       "site": {
         "column": 14,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 916
+        "line": 917
       }
     },
     {
@@ -17730,7 +17730,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 941
+        "line": 942
       },
       "kind": "caller",
       "property": null,
@@ -17738,7 +17738,7 @@
       "site": {
         "column": 27,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 904
+        "line": 905
       }
     },
     {
