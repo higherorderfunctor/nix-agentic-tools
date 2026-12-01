@@ -133,13 +133,13 @@
       tier = "mid";
       useFor = "provisional: bounded coding and long-horizon agent steps with review; chart and image analysis with checks";
     };
-    go-hy4-flash-free = {
-      avoidFor = "sole judging; complex software engineering and long autonomous runs (vendor reserves those for Hy4); terminal-heavy work; time-critical work that depends on free capacity";
+    go-hy4-flash = {
+      avoidFor = "sole judging, complex repository-wide work, or long unattended runs";
       defaultEffort = "high";
-      effort = "none or high; high used in vendor benchmarks, no clear gain over default in one independent coding test; none for mechanical work (untested)";
-      match = "hy4-flash-free";
+      effort = "Go advertises none or high. Use high for bounded reasoning and none for mechanical tasks as provisional choices.";
+      match = "hy4-flash";
       tier = "small";
-      useFor = "provisional: search, extraction, summaries and simple tool tasks with checks; image-assisted reading while free capacity lasts";
+      useFor = "provisional: search, extraction, summaries, simple tool tasks, and image-assisted reading with checks";
     };
     go-hy4-preview = {
       avoidFor = "hardest autonomous terminal work; latency-sensitive tasks; sole judging";
@@ -262,13 +262,13 @@
       tier = "mid";
       useFor = "provisional: implementation and code repair with executable checks; finance and professional-services agent tasks with checks";
     };
-    go-step-5-preview = {
-      avoidFor = "hardest proof work; sole judging; long autonomous runs without tests";
-      defaultEffort = "medium";
-      effort = "medium (vendor advice); high for complex code analysis, low for extraction";
-      match = "step-5-preview";
+    go-step-5 = {
+      avoidFor = "sole judging, unverified technical conclusions, or long unattended runs";
+      defaultEffort = null;
+      effort = "leave unset. Go advertises reasoning support without listing effort levels.";
+      match = "step-5";
       tier = "strong";
-      useFor = "provisional: bounded coding and scientific programming; multimodal documents with checks";
+      useFor = "provisional: bounded coding and professional analysis with acceptance checks, including tasks using images or video";
     };
   };
 
