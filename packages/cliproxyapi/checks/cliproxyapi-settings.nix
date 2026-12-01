@@ -1,3 +1,4 @@
+# cspell:ignore aicode
 # The generated settings type, its render and CLIProxyAPI's own loader agree:
 # a sample that sets every leaf, rendered with each secret placeholder
 # replaced as a launcher replaces it (the value JSON-encoded), loads through
