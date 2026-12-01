@@ -616,8 +616,8 @@
       "segment": "internal",
       "treatment_percent": 0
     },
-    "memory_cloud_sync": { "segment": "internal", "treatment_percent": 100 },
-    "memory_import": { "segment": "internal", "treatment_percent": 100 },
+    "memory_cloud_sync": { "treatment_percent": 100 },
+    "memory_import": { "treatment_percent": 100 },
     "release_help_docs": {
       "channel": "nightly",
       "segment": "internal",
