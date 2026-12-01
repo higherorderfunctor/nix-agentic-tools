@@ -1,5 +1,6 @@
 {
   "models": [
+    "amazon-ergo",
     "auto",
     "claude-fable-5.1",
     "claude-haiku-4.5",
