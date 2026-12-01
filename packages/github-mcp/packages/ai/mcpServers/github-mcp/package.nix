@@ -11,12 +11,12 @@
 }: let
   vu = packageLib;
 
-  rev = "9daa8c1dfe7518fd791c49d906352b8864cfbbbe";
+  rev = "9b7b2007fe2062f6ecc4e39b25404eac60f5f5da";
   src = pkgs.fetchFromGitHub {
     owner = "github";
     repo = "github-mcp-server";
     inherit rev;
-    hash = "sha256-Y6u/akPvhRNMEtqKGmj3fK+dLRqRfJ5VdmwljDEDHCo=";
+    hash = "sha256-zYnM6Ellp3IjW6xrIe/l7HWE4TCzKL3J3jvppPmIREo=";
   };
 
   goFloor = "1.27.4";
@@ -36,7 +36,7 @@ in
       inherit rev;
     };
     inherit src;
-    vendorHash = "sha256-xe11l2K2Zg1PmXEbnnPlIVHcOZJ0ucOpjq5ygJnxQUU=";
+    vendorHash = "sha256-2Hq50jE7MIuP54PXxwMXGPQdXV9Nn6ja0KIqAosICPo=";
     installCheckPhase = vu.mkMcpSmokeTest {bin = "github-mcp-server";};
     passthru =
       (old.passthru or {})
