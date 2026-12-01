@@ -81,6 +81,7 @@ printing every change from that poll as `#<pr> <event>`: `merged <sha>`,
 `closed`, `reopened`, `ready`, `draft`, `head-moved <old>-><new>`,
 `base <old>-><new>`, `auto-merge armed <method>`, `auto-merge disarmed`,
 `dirty`, `check-failed <name> <link>`, `checks-green`, `rerun-cancelled <run>`,
+`comment-edited <login>: <first line>`, `comment-new <login>: <first line>`,
 `review <login> <STATE> on <sha>: <first line>` and
 `thread-new <path>:<line> <first line>`. Exit 2 means ten polls in a row failed
 to read GitHub, 3 a timeout and 64 a usage error.
@@ -91,6 +92,10 @@ acted on it, and stop the watcher when the PR is done. Act on each event:
 - **`check-failed`**: read that job's log, fix, push and re-arm. It fires on the
   FIRST failure while slow Darwin legs still run; `gh pr checks --watch` and
   `--fail-fast` wait for pending checks or ignore cancellations.
+- **`comment-edited` or `comment-new`**: read the conversation comment. A
+  reviewer may report that it finished with no findings only by editing its
+  summary. Minimizing a comment is not an edit. Your own comments do not wake
+  the watcher.
 - **`dirty`**: rebase. A conflicted PR gets no checks, so it reads like slow CI.
 - **`review`**: read it as below. Copilot's quota and error replies arrive as
   `COMMENTED` reviews, and the first line shows which one this is.

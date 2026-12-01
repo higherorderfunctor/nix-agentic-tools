@@ -74,9 +74,6 @@ owner=${repo%%/*} name=${repo#*/}
 pr_query='query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){
   pullRequest(number:$pr){state isDraft headRefOid baseRefName mergeStateStatus
     autoMergeRequest{mergeMethod} reviews(last:100){nodes{id author{login} state commit{oid} body}}}}}'
-threads_query='query($owner:String!,$name:String!,$pr:Int!,$endCursor:String){repository(owner:$owner,name:$name){
-  pullRequest(number:$pr){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}
-    nodes{id isResolved path line comments(first:1){nodes{body}}}}}}}'
 checks_query='query($owner:String!,$name:String!,$oid:GitObjectID!,$endCursor:String){repository(owner:$owner,name:$name){
   object(oid:$oid){...on Commit{statusCheckRollup{contexts(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}
     nodes{__typename ...on CheckRun{name status conclusion detailsUrl checkSuite{workflowRun{databaseId}}}
@@ -90,14 +87,27 @@ call() {
 	printf '%s\n' "$out"
 }
 
+# Read a PR connection across all pages. A missing final page is not a snapshot.
+pr_nodes() {
+	local pr=$1 field=$2 fields=$3 query
+	query='query($owner:String!,$name:String!,$pr:Int!,$endCursor:String){repository(owner:$owner,name:$name){
+      pullRequest(number:$pr){'"$field"'(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{'"$fields"'}}}}}'
+	call api graphql --paginate -f query="$query" -f owner="$owner" -f name="$name" -F pr="$pr" |
+		jq -cse --arg field "$field" '
+          map(if .errors then error("failed " + $field) else .data.repository.pullRequest[$field] end) |
+          if all(.[]; .nodes | type == "array" and all(.[]; (.id | type) == "string"))
+             and .[-1].pageInfo.hasNextPage == false
+          then [.[].nodes[]] else error("incomplete " + $field) end'
+}
+
 # snapshot PR -> one normalized JSON state. Runs under `if`, where errexit is
 # off, so every step returns explicitly.
 snapshot() {
-	local pr=$1 meta head threads checks runs='{}'
+	local pr=$1 meta head threads comments checks runs='{}'
 	meta=$(call api graphql -f query="$pr_query" -f owner="$owner" -f name="$name" -F pr="$pr") || return 1
 	head=$(jq -er '.data.repository.pullRequest.headRefOid | strings' <<<"$meta") || return 1
-	threads=$(call api graphql --paginate -f query="$threads_query" -f owner="$owner" -f name="$name" -F pr="$pr") || return 1
-	jq -se 'all(.[]; .data.repository.pullRequest.reviewThreads.nodes | type == "array")' <<<"$threads" >/dev/null || return 1
+	threads=$(pr_nodes "$pr" reviewThreads 'id isResolved path line comments(first:1){nodes{body}}') || return 1
+	comments=$(pr_nodes "$pr" comments 'id author{login} body lastEditedAt viewerDidAuthor') || return 1
 	checks=$(call api graphql --paginate -f query="$checks_query" -f owner="$owner" -f name="$name" -f oid="$head") || return 1
 	jq -se 'all(.[]; .data.repository.object | type == "object")' <<<"$checks" >/dev/null || return 1
 	# Actions runs are only needed to classify a failed or cancelled check.
@@ -106,7 +116,8 @@ snapshot() {
 		<<<"$checks" >/dev/null; then
 		runs=$(call api --paginate "repos/$repo/actions/runs?head_sha=$head&per_page=100") || return 1
 	fi
-	jq -n --argjson meta "$meta" --slurpfile threads <(printf '%s' "$threads") \
+	jq -n --argjson meta "$meta" \
+		--slurpfile comments <(printf '%s' "$comments") --slurpfile threads <(printf '%s' "$threads") \
 		--slurpfile checks <(printf '%s' "$checks") --slurpfile runs <(printf '%s' "$runs") '
     def bucket: if .__typename == "StatusContext" then
         ({SUCCESS: "pass", PENDING: "pending", EXPECTED: "pending"}[.state] // "fail")
@@ -140,15 +151,18 @@ snapshot() {
      # 100 new reviews between two polls could hide one.
      reviews: [$p.reviews.nodes[] | select(.commit.oid == $p.headRefOid) |
        {id, login: (.author.login // "ghost"), state, commit: .commit.oid, body: (.body // "")}],
-     threads: [$threads[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) |
+     comments: [$comments[0][] | select(.viewerDidAuthor | not) |
+       {id, lastEditedAt, login: (.author.login // "ghost"), body}],
+     threads: [$threads[0][] | select(.isResolved | not) |
        {id, path, line, body: (.comments.nodes[0].body // "")}]}'
 }
 
 # events PR BASELINE CURRENT SETTLED WAS_GREEN -> "#<pr> <event>" lines.
 events() {
-	jq -nr --arg pr "$1" --argjson a "$2" --argjson b "$3" --argjson settled "$4" --argjson was_green "$5" '
+	printf '%s\n' "$2" "$3" | jq -sr --arg pr "$1" --argjson settled "$4" --argjson was_green "$5" '
     def short: .[0:8];
     def first_line: [splits("\r?\n") | select(test("\\S"))] | (first // "(no body)") | .[0:160];
+    .[0] as $a | .[1] as $b |
     (if $a.state != $b.state then
        {MERGED: "merged \($b.head | short)", CLOSED: "closed", OPEN: "reopened"}[$b.state] else empty end),
     (if $a.draft != $b.draft then (if $b.draft then "draft" else "ready" end) else empty end),
@@ -163,6 +177,9 @@ events() {
     # A superseded cancelled run needs a rerun whatever the baseline was, so a
     # re-armed watcher still asks for it.
     (if $b.green and $settled then ($b.rerun[] | "rerun-cancelled \(.)") else empty end),
+    (($a.comments | INDEX(.id)) as $before | $b.comments[] | $before[.id] as $old |
+       (if $old == null then "new" elif .lastEditedAt != $old.lastEditedAt or .body != $old.body then "edited" else empty end) as $event |
+       "comment-\($event) \(.login): \(.body | sub("<!--.*?-->"; ""; "gm") | first_line)"),
     ($b.reviews[] | select(.id as $id | any($a.reviews[]; .id == $id) | not) |
        "review \(.login) \(.state) on \(.commit | short): \(.body | first_line)"),
     ($b.threads[] | select(.id as $id | any($a.threads[]; .id == $id) | not) |
