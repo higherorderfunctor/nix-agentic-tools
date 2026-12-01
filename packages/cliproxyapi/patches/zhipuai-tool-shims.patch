@@ -6,7 +6,7 @@ failures without changing credential selection: toolAliases renames a client
 tool before it reaches the upstream (ToolSearch -> ToolSearch_), and
 codexShellArgCleanup drops an empty or unpaired justification and an empty
 prefix-rule array from Codex exec_command and shell_command calls. Validation
-runs on upstream 8.1.10's shared config loading path.
+runs on upstream 8.1.11's shared config loading path.
 Applied with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-key-allowlist.md, "Credential tool shims".
 
@@ -207,12 +207,12 @@ index 7e80fb5..38ce8a3 100644
  					deleteYAMLPath(key, field)
  				}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index e758141..e1d45f0 100644
+index 46c60e5..8d04d16 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
-@@ -109,6 +109,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
- 	if errAntigravity := cfg.Antigravity.Validate(); errAntigravity != nil {
- 		return nil, errAntigravity
+@@ -113,6 +113,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+ 	if errKVStore := cfg.KVStore.Validate(); errKVStore != nil {
+ 		return nil, errKVStore
  	}
 +	if errValidate := cfg.ValidateClaudeToolAliases(); errValidate != nil {
 +		return nil, errValidate
