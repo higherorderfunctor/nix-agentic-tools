@@ -30,17 +30,17 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796061444,
-        "narHash": "sha256-70mBPJ2uoMykwTHsfJqo0h5DZXj09mG/B0Jw3feesBw=",
+        "lastModified": 1796118755,
+        "narHash": "sha256-shW0G2tvovNzslkPcjv/Q3H4LzT3C1JuL6EQKedHkic=",
         "owner": "cachix",
         "repo": "devenv",
-        "rev": "20c3e819c572af2956a421ce2beb27ce3a6db064",
+        "rev": "79fa7ff86417a03bbdd961915573e95faef2b3df",
         "type": "github"
       },
       "original": {
         "owner": "cachix",
         "repo": "devenv",
-        "rev": "20c3e819c572af2956a421ce2beb27ce3a6db064",
+        "rev": "79fa7ff86417a03bbdd961915573e95faef2b3df",
         "type": "github"
       }
     },
