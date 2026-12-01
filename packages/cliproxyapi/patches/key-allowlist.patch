@@ -2,7 +2,7 @@ CLIProxyAPI: access.key-allowlist, a fail-closed per-client-key credential allow
 
 Home dispatch and plugins choose credentials outside the allowlist: Home is
 refused while it is set, and the instance module refuses plugins beside it.
-Upstream 8.1.6 computes shared Antigravity eligibility; the patch passes the
+Upstream 8.1.10 computes shared Antigravity eligibility; the patch passes the
 Manager allowlist pointer into that predicate.
 Applied with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-key-allowlist.md.
@@ -361,12 +361,12 @@ index 0000000..ef56d03
 +	return fmt.Errorf("access.key-allowlist: %s have the same api-key after trimming; give each client key one entry, since entries sharing a key would merge their credential rules", strings.Join(duplicates, "; "))
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index 9f04f4c..17aff52 100644
+index 32979b4..e758141 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
-@@ -106,6 +106,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
- 	if errValidate := cfg.Codex.LiveMediaRelay.Validate(); errValidate != nil {
- 		return nil, errValidate
+@@ -109,6 +109,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+ 	if errAntigravity := cfg.Antigravity.Validate(); errAntigravity != nil {
+ 		return nil, errAntigravity
  	}
 +	if errValidate := ValidateKeyAllowlist(cfg.KeyAllowlist); errValidate != nil {
 +		return nil, errValidate
@@ -776,17 +776,17 @@ index 3074fa4..1b5d5c6 100644
  	defaultRequestRetry, _, _ := m.retrySettings()
  	// Home applies its authoritative per-credential retry limits to observation candidates.
 diff --git a/sdk/cliproxy/auth/conductor_cooldown.go b/sdk/cliproxy/auth/conductor_cooldown.go
-index 02e4f3e..54dc3d2 100644
+index 2395a43..1e42bd8 100644
 --- a/sdk/cliproxy/auth/conductor_cooldown.go
 +++ b/sdk/cliproxy/auth/conductor_cooldown.go
-@@ -175,6 +175,7 @@ func (m *Manager) setConfigSnapshotLocked(cfg *internalconfig.Config) bool {
+@@ -178,6 +178,7 @@ func (m *Manager) setConfigSnapshotLocked(cfg *internalconfig.Config) bool {
  		m.homeSessionAliases.clear()
  	}
  	m.runtimeConfig.Store(cfg)
 +	m.keyAllowlist.Store(compileClientKeyAllowlist(cfg))
- 	clearedCooldowns := m.clearDisabledCooldownStates(cfg)
- 	if clearedCooldowns && oldCooldownStore != nil {
- 		m.mu.Lock()
+ 	if skipAntigravityTOSRefreshEnabled(previousCfg) != skipAntigravityTOSRefreshEnabled(cfg) {
+ 		m.rescheduleAntigravityRefreshLoop()
+ 	}
 diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conductor_execution.go
 index 3295f4b..20817b3 100644
 --- a/sdk/cliproxy/auth/conductor_execution.go
@@ -810,10 +810,10 @@ index 3295f4b..20817b3 100644
  			if _, okContinuity := m.canRunCodexContinuity(ctx, normalized); okContinuity &&
  				isPositiveQuotaRejectionError(errStream) {
 diff --git a/sdk/cliproxy/auth/conductor_home.go b/sdk/cliproxy/auth/conductor_home.go
-index d70b527..50fcbde 100644
+index 4fa9521..3e9b0a4 100644
 --- a/sdk/cliproxy/auth/conductor_home.go
 +++ b/sdk/cliproxy/auth/conductor_home.go
-@@ -1015,6 +1015,11 @@ func (m *Manager) pickHomeDispatchSelection(ctx context.Context, model string, o
+@@ -1107,6 +1107,11 @@ func (m *Manager) pickHomeDispatchSelection(ctx context.Context, model string, o
  	if m == nil {
  		return nil, &Error{Code: "auth_not_found", Message: "no auth available"}
  	}
@@ -825,7 +825,7 @@ index d70b527..50fcbde 100644
  	if ctx == nil {
  		ctx = context.Background()
  	}
-@@ -1377,7 +1382,7 @@ func (m *Manager) findAllAntigravityCreditsCandidateAuths(ctx context.Context, r
+@@ -1647,7 +1652,7 @@ func (m *Manager) findAllAntigravityCreditsCandidateAuths(ctx context.Context, r
  	selectionModel := authSelectionModelFromOptions(opts, routeModel)
  	selectionModelKey := canonicalModelKey(selectionModel)
  	routeModelKey := canonicalModelKey(routeModel)
@@ -833,7 +833,7 @@ index d70b527..50fcbde 100644
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
  	registryRef := registry.GetGlobalRegistry()
  	now := time.Now()
- 	var candidates []creditsCandidateEntry
+ 	// A post-failure credits attempt may only reuse the sole credential already
 diff --git a/sdk/cliproxy/auth/conductor_issue7017_review_r4_test.go b/sdk/cliproxy/auth/conductor_issue7017_review_r4_test.go
 index 4704918..b6476ab 100644
 --- a/sdk/cliproxy/auth/conductor_issue7017_review_r4_test.go
@@ -848,10 +848,10 @@ index 4704918..b6476ab 100644
  
  func TestIssue7017SiblingQuotaDoesNotBlockTransientZeroWait(t *testing.T) {
 diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conductor_selection.go
-index a328451..7f47051 100644
+index 8dc2f95..b269eb5 100644
 --- a/sdk/cliproxy/auth/conductor_selection.go
 +++ b/sdk/cliproxy/auth/conductor_selection.go
-@@ -102,6 +102,9 @@ type authSelectionEligibility struct {
+@@ -111,6 +111,9 @@ type authSelectionEligibility struct {
  	requiredKind     string
  	credentialPolicy string
  	disallowFreeAuth bool
@@ -861,7 +861,7 @@ index a328451..7f47051 100644
  }
  
  func withRequiredAuthKind(ctx context.Context, requiredKind string) context.Context {
-@@ -120,8 +123,9 @@ func credentialPolicyFromContext(ctx context.Context) string {
+@@ -129,8 +132,9 @@ func credentialPolicyFromContext(ctx context.Context) string {
  	return policy
  }
  
@@ -872,7 +872,7 @@ index a328451..7f47051 100644
  	if ctx != nil {
  		eligibility.requiredKind, _ = ctx.Value(requiredAuthKindContextKey{}).(string)
  		eligibility.credentialPolicy, _ = ctx.Value(credentialPolicyContextKey{}).(string)
-@@ -139,6 +143,9 @@ func (e authSelectionEligibility) allows(auth *Auth) bool {
+@@ -148,6 +152,9 @@ func (e authSelectionEligibility) allows(auth *Auth) bool {
  	if e.credentialPolicy != "" && !credentialPolicyAllows(e.credentialPolicy, auth) {
  		return false
  	}
@@ -882,7 +882,7 @@ index a328451..7f47051 100644
  	return !e.disallowFreeAuth || !isFreeCodexAuth(auth)
  }
  
-@@ -1928,7 +1935,7 @@ func (m *Manager) shouldRetryAfterErrorWithAttempted(ctx context.Context, opts c
+@@ -1989,7 +1996,7 @@ func (m *Manager) shouldRetryAfterErrorWithAttempted(ctx context.Context, opts c
  		}
  		return *retryAfter, true
  	}
@@ -891,8 +891,8 @@ index a328451..7f47051 100644
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  	if affinity, ok := m.Selector().(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindOnNever {
  		var authErr *Error
-@@ -2432,7 +2439,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
- 	opts.Metadata[cliproxyexecutor.SessionAffinityProviderMetadataKey] = provider
+@@ -2535,7 +2542,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
+ 	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
@@ -900,7 +900,7 @@ index a328451..7f47051 100644
  	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
  
  	m.mu.RLock()
-@@ -2788,7 +2795,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
+@@ -2905,7 +2912,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
  	if m.hasPluginScheduler() || !m.useSchedulerFastPath() {
  		return m.pickNextLegacy(ctx, provider, model, opts, tried)
  	}
@@ -909,7 +909,7 @@ index a328451..7f47051 100644
  	targetKey := canonicalSchedulingProvider(provider)
  	if strings.TrimSpace(model) != "" || targetKey == "codex" {
  		m.mu.RLock()
-@@ -2863,7 +2870,7 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
+@@ -2980,7 +2987,7 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
  	if len(providerSet) == 0 {
  		return false
  	}
@@ -918,8 +918,8 @@ index a328451..7f47051 100644
  	modelKey := canonicalModelKey(model)
  	registryRef := registry.GetGlobalRegistry()
  
-@@ -2914,7 +2921,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
- 	opts.Metadata[cliproxyexecutor.SessionAffinityProviderMetadataKey] = "mixed"
+@@ -3035,7 +3042,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
+ 	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider(providers))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
@@ -927,7 +927,7 @@ index a328451..7f47051 100644
  
  	providerSet := make(map[string]struct{}, len(providers))
  	for _, provider := range providers {
-@@ -3149,7 +3156,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
+@@ -3287,7 +3294,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
  	if len(eligibleProviders) == 0 {
  		return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
  	}
@@ -936,7 +936,7 @@ index a328451..7f47051 100644
  	providerSet := make(map[string]struct{}, len(eligibleProviders))
  	for _, providerKey := range eligibleProviders {
  		providerSet[providerKey] = struct{}{}
-@@ -3276,7 +3283,7 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers
+@@ -3414,7 +3421,7 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers
  	excludeZeroWeight := selectorExcludesZeroWeight(m.Selector())
  	m.mu.RLock()
  	defer m.mu.RUnlock()
@@ -945,7 +945,7 @@ index a328451..7f47051 100644
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  	providerSet := make(map[string]struct{}, len(providers))
  	for _, p := range providers {
-@@ -3398,7 +3405,7 @@ func (m *Manager) warnLogAuthUnavailable(ctx context.Context, providers []string
+@@ -3536,7 +3543,7 @@ func (m *Manager) warnLogAuthUnavailable(ctx context.Context, providers []string
  	now := time.Now()
  	m.mu.RLock()
  	defer m.mu.RUnlock()

@@ -6,7 +6,7 @@ failures without changing credential selection: toolAliases renames a client
 tool before it reaches the upstream (ToolSearch -> ToolSearch_), and
 codexShellArgCleanup drops an empty or unpaired justification and an empty
 prefix-rule array from Codex exec_command and shell_command calls. Validation
-runs on upstream 8.1.6's shared config loading path.
+runs on upstream 8.1.10's shared config loading path.
 Applied with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-key-allowlist.md, "Credential tool shims".
 
@@ -163,7 +163,7 @@ index 77e37e7..ea23260 100644
  	Name string `yaml:"name" json:"name"`
  
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
-index b690c1b..28ff84d 100644
+index 7e80fb5..38ce8a3 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
 @@ -391,6 +391,12 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
@@ -173,46 +173,46 @@ index b690c1b..28ff84d 100644
 +// isV8GroupKeyField is shared with the settings extractor: a field accepted
 +// on a provider group must also appear in that group's generated schema.
 +func isV8GroupKeyField(provider, field string) bool {
-+	return field == "base-url" || sharedKeyFields[field] || (provider == "claude" && field == "tool-aliases")
++	return field == "base-url" || isAllowedV8GroupField(provider, field) || (provider == "claude" && field == "tool-aliases")
 +}
 +
  var sharedKeyFields = map[string]bool{
  	"priority": true, "prefix": true, "proxy-url": true, "headers": true,
  	"models": true, "excluded-models": true, "disable-cooling": true,
-@@ -432,7 +438,7 @@ func expandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
+@@ -439,7 +445,7 @@ func expandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
  		}
  		for i := 0; i < len(group.Content); i += 2 {
  			field := group.Content[i].Value
--			if field != "name" && field != "base-url" && field != "keys" && !sharedKeyFields[field] {
+-			if field != "name" && field != "base-url" && field != "keys" && !isAllowedV8GroupField(provider, field) {
 +			if field != "name" && field != "keys" && !isV8GroupKeyField(provider, field) {
  				return nil, fmt.Errorf("api-keys.%s: unsupported group field %s", provider, field)
  			}
  		}
-@@ -446,7 +452,7 @@ func expandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
+@@ -453,7 +459,7 @@ func expandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
  			item := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
  			for i := 0; i < len(group.Content); i += 2 {
  				field := group.Content[i].Value
--				if field == "base-url" || sharedKeyFields[field] {
+-				if field == "base-url" || isAllowedV8GroupField(provider, field) {
 +				if isV8GroupKeyField(provider, field) {
  					setYAMLPath(item, field, group.Content[i+1])
  				}
  			}
-@@ -509,7 +515,7 @@ func groupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
+@@ -516,7 +522,7 @@ func groupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
  			key := deepCopyNode(entry)
  			for i := 0; i < len(entry.Content); i += 2 {
  				field := entry.Content[i].Value
--				if field == "base-url" || sharedKeyFields[field] {
+-				if field == "base-url" || isAllowedV8GroupField(provider, field) {
 +				if isV8GroupKeyField(provider, field) {
  					setYAMLPath(group, field, entry.Content[i+1])
  					deleteYAMLPath(key, field)
  				}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index 17aff52..b5f9da8 100644
+index e758141..e1d45f0 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
-@@ -106,6 +106,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
- 	if errValidate := cfg.Codex.LiveMediaRelay.Validate(); errValidate != nil {
- 		return nil, errValidate
+@@ -109,6 +109,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+ 	if errAntigravity := cfg.Antigravity.Validate(); errAntigravity != nil {
+ 		return nil, errAntigravity
  	}
 +	if errValidate := cfg.ValidateClaudeToolAliases(); errValidate != nil {
 +		return nil, errValidate

@@ -4,7 +4,7 @@ Keep validated grouped configuration, keyed synthesis, alias resolution and
 management indexes independent of chat compatibility. Add a raw client route,
 executor and internal-only model registration using native selection, cooldown
 and per-client usage reporting. Select configured response objects and usage
-locations. Upstream 8.1.6 uses validateStartupConfig for shared startup parsing;
+locations. Upstream 8.1.10 uses validateStartupConfig for shared startup parsing;
 the passthrough YAML precheck remains ahead of optional-loader fallback.
 Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
@@ -767,7 +767,7 @@ index 0000000..d9e9061
 +	}
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index b5f9da8..28e1437 100644
+index e1d45f0..99b5bd9 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
 @@ -57,6 +57,10 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
@@ -781,7 +781,7 @@ index b5f9da8..28e1437 100644
  	if err == nil {
  		err = validateCredentialWeightsNode(docs[0].Content[0])
  	}
-@@ -109,6 +113,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+@@ -112,6 +116,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
  	if errValidate := cfg.ValidateClaudeToolAliases(); errValidate != nil {
  		return nil, errValidate
  	}

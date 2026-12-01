@@ -42,6 +42,10 @@
     "models.devin-catalog" = "/catalog.json";
     # config/disable_image_generation_mode.go: the custom decoder accepts off
     "multimedia.disable-image-generation" = "off";
+    # config/config_normalization.go: supported mode and positive Go durations
+    "oauth.providers.antigravity.aicode-endpoint-mode" = "v1internal";
+    "oauth.providers.antigravity.connection-pool.idle-conn-timeout" = "1s";
+    "oauth.providers.antigravity.tos-pause-window" = "6h";
     # config/codex_live.go: an IP, two UDP ports per session, STUN/TURN URLs
     "oauth.providers.codex.live-media-relay.ice-servers[].urls[]" = "stun:127.0.0.1";
     "oauth.providers.codex.live-media-relay.public-ip" = "127.0.0.1";

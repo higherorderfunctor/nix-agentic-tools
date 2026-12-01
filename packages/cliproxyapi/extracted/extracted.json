@@ -702,6 +702,10 @@
       "type": "list"
     },
     "api-keys.gemini[]": { "type": "object" },
+    "api-keys.gemini[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.gemini[].base-url": {
       "description": "BaseURL optionally overrides the Gemini API endpoint.",
       "type": "string"
@@ -738,6 +742,10 @@
     "api-keys.gemini[].headers.<name>": { "type": "string" },
     "api-keys.gemini[].keys": { "type": "list" },
     "api-keys.gemini[].keys[]": { "type": "object" },
+    "api-keys.gemini[].keys[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.gemini[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing Gemini API services.",
       "type": "string"
@@ -982,6 +990,10 @@
       "type": "list"
     },
     "api-keys.interactions[]": { "type": "object" },
+    "api-keys.interactions[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.interactions[].base-url": {
       "description": "BaseURL optionally overrides the Gemini API endpoint.",
       "type": "string"
@@ -1018,6 +1030,10 @@
     "api-keys.interactions[].headers.<name>": { "type": "string" },
     "api-keys.interactions[].keys": { "type": "list" },
     "api-keys.interactions[].keys[]": { "type": "object" },
+    "api-keys.interactions[].keys[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.interactions[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing Gemini API services.",
       "type": "string"
@@ -2614,9 +2630,13 @@
       "template": "Antigravity provider behavior.",
       "type": "object"
     },
+    "oauth.providers.antigravity.aicode-endpoint-mode": {
+      "description": "AICodeEndpointMode selects the upstream Antigravity inference protocol.\nSupported values: \"\" / \"v1internal\" (default), \"auto\", \"v1alpha\".\nOverridden at runtime by the USE_AICODE=true|false environment variable.",
+      "type": "string"
+    },
     "oauth.providers.antigravity.antigravity-credits": {
       "description": "AntigravityCredits enables credits-based last-resort fallback for Claude models.\nWhen all free-tier auths are exhausted (429/503), the conductor retries with\nan auth that has available Google One AI credits.",
-      "template": "\"You are Codex, an agent based on GPT-5.\": \"You are a helpful coding assistant.\"\n(default \"0\" = disabled; set a positive duration such as \"6h\" to enable pool-wide pause)\nUse credits as a last resort after free-tier Claude quota is exhausted.",
+      "template": "Use credits as a last resort after free-tier Claude quota is exhausted.",
       "type": "bool"
     },
     "oauth.providers.antigravity.connection-pool": {
@@ -2665,6 +2685,10 @@
     "oauth.providers.antigravity.signature-bypass-strict": { "type": "bool" },
     "oauth.providers.antigravity.signature-cache-enabled": {
       "description": "AntigravitySignatureCacheEnabled controls whether signature cache validation is enabled for thinking blocks.\nWhen true (default), cached signatures are preferred and validated.\nWhen false, client signatures are used directly after normalization (bypass mode).",
+      "type": "bool"
+    },
+    "oauth.providers.antigravity.skip-refresh-on-tos-violation": {
+      "description": "SkipRefreshOnTOSViolation disables periodic background OAuth /token refresh\nfor Antigravity credentials suspended with 403 TOS_VIOLATION. Defaults to\nfalse to preserve existing self-healing refresh behavior.",
       "type": "bool"
     },
     "oauth.providers.antigravity.tos-pause-window": {
