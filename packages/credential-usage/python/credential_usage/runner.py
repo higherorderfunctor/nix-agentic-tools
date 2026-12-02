@@ -1,7 +1,7 @@
-"""Run registered Readers for the routing helper and return their raw captures.
+"""Run registered Readers for the routing helper and return their captures.
 
 Registrations with the same command share its final outcome and completion time.
-The caller interprets successful stdout and decides how each pool ranks.
+The caller interprets successful stdout; failures retain only a validated count.
 """
 
 from collections.abc import Callable
@@ -12,9 +12,9 @@ import os
 import signal
 import subprocess
 import time
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from credential_usage.transport import DEADLINE_VARIABLE
 
@@ -55,6 +55,14 @@ class ReaderFailure:
 
     completed_at: datetime
     reason: str
+
+
+class UnpricedDiagnostic(BaseModel):
+    """Accept only the count-only diagnostic emitted by a failed CPA Reader."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    count: int = Field(gt=0)
+    reason: Literal["unpriced-models"]
 
 
 class MissingReader(Enum):
@@ -100,7 +108,7 @@ def capture_command(
     run: ReaderProcess,
     clock: Callable[[], datetime],
 ) -> ReaderSuccess | ReaderFailure:
-    """Collect the final outcome of one command, retrying a lost or failed process."""
+    """Retry a command; a final failure keeps only a validated unpriced-model count."""
     argv = [
         shell,
         "-euETo",
@@ -128,6 +136,12 @@ def capture_command(
             if process.returncode == 0:
                 return ReaderSuccess(clock().astimezone(UTC), process.stdout)
             reason = f"Reader exited {process.returncode}"
+            try:
+                diagnostic = UnpricedDiagnostic.model_validate_json(process.stdout)
+            except ValidationError:
+                pass
+            else:
+                reason += f"; unpriced models: {diagnostic.count}"
         if retries_left == 0:
             break
         retries_left -= 1

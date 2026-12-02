@@ -541,6 +541,7 @@ def warning(message, *, failure=True):
 
 
 def pool_diagnostics(readers, pools):
+    """Report each shared Reader failure once, including its safe diagnostic."""
     failures, warnings = {}, []
     for reader in sorted(readers, key=lambda reader: reader.name):
         name, command = reader.name, reader.command
