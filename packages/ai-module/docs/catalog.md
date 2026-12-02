@@ -1,7 +1,5 @@
 # Static model catalog
 
-<!-- cspell:ignore hungerg -->
-
 `ai.catalog` contains canonical model identities and vendor offers. It contains
 no credentials, secrets, pools, client routes, runtime selections, transport
 URLs or overlap policy. Billing and usage Readers are absent. Declaring an offer
@@ -20,12 +18,12 @@ OpenCode Go and Z.ai through `packages/cliproxyapi/modules/catalog.nix`; its
 per-vendor files own maker identities and evidence. OpenCode Go's canonical
 namespaces are used as maker ids unchanged. A stealth model that has a
 delegate-routing preset gets a placeholder maker named after it: `iceman` for
-`iceman-contributor-free` and `hungerg` for `hungerg-free`. A model whose
-upstream entry omits `canonical_id` but whose description names its maker gets
-that maker: `stepfun` for `step-5`. The maker lets `excludeMakers` remove the
-model, lets an exclusive client key compare it with OAuth, and lets
-delegate-routing launch it. Any other model without a canonical id gets a `null`
-maker, so no maker is guessed. Such a model has three limits:
+`iceman-contributor-free`. A model whose upstream entry omits `canonical_id` but
+whose description names its maker gets that maker: `stepfun` for `step-5`. The
+maker lets `excludeMakers` remove the model, lets an exclusive client key
+compare it with OAuth, and lets delegate-routing launch it. Any other model
+without a canonical id gets a `null` maker, so no maker is guessed. Such a model
+has three limits:
 
 - `excludeMakers` never removes it.
 - An exclusive client key that pairs it with an OAuth credential fails

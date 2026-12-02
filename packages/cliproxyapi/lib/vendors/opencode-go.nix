@@ -1,4 +1,3 @@
-# cspell:ignore hungerg
 # OpenCode Go contributes extracted model identities to the catalog and maps selected offers
 # back to their native transport metadata for credential defaults and catalog checks.
 {lib}: let
@@ -13,7 +12,6 @@
   # A canonical_id namespace, once upstream carries one, replaces a disclosed maker.
   disclosedMakers.step-5 = "stepfun";
   placeholderMakers = {
-    hungerg-free = "hungerg";
     iceman-contributor-free = "iceman";
   };
   # Map Go models to catalog identities. canonical_id names the maker;
