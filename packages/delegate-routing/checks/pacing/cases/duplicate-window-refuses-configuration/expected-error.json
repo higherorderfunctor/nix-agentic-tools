@@ -1,3 +1,9 @@
 {
+  "control": {
+    "second": {
+      "window": "5h"
+    }
+  },
+  "location": ["pools", "budget"],
   "validationError": "duplicate-window-registration"
 }

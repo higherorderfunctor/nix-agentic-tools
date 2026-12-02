@@ -1,6 +1,7 @@
 {
-  "contradictory pin": [1795132800, "account-mismatch", {}],
-  "matching pin": [1795132800, null, { "daily": 75, "weekly": 0 }],
-  "nullable identity": [1795132800, null, { "daily": 75, "weekly": 0 }],
-  "unpinned sibling": [1795133100, null, { "daily": 75, "weekly": 0 }]
+  "contradictory pin": [1795132800, "account-mismatch"],
+  "invalid binding": [1795132800, "invalid-envelope"],
+  "matching pin": [1767225600, null],
+  "nullable identity": [1767225600, null],
+  "unpinned sibling": [1767225600, null]
 }

@@ -42,16 +42,14 @@ A snapshot has three parts:
   claim the same window.
 - `readers`: a map keyed by pool name. Each value is one saved command result:
   an integer `exit`, the Reader's JSON `stdout`, and an optional ISO 8601
-  `finishedAt` with an offset. Successful output names its `pool` and includes
-  one `account` object, `balances` and `bonuses` arrays and a `windows` map. The
-  account requires `auth_index`, `name` and `plan`, each a string or null.
+  `finishedAt` with an offset. A successful Reader prints the shared
+  [usage envelope](../../credential-usage/docs/credential-usage.md#the-envelope).
+  The collector checks the pool label and rejects a reported account index that
+  contradicts the pin before handing any evidence to a route.
 
-A window carries `remainingPercent` and `usedPercent`, which must be finite
-percentages between 0 and 100 and together total 100; a positive
-`windowSeconds`; a descriptive string or null `status`, an optional boolean or
-null `enforced`; and `resetsAt`, which is an ISO 8601 timestamp with an offset
-or null. Null is valid only for an idle window or a gate with remaining
-allowance above zero. An idle window is exactly 0 used and 100 remaining.
+Each window reports a measurement, an invalid reading with a reason, or a
+missing meter. A measured window with no reset is usable only when idle (0 used
+and 100 remaining) or when a gate has allowance above zero.
 
 `normalize` returns a `Normalized` object:
 
@@ -61,12 +59,20 @@ allowance above zero. An idle window is exactly 0 used and 100 remaining.
   `scopeResolved` flag. The flag is true only when the pool's capture parsed,
   named the registered Reader pool, and contained no window outside its
   registrations.
+- On success, `envelope` holds the account-checked Reader result, including
+  readings outside the registered limits. Balances keep their scope, resets
+  their IDs and terms, and spend its credential set and query interval. A cap
+  does not require a spend measurement. Missing or rejected evidence has no
+  envelope.
 - Each limit keeps `capacity`, `models`, and `role`; adds its configured id; and
-  supplies `remaining`, `windowSeconds`, `enforced`, `naturalResetAt` as Unix
-  seconds, `status`, and a nullable `reason`. `observedAt` records the command
-  completion time in Unix seconds. Older captures without `finishedAt` have an
-  unknown observation time. Their serialized observations omit `observedAt`. The
-  input `window` key is not copied.
+  supplies `remaining` in capacity units, `windowSeconds` as a duration,
+  `enforced`, `status` and a nullable `reason`, with `naturalResetAt` as Unix
+  seconds. A versioned success uses the envelope's `observedAt`; failed captures
+  and shell captures use `finishedAt` when present and otherwise omit
+  `observedAt`.
+
+The Claude and Cloudflare shell projectors supply limit observations, not a
+versioned `envelope`.
 
 The status is `valid`, `stale`, `invalid`, or `missing`. A valid enforced limit
 has no reason. Other results carry a local reason code so a maintainer can see
@@ -75,11 +81,10 @@ traces.
 
 ## The three safety rules
 
-1. A window that fails validation is invalid as a whole. Its positive allowance
-   is discarded rather than partly rescued.
-2. A window that already proves `remainingPercent` is zero keeps `remaining: 0`
-   even when another field is broken. A broken window never reports a positive
-   allowance.
+1. Reject a malformed versioned envelope as a whole. A valid `invalid` or
+   `missing` window is different: keep its reason and its sibling readings.
+2. Keep a measured zero when only timing is invalid. Neither an unknown balance
+   nor conflicting meter readings prove exhaustion.
 3. Every configured limit always has a result. Missing captures, unreadable
    JSON, a nonzero exit, a pool mismatch, a missing window, and an invalid
    window become `missing` or `invalid` observations with reasons. Only a
@@ -88,12 +93,9 @@ traces.
 
 ## Vendor modules
 
-This core stops at evidence that every vendor can share. A later per-vendor
-Reader module decides what the vendor's status vocabulary means before handing
-the normalizer an `enforced` value. For example, CPA may translate overspend
-into exhaustion and Codex may translate a null status; those meanings do not
-belong here. The core also does not launch Readers, attribute accounts, or rank
-routes.
+Each vendor Reader translates its own status vocabulary into `enforced` and
+reports any unavailable meters. Replay projects the same evidence onto the
+registered limits without running a Reader or ranking routes.
 
 ## Add a behavior case
 
@@ -102,8 +104,8 @@ states the behavior and the wrong implementation it catches. Put a complete
 `input.json` there and exactly one expected file:
 
 - `expected.json` contains the complete normalizer output.
-- `expected-error.json` contains `{ "validationError": "..." }` for a
-  configuration the boundary must refuse.
+- `expected-error.json` gives the refused configuration’s `validationError` and
+  `location`, plus a `control` patch keyed by limit id that makes it valid.
 
 The runner discovers every case directory, parses both files once, and compares
 the whole result. Add a Hypothesis test in `run_cases.py` only when one behavior
@@ -113,7 +115,8 @@ spans many inputs. Build the check with:
 flock /tmp/nat-vm-spike.lock systemd-run --user --scope -q -p CPUQuota=200% -p MemoryMax=6G nix build --max-jobs 1 --cores 2 --no-link -L .#checks.x86_64-linux.delegate-routing-observation-normalize
 ```
 
-This small input has one 40-unit pace limit with half its allowance left:
+This unversioned snapshot has one 40-unit pace limit with half its allowance
+left:
 
 ```json
 {

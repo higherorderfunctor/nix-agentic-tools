@@ -4,17 +4,16 @@
   pkgs,
   ...
 }: let
-  inherit (pkgs.ai.generic) python-stack;
-  pacingPython = python-stack.withPackages (ps: [ps.hypothesis ps.pydantic]);
   inherit (import ./lib/usage-python.nix {inherit pkgs;}) routingTestPython usagePython;
   cases = import ./eval/cases.nix {inherit harness lib pkgs;};
   fixtures = pkgs.writeText "delegate-routing-cases.json" (builtins.toJSON cases);
+  gptEnvelope = ../chatgpt-codex/checks/usage/expected-envelope.json;
 in {
   checks = rec {
     # Handwritten saved captures and properties reject clipped pace and unreadable evidence.
     delegate-routing-allowance-ranking =
       pkgs.runCommand "delegate-routing-allowance-ranking" {
-        nativeBuildInputs = [pacingPython];
+        nativeBuildInputs = [routingTestPython];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
@@ -30,7 +29,7 @@ in {
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        python3 -I -B ${./checks/usage/config}/test_config.py ${./scripts} ${lib.escapeShellArgs skills}
+        python3 -I -B ${./checks/usage/config}/test_config.py ${./scripts} ${gptEnvelope} ${lib.escapeShellArgs skills}
         touch "$out"
       '';
     # Validates every case and renders its fixture and launch plan with no
@@ -52,12 +51,12 @@ in {
     # Saved captures retain routes and measured allowance when another component fails.
     delegate-routing-observation-normalize =
       pkgs.runCommand "delegate-routing-observation-normalize" {
-        nativeBuildInputs = [pacingPython];
+        nativeBuildInputs = [routingTestPython];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
         export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-        python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${./checks/pacing/cases}
+        python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${./checks/pacing/cases} ${gptEnvelope} ${../cliproxyapi/checks/usage/expected-output.json}
         touch "$out"
       '';
     # Extracted-data property: rejects missing or duplicate fit ownership,
@@ -177,7 +176,7 @@ in {
       };
     in
       pkgs.runCommand "delegate-routing-plan-runtime" {
-        GPT_READER_ENVELOPE = ../chatgpt-codex/checks/usage/expected-envelope.json;
+        GPT_READER_ENVELOPE = gptEnvelope;
         GPT_READER_MANIFEST = skill.manifest;
         nativeBuildInputs = [pkgs.bash routingTestPython];
       } ''

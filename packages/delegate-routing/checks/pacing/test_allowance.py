@@ -7,7 +7,6 @@ cases translate the vendor-owned status by setting ``enforced`` explicitly.
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import sys
 import unittest
@@ -26,9 +25,7 @@ sys.path[:0] = [str(SCRIPTS), str(Path(__file__).resolve().parent)]
 CASES = Path(sys.argv[2])
 import pacing as P
 import usage_normalize as N
-from reader_fixture import read_cases, reader_stdout
-
-NOW = 1794447300
+from reader_fixture import NOW, captured_pool, read_cases, reader_window, typed_snapshot
 
 
 class RankingCase(BaseModel):
@@ -45,33 +42,6 @@ def serialized(ranking: P.Ranking) -> dict[str, Any]:
         "entries": [entry.model_dump(mode="json") for entry in ranking.entries],
         "snapshot": ranking.snapshot.model_dump(mode="json"),
     }
-
-
-def reader_window(remaining: int, duration: int, reset_in: int | None, *, enforced: bool = True) -> dict[str, Any]:
-    """Build one complete Reader window, including its used share."""
-    reset = None if reset_in is None else dt.datetime.fromtimestamp(NOW + reset_in, dt.timezone.utc).isoformat()
-    return {
-        "enforced": enforced,
-        "remainingPercent": float(remaining),
-        "resetsAt": reset,
-        "status": "ok" if enforced else "vendor-disabled",
-        "usedPercent": float(100 - remaining),
-        "windowSeconds": duration,
-    }
-
-
-def typed_snapshot(pools: dict[str, dict[str, N.LimitSpec]], readers: dict[str, object], routes: list[N.Route]) -> N.Snapshot:
-    """Assemble already typed test data without revalidating individual windows."""
-    return N.Snapshot(
-        pools={name: N.SnapshotRegistration(limits=limits, readerPool="reader") for name, limits in pools.items()},
-        readers=readers,
-        routes=routes,
-    )
-
-
-def captured_pool(windows: dict[str, object]) -> N.Capture:
-    """Build one saved successful Reader command result."""
-    return N.Capture(exit=0, stdout=reader_stdout(windows))
 
 
 def ranked_entry(

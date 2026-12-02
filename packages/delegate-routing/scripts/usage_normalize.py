@@ -1,46 +1,49 @@
-"""Turn saved Reader command output into allowances and safe reasons for ranking."""
+"""Attribute Reader stdout for live collection and replay; turn saved windows into ranking allowances."""
 
 from __future__ import annotations
 
-import datetime as dt
-import math
-from dataclasses import dataclass
 from typing import Annotated, Literal, NamedTuple, Self, cast
 
+from credential_usage.envelope import (
+    Account, Envelope, Instant, InvalidWindow, MissingWindow, ObservedWindow, Window, WindowId,
+)
 from pydantic import (
-    AwareDatetime,
-    BaseModel,
-    BeforeValidator,
-    Field,
-    JsonValue,
-    StrictBool,
-    StrictInt,
-    StrictStr,
-    ValidationError,
-    model_validator,
+    MISSING, BaseModel, BeforeValidator, Field, JsonValue, StrictInt, StrictStr, TypeAdapter,
+    ValidationError, model_validator,
 )
 
-from usage.scope import (
-    Amount,
-    LimitSpec,
-    LimitValues,
-    Nonempty,
-    Positive,
-    Registration,
-    Route,
-)
-
-Percent = Annotated[Amount, Field(le=100)]
+from usage.scope import Amount, LimitSpec, LimitValues, Nonempty, Positive, Registration, Route
 
 
-def parse_iso_timestamp(raw: object) -> dt.datetime:
-    """Accept the timestamp shape Readers produce: ISO 8601 text with an offset."""
-    if not isinstance(raw, str):
-        raise ValueError("timestamp-requires-iso-text")
-    return dt.datetime.fromisoformat(raw)
+def shell_window(value: object) -> Window:
+    """Translate usage-cpa.sh's untagged window into the shared allowance type."""
+    if not isinstance(value, dict) or "state" in value:
+        raise ValueError("expected untagged shell window")
+    raw = cast(dict[str, object], value)
+    try:
+        return ObservedWindow.model_validate({"enforced": None, **raw, "state": "observed"})
+    except ValidationError as error:
+        fields = {issue["loc"] for issue in error.errors(include_input=False)}
+        if fields and fields <= {("resetsAt",), ("windowSeconds",)}:
+            reason = "invalid-duration" if ("windowSeconds",) in fields else "invalid-reset"
+            if raw.get("remainingPercent") == 0 and raw.get("usedPercent") == 100:
+                return InvalidWindow(state="invalid", reason=reason, remainingPercent=0)
+            return InvalidWindow(state="invalid", reason=reason)
+        # The shared reason codes do not distinguish non-timing field errors.
+        return InvalidWindow(state="invalid", reason="invalid-utilization")
 
 
-Timestamp = Annotated[AwareDatetime, BeforeValidator(parse_iso_timestamp)]
+class ShellEnvelope(BaseModel, extra="forbid", strict=True):
+    """Read the unversioned Claude and Cloudflare shell results without inventing binding or inventory terms."""
+
+    account: Account
+    balances: list[JsonValue]
+    bonuses: list[JsonValue]
+    pool: Nonempty
+    windows: dict[WindowId, Annotated[Window, BeforeValidator(shell_window)]]
+
+
+reader_output: TypeAdapter[Envelope | ShellEnvelope] = TypeAdapter(Envelope | ShellEnvelope)
 
 
 def normalize(snapshot: Snapshot, now: int) -> Normalized:
@@ -52,65 +55,73 @@ def normalize(snapshot: Snapshot, now: int) -> Normalized:
             window_observation(identifier, spec, capture, now)
             for identifier, spec in sorted(registration.limits.items())
         ]
-        unregistered = len(set(capture.windows) - {spec.window for spec in registration.limits.values()})
-        scope_resolved = capture.reason is None and not unregistered
-        pools[name] = PoolEvidence(limits=limits, scopeResolved=scope_resolved)
+        source = capture.envelope
+        registered = {spec.window for spec in registration.limits.values()}
+        pools[name] = PoolEvidence(
+            envelope=source if isinstance(source, Envelope) else None,
+            limits=limits,
+            scopeResolved=source is not None and source.windows.keys() <= registered,
+        )
     return Normalized(asOf=now, pools=pools, routes=snapshot.routes)
 
 
-class CaptureEvidence(NamedTuple):
-    """Pass the saved completion time and each validated window to the normalizer."""
+class Attributed(NamedTuple):
+    """An account-checked capture: its source clock and the parsed envelope."""
 
     observed_at: int | None
-    windows: dict[str, WindowParseResult]
-    reason: str | None
+    envelope: Envelope | ShellEnvelope
+    reason: None = None
+
+
+class Refused(NamedTuple):
+    """A refused capture: the command's finish time when known, and the reason."""
+
+    observed_at: int | None
+    reason: str
+    envelope: None = None
+
+
+# Either variant, never both; the None fields keep .reason and .envelope readable on the union.
+CaptureEvidence = Attributed | Refused
 
 
 def read_capture(raw: object, registration: Registration) -> CaptureEvidence:
     """Read a saved command and validate its single account before using its windows."""
     if raw is None:
-        return CaptureEvidence(None, {}, "missing-capture")
+        return Refused(None, "missing-capture")
     try:
         capture = Capture.model_validate(raw)
     except ValidationError:
-        return CaptureEvidence(None, {}, "invalid-envelope")
+        return Refused(None, "invalid-envelope")
 
-    observed_at = int(capture.finishedAt.timestamp()) if capture.finishedAt else None
+    finished_at = int(capture.finishedAt.timestamp()) if capture.finishedAt else None
     if capture.exit != 0:
-        return CaptureEvidence(observed_at, {}, "exit-nonzero")
-    return parse_reader_stdout(capture.stdout, registration, observed_at)
+        return Refused(finished_at, "exit-nonzero")
+    return attributed_capture(capture.stdout, registration, finished_at)
 
 
-def parse_reader_stdout(
-    stdout: str, registration: Registration, observed_at: int | None
+def attributed_capture(
+    stdout: str, registration: Registration, finished_at: int | None
 ) -> CaptureEvidence:
-    """Give replay and credential collection only the windows attributable to their registration."""
+    """Validate stdout and bind its evidence to the registered pool and credential."""
     try:
-        envelope = Envelope.model_validate_json(stdout)
+        envelope = reader_output.validate_json(stdout)
     except ValidationError as error:
         invalid_json = any(
             item["type"] == "json_invalid" for item in error.errors(include_input=False)
         )
-        return CaptureEvidence(observed_at, {}, "invalid-json" if invalid_json else "invalid-envelope")
+        return Refused(finished_at, "invalid-json" if invalid_json else "invalid-envelope")
     if envelope.pool != registration.readerPool:
-        return CaptureEvidence(observed_at, {}, "pool-mismatch")
+        return Refused(finished_at, "pool-mismatch")
     auth_index = envelope.account.auth_index
     if registration.pin is not None and auth_index is not None and registration.pin != auth_index:
-        return CaptureEvidence(observed_at, {}, "account-mismatch")
-    return CaptureEvidence(observed_at, envelope.windows, None)
+        return Refused(finished_at, "account-mismatch")
+    source_time = int(envelope.observedAt.timestamp()) if isinstance(envelope, Envelope) else finished_at
+    return Attributed(source_time, envelope)
 
 
-def window_observation(
-    identifier: str,
-    spec: LimitSpec,
-    capture: CaptureEvidence,
-    now: int,
-) -> Observation:
-    """Return one configured limit's allowance, preserving proven exhaustion.
-
-    The reason tells the caller why an unusable allowance cannot be ranked, and
-    whether the saved capture or this window supplied the failed evidence.
-    """
+def window_observation(identifier: str, spec: LimitSpec, capture: CaptureEvidence, now: int) -> Observation:
+    """Project one window onto its configured capacity; keep proven zeros and explain unusable readings."""
     observation = Observation(
         capacity=spec.capacity,
         id=identifier,
@@ -118,18 +129,17 @@ def window_observation(
         observedAt=capture.observed_at,
         role=spec.role,
     )
-    outcome = capture.windows.get(spec.window)
-    if outcome is None:
-        return observation.model_copy(update={"reason": capture.reason or "missing-window"})
-
-    if outcome.window is None:
-        observation.status = "invalid"
-        observation.reason = outcome.invalid_reason
-        if outcome.proven_zero:
-            observation.remaining = 0
+    window = capture.envelope.windows.get(spec.window) if capture.envelope is not None else None
+    if window is None:
+        observation.reason = capture.reason or "missing-window"
+        return observation
+    if isinstance(window, (InvalidWindow, MissingWindow)):
+        observation.status = window.state
+        observation.reason = window.reason
+        if isinstance(window, InvalidWindow) and window.remainingPercent is not MISSING:
+            observation.remaining = 0.0
         return observation
 
-    window = outcome.window
     observation.remaining = spec.capacity * (window.remainingPercent / 100)
     observation.windowSeconds = window.windowSeconds
     observation.enforced = window.enforced
@@ -144,12 +154,7 @@ def window_observation(
         observation.reason = "expired-reset"
     else:
         observation.status = "valid"
-        if window.enforced is None:
-            observation.reason = "enforced-unknown"
-        elif window.enforced:
-            observation.reason = None
-        else:
-            observation.reason = "not-enforced"
+        observation.reason = {None: "enforced-unknown", False: "not-enforced", True: None}[window.enforced]
         return observation
 
     if observation.remaining > 0:
@@ -164,13 +169,7 @@ class SnapshotRegistration(Registration):
 
 
 class Snapshot(BaseModel):
-    """Validate configured pools before reading saved Reader output.
-
-    A registration names the Reader pool and windows that supply one pool's
-    limits. Routes are the model ids configured in CPA. A capture is saved
-    stdout from one Reader command. Refusing unregistered model ids first keeps
-    a bad configuration from being hidden by a failed or misleading capture.
-    """
+    """Bind saved commands to registered limits and routes before inspecting their output."""
 
     pools: dict[str, SnapshotRegistration]
     readers: dict[str, object]
@@ -190,72 +189,11 @@ class Snapshot(BaseModel):
         return self
 
 
-class Window(BaseModel):
-    """Validate one complete allowance window."""
-
-    enforced: StrictBool | None = None
-    remainingPercent: Percent
-    resetsAt: Timestamp | None
-    status: StrictStr | None
-    usedPercent: Percent
-    windowSeconds: Positive
-
-    @model_validator(mode="after")
-    def quantities_sum_to_full_capacity(self) -> Self:
-        """Keep used and remaining percentages on one full capacity scale."""
-        if not math.isclose(self.remainingPercent + self.usedPercent, 100):
-            raise ValueError("inconsistent-quantities")
-        return self
-
-
-@dataclass(frozen=True)
-class WindowParseResult:
-    """Carry one Reader window after boundary validation."""
-
-    window: Window | None
-    proven_zero: bool
-    invalid_reason: str | None
-
-
-def parse_window(raw: object) -> WindowParseResult:
-    """Validate a window once, preserving only a proven remaining value of zero."""
-    try:
-        window = Window.model_validate(raw)
-        return WindowParseResult(window, window.remainingPercent == 0, None)
-    except ValidationError as error:
-        failures = {str(item["loc"][0]) for item in error.errors(include_url=False) if item["loc"]}
-        proven_zero = (
-            isinstance(raw, dict)
-            and "remainingPercent" not in failures
-            and cast(dict[str, object], raw).get("remainingPercent") == 0
-        )
-        reason = ", ".join(sorted(failures)) or "window"
-        return WindowParseResult(None, proven_zero, f"invalid-window: {reason}")
-
-
-class Account(BaseModel):
-    """Require the three identity fields a Reader supplies even for anonymous usage."""
-
-    auth_index: StrictStr | None
-    name: StrictStr | None
-    plan: StrictStr | None
-
-
-class Envelope(BaseModel):
-    """Bind independently validated windows to the Reader pool that reported them."""
-
-    account: Account
-    balances: list[JsonValue]
-    bonuses: list[JsonValue]
-    pool: Nonempty
-    windows: dict[Nonempty, Annotated[WindowParseResult, BeforeValidator(parse_window)]]
-
-
 class Capture(BaseModel):
     """Read one saved command result without executing its Reader."""
 
     exit: StrictInt
-    finishedAt: Timestamp | None = None
+    finishedAt: Instant | None = None
     stdout: StrictStr
 
 
@@ -265,9 +203,7 @@ class Observation(LimitValues):
     enforced: bool | None = None
     id: str
     naturalResetAt: int | None = None
-    observedAt: int | None = Field(
-        default=None, exclude_if=lambda timestamp: timestamp is None
-    )
+    observedAt: int | None = Field(default=None, exclude_if=lambda timestamp: timestamp is None)
     reason: str | None = None
     remaining: Amount | None = None
     status: Literal["invalid", "missing", "stale", "valid"] = "missing"
@@ -277,6 +213,7 @@ class Observation(LimitValues):
 class PoolEvidence(BaseModel):
     """Keep configured limits together with their scope completeness."""
 
+    envelope: Envelope | None = Field(default=None, exclude_if=lambda source: source is None)
     limits: list[Observation]
     scopeResolved: bool
 
