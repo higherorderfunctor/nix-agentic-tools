@@ -46,6 +46,9 @@ in {
   # into `{ content; secrets; environment?; schema? }`; `variable` carries the rendered
   # file's path; `arguments` are the shell words after the executable, per instance,
   # and `directories` the state subdirectories created with `stateDir`.
+  # `prepareState` is called at evaluation with `{ instance, stateRoot }`. Return null
+  # to keep the default directory setup, or shell code the run script runs before `cd`
+  # in its place.
   # `preStart` is shell the run script runs in `stateDir`, with `variable`
   # exported, before it execs the executable.
   # `packagePath` is the default package's path under `ai.internal.packages`

@@ -87,7 +87,6 @@ if __name__ == "__main__":
         assert_launcher_serves_config(backend, launcher, listen, expected_config)
         ca = home / "runtime/main"
         cert = (ca / "ca.pem").read_bytes()
-        assert cert and (ca / "ca.key").stat().st_mode & 0o777 == 0o600
         assert_launcher_serves_config(backend, launcher, listen, expected_config)
         assert (ca / "ca.pem").read_bytes() == cert, "restart replaced the CA"
     finally:

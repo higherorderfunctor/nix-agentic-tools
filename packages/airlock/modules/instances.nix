@@ -9,6 +9,7 @@ backend: {
   lib,
   ...
 }: let
+  inherit (import ../../../lib/ai/types.nix {inherit lib;}) trackedPath;
   derivedString = lib.mkOption {
     internal = true;
     readOnly = true;
@@ -48,7 +49,7 @@ in {
         # The default home has two children beneath the backend state root.
         # A home outside that root is provisioned beneath its existing parent.
         parent =
-          if lib.hasPrefix "${stateRoot}/" instance.stateDir
+          if lib.hasPrefix (lib.strings.normalizePath "${stateRoot}/") (lib.strings.normalizePath instance.stateDir)
           then stateRoot
           else builtins.dirOf instance.stateDir;
       in
@@ -76,7 +77,7 @@ in {
             };
             instance = derivedString;
             upstream_roots = lib.mkOption {
-              type = lib.types.nullOr lib.types.pathInStore;
+              type = lib.types.nullOr trackedPath;
               default = null;
               description = "Optional store-backed PEM bundle of additional trusted upstream certificate authorities.";
             };

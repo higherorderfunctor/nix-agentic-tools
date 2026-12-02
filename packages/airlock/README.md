@@ -217,9 +217,10 @@ points.
 
 `checks.airlock-instances` covers module wiring, port and name claims, proxy
 registration, selection defaults and overrides, and Claude settings delivery.
-`checks.airlock-instance-runtime` starts each backend's generated service
-launcher with and without interception, requests `/health`, and checks that a
-missing or unsafe CA parent prevents startup. Rust protocol tests run through
-the Nix package's `doCheck`. The Nix sandbox skips interception tests that need
-a trusted root; the VM check
-`./checks/airlock-tests#checks.x86_64-linux.airlock-tests` runs them.
+`checks.airlock-instance-runtime` requests `/health` from each backend's plain
+service and checks that the intercepting launcher keeps the upstream CA bundle
+in its closure. The VM check
+`./checks/airlock-tests#checks.x86_64-linux.airlock-tests` runs the intercepting
+launchers, checks that missing or unsafe CA parents prevent startup, and
+verifies that restarting preserves the certificate. Rust protocol tests run
+through the package's `doCheck`; the VM runs the cases that need a trusted root.

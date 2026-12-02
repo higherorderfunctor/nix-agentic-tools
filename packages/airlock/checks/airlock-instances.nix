@@ -46,7 +46,7 @@
   };
   runtime = backend: intercepting: (evaluate backend (runtimeOptions intercepting)).config;
   # Inspect the exact text handed to the script writer without building it at eval.
-  script = backend: intercepting: let
+  script = backend: options: let
     eval =
       if backend == "hm"
       then harness.evalHmWithSpecialArgs
@@ -59,21 +59,29 @@
         outPath = args.text;
         meta.mainProgram = args.name;
       };
-    result = eval {pkgs = pkgs // {writeShellApplication = capture;};} (runtimeOptions intercepting);
+    result = eval {pkgs = pkgs // {writeShellApplication = capture;};} options;
   in
     builtins.head result.config.ai.services.airlock-main.command;
-  ordered = backend: let
-    init = "ca init --instance main --create-home-under ${parent true}";
-    serve = ''serve --config "$AIRLOCK_CONFIG"'';
-    selected = lib.splitString init (script backend true);
-    plain = script backend false;
+  # Compare all CA init and serve commands, including their order and arguments.
+  commands = text:
+    map (line: lib.last (lib.splitString "/bin/airlock " line))
+    (lib.filter (line: lib.hasInfix " ca init" line || lib.hasInfix " serve" line || lib.hasPrefix "export AIRLOCK_HOME=" line) (lib.splitString "\n" text));
+  serve = ''serve --config "$AIRLOCK_CONFIG"'';
+  interceptingCommands = home: parentDir: [
+    "export AIRLOCK_HOME=${home}"
+    "ca init --instance main --create-home-under ${parentDir}"
+    serve
+  ];
+  trailingRoot = backend: let
+    root = "/home/tester/state/";
+    home = "/home/tester/state/airlock/main";
+    rootOption =
+      if backend == "hm"
+      then ["xdg" "stateHome"]
+      else ["devenv" "state"];
+    options = lib.recursiveUpdate (runtimeOptions true) (lib.setAttrByPath rootOption root // {ai.airlock.instances.main.stateDir = home;});
   in
-    builtins.length selected
-    == 2
-    && lib.hasInfix "export AIRLOCK_HOME=${parent true}/state" (builtins.head selected)
-    && lib.hasInfix serve (builtins.elemAt selected 1)
-    && !(lib.hasInfix "ca init" plain)
-    && lib.hasInfix serve plain;
+    commands (script backend options) == interceptingCommands home root;
   # Claude's own environment, which a selection must leave in place.
   nativeEnv = {
     ANTHROPIC_BASE_URL = "https://native.example.invalid";
@@ -265,11 +273,12 @@
     && (claudeSettings evaluated).env.NO_PROXY == "127.0.0.1,localhost,::1";
   conditions = backend:
     {
-      "only interception initializes the configured home before serve" = ordered backend;
       "configured port produces the expected claim" = portDerived backend;
       "default instance produces the native service and claims, not activation" = serviceContract backend;
+      "explicit state below a trailing-slash root initializes beneath that root" = trailingRoot backend;
       "inference and network instances with the same name remain independent" = inferenceIndependent backend;
       "instance is registered with both proxy origins and an Airlock claim" = registered backend;
+      "interception initializes the configured home exactly once before serve" = commands (script backend (runtimeOptions true)) == interceptingCommands "${parent true}/state" (parent true);
       "interception renders the named CA, destinations and upstream roots" = let
         inherit ((runtime backend true).ai.services.airlock-main.files.config) content;
       in
@@ -303,7 +312,24 @@
         !(builtins.any (name: lib.hasPrefix "airlock" name)
           (builtins.attrNames (config.ai.services or {})))
         && noAirlockActivation config;
+      "plain launcher serves once without initializing a CA" = commands (script backend (runtimeOptions false)) == [serve];
       "unselected Claude stays free of proxy settings" = unselectedUntouched backend;
+      "upstream roots accept a Nix path but not an untracked store string" = let
+        read = roots: (evaluate backend {ai.airlock.instances.main.settings.interception.upstream_roots = roots;}).config.ai.airlock.instances.main.settings.interception.upstream_roots;
+      in
+        rejectsChange read {
+          valid = ./airlock-instance-runtime.py;
+          invalid = builtins.unsafeDiscardStringContext (toString extraRoot);
+          expected = ./airlock-instance-runtime.py;
+        };
+      "upstream roots reject a host path that only borrows store context" = let
+        read = roots: (evaluate backend {ai.airlock.instances.main.settings.interception.upstream_roots = roots;}).config.ai.airlock.instances.main.settings.interception.upstream_roots;
+      in
+        rejectsChange read {
+          valid = ./airlock-instance-runtime.py;
+          invalid = builtins.appendContext "/etc/ssl/certs/ca-certificates.crt" (builtins.getContext (toString extraRoot));
+          expected = ./airlock-instance-runtime.py;
+        };
     }
     // lib.mapAttrs (_: selectedCorrectly backend) selectionCases
     // lib.mapAttrs (_: row: let
