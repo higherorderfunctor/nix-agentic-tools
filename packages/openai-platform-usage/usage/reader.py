@@ -1,4 +1,4 @@
-"""The Platform CLI reads organization costs into spend and an optional grant estimate."""
+"""The Platform CLI reads organization costs into spend and an a declared grant."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, DecimalException, Inexact, localcontext
@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from credential_usage.envelope import (
-    Account, AccountedSpend, Binding, Envelope, MissingWindow, Observed, ObservedWindow, SlotStates, SpendInterval, SpendLimit, Unsupported,
+    Account, AccountedSpend, Binding, Envelope, Observed, SlotStates, SpendInterval, SpendLimit, Unsupported,
 )
 from credential_usage.transport import DirectHttp, FrozenModel, HttpRequest, RequestFailure
 from pydantic import MISSING, Field, HttpUrl
@@ -51,7 +51,7 @@ def billing_start(observed_at: datetime, reset_day: int) -> datetime:
     return month.replace(day=reset_day, hour=0, minute=0, second=0, microsecond=0)
 
 
-def organization_spend(http: DirectHttp, endpoint: HttpUrl, start: int, end: int, limit: float | None) -> AccountedSpend:
+def organization_spend(http: DirectHttp, endpoint: HttpUrl, organization: str, start: int, end: int, limit: float | None) -> AccountedSpend:
     """Return accounted spend for the exact UTC-second range [start, end).
 
     Attach the optional USD limit only to USD spend; reject a currency mismatch.
@@ -66,7 +66,7 @@ def organization_spend(http: DirectHttp, endpoint: HttpUrl, start: int, end: int
             url = HttpUrl(f"{endpoint}?{urlencode(query)}")
         except ValueError:
             raise RequestFailure("invalid organization costs cursor") from None
-        request = HttpRequest(method="GET", url=url)
+        request = HttpRequest(method="GET", url=url, headers={"OpenAI-Organization": organization})
         body = http.request(request).body
         try:
             page = CostPage.model_validate(json.loads(body, parse_float=Decimal))
@@ -106,34 +106,27 @@ def organization_spend(http: DirectHttp, endpoint: HttpUrl, start: int, end: int
     return AccountedSpend(
         cost=cost, currency=denomination, source="organization.costs",
         interval=SpendInterval(startsAt=datetime.fromtimestamp(start, UTC), endsAt=datetime.fromtimestamp(end, UTC)),
-        limit=MISSING if limit is None else SpendLimit(amount=limit, currency="USD"),
     )
 
 
-def monthly_window(start: datetime, spend: AccountedSpend) -> MissingWindow | ObservedWindow:
-    """Estimate the unused share of a declared USD grant; costs alone give no allowance."""
-    if spend.limit is MISSING:
-        return MissingWindow(state="missing", reason="meter-unreported")
-    limit = spend.limit.amount
-    reset = (start.replace(day=1) + timedelta(days=31)).replace(day=start.day)
-    used = min(spend.cost, limit) / limit * 100
-    return ObservedWindow(state="observed", enforced=None, status="estimated", usedPercent=used,
-                          remainingPercent=100 - used, resetsAt=reset, windowSeconds=(reset - start).total_seconds())
-
-
-def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset_day: int, pool: str, limit: float | None = None) -> Envelope:
+def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset_day: int, pool: str, organization: str, limit: float | None = None) -> Envelope:
     """Read all costs since the configured reset; compare with a grant only if the consumer declared one."""
+    if limit is not None and reset_day != 1:
+        raise ValueError("a grant requires a calendar month")
     start = billing_start(observed_at, reset_day)
-    spend = organization_spend(http, endpoint, int(start.timestamp()), int(observed_at.timestamp()), limit)
+    spend = organization_spend(http, endpoint, organization, int(start.timestamp()), int(observed_at.timestamp()), limit)
     unsupported = Unsupported(state="unsupported")
     return Envelope(
         schemaVersion=1,
         pool=pool,
         observedAt=observed_at,
-        account=Account(auth_index=None, name=None, plan=None),
+        account=Account(auth_index=None, name=organization, plan=None),
         binding=Binding(transport="direct", endpoint=endpoint),
         accountedSpend=spend,
-        windows={"monthly": monthly_window(start, spend)},
+        windows={"monthly": {"state": "missing", "reason": "meter-unreported"}},
+        spendLimit=MISSING if limit is None else SpendLimit(
+            amount=limit, currency="USD", resetsAt=(start + timedelta(days=31)).replace(day=1),
+        ),
         balances=[],
         bonuses=[],
         slotStates=SlotStates(

@@ -31,6 +31,7 @@ def main(argv: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
     parser = argparse.ArgumentParser(prog="openai-platform-usage")
     parser.add_argument("--admin-key-file", required=True, type=Path)
     parser.add_argument("--limit", type=float, metavar="USD", help="monthly USD allowance; requires --reset-day")
+    parser.add_argument("--organization", required=True, help="organization ID matching the admin key and grant")
     parser.add_argument("--pool", required=True)
     parser.add_argument("--reset-day", type=int, choices=range(1, 29))
     args = parser.parse_args(argv)
@@ -39,14 +40,18 @@ def main(argv: Sequence[str], env: Mapping[str, str], clock: Callable[[], dateti
             parser.error("--limit must be a finite positive USD amount")
         if args.reset_day is None:
             parser.error("--limit requires --reset-day")
+        if args.reset_day != 1:
+            parser.error("--limit requires a calendar month (--reset-day 1)")
     try:
         TypeAdapter(Name).validate_python(args.pool)
+        if not args.organization.isascii() or not args.organization.startswith("org-") or not args.organization[4:].isalnum():
+            parser.error("argument --organization: expected an organization ID")
     except ValidationError:
         parser.error("argument --pool: expected a nonblank name")
     try:
         deadline = reader_deadline(env)
         http = DirectHttp(endpoint, admin_key(args.admin_key_file), deadline=deadline, bound_standalone_calls=True)
-        result = read_costs(http, endpoint, clock(), args.reset_day or 1, args.pool, args.limit)
+        result = read_costs(http, endpoint, clock(), args.reset_day or 1, args.pool, args.organization, args.limit)
     except RequestFailure as error:
         print(f"usage: {error}", file=sys.stderr)
         return 1

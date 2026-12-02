@@ -1,14 +1,17 @@
 {
   "grant": {
-    "account": { "auth_index": null, "name": null, "plan": null },
+    "account": {
+      "auth_index": null,
+      "name": "org-test",
+      "plan": null
+    },
     "accountedSpend": {
       "cost": 0.3,
       "currency": "USD",
       "interval": {
-        "endsAt": "2026-01-02T00:00:00Z",
-        "startsAt": "2025-12-15T00:00:00Z"
+        "endsAt": "2026-01-17T00:00:00Z",
+        "startsAt": "2026-01-01T00:00:00Z"
       },
-      "limit": { "amount": 2, "currency": "USD" },
       "source": "organization.costs"
     },
     "balances": [],
@@ -17,37 +20,48 @@
       "transport": "direct"
     },
     "bonuses": [],
-    "observedAt": "2026-01-02T00:00:00.5Z",
+    "observedAt": "2026-01-17T00:00:00.5Z",
     "pool": "platform",
     "schemaVersion": 1,
     "slotStates": {
-      "accountedSpend": { "state": "observed" },
-      "credits": { "state": "unsupported" },
-      "grants": { "state": "unsupported" },
-      "resetInventory": { "state": "unsupported" }
+      "accountedSpend": {
+        "state": "observed"
+      },
+      "credits": {
+        "state": "unsupported"
+      },
+      "grants": {
+        "state": "unsupported"
+      },
+      "resetInventory": {
+        "state": "unsupported"
+      }
     },
     "windows": {
       "monthly": {
-        "enforced": null,
-        "remainingPercent": 85,
-        "resetsAt": "2026-01-15T00:00:00Z",
-        "state": "observed",
-        "status": "estimated",
-        "usedPercent": 15,
-        "windowSeconds": 2678400
+        "reason": "meter-unreported",
+        "state": "missing"
       }
+    },
+    "spendLimit": {
+      "amount": 2,
+      "currency": "USD",
+      "resetsAt": "2026-02-01T00:00:00Z"
     }
   },
   "over-limit": {
-    "account": { "auth_index": null, "name": null, "plan": null },
+    "account": {
+      "auth_index": null,
+      "name": "org-test",
+      "plan": null
+    },
     "accountedSpend": {
       "cost": 0.3,
       "currency": "USD",
       "interval": {
-        "endsAt": "2026-01-02T00:00:00Z",
-        "startsAt": "2025-12-15T00:00:00Z"
+        "endsAt": "2026-01-17T00:00:00Z",
+        "startsAt": "2026-01-01T00:00:00Z"
       },
-      "limit": { "amount": 0.1, "currency": "USD" },
       "source": "organization.costs"
     },
     "balances": [],
@@ -56,35 +70,47 @@
       "transport": "direct"
     },
     "bonuses": [],
-    "observedAt": "2026-01-02T00:00:00.5Z",
+    "observedAt": "2026-01-17T00:00:00.5Z",
     "pool": "platform",
     "schemaVersion": 1,
     "slotStates": {
-      "accountedSpend": { "state": "observed" },
-      "credits": { "state": "unsupported" },
-      "grants": { "state": "unsupported" },
-      "resetInventory": { "state": "unsupported" }
+      "accountedSpend": {
+        "state": "observed"
+      },
+      "credits": {
+        "state": "unsupported"
+      },
+      "grants": {
+        "state": "unsupported"
+      },
+      "resetInventory": {
+        "state": "unsupported"
+      }
     },
     "windows": {
       "monthly": {
-        "enforced": null,
-        "remainingPercent": 0,
-        "resetsAt": "2026-01-15T00:00:00Z",
-        "state": "observed",
-        "status": "estimated",
-        "usedPercent": 100,
-        "windowSeconds": 2678400
+        "reason": "meter-unreported",
+        "state": "missing"
       }
+    },
+    "spendLimit": {
+      "amount": 0.1,
+      "currency": "USD",
+      "resetsAt": "2026-02-01T00:00:00Z"
     }
   },
   "spend-only": {
-    "account": { "auth_index": null, "name": null, "plan": null },
+    "account": {
+      "auth_index": null,
+      "name": "org-test",
+      "plan": null
+    },
     "accountedSpend": {
       "cost": 0.3,
       "currency": "USD",
       "interval": {
-        "endsAt": "2026-01-02T00:00:00Z",
-        "startsAt": "2025-12-15T00:00:00Z"
+        "endsAt": "2026-01-17T00:00:00Z",
+        "startsAt": "2026-01-01T00:00:00Z"
       },
       "source": "organization.costs"
     },
@@ -94,17 +120,28 @@
       "transport": "direct"
     },
     "bonuses": [],
-    "observedAt": "2026-01-02T00:00:00.5Z",
+    "observedAt": "2026-01-17T00:00:00.5Z",
     "pool": "platform",
     "schemaVersion": 1,
     "slotStates": {
-      "accountedSpend": { "state": "observed" },
-      "credits": { "state": "unsupported" },
-      "grants": { "state": "unsupported" },
-      "resetInventory": { "state": "unsupported" }
+      "accountedSpend": {
+        "state": "observed"
+      },
+      "credits": {
+        "state": "unsupported"
+      },
+      "grants": {
+        "state": "unsupported"
+      },
+      "resetInventory": {
+        "state": "unsupported"
+      }
     },
     "windows": {
-      "monthly": { "reason": "meter-unreported", "state": "missing" }
+      "monthly": {
+        "reason": "meter-unreported",
+        "state": "missing"
+      }
     }
   }
 }
