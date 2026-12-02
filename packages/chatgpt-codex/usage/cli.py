@@ -15,7 +15,7 @@ from .reader import VENDOR, AccountTerms, AppUsage, project_app, read_wham
 
 
 class Settings(FrozenModel):
-    """Accept the registered binding or the legacy pair naming a CPA instance."""
+    """Accept the registered binding or the legacy pair naming a CPA instance, plus the declared account terms (the only field that can fail validation)."""
 
     CODEX_USAGE_CPA_BINDING: str | None = None
     DELEGATE_USAGE_CPA_CODEX_MANAGEMENT_KEY_FILE: str | None = None

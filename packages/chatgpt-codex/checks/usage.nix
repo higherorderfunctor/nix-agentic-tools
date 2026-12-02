@@ -11,7 +11,7 @@
     inherit pkgs python-stack;
   };
 in {
-  checks.chatgpt-codex-usage = pkgs.runCommand "chatgpt-codex-usage" {nativeBuildInputs = [pkgs.pyright ps python];} ''
+  checks.chatgpt-codex-usage = pkgs.runCommand "chatgpt-codex-usage-check" {nativeBuildInputs = [pkgs.pyright ps python];} ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
     pyright --project ${../usage} --pythonpath "$(command -v python3)"
