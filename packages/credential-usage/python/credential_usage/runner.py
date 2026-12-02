@@ -12,9 +12,9 @@ import os
 import signal
 import subprocess
 import time
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from credential_usage.transport import DEADLINE_VARIABLE
 
@@ -55,6 +55,14 @@ class ReaderFailure:
 
     completed_at: datetime
     reason: str
+
+
+class UnpricedDiagnostic(BaseModel):
+    """Accept only the count-only diagnostic emitted by a failed CPA Reader."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    count: int = Field(gt=0)
+    reason: Literal["unpriced-models"]
 
 
 class MissingReader(Enum):
@@ -128,6 +136,13 @@ def capture_command(
             if process.returncode == 0:
                 return ReaderSuccess(clock().astimezone(UTC), process.stdout)
             reason = f"Reader exited {process.returncode}"
+            if retries_left == 0:
+                try:
+                    diagnostic = UnpricedDiagnostic.model_validate_json(process.stdout)
+                except (ValidationError, TypeError):
+                    pass
+                else:
+                    reason += f"; {diagnostic.count} unpriced models"
         if retries_left == 0:
             break
         retries_left -= 1

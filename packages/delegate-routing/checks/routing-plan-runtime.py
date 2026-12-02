@@ -1394,6 +1394,39 @@ class Routing(unittest.TestCase):
         warnings = [w for w in result["warnings"] if w.startswith("WARNING:") and not w.startswith(helper.PICKER_WARNING)]
         self.assertEqual(warnings, ["WARNING: outside: window 5h\\nFORGED\\x1b pace dropped: invalid windowSeconds. Report this failure to the user."])
 
+    def test_shared_unpriced_diagnostic(self):
+        config = manifest([route(), route("other", pool="session")])
+        config["readers"][1]["command"] = "reader-outside"
+        cases = [
+            ('{"reason":"unpriced-models","count":2}', "; 2 unpriced models"),
+            ('{"reason":"unpriced-models","count":true}', ""),
+            ('{"reason":"unpriced-models","count":0}', ""),
+            ('{"reason":"unpriced-models","count":"2"}', ""),
+            ('{"reason":"unpriced-models","count":2,"model":"secret-model"}', ""),
+            ("secret-diagnostic", ""),
+        ]
+        for payload, suffix in cases:
+            with self.subTest(payload=payload):
+                result, calls = self.run_plan(config, context(names=("sol", "other")), outputs={"reader-outside": subprocess.CompletedProcess("private", 7, payload, "secret-stderr")})
+                self.assertEqual(calls.count("reader-outside"), 2)
+                self.assertEqual(result["pools"]["outside"], {"reason": "Reader exited 7" + suffix, "status": "unreachable"})
+                self.assertEqual(result["pools"]["session"], result["pools"]["outside"])
+                self.assertEqual([w for w in result["warnings"] if "Reader for" in w], [f"WARNING: Reader for outside, session failed: Reader exited 7{suffix}. Report this failure to the user."])
+                self.assertNotIn("secret", json.dumps(result))
+
+    def test_unpriced_diagnostic_uses_only_final_retry(self):
+        from credential_usage.runner import capture_command, ReaderPolicy
+
+        cases = [
+            (('{"reason":"unpriced-models","count":8}', '{"reason":"unpriced-models","count":2}'), "Reader exited 7; 2 unpriced models"),
+            (('{"reason":"unpriced-models","count":8}', "private"), "Reader exited 7"),
+        ]
+        for outputs, expected in cases:
+            with self.subTest(outputs=outputs):
+                processes = iter(subprocess.CompletedProcess("private", 7, output, "secret") for output in outputs)
+                result = capture_command("reader", SHELL, ReaderPolicy(retry_delay=0), lambda *args, **kwargs: next(processes), lambda: NOW)
+                self.assertEqual(result.reason, expected)
+
     def test_reader_failures_never_supply_fit_only_routes(self):
         # Wrong: failed Readers become fit-only choices, including HTTP 429.
         failures = [

@@ -18,8 +18,11 @@ this invocation, even for fit-only selection. This status describes access to
 usage data. The inference endpoint's availability is still unknown.
 
 Each snapshot reports a shared command's failure once, naming all its
-registrations. A dropped window warning identifies the pool and window. JSON
-contains all warnings. Failure warnings and fallback notices also go to stderr.
+registrations. If the final failed attempt reports unpriced models, the warning
+includes their count, not their names. Earlier attempts and other process output
+remain private. A failed read is not a successful zero-spend reading. A dropped
+window warning identifies the pool and window. JSON contains all warnings.
+Failure warnings and fallback notices also go to stderr.
 
 ## Incomplete windows
 
