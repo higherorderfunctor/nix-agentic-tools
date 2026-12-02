@@ -1,14 +1,15 @@
 """Project WHAM usage and app-server snapshots before the binding stamps its envelope."""
 
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import re
 from typing import Annotated, cast
 
-from credential_usage.envelope import CreditLot, InvalidWindow, ObservedWindow, Percent, Quantity, SlotReason, Window
+from credential_usage.envelope import AnonymousResetLot, CreditLot, Instant, InvalidWindow, MissingWindow, Name, ObservedWindow, Percent, PreciseInstant, Quantity, Scope, SlotReason, Sourced, Window, WindowId, precise_instant
 from credential_usage.transport import FrozenModel, HttpRequest, RequestFailure, Transport
-from pydantic import BeforeValidator, Field, HttpUrl, ValidationError, ValidatorFunctionWrapHandler, WrapValidator, model_validator
+from pydantic import MISSING, BeforeValidator, Field, HttpUrl, ValidationError, ValidatorFunctionWrapHandler, WrapValidator, model_validator
 
 
 VENDOR = HttpUrl("https://chatgpt.com")
@@ -19,20 +20,12 @@ def whole_number(value: object) -> object:
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
-type PreciseInstant = tuple[datetime, str]
-
-
-def instant(value: object) -> PreciseInstant:
-    """Keep UTC microseconds and the remaining fractional digits as an ordered key."""
+def instant(value: object) -> tuple[datetime, str]:
+    """WHAM also returns Unix seconds; ISO timestamps use the envelope's precise parser."""
     value = whole_number(value)
     if type(value) is int and 0 <= value <= 253402300799:
         return datetime.fromtimestamp(value, UTC), ""
-    if isinstance(value, str) and (match := re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.(\d+))?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", value)):
-        try:
-            return datetime.fromisoformat(value).astimezone(UTC), (match[1] or "")[6:].rstrip("0")
-        except OverflowError:
-            pass
-    raise ValueError("invalid Codex timestamp")
+    return precise_instant(value)
 
 
 def window_instant(value: object) -> datetime:
@@ -57,6 +50,22 @@ Amount = Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(deci
 Duration = Annotated[int, Field(gt=0)]
 Timestamp = Annotated[datetime, BeforeValidator(window_instant)]
 type OptionalFact[T] = Annotated[T | None, WrapValidator(optional_fact)]
+
+
+class MonthlyCredits(FrozenModel):
+    """Account terms may name the wallet's reach and next monthly refill independently."""
+
+    scope: Scope = None
+    resetsAt: Instant | None = None
+    usable: bool | None = None
+
+
+class AccountTerms(FrozenModel):
+    """Only the selected ChatGPT account can use these declared wallet and weekly reset terms."""
+
+    accountId: Name
+    monthlyCredits: MonthlyCredits | None = None
+    weeklyResetPercent: Percent | None = None
 
 
 class WhamWindow(FrozenModel):
@@ -151,8 +160,8 @@ class WhamUsage(FrozenModel):
     rate_limit_reset_credits: OptionalFact[ResetSummary] = None
 
 
-def selected_expiries(summary: ResetSummary | None, details: str | None, now: datetime) -> list[datetime] | SlotReason:
-    """Select one expiry per applicable reset, or explain why inventory cannot be verified."""
+def reset_lots(summary: ResetSummary | None, details: str | None, now: datetime, restored: float | None) -> list[AnonymousResetLot] | SlotReason:
+    """Count eligible resets in expiry order; expiry alone says nothing about restoration."""
     rows = summary.credits if summary else None
     if details is not None:
         try:
@@ -170,33 +179,40 @@ def selected_expiries(summary: ResetSummary | None, details: str | None, now: da
     if any(row.status is None or (row.status == "available" and row.is_supported_by_plan is None) for row in rows):
         return "reset-eligibility-unknown"
     eligible = sorted(row.expiry for row in rows if row.status == "available" and row.is_supported_by_plan and row.expiry > (now, ""))
-    return [expiry for expiry, _ in eligible[:count]] if len(eligible) >= count else "reset-eligibility-unknown"
+    if len(eligible) < count:
+        return "reset-eligibility-unknown"
+    target = MISSING if restored is None else Sourced[WindowId](basis="declared", value="7d")
+    share = MISSING if restored is None else Sourced[Percent](basis="declared", value=restored)
+    return [AnonymousResetLot(kind="anonymous-reset", expiresAt=expiry, quantity=n, usable=True, target=target, restoredPercent=share)
+            for expiry, n in Counter(eligible[:count]).items()]
+
 
 
 def windows(meters: Iterable[tuple[int, float, datetime | None]]) -> dict[str, Window]:
-    """Name meters by actual duration; two observations under one name are ambiguous."""
-    result: dict[str, Window] = {}
-    for seconds, used, reset in meters:
-        name = {18000: "5h", 604800: "7d"}.get(seconds, "monthly" if 2419200 <= seconds <= 2678400 else f"{seconds}s")
-        if name in result:
-            result[name] = InvalidWindow(state="invalid", reason="conflicting-meter")
-        elif reset is None and used:
-            result[name] = InvalidWindow(state="invalid", reason="invalid-reset", remainingPercent=0) if used == 100 else InvalidWindow(state="invalid", reason="invalid-reset")
-        else:
-            result[name] = ObservedWindow(state="observed", usedPercent=used, remainingPercent=100-used,
-                                          resetsAt=reset, windowSeconds=seconds, enforced=None, status=None)
-    if not result:
-        raise ValueError("missing Codex windows")
-    return result
+    """Only an unambiguous week measures the subscription, never a shorter fallback."""
+    weekly = [(used, reset) for seconds, used, reset in meters if seconds == 604800]
+    match weekly:
+        case []:
+            window = MissingWindow(state="missing", reason="meter-unreported")
+        case [(used, None)] if used:
+            window = InvalidWindow(state="invalid", reason="invalid-reset", remainingPercent=0) if used == 100 else InvalidWindow(state="invalid", reason="invalid-reset")
+        case [(used, reset)]:
+            window = ObservedWindow(state="observed", usedPercent=used, remainingPercent=100-used,
+                                    resetsAt=reset, windowSeconds=604800, enforced=None, status=None)
+        case _:
+            window = InvalidWindow(state="invalid", reason="conflicting-meter")
+    return {"7d": window}
 
 
-def balances(has_credits: bool, amount: float | None) -> list[CreditLot] | None:
-    """Publish the measured wallet amount without inferring funding or scope."""
+def balances(has_credits: bool, amount: float | None, monthly: MonthlyCredits | None = None) -> list[CreditLot] | None:
+    """Preserve native credits even when the account's monthly terms are unknown."""
     if not has_credits:
         return []
     if amount is None:
         return None
-    return [CreditLot(kind="credit", amount=amount, expiresAt=None, funding="unknown", scope=None, unit="credits", usable=None)]
+    return [CreditLot(kind="credit", amount=amount, expiresAt=None, funding="monthly" if monthly else "unknown",
+                    scope=monthly.scope if monthly else None, unit="credits", usable=monthly.usable if monthly else None,
+                    resetsAt=monthly.resetsAt if monthly and monthly.resetsAt else MISSING)]
 
 
 @dataclass(frozen=True)
@@ -206,10 +222,10 @@ class Measurement:
     plan: str | None
     windows: dict[str, Window]
     balances: list[CreditLot] | None
-    resets: list[datetime] | SlotReason
+    resets: list[AnonymousResetLot] | SlotReason
 
 
-def project_wham(body: str, details: str | None, now: datetime) -> Measurement:
+def project_wham(body: str, details: str | None, now: datetime, terms: AccountTerms | None = None) -> Measurement:
     """Project the two WHAM replies observed for one credential."""
     usage = WhamUsage.model_validate_json(body)
     limits, wallet = usage.rate_limit, usage.credits
@@ -217,8 +233,8 @@ def project_wham(body: str, details: str | None, now: datetime) -> Measurement:
         plan=usage.plan_type,
         windows=windows((w.limit_window_seconds, w.used_percent, w.reset_at)
                         for w in (limits.primary_window, limits.secondary_window) if w is not None),
-        balances=balances(wallet.has_credits, wallet.balance) if wallet else None,
-        resets=selected_expiries(usage.rate_limit_reset_credits, details, now),
+        balances=balances(wallet.has_credits, wallet.balance, terms.monthlyCredits if terms else None) if wallet else None,
+        resets=reset_lots(usage.rate_limit_reset_credits, details, now, terms.weeklyResetPercent if terms else None),
     )
 
 
@@ -235,7 +251,7 @@ def project_app(usage: AppUsage) -> Measurement:
     )
 
 
-def read_wham(transport: Transport, account_id: str | None, clock: Callable[[], datetime]) -> Measurement:
+def read_wham(transport: Transport, account_id: str | None, clock: Callable[[], datetime], terms: AccountTerms | None = None) -> Measurement:
     """Read allowance and optional reset details through the same credential-bound transport."""
     headers = {"Content-Type": "application/json", "User-Agent": "codex-tui"}
     if account_id:
@@ -251,4 +267,4 @@ def read_wham(transport: Transport, account_id: str | None, clock: Callable[[], 
         details = body("rate-limit-reset-credits")
     except RequestFailure:
         details = None
-    return project_wham(usage, details, clock())
+    return project_wham(usage, details, clock(), terms if terms and account_id == terms.accountId else None)

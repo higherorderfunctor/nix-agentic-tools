@@ -7,11 +7,11 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from datetime import UTC, datetime
 import json
-import os
 from pathlib import Path
 import sys
 import time
 import unittest
+from unittest.mock import patch
 
 from credential_usage.transport import HttpResponse, RequestFailure
 from pydantic import TypeAdapter
@@ -59,10 +59,10 @@ class Projection(unittest.TestCase):
             with self.subTest(duration=duration):
                 limits[primary][duration] = value
                 limits[secondary] = None
-                self.assertEqual(set(project().windows), {'120s'})
+                missing = {'7d': reader.MissingWindow(state='missing', reason='meter-unreported')}
+                self.assertEqual(project().windows, missing)
                 limits[primary] = None
-                with self.assertRaisesRegex(ValueError, 'missing Codex windows'):
-                    project()
+                self.assertEqual(project().windows, missing)
 
     def test_optional_wallet_preserves_windows(self):
         for path, limits, flag, project in [
@@ -75,17 +75,17 @@ class Projection(unittest.TestCase):
                     limits['credits'] = wallet
                     measured = project()
                     self.assertEqual(measured.balances, expected)
-                    self.assertEqual(set(measured.windows), {'5h', '7d'})
+                    self.assertEqual(set(measured.windows), {'7d'})
 
     def test_missing_separate_details_uses_only_complete_embedded_inventory(self):
         self.assertEqual(self.wham(details_available=False).resets, 'reset-details-unavailable')
         self.inputs['wham']['rate_limit_reset_credits'].update(self.inputs['details'])
-        self.assertEqual(self.wham(details_available=False).resets, [datetime.fromisoformat('2090-03-17T17:46:40.987654Z')])
+        self.assertEqual(self.wham(details_available=False).resets[0].expiresAt, (datetime.fromisoformat('2090-03-17T17:46:40.987654Z'), ''))
 
     def test_embedded_inventory_only_replaces_an_absent_detail_array(self):
         self.inputs['wham']['rate_limit_reset_credits'].update(self.inputs['details'])
         body = json.dumps(self.inputs['wham'])
-        embedded = [datetime.fromisoformat('2090-03-17T17:46:40.987654Z')]
+        embedded = self.wham(details_available=False).resets
         for details, expected in [('{}', embedded), ('not json', embedded), ('{"credits":null}', embedded),
                                   ('{"credits":[{"expires_at":"invalid"}]}', 'reset-details-unavailable')]:
             with self.subTest(details=details):
@@ -93,7 +93,7 @@ class Projection(unittest.TestCase):
 
     def test_reset_after_clock_in_same_microsecond_is_eligible(self):
         self.inputs['details']['credits'] = [self.inputs['details']['credits'][0] | {'expires_at': '2026-01-01T00:00:00.0000001Z'}]
-        self.assertEqual(self.wham().resets, [NOW])
+        self.assertEqual(self.wham().resets[0].expiresAt, (NOW, "1"))
 
     def test_incomplete_inventory_preserves_allowance(self):
         rows = self.inputs['details']['credits']
@@ -111,42 +111,24 @@ class Projection(unittest.TestCase):
                 measured = self.wham()
                 rows[0] = original
                 self.assertEqual(measured.resets, 'reset-' + reason if reason else [])
-                self.assertEqual(set(measured.windows), {'5h', '7d'})
+                self.assertEqual(set(measured.windows), {'7d'})
 
 
 class Binding(unittest.TestCase):
     """Compare the checkout CLI's output and the requests received by a local CPA."""
 
-    def test_local_handshake_and_deadline_reap_the_child(self):
-        with TemporaryDirectory() as tmp:
-            program = Path(tmp) / 'codex'
-            pid = Path(tmp) / 'pid'
-            program.write_text(f'#!{sys.executable}\n' + """import json, os, pathlib, sys, time
-assert sys.argv[1:] == ['app-server']
-pathlib.Path(os.environ['PID']).write_text(str(os.getpid()))
-assert json.loads(input()) == {'id':1,'method':'initialize','params':{'clientInfo':{'name':'usage_check','version':'1.0'}}}
-if os.environ.get('STALL'):
-    if not os.fork():  # Keep stdout open without answering the request.
-        time.sleep(3)
-        os._exit(0)
-    time.sleep(3)
-print('{"method":"notification"}\\n{"id":1,"result":{}}', flush=True)
-assert json.loads(input()) == {'method':'initialized'}
-assert json.loads(input()) == {'id':2,'method':'account/rateLimits/read'}
-print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
-""")
-            program.chmod(0o755)
-            env = {'PATH': tmp, 'PID': str(pid), 'APP': json.dumps(json.loads((HERE / 'input.json').read_text())['app'])}
-            measured = cli.observation(env, lambda: NOW)
-            self.assertEqual(measured.binding.transport, 'direct')
-            self.assertEqual(set(measured.windows), {'5h', '7d'})
-            pid.unlink()
-            started = time.monotonic()
-            with self.assertRaisesRegex(reader.RequestFailure, 'app-server reply unavailable'):
-                cli.observation(env | {'CREDENTIAL_USAGE_READER_TIMEOUT':'1', 'STALL':'yes'}, lambda: NOW)
-            self.assertLess(time.monotonic() - started, 1, 'inherited stdout outlived the reader deadline')
-            with self.assertRaises(ProcessLookupError):
-                os.kill(int(pid.read_text()), 0)
+    def test_direct_login_keeps_week_and_credits_but_count_is_not_inventory(self):
+        inputs = json.loads((HERE / 'input.json').read_text())
+        env = {'GPT_USAGE_ACCOUNT_TERMS': json.dumps(inputs['accountTerms'])}
+        with patch.object(cli, 'read_rate_limits', return_value=inputs['app']) as transport:
+            envelope = cli.observation(env, lambda: NOW)
+        transport.assert_called_once_with(env, None)
+        self.assertEqual((envelope.pool, envelope.binding.transport), ('gpt', 'direct'))
+        self.assertEqual(envelope.windows['7d'].remainingPercent, 75)
+        self.assertEqual(envelope.balances[0].amount, 17.25)
+        self.assertIsNone(envelope.balances[0].scope)
+        self.assertEqual(envelope.bonuses, [])
+        self.assertEqual(envelope.slotStates.resetInventory.reason, 'reset-details-unavailable')
 
     def test_pinned_missing_and_ambiguous_logins(self):
         self.assertEqual(Path(cli.__file__).resolve(), SOURCE / 'cli.py')
@@ -206,7 +188,8 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
                     else:
                         summary['applicable_available_count'] = applicable_count
                     settings = {'endpoint': url, 'managementKeyFile': str(key), 'pin': pin, 'policy': {'timeout': 0.4 if deadline_mode == 'standalone' else 5}}
-                    env = {'CODEX_USAGE_CPA_BINDING': json.dumps(settings), 'PATH': tmp}
+                    env = {'CODEX_USAGE_CPA_BINDING': json.dumps(settings), 'PATH': tmp,
+                           'GPT_USAGE_ACCOUNT_TERMS': json.dumps(inputs['accountTerms'])}
                     if deadline_mode == 'runner':
                         env['CREDENTIAL_USAGE_READER_TIMEOUT'] = '1'
                     requests.clear()
@@ -231,6 +214,8 @@ print(json.dumps({'id':2,'result':json.loads(os.environ['APP'])}), flush=True)
                             expected['bonuses'] = []
                         if unknown_reason:
                             expected['slotStates']['resetInventory'] = {'state': 'unknown', 'reason': unknown_reason}
+                        if not has_account_id:
+                            expected['balances'] = json.loads((HERE / 'expected-output.json').read_text())['wham']['balances']
                         expected['binding']['endpoint'] = url
                         self.assertEqual(json.loads(out.getvalue()), expected)
 

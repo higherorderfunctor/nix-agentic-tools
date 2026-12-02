@@ -1,19 +1,17 @@
 {
   "schemaVersion": 1,
-  "pool": "codex",
-  "binding": { "transport": "cpa", "endpoint": "http://127.0.0.1/" },
-  "account": { "auth_index": "fixture-b", "name": null, "plan": "fixture" },
+  "pool": "gpt",
+  "binding": {
+    "transport": "cpa",
+    "endpoint": "http://127.0.0.1/"
+  },
+  "account": {
+    "auth_index": "fixture-b",
+    "name": null,
+    "plan": "fixture"
+  },
   "observedAt": "2026-01-01T00:00:00Z",
   "windows": {
-    "5h": {
-      "state": "observed",
-      "usedPercent": 25,
-      "remainingPercent": 75,
-      "resetsAt": "2030-03-17T17:46:40Z",
-      "windowSeconds": 18000,
-      "enforced": null,
-      "status": null
-    },
     "7d": {
       "state": "observed",
       "usedPercent": 40,
@@ -30,28 +28,42 @@
       "kind": "credit",
       "amount": 1234.5,
       "expiresAt": null,
-      "funding": "unknown",
-      "scope": null,
+      "funding": "monthly",
+      "scope": "account",
       "unit": "credits",
-      "usable": null
+      "usable": true,
+      "resetsAt": "2026-02-03T00:00:00Z"
     }
   ],
   "bonuses": [
     {
       "kind": "anonymous-reset",
       "expiresAt": "2090-03-17T17:46:40.987654Z",
-      "quantity": 1
-    },
-    {
-      "kind": "anonymous-reset",
-      "expiresAt": "2090-03-17T17:46:40.987654Z",
-      "quantity": 1
+      "usable": true,
+      "target": {
+        "basis": "declared",
+        "value": "7d"
+      },
+      "restoredPercent": {
+        "basis": "declared",
+        "value": 100.0
+      },
+      "id": "anonymous-reset:9debff83d78f9af4",
+      "quantity": 2
     }
   ],
   "slotStates": {
-    "accountedSpend": { "state": "unsupported" },
-    "credits": { "state": "observed" },
-    "grants": { "state": "unsupported" },
-    "resetInventory": { "state": "observed" }
+    "accountedSpend": {
+      "state": "unsupported"
+    },
+    "credits": {
+      "state": "observed"
+    },
+    "grants": {
+      "state": "unsupported"
+    },
+    "resetInventory": {
+      "state": "observed"
+    }
   }
 }

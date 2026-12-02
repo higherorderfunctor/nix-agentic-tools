@@ -21,7 +21,6 @@
       inherit name runtimeInputs;
       text = lib.concatMapStringsSep "\n" builtins.readFile ([../../scripts/usage-cpa.sh] ++ parts);
     };
-  codexAppServer = pkgs.writeScriptBin "codex-app-server-usage" ("#!${usagePython}/bin/python3 -I\n" + builtins.readFile ../../../chatgpt-codex/usage/app_server.py);
   usageScripts = {
     claude-usage = mkUsageScript "claude-usage" [pkgs.curl pkgs.jq] [../../scripts/claude-usage.sh];
     codex-usage = (import ../../../chatgpt-codex/lib/default.nix).ai.chatgpt-codex.usageReader {
@@ -145,6 +144,7 @@
       }).config.credentialUsage;
     pacing = import ../../lib/pacing.nix {
       inherit lib credentialUsage techniques;
+      gptReaderCommand = rawDefaults.techniques.codex.usage.command;
       inherit (args) runtime;
       cpaRoutes = args.cpaRoutes or {};
     };
@@ -188,6 +188,7 @@
         };
         guards.parseCompare = true;
         passthru = {
+          inherit manifest;
           text = render args;
         };
         inherit (args) runtime;

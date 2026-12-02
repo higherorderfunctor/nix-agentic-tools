@@ -1,24 +1,32 @@
-# Codex usage
+# GPT usage
 
-Run `codex-usage` to print the rate limits and credit balance for one login.
-With no proxy configured, it asks the local `codex app-server` for the current
-login's limits. It does not sign in.
+Run `codex-usage` to read the weekly GPT allowance and native credit balance for
+one login. With no proxy configured, it reads the local Codex app-server. It
+does not sign in. Register the built-in reader with `readerPool = "gpt"`.
 
 For CPA, set both `DELEGATE_USAGE_CPA_CODEX_URL` and
 `DELEGATE_USAGE_CPA_CODEX_MANAGEMENT_KEY_FILE`, or package the command with a
-`cpa` binding. A binding can pin an `auth_index` when an instance has several
-Codex OAuth logins. Without a pin the reader requires one enabled login. An
-absent or ambiguous proxy login is an error, not a reason to use a local login.
+`cpa` binding. Pin an `auth_index` if more than one login is enabled. A missing
+or ambiguous proxy login is an error, not a reason to use a local login.
 
-The command prints one credential-usage envelope. Window names follow their
-reported durations. A missing balance is unknown, not zero.
+The `7d` window is missing if the source reports only a shorter window. Credit
+amounts are not dollars. Neither source reports monthly refill or scope in the
+balance. To declare terms for a known account, set `GPT_USAGE_ACCOUNT_TERMS` to
+JSON, for example:
 
-The CPA transport selects the login but does not expose its ChatGPT account ID.
-Neither WHAM request sends `Chatgpt-Account-Id`. Logins that need that header
-require a transport change before the command switches over.
+```json
+{
+  "accountId": "example",
+  "monthlyCredits": {
+    "scope": "account",
+    "resetsAt": "2026-02-03T00:00:00Z",
+    "usable": true
+  },
+  "weeklyResetPercent": 100
+}
+```
 
-A verified empty reset inventory is `observed`. Nonempty inventory and unknown
-inventory both appear as `unsupported`, for different reasons: WHAM reports
-counts and expiries without the handle each reset lot requires, and the envelope
-has no reason for unknown applicability, unavailable details or unknown
-eligibility.
+Only a matching ChatGPT account ID from CPA enables these terms. Without a
+match, the balance is still visible. CPA reports the earliest eligible resets up
+to the applicable count. Identical lots share one quantity. Expiry does not
+establish what a reset restores; a direct count alone does not establish lots.

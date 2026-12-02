@@ -14,15 +14,6 @@
     ],
     "resets": "reset-details-unavailable",
     "windows": {
-      "5h": {
-        "state": "observed",
-        "enforced": null,
-        "remainingPercent": 90,
-        "resetsAt": "2030-03-17T17:46:40Z",
-        "status": null,
-        "usedPercent": 10,
-        "windowSeconds": 18000
-      },
       "7d": {
         "state": "observed",
         "enforced": null,
@@ -47,17 +38,16 @@
         "usable": null
       }
     ],
-    "resets": ["2090-03-17T17:46:40.987654Z"],
+    "resets": [
+      {
+        "kind": "anonymous-reset",
+        "expiresAt": "2090-03-17T17:46:40.987654Z",
+        "usable": true,
+        "id": "anonymous-reset:2cb54a800078afd4",
+        "quantity": 1
+      }
+    ],
     "windows": {
-      "5h": {
-        "state": "observed",
-        "enforced": null,
-        "remainingPercent": 75,
-        "resetsAt": "2030-03-17T17:46:40Z",
-        "status": null,
-        "usedPercent": 25,
-        "windowSeconds": 18000
-      },
       "7d": {
         "state": "observed",
         "enforced": null,

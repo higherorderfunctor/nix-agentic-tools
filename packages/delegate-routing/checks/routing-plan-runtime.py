@@ -77,6 +77,21 @@ def picker_child_exited(child):
 
 
 class Routing(unittest.TestCase):
+    def test_gpt_registration_migration(self):
+        """Collect a GPT envelope through the registrations built into the packaged manifest."""
+        from credential_usage.runner import ReaderSuccess
+        from datetime import datetime
+        from usage.config import UsageManifest
+
+        config = UsageManifest.model_validate_json(Path(os.environ["GPT_READER_MANIFEST"]).read_bytes())
+        stdout = Path(os.environ["GPT_READER_ENVELOPE"]).read_text()
+        capture = ReaderSuccess(datetime.fromisoformat("2026-01-01T00:00Z"), stdout)
+        results = config.pacing.collect(lambda *_: capture)
+        evidence = {r.route.credential: (r.outcome.reason, {w: v.window.remainingPercent for w, v in r.outcome.windows.items()}) for r in results}
+        self.assertEqual(evidence, {"custom": ("pool-mismatch", {}), "explicit": (None, {"7d": 60}),
+                                    "legacy": (None, {"7d": 60}), "unrelated": ("pool-mismatch", {})})
+        self.assertEqual(config.pacing.readers["fixture/custom"].readerPool, "codex")
+
     def picker_state(self):
         directory = tempfile.TemporaryDirectory(prefix="routing-call-")
         self.addCleanup(directory.cleanup)

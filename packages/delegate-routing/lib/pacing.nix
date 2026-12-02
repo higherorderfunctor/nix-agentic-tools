@@ -4,6 +4,7 @@
   lib,
   cpaRoutes,
   credentialUsage,
+  gptReaderCommand,
   runtime,
   techniques,
 }: let
@@ -25,6 +26,7 @@
   registration = name: settings: let
     inherit (settings) usage;
     technique = techniques.${usage.runtime}.${usage.technique} or null;
+    builtInGpt = usage != null && usage.runtime == "codex" && usage.technique == "usage" && technique.command or null == gptReaderCommand;
     modelIds = offers: lib.unique (map (offer: offer.id) offers);
     models = modelIds local.${name};
     scope = _: limit:
@@ -40,7 +42,11 @@
     limits = lib.filterAttrs (_: limit: limit.models != []) (lib.mapAttrs scope settings.limits);
   in {
     inherit limits;
-    inherit (settings) pin readerPool transport;
+    inherit (settings) pin transport;
+    readerPool =
+      if settings.readerPool == "codex" && builtInGpt
+      then "gpt"
+      else settings.readerPool;
     command =
       if usage == null || limits == {}
       then null
