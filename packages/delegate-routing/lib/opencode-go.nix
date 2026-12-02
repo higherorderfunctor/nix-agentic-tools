@@ -69,13 +69,13 @@
   matches = family: lib.filter (matchesId family) catalog;
 
   families = {
-    go-beam-free = {
-      avoidFor = "sole judging; reasoning across huge documents; time-critical work that depends on free capacity";
+    go-beam-contributor = {
+      avoidFor = "sole judging, reasoning across huge documents, time-critical work that depends on free capacity, or data that cannot be used for training or retained for 30 days";
       defaultEffort = "high";
       effort = "high for bounded reasoning; max is vendor advice, gains above high unknown";
-      match = "beam-free";
+      match = "beam-contributor";
       tier = "mid";
-      useFor = "bounded rule reasoning; checkable implementation attempts while free capacity lasts";
+      useFor = "bounded rule reasoning and checkable implementation with workspace opt-in to training on inputs and outputs and 30-day data retention";
     };
     go-deepseek-v4-pro = {
       avoidFor = "image input; sole final judge; trusting April preview scores for the served checkpoint";

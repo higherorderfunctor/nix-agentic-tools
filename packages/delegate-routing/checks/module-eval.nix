@@ -1752,8 +1752,8 @@
             ];
           };
         };
-      added = scopeCase {grok = "grok-";} ["go-beam-free" "go-gemini-4-argon" "go-grok-4.7"];
-      removed = scopeCase {gemini = null;} ["go-beam-free" "go-gemini-4-argon"];
+      added = scopeCase {grok = "grok-";} ["go-beam-contributor" "go-gemini-4-argon" "go-grok-4.7"];
+      removed = scopeCase {gemini = null;} ["go-beam-contributor" "go-gemini-4-argon"];
       replaced = scopeCase {beam = "grok-";} [];
       replacementExcludesNew =
         scopeCase
@@ -1762,7 +1762,7 @@
       replacementRestoresOld =
         scopeCase
         {beam = "grok-";}
-        ["go-beam-free"];
+        ["go-beam-contributor"];
       malformed = scopeCase {legacy = "";} [];
       scopeOf = evaluation:
         evaluation.config.ai.programs.delegate-routing.opencodeGo.presetScope.excludeModelPrefixes;
