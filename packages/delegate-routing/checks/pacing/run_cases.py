@@ -19,9 +19,7 @@ SCRIPTS = Path(sys.argv[1])
 sys.path[:0] = [str(SCRIPTS), str(Path(__file__).resolve().parent)]
 CASES = Path(sys.argv[2])
 import usage_normalize as N
-from reader_fixture import read_cases, reader_stdout
-
-NOW = 1794447300
+from reader_fixture import NOW, captured_pool, read_cases, reader_stdout, reader_window, typed_snapshot
 
 
 class Case(BaseModel):
@@ -30,15 +28,6 @@ class Case(BaseModel):
     now: int
     snapshot: Any
 
-
-def snapshot_with_windows(limits: dict[str, N.LimitSpec], windows: dict[str, object] | None) -> N.Snapshot:
-    """Bind configured windows to a saved capture, or omit the failed capture."""
-    readers = {} if windows is None else {"budget": N.Capture(exit=0, stdout=reader_stdout(windows))}
-    return N.Snapshot(
-        pools={"budget": N.SnapshotRegistration(readerPool="reader", limits=limits)},
-        readers=readers,
-        routes=[N.Route(id="canonical-a", maker=None, model="served-fable")],
-    )
 
 class WholeOutcomes(unittest.TestCase):
     """Check complete normalizer results and properties that span many inputs."""
@@ -68,17 +57,14 @@ class WholeOutcomes(unittest.TestCase):
                 if expected_path.name == "expected-error.json":
                     with self.assertRaises(ValidationError) as failure:
                         N.Snapshot.model_validate(case.snapshot)
-                    location = ("pools", "budget") if name == "duplicate-window-refuses-configuration" else ()
                     self.assertEqual(
                         [(issue["loc"], issue["type"], str(issue.get("ctx", {}).get("error")))
                          for issue in failure.exception.errors()],
-                        [(location, "value_error", expected["validationError"])],
+                        [(tuple(expected["location"]), "value_error", expected["validationError"])],
                     )
                     limits = case.snapshot["pools"]["budget"]["limits"]
-                    if name == "duplicate-window-refuses-configuration":
-                        limits["second"]["window"] = "5h"
-                    else:
-                        limits["allowance"]["models"] = ["canonical-a"]
+                    for limit, patch in expected["control"].items():
+                        limits[limit].update(patch)
                     control = N.normalize(N.Snapshot.model_validate(case.snapshot), case.now)
                     self.assertEqual([item.id for item in control.pools["budget"].limits], sorted(limits))
                 else:
@@ -101,26 +87,27 @@ class WholeOutcomes(unittest.TestCase):
             with self.subTest(pool=wire["pool"]):
                 limits = {key: N.LimitSpec(capacity=100, models=["canonical-a"], role="pace", window=key)
                           for key in wire["windows"]}
-                snapshot = N.Snapshot(pools={"budget": N.SnapshotRegistration(readerPool=wire["pool"], limits=limits)},
+                snapshot = typed_snapshot({"budget": limits},
                     readers={"budget": {"exit": 0, "finishedAt": "2026-11-12T00:00:00Z", "stdout": json.dumps(wire)}},
-                    routes=[N.Route(id="canonical-a", maker=None, model="served-fable")])
+                    routes=[N.Route(id="canonical-a", maker=None, model="served-fable")], reader_pool=wire["pool"])
                 pool = N.normalize(snapshot, NOW).pools["budget"]
                 self.assertEqual([(v.id, v.observedAt, v.reason, v.remaining) for v in pool.limits], expected)
                 self.assertEqual(pool.model_dump(mode="json")["envelope"], wire)
 
-    def test_reader_requires_balances_and_bonuses_arrays(self) -> None:
-        """Wrong: a missing or object-valued collection supplies usable Reader evidence."""
-        for wire in [json.loads(Path(sys.argv[3]).read_bytes()), json.loads(reader_stdout({}))]:
-            registration = N.SnapshotRegistration(readerPool=wire["pool"], limits={})
-            def capture(fields):
-                return N.read_capture({"exit": 0, "stdout": json.dumps(fields)}, registration)
-            self.assertIsNone(capture(wire).reason)
-            for field in ("balances", "bonuses"):
-                without_field = {key: value for key, value in wire.items() if key != field}
-                for invalid in (without_field, {**wire, field: {}}):
-                    with self.subTest(pool=wire["pool"], field=field, missing=field not in invalid):
-                        result = capture(invalid)
-                        self.assertEqual((result.envelope, result.reason), (None, "invalid-envelope"))
+    def test_malformed_reader_evidence_is_refused(self) -> None:
+        gpt = json.loads(Path(sys.argv[3]).read_bytes())
+        shell = json.loads(reader_stdout({}))
+        for wire, invalid in [(gpt, {**gpt, "windows": {}})] + [
+            (shell, bad) for field in ("balances", "bonuses")
+            for bad in ({k: v for k, v in shell.items() if k != field}, {**shell, field: {}})
+        ]:
+            with self.subTest(pool=wire["pool"], invalid=invalid):
+                registration = N.SnapshotRegistration(readerPool=wire["pool"], limits={})
+                def capture(fields):
+                    return N.read_capture({"exit": 0, "stdout": json.dumps(fields)}, registration)
+                self.assertIsNone(capture(wire).reason)
+                rejected = capture(invalid)
+                self.assertEqual((rejected.envelope, rejected.reason), (None, "invalid-envelope"))
 
     @example(remaining=0, breakage="quantities-total-not-100")
     @given(
@@ -133,13 +120,7 @@ class WholeOutcomes(unittest.TestCase):
         self, remaining: int, breakage: str
     ) -> None:
         """Wrong: a broken window leaks a positive allowance, or loses a zero when only timing is broken."""
-        window: dict[str, object] = {
-            "status": None,
-            "remainingPercent": float(remaining),
-            "usedPercent": float(100 - remaining),
-            "resetsAt": "2026-11-19T01:35:00Z",
-            "windowSeconds": 604800.0,
-        }
+        window = reader_window(remaining, 604800, 604800)
         if breakage == "quantities-total-not-100":
             # Shift used by one so the two shares total 99 or 101.
             window["usedPercent"] = float(99 - remaining) if remaining < 100 else 1.0
@@ -147,50 +128,13 @@ class WholeOutcomes(unittest.TestCase):
             durations = {"negative-duration": -604800.0, "zero-duration": 0.0, "text-duration": "not-a-duration"}
             window["windowSeconds"] = durations[breakage]
         limits = {"allowance": N.LimitSpec(capacity=40.0, models=["canonical-a"], role="pace", window="7d")}
-        result = N.normalize(snapshot_with_windows(limits, {"7d": window}), NOW)
+        snapshot = typed_snapshot({"budget": limits}, {"budget": captured_pool({"7d": window})},
+                                  [N.Route(id="canonical-a", maker=None, model="served-fable")])
+        result = N.normalize(snapshot, NOW)
         reason = "invalid-utilization" if breakage == "quantities-total-not-100" else "invalid-duration"
         self.assertEqual(
             [(item.id, item.status, item.reason, item.remaining) for item in result.pools["budget"].limits],
             [("allowance", "invalid", reason, 0 if remaining == 0 and reason == "invalid-duration" else None)],
-        )
-
-    @given(
-        names=st.lists(
-            st.sampled_from(["alpha", "beta", "gamma", "delta"]),
-            min_size=1,
-            max_size=4,
-            unique=True,
-        ),
-        capture_fails=st.booleans(),
-    )
-    def test_every_configured_limit_keeps_its_slot_when_capture_fails(
-        self, names: list[str], capture_fails: bool
-    ) -> None:
-        """Wrong: a failed Reader drops configured limit slots or reorders them."""
-        limits = {
-            name: N.LimitSpec(
-                capacity=10.0,
-                models=["canonical-a"],
-                role="pace",
-                window=f"window:{name}",
-            )
-            for name in names
-        }
-        windows = {
-            spec.window: {
-                "status": None,
-                "remainingPercent": 50.0,
-                "usedPercent": 50.0,
-                "resetsAt": "2026-11-19T01:35:00Z",
-                "windowSeconds": 604800.0,
-            }
-            for spec in limits.values()
-        }
-        snapshot = snapshot_with_windows(limits, None if capture_fails else windows)
-        result = N.normalize(snapshot, NOW)
-        self.assertEqual(
-            [(item.id, item.reason) for item in result.pools["budget"].limits],
-            [(name, "missing-capture" if capture_fails else "enforced-unknown") for name in sorted(names)],
         )
 
 

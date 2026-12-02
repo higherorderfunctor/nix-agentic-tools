@@ -66,13 +66,12 @@ and 100 remaining) or when a gate has allowance above zero.
   envelope.
 - Each limit keeps `capacity`, `models`, and `role`; adds its configured id; and
   supplies `remaining`, `windowSeconds`, `enforced`, `naturalResetAt` as Unix
-  seconds, `status`, and a nullable `reason`. `observedAt` uses the Reader's
-  source time in Unix seconds, not the command's completion time.
+  seconds, `status`, and a nullable `reason`. A versioned success uses the
+  envelope's `observedAt`; failed captures and shell captures use `finishedAt`
+  when present and otherwise omit `observedAt`.
 
-The Claude and Cloudflare shell projectors still emit unversioned windows. For
-those captures only, replay uses `finishedAt` when present and omits
-`observedAt` otherwise. They supply limit observations, not a versioned
-`envelope`.
+The Claude and Cloudflare shell projectors supply limit observations, not a
+versioned `envelope`.
 
 The status is `valid`, `stale`, `invalid`, or `missing`. A valid enforced limit
 has no reason. Other results carry a local reason code so a maintainer can see
@@ -94,8 +93,7 @@ traces.
 ## Vendor modules
 
 Each vendor Reader translates its own status vocabulary into `enforced` and
-reports any unavailable meters. The collector validates that result and checks
-its account against the registration. Replay projects the same evidence onto the
+reports any unavailable meters. Replay projects the same evidence onto the
 registered limits without running a Reader or ranking routes.
 
 ## Add a behavior case
@@ -105,8 +103,8 @@ states the behavior and the wrong implementation it catches. Put a complete
 `input.json` there and exactly one expected file:
 
 - `expected.json` contains the complete normalizer output.
-- `expected-error.json` contains `{ "validationError": "..." }` for a
-  configuration the boundary must refuse.
+- `expected-error.json` gives the refused configuration’s `validationError` and
+  `location`, plus a `control` patch keyed by limit id that makes it valid.
 
 The runner discovers every case directory, parses both files once, and compares
 the whole result. Add a Hypothesis test in `run_cases.py` only when one behavior

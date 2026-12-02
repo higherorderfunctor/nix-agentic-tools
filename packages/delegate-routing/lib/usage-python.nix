@@ -1,5 +1,5 @@
 # Build the routing helper and check interpreters from the same package set.
-# Pacing and routing tests add Hypothesis to the same Reader environment.
+# Checks import usage.config (CPA transport) and usage_normalize (credential_usage.envelope).
 {pkgs}: let
   inherit (pkgs.ai.generic) python-stack;
   cpaUsageModule = (import ../../cliproxyapi/lib/default.nix {inherit (pkgs) lib;}).ai.cliproxyapi.pythonModule {inherit pkgs python-stack;};

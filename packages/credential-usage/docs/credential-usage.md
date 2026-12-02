@@ -84,8 +84,9 @@ give each request its own wall-clock timeout, even for a trickling response.
 
 Call `lib.ai.credential-usage.pythonModule` with `{ pkgs, python-stack }` and
 include its result in that interpreter's `withPackages`. The delegate-routing
-helper and CLIProxyAPI transport checks import `credential_usage` this way.
-Delegate-routing documents the Reader output contract in
+helper and CLIProxyAPI transport checks import `credential_usage` this way. This
+package owns the Reader output contract; delegate-routing documents how it
+replays and paces those captures in
 [pacing.md](../../delegate-routing/docs/pacing.md).
 
 CPA supplies the credential transport today, in

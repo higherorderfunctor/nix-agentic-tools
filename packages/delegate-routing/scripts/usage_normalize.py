@@ -29,6 +29,7 @@ def shell_window(value: object) -> Window:
             if raw.get("remainingPercent") == 0 and raw.get("usedPercent") == 100:
                 return InvalidWindow(state="invalid", reason=reason, remainingPercent=0)
             return InvalidWindow(state="invalid", reason=reason)
+        # The shared reason codes do not distinguish non-timing field errors.
         return InvalidWindow(state="invalid", reason="invalid-utilization")
 
 
@@ -42,7 +43,7 @@ class ShellEnvelope(BaseModel, extra="forbid", strict=True):
     windows: dict[WindowId, Annotated[Window, BeforeValidator(shell_window)]]
 
 
-reader_output: TypeAdapter[Envelope | ShellEnvelope] = TypeAdapter(Annotated[Envelope | ShellEnvelope, Field(union_mode="left_to_right")])
+reader_output: TypeAdapter[Envelope | ShellEnvelope] = TypeAdapter(Envelope | ShellEnvelope)
 
 
 def normalize(snapshot: Snapshot, now: int) -> Normalized:
@@ -64,26 +65,33 @@ def normalize(snapshot: Snapshot, now: int) -> Normalized:
     return Normalized(asOf=now, pools=pools, routes=snapshot.routes)
 
 
-class CaptureEvidence(NamedTuple):
-    """Pass an attributed Reader result or a safe failure to collection and replay."""
-
+class Attributed(NamedTuple):
     observed_at: int | None
-    envelope: Envelope | ShellEnvelope | None
-    reason: str | None
+    envelope: Envelope | ShellEnvelope
+    reason: None = None
+
+
+class Refused(NamedTuple):
+    observed_at: int | None
+    reason: str
+    envelope: None = None
+
+
+CaptureEvidence = Attributed | Refused
 
 
 def read_capture(raw: object, registration: Registration) -> CaptureEvidence:
     """Read a saved command and validate its single account before using its windows."""
     if raw is None:
-        return CaptureEvidence(None, None, "missing-capture")
+        return Refused(None, "missing-capture")
     try:
         capture = Capture.model_validate(raw)
     except ValidationError:
-        return CaptureEvidence(None, None, "invalid-envelope")
+        return Refused(None, "invalid-envelope")
 
     finished_at = int(capture.finishedAt.timestamp()) if capture.finishedAt else None
     if capture.exit != 0:
-        return CaptureEvidence(finished_at, None, "exit-nonzero")
+        return Refused(finished_at, "exit-nonzero")
     return attributed_capture(capture.stdout, registration, finished_at)
 
 
@@ -97,14 +105,14 @@ def attributed_capture(
         invalid_json = any(
             item["type"] == "json_invalid" for item in error.errors(include_input=False)
         )
-        return CaptureEvidence(finished_at, None, "invalid-json" if invalid_json else "invalid-envelope")
+        return Refused(finished_at, "invalid-json" if invalid_json else "invalid-envelope")
     if envelope.pool != registration.readerPool:
-        return CaptureEvidence(finished_at, None, "pool-mismatch")
+        return Refused(finished_at, "pool-mismatch")
     auth_index = envelope.account.auth_index
     if registration.pin is not None and auth_index is not None and registration.pin != auth_index:
-        return CaptureEvidence(finished_at, None, "account-mismatch")
+        return Refused(finished_at, "account-mismatch")
     source_time = int(envelope.observedAt.timestamp()) if isinstance(envelope, Envelope) else finished_at
-    return CaptureEvidence(source_time, envelope, None)
+    return Attributed(source_time, envelope)
 
 
 def window_observation(identifier: str, spec: LimitSpec, capture: CaptureEvidence, now: int) -> Observation:
@@ -124,7 +132,7 @@ def window_observation(identifier: str, spec: LimitSpec, capture: CaptureEvidenc
         observation.status = window.state
         observation.reason = window.reason
         if isinstance(window, InvalidWindow) and window.remainingPercent is not MISSING:
-            observation.remaining = window.remainingPercent
+            observation.remaining = 0.0
         return observation
 
     observation.remaining = spec.capacity * (window.remainingPercent / 100)
