@@ -276,6 +276,16 @@
           "description": "Whether to run in headless (no UI) mode.",
           "type": "boolean"
         },
+        "idleTimeout": {
+          "coerce": {
+            "function": {
+              "name": "coerce",
+              "source": "(value) => {\n            if (value === undefined) {\n                return;\n            }\n            parseDurationMs('idleTimeout', value);\n            return value;\n        }"
+            }
+          },
+          "describe": "Close or disconnect an idle browser after this duration without a tool call, as an integer followed by s, m or h, for example `90s`, `30m` or `2h` (at most 596h). Closes a launched browser (closing all open pages), or disconnects when using `--browserUrl`, `--wsEndpoint` or `--autoConnect` while leaving that browser open; the next tool call relaunches or reconnects automatically. In the `chrome-devtools` CLI, the background daemon also exits shortly afterwards. Disabled by default.",
+          "type": "string"
+        },
         "ignoreDefaultChromeArg": {
           "describe": "Explicitly disable default arguments for Chrome. Only applies when Chrome is launched by chrome-devtools-mcp.",
           "string": true,
