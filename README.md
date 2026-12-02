@@ -317,6 +317,7 @@ Temporarily unclassified supporting packages live in the split-ready
 | `iron-proxy` | Egress proxy for sandboxed agents: allowlisted hosts and secret injection |
 | `mcp` | Model Context Protocol Python SDK |
 | `oh-my-posh` | Prompt theme engine for any shell |
+| `openai-platform-usage` | OpenAI Platform organization spend since a monthly reset |
 | `opencode-usage` | OpenCode Go allowance windows through CPA or a direct key |
 | `otel-tui` | Terminal OpenTelemetry viewer |
 | `pipelock` | Agent egress firewall: forward proxy with hostname, SSRF and DLP checks |

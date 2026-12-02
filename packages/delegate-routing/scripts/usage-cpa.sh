@@ -190,14 +190,11 @@ except (AttributeError, TypeError, ValueError):
       auth_index: $account.auth_index,
       method: "GET",
       url: (if $vendor == "claude" then $claude_url
-            elif $vendor == "codex" then "https://chatgpt.com/backend-api/wham/usage"
             else $zhipuai_url end),
       header: ({Authorization: "Bearer $TOKEN$", "Content-Type": "application/json"} +
         if $vendor == "claude" then {"anthropic-beta": $claude_beta}
         elif $vendor == "zhipuai" then {"Accept-Language": "en-US,en"}
-        else {"User-Agent": "codex-tui"} +
-          if ($account.id_token.chatgpt_account_id // "") != ""
-          then {"Chatgpt-Account-Id": $account.id_token.chatgpt_account_id} else {} end end)
+        else {Accept: "application/json"} end)
     }' 2>/dev/null) || usage_cpa_error 'invalid account metadata'
 		fi
 		envelope=$(usage_cpa_request POST api-call "$request") || exit 1
