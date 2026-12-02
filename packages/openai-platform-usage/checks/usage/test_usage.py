@@ -133,7 +133,7 @@ class Projection(unittest.TestCase):
 
 
 class CheckoutCli(unittest.TestCase):
-    def test_invalid_grant_is_rejected_before_key_access(self):
+    def test_invalid_grant_or_organization_is_rejected_before_key_access(self):
         for flags, reason in (
             (["--limit", "2"], "--limit requires --reset-day 1"),
             (["--limit", "0", "--reset-day", "1"], "finite positive USD amount"),
@@ -145,6 +145,20 @@ class CheckoutCli(unittest.TestCase):
                 cli.main(["--pool", "platform", "--organization", "org-test", "--admin-key-file", "absent", *flags], {}, lambda: datetime.now(UTC))
             self.assertEqual(failure.exception.code, 2)
             self.assertIn(reason, err.getvalue())
+
+    def test_non_usd_spend_against_a_usd_grant_reports_a_public_reason(self):
+        pages = fixture("cost-pages.json")
+        for page in pages:
+            page["data"][0]["results"][0]["amount"]["currency"] = "eur"
+        http = Mock(spec=DirectHttp)
+        http.request.side_effect = [HttpResponse(status_code=200, body=json.dumps(page)) for page in pages]
+        with TemporaryDirectory() as directory, redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            key_file = Path(directory) / "admin-key"
+            key_file.write_text("fixture-admin-key\n")
+            with patch.object(cli, "DirectHttp", return_value=http):
+                code = cli.main(["--admin-key-file", str(key_file), "--pool", "platform", "--organization", "org-test",
+                                 "--reset-day", "1", "--limit", "200"], {}, lambda: datetime(2025, 12, 17, tzinfo=UTC))
+        self.assertEqual((code, out.getvalue(), err.getvalue()), (1, "", "usage: invalid spend observation\n"))
 
     def test_blank_pool_is_an_argument_error_before_key_access(self):
         with TemporaryDirectory() as directory, redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
