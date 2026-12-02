@@ -5,17 +5,20 @@
   inherit (import ../providers.nix {inherit lib;}) baseUrlType;
   go = import ../opencode-go-models.nix {inherit lib;};
   extracted = go.models;
-  # Stealth models with a delegate-routing preset get a placeholder maker named
-  # after the model. A concrete launch refuses a null maker (validateId in
+  # Models with a delegate-routing preset but no canonical_id fall back to a maker here.
+  # A concrete launch refuses a null maker (validateId in
   # delegate-routing/lib/select-families.nix), so without one, selecting the
-  # opencode-go vendor through CPA would fail evaluation.
+  # opencode-go vendor through CPA would fail evaluation. A stealth model gets
+  # a placeholder named after it; a disclosed maker is named as upstream does.
+  # A canonical_id namespace, once upstream carries one, replaces a disclosed maker.
+  disclosedMakers.step-5 = "stepfun";
   placeholderMakers = {
     hungerg-free = "hungerg";
     iceman-contributor-free = "iceman";
   };
   # Map Go models to catalog identities. canonical_id names the maker;
   # owned_by names the serving vendor instead, so a model with neither
-  # canonical_id nor a placeholder gets a null maker. Called for the extracted
+  # canonical_id nor an override gets a null maker. Called for the extracted
   # models and by checks/catalog.nix.
   identitiesOf = lib.mapAttrs (id: model: let
     canonical = model.canonical_id or null;
@@ -24,11 +27,19 @@
       then null
       else lib.head (lib.splitString "/" canonical);
   in {
-    maker = placeholderMakers.${id} or namespace;
+    # A placeholder always wins: the upstream identity is undisclosed.
+    maker =
+      placeholderMakers.${
+        id
+      } or (
+        if namespace != null
+        then namespace
+        else disclosedMakers.${id} or null
+      );
     source =
       ["cliproxyapi:opencodeGo.models.${id}"]
-      # The upstream identity is undisclosed, not evidence for another maker.
-      ++ lib.optional (placeholderMakers ? ${id}) "packages/delegate-routing/lib/opencode-go.nix: maker undisclosed";
+      ++ lib.optional (placeholderMakers ? ${id}) "packages/delegate-routing/lib/opencode-go.nix: maker undisclosed"
+      ++ lib.optional (namespace == null && disclosedMakers ? ${id}) "cliproxyapi:opencodeGo.models.${id}.description names the maker";
   });
   # External spellings belong to this owner, never the shared identity catalog.
   servedModels = lib.mapAttrs (id: model: [id] ++ lib.optional (model ? canonical_id) model.canonical_id) extracted;

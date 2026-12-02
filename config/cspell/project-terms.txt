@@ -528,6 +528,7 @@ statix
 statusline
 stdenv
 steerchild
+stepfun
 stopword
 streamable
 strerror

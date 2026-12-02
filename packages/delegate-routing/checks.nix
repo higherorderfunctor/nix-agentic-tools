@@ -60,8 +60,9 @@ in {
         python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${./checks/pacing/cases}
         touch "$out"
       '';
-    # Extracted-data property: rejects missing or duplicate fit ownership,
-    # including models previously hidden by fixed prefix exclusions.
+    # Extracted-data property: rejects missing or duplicate fit ownership and
+    # routed models without a maker, including models previously hidden by
+    # fixed prefix exclusions.
     delegate-routing-opencode-go-presets = let
       inherit (import ./lib/opencode-go.nix {inherit lib;}) drift;
     in
@@ -69,7 +70,7 @@ in {
         drift == [] || throw "delegate-routing opencode-go presets drift from the pinned catalog: ${lib.concatStringsSep "; " drift}"
       );
     # Synthetic properties: ignored scope, case-insensitive matching, and
-    # ambiguous or incomplete guidance are distinct failures.
+    # ambiguous, incomplete or maker-less routing are distinct failures.
     delegate-routing-opencode-go-scope = let
       fit = {
         avoidFor = "unverified output";
@@ -81,6 +82,7 @@ in {
       check = args: (import ./lib/opencode-go.nix ({inherit lib;} // args)).drift;
       fixture = {
         guidance.example.test = fit;
+        modelIdentities.fixture-model.maker = "fixture-maker";
         modelIds = ["fixture-model"];
       };
       cases = {
@@ -124,6 +126,23 @@ in {
               };
             };
           expected = ["catalog model `fixture-model` matches several presets: example.duplicate, example.test"];
+        };
+        routed-model-without-maker-is-reported = {
+          input = fixture // {modelIdentities.fixture-model.maker = null;};
+          expected = ["catalog model `fixture-model` is routed by a preset but has no maker"];
+        };
+        routed-model-without-identity-is-reported = {
+          input = fixture // {modelIdentities = {};};
+          expected = ["catalog model `fixture-model` is routed by a preset but has no maker"];
+        };
+        guidance-exclusion-keeps-the-maker-refusal = {
+          input =
+            fixture
+            // {
+              activeExclusionPrefixes = ["fixture-"];
+              modelIdentities.fixture-model.maker = null;
+            };
+          expected = ["catalog model `fixture-model` is routed by a preset but has no maker"];
         };
       };
     in

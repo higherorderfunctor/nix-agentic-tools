@@ -392,12 +392,15 @@ evaluation fails and names the id and the families. Selecting them on different
 runtimes is allowed, and families that overlap with no preset selected are not
 checked. The `delegate-routing-opencode-go-presets` check fails when a servable
 in-scope catalog id matches no guidance owner or several, or its owner lacks
-use/avoid and effort guidance. Removing an upstream model does not fail this
-gate. Explicit scope exclusions do not suppress missing guidance for other ids.
+use/avoid and effort guidance, and when any preset-routed catalog id, in scope
+or not, has a null or absent maker. Removing an upstream model does not fail
+this gate. Explicit scope exclusions do not suppress missing guidance for other
+ids.
 
 Skill builds check the full configured family map, including consumer guidance
-overrides; runtime selectors do not narrow that coverage. The independent
-shipped-preset check still validates package defaults.
+overrides, and the consumer's merged catalog identities for the maker rule;
+runtime selectors do not narrow that coverage. The independent shipped-preset
+check still validates package defaults.
 
 Each runtime chooses families through `runtimes.<runtime>.models`. Selectors are
 alternatives; within a selector every non-empty field must match the vendor,

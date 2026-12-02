@@ -7,6 +7,9 @@
   guidance ? null,
   lib,
   modelIds ? null,
+  # Catalog identities by model id; the drift check refuses a preset-routed id
+  # whose identity is absent or has a null maker. Synthetic fixtures pass their own.
+  modelIdentities ? (import ../../cliproxyapi/lib/vendors/opencode-go.nix {inherit lib;}).catalog.models,
 }: let
   fact = import ../../cliproxyapi/lib/opencode-go-models.nix {inherit lib;};
   # This preset-scope rule limits which Go models need routing guidance here;
@@ -307,7 +310,9 @@
     catalog;
 
   # Coverage includes native guidance without copying it into Go families.
-  # Missing/ambiguous human guidance fails; disappearing models do not.
+  # Missing/ambiguous human guidance fails; disappearing models do not. The
+  # maker refusal covers every routed id, since guidance exclusions do not
+  # change which models a preset routes.
   drift = let
     flattened = (import ./select-families.nix {inherit lib;}).flatten (
       if guidance == null
@@ -319,6 +324,7 @@
   in
     map (id: "catalog model `${id}` matches no preset") (lib.filter (id: owners id == []) scopedCatalog)
     ++ map (id: "catalog model `${id}` matches several presets: ${lib.concatStringsSep ", " (map (family: "${family.vendor}.${family.name}") (owners id))}") (lib.filter (id: lib.length (owners id) > 1) scopedCatalog)
+    ++ map (id: "catalog model `${id}` is routed by a preset but has no maker") (lib.filter (id: owners id != [] && (modelIdentities.${id}.maker or null) == null) catalog)
     ++ map (id: "catalog model `${id}` lacks fit guidance") (lib.filter (id: lib.any (family: !(complete family)) (owners id)) scopedCatalog);
 in {
   inherit drift families overlaps poolHint scopeOption vendor;
