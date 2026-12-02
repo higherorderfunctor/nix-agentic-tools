@@ -188,6 +188,21 @@ in {
         (selection.flatten families)))))
   pools;
   inherit routes;
+  # With no CPA client, only a concrete local pin identifies a launch-ready model.
+  directOffers = let
+    providers = import ../../cliproxyapi/lib/providers.nix {inherit lib catalog servedModels;};
+    local = builtins.filter (route: route.target == runtime) routes;
+    pins = lib.unique (lib.concatMap (route: map (technique: technique.model) route.techniques) local);
+  in
+    map (pin: let
+      inherit (providers.canonical null pin.value) id;
+    in {
+      inherit id;
+      credential = null;
+      instance = null;
+      maker = catalog.models.${id}.maker;
+      model = pin.value;
+    }) (builtins.filter (pin: !pin.isPattern) pins);
   manualRoutes = lib.concatMap (target: map (family: reach family target) (selected target)) (lib.unique manualExternalDelegates);
   readers =
     lib.mapAttrsToList (name: declared: let

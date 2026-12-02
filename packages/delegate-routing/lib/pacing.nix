@@ -4,6 +4,7 @@
   lib,
   cpaRoutes,
   credentialUsage,
+  directOffers,
   gptReaderCommand,
   runtime,
   techniques,
@@ -17,12 +18,26 @@
       credential = offer.credential or null;
     })
     offers) (lib.filterAttrs (_: offers: offers != null) cpaRoutes));
-  routes = builtins.filter (route: route.runtime == runtime) allRoutes;
+  offers =
+    if (cpaRoutes.${runtime} or null) == null
+    then directOffers
+    else builtins.filter (route: route.runtime == runtime) allRoutes;
+  # A launch pins a served spelling, not the credential CPA will charge.
+  modelReach = id: grants: {
+    inherit id runtime;
+    inherit (lib.head grants) maker model;
+    offers = lib.unique (map (lib.getAttrs ["credential" "instance" "model"]) grants);
+    layers = lib.sort builtins.lessThan (lib.unique (lib.concatMap (grant:
+      if grant.instance == null || grant.credential == null
+      then []
+      else credentialUsage."${grant.instance}/${grant.credential}".layers or [])
+    grants));
+  };
   byCredential = offers:
     lib.groupBy (offer: "${offer.instance}/${offer.credential}")
     (builtins.filter (offer: offer.instance != null && offer.credential != null) offers);
   available = byCredential allRoutes;
-  local = byCredential routes;
+  local = byCredential offers;
   registration = name: settings: let
     inherit (settings) usage;
     technique = techniques.${usage.runtime}.${usage.technique} or null;
@@ -48,14 +63,14 @@
       then "gpt"
       else settings.readerPool;
     command =
-      if usage == null || limits == {}
+      if usage == null || (limits == {} && settings.layers == [])
       then null
       else if technique != null && technique.enable && technique.kind == "usage" && technique.command != null && lib.trim technique.command != ""
       then technique.command
       else throw "delegate-routing.credentialUsage.${name}.usage: select an enabled Reader technique with a command";
   };
 in {
-  inherit routes;
+  routes = lib.mapAttrsToList modelReach (lib.groupBy (offer: offer.id) offers);
   readers =
     if lib.subtractLists (builtins.attrNames available) (builtins.attrNames credentialUsage) != []
     then throw "delegate-routing.credentialUsage: registrations must name a selected CPA credential"

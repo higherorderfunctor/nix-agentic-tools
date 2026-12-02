@@ -1,5 +1,6 @@
 {
   "test/first": {
+    "layers": ["api"],
     "limits": {
       "specific": {
         "capacity": 40,
@@ -14,6 +15,7 @@
     "usage": { "runtime": "claude", "technique": "usage" }
   },
   "test/second": {
+    "layers": ["api"],
     "limits": {
       "weekly": {
         "capacity": 10,
@@ -23,5 +25,6 @@
     },
     "readerPool": "discovered",
     "usage": { "runtime": "claude", "technique": "usage" }
-  }
+  },
+  "test/wide": { "layers": ["subscription"], "readerPool": "wide" }
 }

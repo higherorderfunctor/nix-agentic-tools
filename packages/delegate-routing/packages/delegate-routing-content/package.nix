@@ -148,6 +148,7 @@
       }).config.credentialUsage;
     pacing = import ../../lib/pacing.nix {
       inherit lib credentialUsage techniques;
+      inherit (view) directOffers;
       gptReaderCommand = rawDefaults.techniques.codex.usage.command;
       inherit (args) runtime;
       cpaRoutes = args.cpaRoutes or {};
@@ -156,7 +157,7 @@
       if args.sessionPool != null && !(builtins.hasAttr args.sessionPool pools)
       then throw "delegate-routing.runtimes.${args.runtime}.sessionPool: unknown pool `${args.sessionPool}`"
       else
-        view
+        (removeAttrs view ["directOffers"])
         // {
           inherit pacing;
           inherit (args) runtime sessionPool reviewPolicy;

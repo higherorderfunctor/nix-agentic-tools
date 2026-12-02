@@ -87,12 +87,14 @@ class Routing(unittest.TestCase):
         stdout = Path(os.environ["GPT_READER_ENVELOPE"]).read_text()
         capture = ReaderSuccess(datetime.fromisoformat("2026-01-01T00:00Z"), stdout)
         results = config.pacing.collect(lambda *_: capture)
+        self.assertEqual([row.route.id for row in results], ["gpt-6.1-sol"])
+
         def window_shares(outcome):
             if outcome.envelope is None:
                 return {}
             return {key: window.remainingPercent for key, window in outcome.envelope.windows.items()}
 
-        evidence = {r.route.credential: (r.outcome.reason, window_shares(r.outcome)) for r in results}
+        evidence = {r.offer.credential: (r.outcome.reason, window_shares(r.outcome)) for r in results[0].captures}
         self.assertEqual(evidence, {"custom": ("pool-mismatch", {}), "explicit": (None, {"7d": 60}),
                                     "legacy": (None, {"7d": 60}), "unrelated": ("pool-mismatch", {})})
         self.assertEqual(config.pacing.readers["fixture/custom"].readerPool, "codex")
