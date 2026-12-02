@@ -1763,15 +1763,10 @@
         };
       added = scopeCase {inherit (prefixes) grok;} [beam gemini grok];
       removed = scopeCase {gemini = null;} [beam gemini];
-      replaced = scopeCase {beam = prefixes.grok;} [];
-      replacementExcludesNew =
-        scopeCase
-        {beam = prefixes.grok;}
-        [grok];
-      replacementRestoresOld =
-        scopeCase
-        {beam = prefixes.grok;}
-        [beam];
+      replaceBeam = scopeCase {beam = prefixes.grok;};
+      replaced = replaceBeam [];
+      replacementExcludesNew = replaceBeam [grok];
+      replacementRestoresOld = replaceBeam [beam];
       malformed = scopeCase {legacy = "";} [];
       scopeOf = evaluation:
         evaluation.config.ai.programs.delegate-routing.opencodeGo.presetScope.excludeModelPrefixes;
