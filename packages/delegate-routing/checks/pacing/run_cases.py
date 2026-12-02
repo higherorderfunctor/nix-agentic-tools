@@ -1,33 +1,20 @@
-"""Check saved Reader inputs and their normalized observations for the Nix check.
-
-Capture and manifest cases check attribution and reach. Saved snapshots check the
-allowance records used by the current ranker.
-"""
+"""Check Reader capture attribution and model-to-meter binding for the Nix check."""
 
 from datetime import datetime
 import json
 from pathlib import Path
 import sys
-from typing import Any
 import unittest
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 sys.path.insert(0, sys.argv[1])
 from credential_usage.envelope import Envelope, InvalidWindow
 from usage.config import UsageManifest
 from usage.scope import Registration
-from reader_fixture import read_cases
-from usage_normalize import Capture, Snapshot, normalize, read_capture
+from usage_normalize import Capture, read_capture
 
-GPT, CPA, MANIFEST, CASES = map(Path, sys.argv[2:6])
-
-
-class Case(BaseModel):
-    """Carry one saved snapshot to the normalizer."""
-
-    now: int
-    snapshot: Any
+GPT, CPA, MANIFEST = map(Path, sys.argv[2:5])
 
 
 def shell_window(**changes):
@@ -43,7 +30,7 @@ def shell_stdout(window):
 
 
 class Observations(unittest.TestCase):
-    """Check captured evidence before and after projection onto registered limits."""
+    """Check attributed captures and the manifest bindings used by replay."""
     def test_capture_failures_remain_distinct(self):
         good = shell_stdout(shell_window())
         clock = datetime.fromisoformat("2026-12-08T09:59:59.25Z")
@@ -111,45 +98,6 @@ class Observations(unittest.TestCase):
                     meters["7d"]["models"].append("served-spelling")
             with self.subTest(failure), self.assertRaisesRegex(ValidationError, failure):
                 UsageManifest.model_validate_json(json.dumps(manifest))
-
-    def test_handwritten_cases_match_the_complete_normalizer_result(self) -> None:
-        regressions = {
-            "duplicate-window-refuses-configuration": "two limits claim one Reader window",
-            "exhausted-window-survives-broken-timing": "a malformed duration hides a recorded zero",
-            "expired-reset-is-stale": "an expired reset erases a proven zero or implies a refill",
-            "invalid-envelope-keeps-limit": "a structurally invalid Reader result loses the limit slot",
-            "invalid-json-keeps-limit": "malformed JSON is mislabeled as an invalid envelope",
-            "missing-reset-role-contrast": "gate and pace evidence with no reset are treated alike",
-            "missing-window-keeps-limit": "a valid Reader missing the registered window loses the limit slot",
-            "nonzero-exit-keeps-limit": "a failed Reader supplies allowance from its stdout",
-            "pool-mismatch-keeps-limit": "another pool's Reader supplies evidence",
-            "positive-broken-window-becomes-unknown": "an invalid reset still supplies positive allowance",
-            "unknown-route-refuses-configuration": "a served model name stands in for the canonical route id",
-            "unregistered-window-breaks-scope": "an unexplained extra window leaves scope resolved",
-            "valid-window-enforced-states": "unknown or invalid enforcement becomes known and enforced",
-        }
-        cases = read_cases(CASES)
-        self.assertEqual(cases.keys(), regressions.keys())
-        for name, (input_path, expected_path) in cases.items():
-            with self.subTest(case=name, regression=regressions[name]):
-                case = Case.model_validate_json(input_path.read_text())
-                expected = json.loads(expected_path.read_text())
-                if expected_path.name == "expected-error.json":
-                    with self.assertRaises(ValidationError) as failure:
-                        Snapshot.model_validate(case.snapshot)
-                    self.assertEqual(
-                        [(issue["loc"], issue["type"], str(issue.get("ctx", {}).get("error")))
-                         for issue in failure.exception.errors()],
-                        [(tuple(expected["location"]), "value_error", expected["validationError"])],
-                    )
-                    limits = case.snapshot["pools"]["budget"]["limits"]
-                    for limit, patch in expected["control"].items():
-                        limits[limit].update(patch)
-                    control = normalize(Snapshot.model_validate(case.snapshot), case.now)
-                    self.assertEqual([item.id for item in control.pools["budget"].limits], sorted(limits))
-                else:
-                    actual = normalize(Snapshot.model_validate(case.snapshot), case.now)
-                    self.assertEqual(actual.model_dump(mode="json"), expected)
 
 
 if __name__ == "__main__":

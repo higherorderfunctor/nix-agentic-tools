@@ -32,6 +32,8 @@ from credential_usage.runner import (
     run_reader,
 )
 
+MAX_CONCURRENCY = 10
+
 # Tier is a floor, never evidence of semantic fit, trial status or independence.
 ROLE_TIERS = {
     "finder": {"strong", "frontier"},
@@ -941,7 +943,7 @@ def plan(manifest, context, roles, now, shell, run=run_reader, check=None):
     return result
 
 
-def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanCheckPolicy | None = None):
+def check_plan(artifact, current, directory, max_concurrency=MAX_CONCURRENCY, policy: PlanCheckPolicy | None = None):
     """Check saved launch choices against a fresh decision, never a plan allowlist."""
     policy = policy or PlanCheckPolicy()
     if not isinstance(artifact.get("task"), str) or not artifact["task"].strip():
@@ -1083,19 +1085,56 @@ def invalid_request(errors):
     return 2
 
 
+def replay_saved(path: str, manifest_path: str) -> int:
+    """Print a window envelope from saved inputs without entering live planning."""
+    from usage.config import UsageManifest
+    from usage.replay import Replay, UnregisteredCapture
+
+    label = "manifest"
+    try:
+        manifest = UsageManifest.model_validate_json(Path(manifest_path).read_bytes())
+        label = "replay"
+        replay = Replay.model_validate_json(Path(path).read_bytes())
+    except ValidationError as error:
+        return invalid_request([
+            {"path": ".".join((label, *map(str, issue["loc"]))), "message": issue["msg"]}
+            for issue in error.errors(include_input=False, include_context=False)
+        ])
+    except OSError:
+        return invalid_request([{"path": label, "message": "could not read saved input"}])
+    try:
+        result = replay.envelope(manifest)
+    except UnregisteredCapture as error:
+        return invalid_request([{"path": "replay", "message": str(error)}])
+    print(result.model_dump_json())
+    return 0
+
+
 def main():
     parser = RoutingParser(description=__doc__)
     parser.add_argument("--check-plan", help="validate saved JSON and prepared briefs against this invocation")
-    parser.add_argument("--max-concurrency", type=int, choices=range(1, 11), default=10, help="explicit host/user cap, at most ten")
+    parser.add_argument("--max-concurrency", type=int, choices=range(1, MAX_CONCURRENCY + 1),
+                        help=f"explicit host/user cap (default and maximum: {MAX_CONCURRENCY})")
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--reader-shell", required=True)
-    parser.add_argument("--launch-context", required=True)
-    parser.add_argument("--role", action="append", required=True)
+    parser.add_argument("--reader-shell")
+    parser.add_argument("--launch-context")
+    parser.add_argument("--replay", help="rank saved Reader captures at their recorded asOf time")
+    parser.add_argument("--role", action="append")
     parser.add_argument("--now", help="fixed UTC evaluation time for offline fixtures")
     try:
         args = parser.parse_args()
+        if args.replay is not None:
+            if any(value is not None for value in (args.check_plan, args.launch_context, args.max_concurrency, args.now, args.role)):
+                parser.error("--replay does not take live planning arguments")
+        else:
+            required = [f"--{name}" for name, value in (("reader-shell", args.reader_shell),
+                        ("launch-context", args.launch_context), ("role", args.role)) if value is None]
+            if required:
+                parser.error("the following arguments are required: " + ", ".join(required))
     except ValueError as error:
         return invalid_request([{"path": "argv", "message": str(error)}])
+    if args.replay is not None:
+        return replay_saved(args.replay, args.manifest)
     manifest, manifest_errors = load_json(args.manifest, "manifest", CONFIGURATION_FAULT)
     context, context_errors = load_json(args.launch_context, "launchContext")
     saved, saved_errors = load_json(args.check_plan, "argv.--check-plan") if args.check_plan else (None, [])
@@ -1110,7 +1149,7 @@ def main():
         found, _ = validate_request(manifest if loaded else None, context if loaded and not context_errors else None, args.role)
         return invalid_request(found + now_errors + saved_errors + manifest_errors + context_errors)
     try:
-        check = (saved, Path(args.check_plan).resolve().parent, args.max_concurrency) if args.check_plan else None
+        check = (saved, Path(args.check_plan).resolve().parent, args.max_concurrency or MAX_CONCURRENCY) if args.check_plan else None
         result = plan(manifest, context, args.role, now, args.reader_shell, check=check)
     except InvalidRequest as error:
         return invalid_request(error.errors)
