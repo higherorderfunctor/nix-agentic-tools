@@ -46,32 +46,26 @@ class Projection(unittest.TestCase):
             Account(auth_index=None, name=None, plan=None), lambda: datetime.fromisoformat("2032-02-28T14:28:00Z"),
         ).model_dump(mode="json")
 
-    def test_projection(self):
-        self.assertEqual(self.capture(), json.loads((FIXTURES / "expected-output.json").read_text()))
-
-    def test_duration_names_follow_measurements_not_source_labels(self):
+    def test_duration_collisions_preserve_both_source_roles(self):
         usage = self.body["usage"]
-        del usage["rolling"]["windowSeconds"]
-        usage["weekly"]["windowSeconds"] = 0.00001
-        usage["monthly"]["windowSeconds"] = 604800
-        self.assertEqual({k: v["status"] for k, v in self.capture()["windows"].items()},
-                         {"5h": "paused", "0.00001s": "rate-limited", "7d": "ok"})
-
-    def test_weekly_observation_wins_rolling_duration_collision(self):
-        self.body["usage"]["rolling"]["windowSeconds"] = 604800
-        expected = json.loads((FIXTURES / "expected-output.json").read_text())["windows"]["7d"]
-        self.assertEqual(self.capture()["windows"]["7d"], expected)
+        expected = json.loads((FIXTURES / "expected-output.json").read_text())["windows"]
+        for first, rolling, monthly in [("rolling", 18000, 18000), ("monthly", 18000, 18000),
+                                        ("rolling", 2419200, 2505600)]:
+            with self.subTest(first=first, rolling=rolling, monthly=monthly):
+                usage["rolling"]["windowSeconds"] = rolling
+                usage["monthly"]["windowSeconds"] = monthly
+                self.body["usage"] = {first: usage[first], **usage, "weekly": {
+                    "percent": 100, "resetsAt": "2032-03-04T00:00:00Z", "status": "rate-limited"}}
+                self.assertEqual(self.capture()["windows"], {"5h": {**expected["5h"], "windowSeconds": rolling},
+                                                            "monthly": {**expected["monthly"], "windowSeconds": monthly}})
 
     def test_wire_reset_forms(self):
         usage = self.body["usage"]
         usage["rolling"]["resetsAt"] = -0.25
-        usage["weekly"]["percent"] = 0
-        del usage["weekly"]["resetsAt"]
         usage["monthly"]["resetsAt"] = "2032-03-01T01:00:00.987+01:00"
         windows = self.capture()["windows"]
         self.assertEqual(windows["monthly"]["resetsAt"], "2032-03-01T00:00:00Z")
-        self.assertEqual(windows["120s"]["resetsAt"], "1969-12-31T23:59:59Z")
-        self.assertIsNone(windows["7d"]["resetsAt"])
+        self.assertEqual(windows["5h"]["resetsAt"], "1969-12-31T23:59:59Z")
 
     def test_unstarted_monthly_needs_duration(self):
         meter = self.body["usage"]["monthly"]
@@ -81,10 +75,6 @@ class Projection(unittest.TestCase):
         self.assertEqual([e["loc"] for e in failure.exception.errors()], [("usage", "monthly")])
         meter["windowSeconds"] = 2505600
         self.assertIsNone(self.capture()["windows"]["monthly"]["resetsAt"])
-
-    def test_supplied_monthly_duration_overrides_calendar_month(self):
-        self.body["usage"]["monthly"]["windowSeconds"] = 28 * 86400
-        self.assertEqual(self.capture()["windows"]["monthly"]["windowSeconds"], 28 * 86400)
 
     def test_calendar_month(self):
         for date, days in [("0001-01-01", 31), ("2030-03-01", 28), ("2030-05-01", 30), ("2030-01-01", 31), ("2030-03-31", 31)]:
@@ -97,21 +87,20 @@ class Projection(unittest.TestCase):
         for percent in (-1, 101):
             with self.subTest(percent=percent):
                 self.body["usage"]["rolling"]["percent"] = percent
-                expected["windows"]["120s"] = {"state": "invalid", "reason": "invalid-utilization",
+                expected["windows"]["5h"] = {"state": "invalid", "reason": "invalid-utilization",
                                                "reportedUsage": {"kind": "percent", "used": percent}}
                 self.assertEqual(self.capture(), expected)
 
     def test_malformed_vendor_meter(self):
+        meter = self.body["usage"]["rolling"]
         for field, value in [("percent", "1"), ("percent", float("inf")),
                              ("resetsAt", "2030-03-01T10:30:00+0000"), ("resetsAt", "2030-03-01"), ("resetsAt", None), ("status", 1), ("windowSeconds", 0)]:
             with self.subTest(field=field, value=value):
-                meter = self.body["usage"]["rolling"]
-                old, meter[field] = meter[field], value
+                self.body["usage"]["rolling"] = {**meter, field: value}
                 with self.assertRaises(ValidationError) as failure:
                     self.capture()
                 self.assertIn(("usage", "rolling", field) if value is not None else ("usage", "rolling"),
                               [error["loc"] for error in failure.exception.errors()])
-                meter[field] = old
 
 
 class BindingCLI(unittest.TestCase):
@@ -142,9 +131,10 @@ class BindingCLI(unittest.TestCase):
 
     def test_invalid_vendor_body_is_not_printed(self):
         self.key.write_text("fake-direct")
-        rolling = json.loads(self.body)["usage"]["rolling"]
-        for case, body in [("invalid JSON", b"fake-private-body"),
-                           ("rolling only", json.dumps({"usage": {"rolling": rolling}}).encode())]:
+        usage = json.loads(self.body)["usage"]
+        cases = {key + " only": json.dumps({"usage": {key: meter}}).encode() for key, meter in usage.items()}
+        cases["invalid JSON"] = b"fake-private-body"
+        for case, body in cases.items():
             with self.subTest(case=case), patch("urllib3.request", return_value=HTTPResponse(status=200, body=body)):
                 self.invoke(["codex"], {"OPENCODE_API_KEY_FILE": str(self.key)}, "invalid OpenCode Go usage response")
 

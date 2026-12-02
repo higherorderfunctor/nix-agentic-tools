@@ -7,14 +7,8 @@
     },
     "rolling": {
       "percent": 12.5,
-      "resetsAt": "2032-02-28T14:30:00Z",
-      "status": "paused",
-      "windowSeconds": 120
-    },
-    "weekly": {
-      "percent": 100,
-      "resetsAt": "2032-03-04T00:00:00Z",
-      "status": "rate-limited"
+      "resetsAt": "2032-02-28T19:30:00Z",
+      "status": "paused"
     }
   }
 }

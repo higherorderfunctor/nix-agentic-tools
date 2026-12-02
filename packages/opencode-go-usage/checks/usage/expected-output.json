@@ -14,23 +14,14 @@
     "resetInventory": { "state": "unsupported" }
   },
   "windows": {
-    "120s": {
+    "5h": {
       "enforced": null,
       "remainingPercent": 87.5,
-      "resetsAt": "2032-02-28T14:30:00Z",
+      "resetsAt": "2032-02-28T19:30:00Z",
       "state": "observed",
       "status": "paused",
       "usedPercent": 12.5,
-      "windowSeconds": 120
-    },
-    "7d": {
-      "enforced": null,
-      "remainingPercent": 0,
-      "resetsAt": "2032-03-04T00:00:00Z",
-      "state": "observed",
-      "status": "rate-limited",
-      "usedPercent": 100,
-      "windowSeconds": 604800
+      "windowSeconds": 18000
     },
     "monthly": {
       "enforced": null,
