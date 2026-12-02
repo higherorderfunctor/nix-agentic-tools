@@ -104,7 +104,7 @@ def credential_filter(instance: CpaInstance, selection: CredentialSelection) -> 
     """Use distinct rotation pins, otherwise require one index at the exact configured base."""
     if isinstance(selection, PinSelection):
         return CredentialFilter(auth_indices=selection.auth_indices)
-    indices = set()
+    indices: set[str] = set()
     reply = instance.key_collection(selection.provider)
     try:
         groups = key_groups.validate_json(reply.body) if reply is not None else ()

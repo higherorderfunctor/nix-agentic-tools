@@ -279,11 +279,12 @@ class Binding(unittest.TestCase):
             ({}, ("--provider", "fixture"), "usage: proxy credential discovery requires --provider and --base-url\n"),
             ({}, ("--base-url", "https://upstream.invalid"), "usage: proxy credential discovery requires --provider and --base-url\n"),
             ({"MANAGER_URL": ""}, ("--auth-index", "fixture"), "usage: proxy requires MANAGER_URL and MANAGER_KEY_FILE\n"),
-            ({"MANAGER_KEY_FILE": ""}, ("--auth-index", "fixture"), "usage: proxy requires MANAGER_URL and MANAGER_KEY_FILE\n"),
+            ({"MANAGER_KEY_FILE": None}, ("--auth-index", "fixture"), "usage: proxy requires MANAGER_URL and MANAGER_KEY_FILE\n"),
         ):
             with self.subTest(expected=expected):
                 with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
-                    status = cli.main(self.arguments(*selection), self.env | env)
+                    # None omits the variable rather than setting it empty.
+                    status = cli.main(self.arguments(*selection), {k: v for k, v in (self.env | env).items() if v is not None})
                 self.assertEqual((status, out.getvalue(), err.getvalue()), (1, "", expected))
                 self.assertEqual(self.requests, [])
 
@@ -322,12 +323,15 @@ class Binding(unittest.TestCase):
     def test_zero_cost_cli_reports_verified_zero_or_refuses_unverified_coverage(self):
         # A verified queried zero exits 0 with a capture; unverified coverage exits 1
         # with empty stdout and the coverage diagnostic. The accounting layer keeps the
-        # full coverage matrix; the CLI pins one representative case of each outcome.
+        # full coverage matrix; the CLI pins the verified case and each way coverage is unverified.
         analytics = self.replies["/v0/management/monitoring/analytics"]
         analytics.update(summary={"total_calls": 0, "total_cost": 0}, model_stats=[])
         for coverage, status, expected in (
             ({"raw_deleted_event_count": 0, "fidelity_limitations": []}, 0, None),
             (None, 1, "usage: proxy cost coverage incomplete\n"),
+            ({"raw_deleted_event_count": 0}, 1, "usage: proxy cost coverage incomplete\n"),
+            ({"raw_deleted_event_count": 0, "fidelity_limitations": ["core_metrics_require_raw_events"]}, 1,
+             "usage: proxy cost coverage incomplete\n"),
         ):
             with self.subTest(coverage=coverage):
                 analytics["coverage"] = coverage
