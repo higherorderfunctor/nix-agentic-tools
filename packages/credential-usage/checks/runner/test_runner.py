@@ -131,6 +131,7 @@ class TestEnvelope(unittest.TestCase):
         balance = {"kind": "credit", "amount": 36, "unit": "USD", "scope": "account", "expiresAt": None,
                    "funding": "purchased", "resetsAt": refill, "usable": None}
         for case, wire in (
+            ("cost above cap", measured | {"accountedSpend": spend | {"interval": interval}, "spendLimit": limit}),
             ("cost above cap, scoped to two credentials", measured | {"accountedSpend": scoped | {"interval": interval}, "spendLimit": limit}),
             ("measured zero without a cap", measured | {"accountedSpend": spend | {"cost": 0}}),
             ("known cap only", missing | {"spendLimit": limit}),

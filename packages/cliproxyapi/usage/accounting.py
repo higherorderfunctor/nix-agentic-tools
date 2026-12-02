@@ -1,4 +1,9 @@
-"""Read Manager+ spend for a Reader's selected credentials and interval; never publish model names."""
+"""Read Manager+ spend for a Reader's selected credentials and interval; never publish model names.
+
+`cli.read_budget` builds the query and publishes the returned `AccountedSpend`
+inside one Envelope. The `proxy-accounted-usage` Reader and the delegate-routing
+`usageScripts` reach it through `cli.main`, which owns the process boundary.
+"""
 
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
@@ -6,7 +11,7 @@ from typing import Annotated, Literal
 from pydantic import Field, ValidationError
 
 from cliproxyapi.usage.transport import CpaInstance
-from credential_usage.envelope import AccountedSpend, Name, SpendInterval
+from credential_usage.envelope import AccountedSpend, AuthIndices, Name, SpendInterval
 from credential_usage.transport import FrozenModel, RequestFailure
 
 
@@ -28,7 +33,7 @@ class ManagerStatus(FrozenModel):
 class CredentialFilter(FrozenModel):
     """Attribute both successful and failed calls to a nonempty selection."""
 
-    auth_indices: Annotated[tuple[Name, ...], Field(min_length=1)]
+    auth_indices: AuthIndices
     include_failed: Literal[True] = True
 
 

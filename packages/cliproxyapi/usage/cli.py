@@ -1,4 +1,9 @@
-"""Turn a CPA Manager+ binding and monthly budget into one proxy-accounted-usage capture."""
+"""Turn a CPA Manager+ binding and monthly budget into one proxy-accounted-usage capture.
+
+The `usage-reader.nix` reader (reached from delegate-routing's `usageScripts`)
+runs this module's `main`; the packaged `proxy-accounted-usage` check and the
+`delegate-routing-usage-runtime` check both exercise it end to end.
+"""
 
 from argparse import ArgumentParser
 from collections.abc import Mapping, Sequence
@@ -42,7 +47,7 @@ class Parser(ArgumentParser):
 
 
 def options(argv: Sequence[str]) -> Options:
-    """Parse the legacy flags into the Reader's typed budget and selection."""
+    """Parse the command-line flags into the Reader's typed budget and selection."""
     parser = Parser(allow_abbrev=False)
     for name in ("account-name", "limit", "pool", "reset-day"):
         parser.add_argument(f"--{name}", required=True)
@@ -77,7 +82,8 @@ def credential_filter(instance: CpaInstance, args: Options) -> CredentialFilter:
     """Use distinct rotation pins, otherwise require one index at the exact configured base."""
     indices = set(args.auth_index)
     if not indices:
-        assert args.provider is not None  # options() requires discovery when no pin is given.
+        if args.provider is None or args.base_url is None:
+            raise RequestFailure("credential discovery requires --provider and --base-url")
         reply = instance.key_collection(args.provider)
         try:
             groups = key_groups.validate_json(reply.body) if reply is not None else ()
@@ -89,21 +95,24 @@ def credential_filter(instance: CpaInstance, args: Options) -> CredentialFilter:
     return CredentialFilter(auth_indices=tuple(sorted(indices)))
 
 
+def next_reset(start: datetime, reset_day: int) -> datetime:
+    """Return the reset after `start`, rolled onto the following calendar month's reset day."""
+    return (start.replace(day=1) + timedelta(days=32)).replace(day=reset_day)
+
+
 def read_budget(instance: CpaInstance, args: Options) -> Envelope:
     """Price this calendar month's selected traffic and publish both full USD and capacity remaining."""
     zone = ZoneInfo(args.time_zone)
     now = datetime.now(zone) if args.now_ms is None else datetime.fromtimestamp(args.now_ms / 1000, zone)
     boundary = datetime(now.year, now.month, args.reset_day, tzinfo=zone)
-    def next_reset(start: datetime) -> datetime:
-        return (start.replace(day=1) + timedelta(days=32)).replace(day=args.reset_day)
 
     # A rollback can put the local date in the previous month after its next reset has passed.
     if now.timestamp() < boundary.timestamp():
         start = (boundary.replace(day=1) - timedelta(days=1)).replace(day=args.reset_day)
     else:
-        following = next_reset(boundary)
+        following = next_reset(boundary, args.reset_day)
         start = following if following.timestamp() <= now.timestamp() else boundary
-    reset = next_reset(start)
+    reset = next_reset(start, args.reset_day)
     collector = RunningCollector(instance)
     filters = credential_filter(instance, args)
     query = AccountingQuery(from_ms=round(start.timestamp() * 1000), to_ms=round(now.timestamp() * 1000),

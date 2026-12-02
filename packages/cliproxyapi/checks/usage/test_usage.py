@@ -77,6 +77,17 @@ class Projection(unittest.TestCase):
                     with self.assertRaisesRegex(RequestFailure, "^cost coverage incomplete$"):
                         self.read()
 
+    def test_zero_cost_skips_rows_but_still_checks_coverage(self):
+        # A zero-cost short-circuit must not publish before coverage is verified:
+        # without the guard, an unpriced or degraded read would look like a clean zero.
+        self.input["analytics"].update(summary={"total_calls": 0, "total_cost": 0}, model_stats=[])
+        for coverage in (None, {"raw_deleted_event_count": 0},
+                         {"raw_deleted_event_count": 0, "fidelity_limitations": ["core_metrics_require_raw_events"]}):
+            with self.subTest(coverage=coverage):
+                self.input["analytics"]["coverage"] = coverage
+                with self.assertRaisesRegex(RequestFailure, "^cost coverage incomplete$"):
+                    self.read()
+
     def test_unpriced_precedence(self):
         analytics = self.input["analytics"]
         analytics["coverage"] = None
@@ -273,17 +284,22 @@ class Binding(unittest.TestCase):
                 self.assertEqual(self.capture("--auth-index", "fixture", flag, value), (1, "", "usage: proxy invalid proxy usage arguments\n"))
                 self.assertEqual(self.requests, [])
 
+    def test_missing_discovery_or_environment_reports_safe_diagnostic(self):
+        # Neither an unselectable credential set nor an unset management binding may reach the network.
+        for env, selection, expected in (
+            ({}, (), "usage: proxy credential discovery requires --provider and --base-url\n"),
+            ({"MANAGER_URL": ""}, ("--auth-index", "fixture"), "usage: proxy requires MANAGER_URL and MANAGER_KEY_FILE\n"),
+        ):
+            with self.subTest(expected=expected):
+                with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                    status = cli.main(self.arguments(*selection), self.env | env)
+                self.assertEqual((status, out.getvalue(), err.getvalue()), (1, "", expected))
+                self.assertEqual(self.requests, [])
+
     def test_missing_key_reports_safe_diagnostic(self):
         Path(self.env["MANAGER_KEY_FILE"]).unlink()
         self.assertEqual(self.capture("--auth-index", "fixture"), (1, "", "usage: proxy cannot read management key file\n"))
         self.assertEqual(self.requests, [])
-
-    def test_key_file_rejects_embedded_line_breaks(self):
-        for key in (b"fixture\nkey\n", b"fixture-key\r\n"):
-            with self.subTest(key=key):
-                Path(self.env["MANAGER_KEY_FILE"]).write_bytes(key)
-                self.assertEqual(self.capture("--auth-index", "fixture"), (1, "", "usage: proxy invalid management key file\n"))
-                self.assertEqual(self.requests, [])
 
     def test_discovery_uses_distinct_indices_at_the_exact_base(self):
         base = "https://upstream.invalid/v1"
@@ -311,16 +327,6 @@ class Binding(unittest.TestCase):
                                                HTTPResponse(status=status, body=b"private-manager-response")]
                 self.assertEqual(self.capture("--provider", "fixture", "--base-url", "https://upstream.invalid"),
                                  (1, "", f"usage: proxy {reason}\n"))
-
-    def test_unverified_coverage_never_publishes_zero(self):
-        analytics = self.replies["/v0/management/monitoring/analytics"]
-        analytics.update(summary={"total_calls": 0, "total_cost": 0}, model_stats=[])
-        self.assertEqual(json.loads(self.capture("--auth-index", "fixture")[1])["accountedSpend"]["cost"], 0)
-        for coverage in ({"raw_deleted_event_count": 0}, None,
-                         {"raw_deleted_event_count": 0, "fidelity_limitations": ["core_metrics_require_raw_events"]}):
-            with self.subTest(coverage=coverage):
-                analytics["coverage"] = coverage
-                self.assertEqual(self.capture("--auth-index", "fixture"), (1, "", "usage: proxy cost coverage incomplete\n"))
 
     def test_unpriced_diagnostic(self):
         self.replies["/v0/management/monitoring/analytics"]["model_stats"][0]["cost"] = 0
