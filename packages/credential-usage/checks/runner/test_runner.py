@@ -117,7 +117,7 @@ class TestEnvelope(unittest.TestCase):
             with self.subTest(meter=meter, reason=reason), self.assertRaisesRegex(ValidationError, message):
                 InvalidWindow.model_validate(window | {"reason": reason, "reportedUsage": meter})
 
-    def test_spend_retains_full_cost_and_actual_interval(self) -> None:
+    def test_independent_money_facts_survive_json_boundary(self) -> None:
         """Round-trip independent money facts through the same JSON boundary as a Reader capture."""
         observed = {"state": "observed"}
         measured = empty_envelope(accountedSpend=observed)
@@ -136,6 +136,7 @@ class TestEnvelope(unittest.TestCase):
             ("zero cap only", missing | {"spendLimit": limit | {"amount": 0}}),
             ("off without a balance", missing | {"creditsUsable": False}),
             ("scoped balance and refill", empty_envelope(credits=observed) | {"balances": [balance]}),
+            ("disabled with balance", empty_envelope(credits=observed) | {"balances": [balance], "creditsUsable": False}),
         ):
             with self.subTest(case=case):
                 self.assertEqual(json.loads(Envelope.model_validate_json(json.dumps(wire)).model_dump_json()), wire)
@@ -150,6 +151,7 @@ class TestEnvelope(unittest.TestCase):
             (missing | {"spendLimit": limit | {"amount": float("inf")}}, "finite number"),
             (measured | {"spendLimit": limit}, "requires a measurement"),
             (missing | {"accountedSpend": spend}, "only this state permits one"),
+            (missing | {"balances": [balance], "creditsUsable": True}, "credit lots require observed credits"),
         ):
             with self.subTest(wire=wire), self.assertRaisesRegex(ValidationError, message):
                 Envelope.model_validate_json(json.dumps(wire))
@@ -164,8 +166,8 @@ class TestEnvelope(unittest.TestCase):
             state = {"state": "unknown", "reason": reason}
             with self.subTest(reason=reason):
                 self.assertEqual(Unknown.model_validate(state).model_dump(), state)
-                with self.assertRaisesRegex(ValidationError, "bonus requires an observed inventory"):
-                    Envelope.model_validate(empty_envelope(resetInventory=state) | inventory)
+        with self.assertRaisesRegex(ValidationError, "bonus requires an observed inventory"):
+            Envelope.model_validate(empty_envelope(resetInventory=state) | inventory)
 
 
 if __name__ == "__main__":

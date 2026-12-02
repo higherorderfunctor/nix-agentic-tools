@@ -47,14 +47,17 @@ An `invalid-utilization` window may retain the vendor's `reportedUsage`: a
 handle use `kind: anonymous-reset`; unknown reset inventory distinguishes
 applicability, eligibility and unavailable details.
 
-`accountedSpend` is null without measured cost. Its optional `interval` gives
-the actual `startsAt` and `endsAt` (equal for an empty range). Report
-`spendLimit` independently, even at zero: `amount`, `currency` and any known
-`resetsAt`. The currency must match any measured spend.
+The spend slot is observed exactly when measured cost is present, including
+zero. A cap or switch does not change its state. `accountedSpend` is null
+without measured cost. Its optional `interval` gives the actual `startsAt` and
+`endsAt` (equal for an empty range). Report `spendLimit` independently, even at
+zero: `amount`, `currency` and any known `resetsAt`. The currency must match any
+measured spend.
 
-Credit lots keep native amount, unit, scope and refill (`resetsAt`), not just
-expiry. Claude extra usage (#3991) can report `creditsUsable: false` even when
-the prepaid read fails. Omit the switch if unknown.
+Credit lots keep native amount, unit, scope and expiry. Their `resetsAt` refill
+is optional and omitted when unknown. Claude extra usage (#3991) can report
+`creditsUsable: false` even when the prepaid read fails. Omit the switch if
+unknown.
 
 Strict Pyright checks Reader code. The models reject unknown fields, non-finite
 numbers and timestamps without an offset at construction. Consumers decide
