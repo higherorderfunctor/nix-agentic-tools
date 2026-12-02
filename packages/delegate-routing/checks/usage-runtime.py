@@ -240,7 +240,7 @@ class UsageTests(unittest.TestCase):
         self.assertRegex(value, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
 
-    def direct_codex(self, usage=None):
+    def use_packaged_codex_with_direct_login(self, usage=None):
         """Use the packaged helper for subsequent reads, with a fake direct-login server."""
         self.helpers["codex"] = os.environ["TEST_CODEX_USAGE"]
         executable = self.home / "bin/codex"
@@ -654,7 +654,7 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
             self.assertNotIn("upstream-private-key", result.stdout + result.stderr)
 
     def test_configured_missing_login_does_not_fall_back_to_direct_codex(self):
-        self.direct_codex()
+        self.use_packaged_codex_with_direct_login()
         self.files = []
         result = self.run_helper("codex")
         self.assertNotEqual(result.returncode, 0)
@@ -782,7 +782,7 @@ print({json.dumps(json.dumps(CLAUDE))})
         self.assertEqual(value, proxy)
 
     def test_codex_balances_and_expiring_resets_on_both_paths(self):
-        self.direct_codex()
+        self.use_packaged_codex_with_direct_login()
         for cpa, long_used, short_used, plan in [(True, 37, 7, "test-plan"), (False, 11, 8, None)]:
             with self.subTest(cpa=cpa):
                 result = self.run_helper("codex", cpa=cpa)
@@ -816,7 +816,7 @@ print({json.dumps(json.dumps(CLAUDE))})
                         usage["rateLimits"]["secondary"] = None
                         usage["rateLimits"]["credits"]["hasCredits"] = False
                         usage["rateLimitResetCredits"] = None
-                        self.direct_codex(usage)
+                        self.use_packaged_codex_with_direct_login(usage)
                     value = json.loads(self.run_helper("codex", cpa=cpa).stdout)
                     self.assertEqual(set(value["windows"]), {name})
                     self.assertEqual(value["balances"], [])
@@ -827,7 +827,7 @@ print({json.dumps(json.dumps(CLAUDE))})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid vendor usage response", result.stderr)
         usage["rateLimits"]["primary"] = None
-        self.direct_codex(usage)
+        self.use_packaged_codex_with_direct_login(usage)
         result = self.run_helper("codex", cpa=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid codex usage response", result.stderr)
