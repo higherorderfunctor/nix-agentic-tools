@@ -7,6 +7,7 @@ use std::{
 };
 
 use super::CaError;
+use crate::fs::{FsError, PrivateDirectory, WalkPolicy};
 
 /// The validated path component that identifies a CA instance.
 #[derive(Clone)]
@@ -67,6 +68,31 @@ impl RuntimeBase {
         } else {
             Err(CaError::RelativeRuntimeDirectory { path })
         }
+    }
+
+    /// Create the private home components without making or changing the trusted parent.
+    pub fn provision_home(&self, parent: &Path) -> Result<(), CaError> {
+        let Base::Home(home) = &self.0 else {
+            return Err(CaError::InvalidHomeParent {
+                parent: parent.into(),
+            });
+        };
+        let relative = home
+            .strip_prefix(parent)
+            .ok()
+            .filter(|_| parent.is_absolute())
+            .ok_or_else(|| CaError::InvalidHomeParent {
+                parent: parent.into(),
+            })?;
+        let names: Vec<_> = relative
+            .iter()
+            .map(|name| {
+                name.to_str()
+                    .ok_or_else(|| FsError::InvalidName(name.into()))
+            })
+            .collect::<Result<_, _>>()?;
+        PrivateDirectory::open(parent, &names, WalkPolicy::PRIVATE)?;
+        Ok(())
     }
 
     pub(super) fn is_home(&self) -> bool {

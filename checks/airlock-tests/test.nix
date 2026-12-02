@@ -3,6 +3,7 @@
 # guest: unlike the build sandbox, the guest has a root-owned filesystem root.
 {
   airlock,
+  interceptingTest,
   pkgs,
 }: let
   testBinaries = airlock.overrideAttrs {
@@ -30,11 +31,13 @@ in
     name = "airlock-tests";
     nodes.machine = {
       users.users.tester.isNormalUser = true;
-      virtualisation.additionalPaths = [testBinaries];
+      virtualisation.additionalPaths = [interceptingTest testBinaries];
     };
     testScript = ''
       machine.start()
       machine.wait_for_unit("multi-user.target")
+      with subtest("intercepting instance launchers"):
+          machine.succeed("su - tester -c ${interceptingTest}")
       tests = machine.succeed("ls ${testBinaries}/tests").splitlines()
       assert tests, "Cargo produced no Airlock test executables"
       for test in tests:

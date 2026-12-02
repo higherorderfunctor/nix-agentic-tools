@@ -11,6 +11,7 @@
     repo = (import flake-compat {src = ../..;}).defaultNix;
   in {
     checks.x86_64-linux.airlock-tests = import ./test.nix {
+      inherit (repo.checks.x86_64-linux.airlock-instance-runtime) interceptingTest;
       inherit (repo.packages.x86_64-linux) airlock;
       pkgs = repo.inputs.nixpkgs.legacyPackages.x86_64-linux;
     };

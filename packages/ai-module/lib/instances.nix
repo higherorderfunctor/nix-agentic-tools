@@ -46,6 +46,9 @@ in {
   # into `{ content; secrets; environment?; schema? }`; `variable` carries the rendered
   # file's path; `arguments` are the shell words after the executable, per instance,
   # and `directories` the state subdirectories created with `stateDir`.
+  # `prepareState` is called at evaluation with `{ instance, stateRoot }`. Return null
+  # to keep the default directory setup, or shell code the run script runs before `cd`
+  # in its place.
   # `preStart` is shell the run script runs in `stateDir`, with `variable`
   # exported, before it execs the executable.
   # `packagePath` is the default package's path under `ai.internal.packages`
@@ -61,6 +64,7 @@ in {
     packagePath,
     packageText,
     preStart ? _: "",
+    prepareState ? _: null,
     render,
     settingsType,
     tool,
@@ -139,18 +143,32 @@ in {
 
     config.ai.${owner}.services = lib.mapAttrs' (name: instance: let
       rendered = render instance.settings;
+      # An owner with stricter filesystem policy prepares state before cd,
+      # instead of letting mkdir/chmod touch an unverified path.
+      prepare = prepareState {
+        inherit instance;
+        stateRoot = stateRoots.${backend}.value top;
+      };
       state = map lib.escapeShellArg ([instance.stateDir] ++ directories instance);
+      prepareDefault = ''
+        ${pkgs.coreutils}/bin/mkdir -p ${toString state}
+        ${pkgs.coreutils}/bin/chmod 0700 ${toString state}
+      '';
       # The tool resolves relative paths (CLIProxyAPI's `.env` and `logs/`)
       # against its working directory, so it runs in its own state.
       run = strictShellApplication pkgs {
         name = "${owner}-${name}";
-        text = ''
-          ${pkgs.coreutils}/bin/mkdir -p ${toString state}
-          ${pkgs.coreutils}/bin/chmod 0700 ${toString state}
-          cd ${lib.escapeShellArg instance.stateDir}
-          ${preStart instance}
-          exec ${lib.getExe instance.package} ${arguments instance}
-        '';
+        text =
+          (
+            if prepare == null
+            then prepareDefault
+            else prepare
+          )
+          + ''
+            cd ${lib.escapeShellArg instance.stateDir}
+            ${preStart instance}
+            exec ${lib.getExe instance.package} ${arguments instance}
+          '';
       };
     in
       lib.nameValuePair "${owner}-${name}" {

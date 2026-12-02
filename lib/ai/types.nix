@@ -166,4 +166,8 @@ in {
     else extendSubmodule baseType (mkEnableModule {inherit autoEnable description enableDefault enableOnMkDefault;});
 
   textSource = mkTextSource;
+
+  # A file the launcher can keep in its closure: a Nix path, or a store path whose
+  # string carries context. A bare path string adds no dependency.
+  trackedPath = lib.types.addCheck lib.types.path (p: builtins.isPath p || (lib.types.pathInStore.check p && builtins.hasContext (toString p)));
 }

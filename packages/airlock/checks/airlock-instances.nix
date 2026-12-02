@@ -21,16 +21,67 @@
       }
     )
     .config;
-  runtime = backend:
+  # A distinct store object: the daemon's own closure already contains cacert.
+  extraRoot = pkgs.runCommand "airlock-test-upstream.pem" {} ''
+    set -euETo pipefail
+    shopt -s inherit_errexit 2>/dev/null || :
+    ${lib.getExe pkgs.openssl} x509 -in ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt -out "$out"
+  '';
+  parent = intercepting:
     (
-      evaluate backend {
-        ai.airlock.instances.main = {
-          port = 18439;
-          stateDir = "/tmp/airlock-main-runtime-check-${backend}";
-        };
-      }
+      if intercepting
+      then "/home/tester"
+      else "/build"
     )
-    .config;
+    + "/airlock-service-parent";
+  runtimeOptions = intercepting: {
+    ai.airlock.instances.main = {
+      port = 18439;
+      stateDir = "${parent intercepting}/state";
+      settings.interception = lib.optionalAttrs intercepting {
+        destinations = ["example.test:443"];
+        upstream_roots = "${extraRoot}";
+      };
+    };
+  };
+  runtime = backend: intercepting: (evaluate backend (runtimeOptions intercepting)).config;
+  # Inspect the exact text handed to the script writer without building it at eval.
+  script = backend: options: let
+    eval =
+      if backend == "hm"
+      then harness.evalHmWithSpecialArgs
+      else harness.evalDevenvWithSpecialArgs;
+    capture = args:
+      if args.name != "airlock-main"
+      then pkgs.writeShellApplication args
+      else {
+        type = "derivation";
+        outPath = args.text;
+        meta.mainProgram = args.name;
+      };
+    result = eval {pkgs = pkgs // {writeShellApplication = capture;};} options;
+  in
+    builtins.head result.config.ai.services.airlock-main.command;
+  # Compare all CA init and serve commands, including their order and arguments.
+  commands = text:
+    map (line: lib.last (lib.splitString "/bin/airlock " line))
+    (lib.filter (line: lib.hasInfix " ca init" line || lib.hasInfix " serve" line || lib.hasPrefix "export AIRLOCK_HOME=" line) (lib.splitString "\n" text));
+  serve = ''serve --config "$AIRLOCK_CONFIG"'';
+  interceptingCommands = home: parentDir: [
+    "export AIRLOCK_HOME=${home}"
+    "ca init --instance main --create-home-under ${parentDir}"
+    serve
+  ];
+  trailingRoot = backend: let
+    root = "/home/tester/state/";
+    home = "/home/tester/state/airlock/main";
+    rootOption =
+      if backend == "hm"
+      then ["xdg" "stateHome"]
+      else ["devenv" "state"];
+    options = lib.recursiveUpdate (runtimeOptions true) (lib.setAttrByPath rootOption root // {ai.airlock.instances.main.stateDir = home;});
+  in
+    commands (script backend options) == interceptingCommands home root;
   # Claude's own environment, which a selection must leave in place.
   nativeEnv = {
     ANTHROPIC_BASE_URL = "https://native.example.invalid";
@@ -91,10 +142,10 @@
     == ''{"listen":{"host":"127.0.0.1","port":8400}}''
     && config.ai.claims.port."8400" == ["airlock:airlock-main.ports.main"];
   # Read the launchers the native managers actually run, not the inner service command.
-  launcher = backend:
+  launcher = backend: intercepting:
     if backend == "hm"
-    then (runtime backend).systemd.user.services.airlock-main.Service.ExecStart
-    else (runtime backend).processes.airlock-main.exec;
+    then (runtime backend intercepting).systemd.user.services.airlock-main.Service.ExecStart
+    else (runtime backend intercepting).processes.airlock-main.exec;
   registered = backend: let
     config = enabled backend;
   in
@@ -224,26 +275,24 @@
     {
       "configured port produces the expected claim" = portDerived backend;
       "default instance produces the native service and claims, not activation" = serviceContract backend;
+      "explicit state below a trailing-slash root initializes beneath that root" = trailingRoot backend;
       "inference and network instances with the same name remain independent" = inferenceIndependent backend;
       "instance is registered with both proxy origins and an Airlock claim" = registered backend;
-      "interception renders the named CA and selected destinations" = let
-        evaluated = evaluate backend {
-          ai.airlock.instances.selected = {
-            settings.interception.destinations = ["example.test:443"];
-            stateDir = "/run/test-selected";
-          };
-        };
+      "interception initializes the configured home exactly once before serve" = commands (script backend (runtimeOptions true)) == interceptingCommands "${parent true}/state" (parent true);
+      "interception renders the named CA, destinations and upstream roots" = let
+        inherit ((runtime backend true).ai.services.airlock-main.files.config) content;
       in
-        builtins.fromJSON evaluated.config.ai.services.airlock-selected.files.config.content
+        builtins.fromJSON (builtins.unsafeDiscardStringContext content)
         == {
           interception = {
-            base = "/run/test-selected";
+            base = "${parent true}/state";
             destinations = ["example.test:443"];
-            instance = "selected";
+            instance = "main";
+            upstream_roots = toString extraRoot;
           };
           listen = {
             host = "127.0.0.1";
-            port = 8318;
+            port = 18439;
           };
         };
       "listen cannot disagree with the claimed port" = rejectsChange (listen: (evaluate backend {ai.airlock.instances.main.settings = {inherit listen;};}).config.ai.services.airlock-main.files.config.content) {
@@ -263,7 +312,24 @@
         !(builtins.any (name: lib.hasPrefix "airlock" name)
           (builtins.attrNames (config.ai.services or {})))
         && noAirlockActivation config;
+      "plain launcher serves once without initializing a CA" = commands (script backend (runtimeOptions false)) == [serve];
       "unselected Claude stays free of proxy settings" = unselectedUntouched backend;
+      "upstream roots accept a Nix path but not an untracked store string" = let
+        read = roots: (evaluate backend {ai.airlock.instances.main.settings.interception.upstream_roots = roots;}).config.ai.airlock.instances.main.settings.interception.upstream_roots;
+      in
+        rejectsChange read {
+          valid = ./airlock-instance-runtime.py;
+          invalid = builtins.unsafeDiscardStringContext (toString extraRoot);
+          expected = ./airlock-instance-runtime.py;
+        };
+      "upstream roots reject a host path that only borrows store context" = let
+        read = roots: (evaluate backend {ai.airlock.instances.main.settings.interception.upstream_roots = roots;}).config.ai.airlock.instances.main.settings.interception.upstream_roots;
+      in
+        rejectsChange read {
+          valid = ./airlock-instance-runtime.py;
+          invalid = builtins.appendContext "/etc/ssl/certs/ca-certificates.crt" (builtins.getContext (toString extraRoot));
+          expected = ./airlock-instance-runtime.py;
+        };
     }
     // lib.mapAttrs (_: selectedCorrectly backend) selectionCases
     // lib.mapAttrs (_: row: let
@@ -279,15 +345,38 @@ in {
       );
     }
     // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      airlock-instance-runtime = pkgs.runCommandLocal "airlock-instance-runtime" {} ''
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
+      airlock-instance-runtime = let
+        backends = ["devenv" "hm"];
+        run = intercepting: backend: let
+          mode =
+            if intercepting
+            then "intercepting"
+            else "plain";
+          config = (runtime backend intercepting).ai.services.airlock-main.files.config.content;
+        in
+          "${pkgs.python3}/bin/python3 ${./airlock-instance-runtime.py} "
+          + lib.escapeShellArgs [mode backend (parent intercepting) "127.0.0.1:18439" config (launcher backend intercepting)];
+      in
+        pkgs.runCommandLocal "airlock-instance-runtime" {
+          passthru.interceptingTest = pkgs.writeShellScript "airlock-intercepting-test" ''
+            set -euETo pipefail
+            shopt -s inherit_errexit 2>/dev/null || :
+            ${lib.concatMapStringsSep "\n" (run true) backends}
+          '';
+        } ''
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
 
-        ${pkgs.python3}/bin/python3 ${./airlock-instance-runtime.py} \
-          127.0.0.1:18439 \
-          ${launcher "hm"} \
-          ${launcher "devenv"}
-        echo "ok — both generated Airlock launchers serve health at the configured nondefault port" >"$out"
-      '';
+          ${lib.concatMapStringsSep "\n" (backend: let
+              native = launcher backend true;
+              closure = pkgs.closureInfo {rootPaths = [(pkgs.writeText "airlock-launch-command" native)];};
+            in ''
+              ${pkgs.gnugrep}/bin/grep -Fx ${builtins.unsafeDiscardStringContext (toString extraRoot)} ${closure}/store-paths
+            '')
+            backends}
+          # CA init rejects the sandbox's overflow-owned /; the VM runs the intercepting cases.
+          ${lib.concatMapStringsSep "\n" (run false) backends}
+          echo "ok — both plain backends serve health without a CA" >"$out"
+        '';
     };
 }

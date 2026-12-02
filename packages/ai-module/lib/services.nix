@@ -1,5 +1,6 @@
 # Daemon schema, launch-time environment and backend lowering share one source.
 {lib}: let
+  inherit (import ../../../lib/ai/types.nix {inherit lib;}) trackedPath;
   redact = import ../../../lib/redact {inherit lib;};
   inherit (import ../../../lib/extracted/render.nix {inherit lib;}) placeholder placeholderName;
   strictShellApplication = import ../../../lib/strict-shell-application.nix;
@@ -21,9 +22,7 @@
     options = {
       content = lib.mkOption {type = lib.types.str;};
       schema = lib.mkOption {
-        # A bare path string carries no build input, so the isolated check
-        # could not read it; only Nix paths and tracked store paths qualify.
-        type = lib.types.nullOr (lib.types.addCheck lib.types.path (schema: builtins.isPath schema || builtins.hasContext (toString schema)));
+        type = lib.types.nullOr trackedPath;
         default = null;
         description = "Nix path or tracked store path (such as a derivation output) of the JSON Schema checked before runtime secrets are filled.";
       };
@@ -70,7 +69,7 @@
   # build instead of a start: a placeholder with no secret would reach the
   # daemon as literal text, and a secret with no placeholder is never read.
   checkFile = option: file: let
-    used = lib.unique (placeholders (builtins.fromJSON file.content));
+    used = lib.unique (placeholders (builtins.fromJSON (builtins.unsafeDiscardStringContext file.content)));
     missing = lib.subtractLists (builtins.attrNames file.secrets) used;
     unused = lib.subtractLists used (builtins.attrNames file.secrets);
   in

@@ -638,6 +638,41 @@ fn airlock_home_creates_and_reports_its_canonical_runtime_directory() {
     assert!(certificate.is_file());
 }
 
+#[test]
+fn managed_home_provisions_only_private_children_of_the_existing_parent() {
+    let Some(root) = trusted_root() else { return };
+    let child = root.path().join("airlock");
+    let home = child.join("main");
+    let init = || {
+        command()
+            .args(["ca", "init", "--instance", "main", "--create-home-under"])
+            .arg(root.path())
+            .env("AIRLOCK_HOME", &home)
+            .output()
+            .unwrap()
+    };
+    let destination = root.path().join("elsewhere");
+    assert_private_symlink_refused(&destination, &child, init);
+    fs::remove_file(&child).unwrap();
+    assert_reports_certificate(&init(), &home.join("runtime/main/ca.pem"));
+}
+
+/// A private target would pass the mode check if the command followed the link.
+fn assert_private_symlink_refused(destination: &Path, link: &Path, run: impl FnOnce() -> Output) {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(destination)
+        .unwrap();
+    symlink(destination, link).unwrap();
+    let output = run();
+    assert!(!output.status.success(), "{output:?}");
+    assert_eq!(
+        output.stderr,
+        format!("airlock: directory {} is a symbolic link\n", link.display()).as_bytes()
+    );
+    assert_eq!(entries(destination), 0);
+}
+
 /// Both routes must reject a link below the base without writing into its destination.
 fn assert_owned_link_refused(variable: &str, relative: &str) {
     let Some(root) = trusted_root() else { return };
@@ -653,18 +688,7 @@ fn assert_owned_link_refused(variable: &str, relative: &str) {
     let link = root.path().join(relative);
     fs::remove_dir_all(&link).unwrap();
     let destination = root.path().join("destination");
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&destination)
-        .unwrap();
-    symlink(&destination, &link).unwrap();
-    let output = run();
-    assert!(!output.status.success(), "{output:?}");
-    assert_eq!(
-        output.stderr,
-        format!("airlock: directory {} is a symbolic link\n", link.display()).as_bytes()
-    );
-    assert_eq!(entries(&destination), 0);
+    assert_private_symlink_refused(&destination, &link, run);
 }
 
 #[test]
