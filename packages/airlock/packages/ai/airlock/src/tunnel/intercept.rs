@@ -11,7 +11,7 @@ use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, Issuer, KeyPair, KeyUsag
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
     client::Resumption,
-    pki_types::{PrivatePkcs8KeyDer, ServerName},
+    pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName, pem::PemObject},
     server::Acceptor,
 };
 use std::{
@@ -39,6 +39,8 @@ pub enum InterceptError {
     Io(#[from] io::Error),
     #[error(transparent)]
     Pem(#[from] pem::PemError),
+    #[error(transparent)]
+    CertificatePem(#[from] rustls::pki_types::pem::Error),
     #[error(transparent)]
     Tls(#[from] rustls::Error),
 }
@@ -97,24 +99,18 @@ fn upstream_roots(
     roots.add_parsable_certificates(native.certs);
     if let Some(path) = extra {
         let bundle = fs::read(path)?;
+        // Only pki-types reports incomplete sections; only pem exposes unknown labels.
+        let certificates =
+            CertificateDer::pem_slice_iter(&bundle).collect::<Result<Vec<_>, _>>()?;
         let blocks = pem::parse_many(&bundle)?;
-        // parse_many can stop before a partial block. Account for every boundary in the file.
-        let boundaries = bundle
-            .split(|&b| b == b'\n')
-            .map(<[u8]>::trim_ascii)
-            .filter(|line| line.starts_with(b"-----BEGIN") || line.starts_with(b"-----END"));
-        let certificate_pair = [
-            b"-----BEGIN CERTIFICATE-----".as_slice(),
-            b"-----END CERTIFICATE-----".as_slice(),
-        ];
         if blocks.is_empty()
-            || blocks.iter().any(|p| p.tag() != "CERTIFICATE")
-            || !boundaries.eq(blocks.iter().flat_map(|_| certificate_pair))
+            || blocks.len() != certificates.len()
+            || blocks.iter().any(|block| block.tag() != "CERTIFICATE")
         {
             return Err(InterceptError::Roots);
         }
-        for block in blocks {
-            roots.add(block.into_contents().into())?;
+        for certificate in certificates {
+            roots.add(certificate)?;
         }
     }
     if roots.is_empty() {

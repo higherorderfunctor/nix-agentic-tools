@@ -202,28 +202,62 @@ fn configured_policy(base: &Path, port: u16, bundle: &Path) -> Result<Selection,
     config.interception_policy(&base.join("config.json"))
 }
 
+/// A configured root bundle builds a policy only when every block is a complete certificate.
 #[test]
-fn malformed_configured_bundle_fails_policy_construction() {
+fn configured_root_bundle_accepts_only_complete_certificates() {
     let Some(directory) = crate::private_root::trusted_root() else {
         return;
     };
     let base = RuntimeBase::home(directory.path().into()).unwrap();
     init(&base, &"selected".parse().unwrap()).unwrap();
-    let bundle = directory.path().join("bad.pem");
+    let bundle = directory.path().join("roots.pem");
+    let policy = |contents: &str| {
+        fs::write(&bundle, contents).unwrap();
+        configured_policy(directory.path(), 443, &bundle)
+    };
     let valid = fixture_certificate("localhost").1;
+    policy(&format!(
+        "-----BEGINNING OF TRUST BUNDLE-----\r{}",
+        valid.lines().collect::<Vec<_>>().join("\r")
+    ))
+    .expect("CR-only certificate with preamble");
     for (case, contents) in [
         ("no certificate", "not a certificate".to_owned()),
         (
-            "truncated trailing certificate",
-            format!("{valid}-----BEGIN CERTIFICATE-----\nAA==\n"),
+            "unknown section",
+            format!("{valid}-----BEGIN CMS-----\nAA==\n-----END CMS-----\n"),
+        ),
+        (
+            "private key",
+            format!("{valid}{}", KeyPair::generate().unwrap().serialize_pem()),
+        ),
+        (
+            "certificate behind a non-boundary line",
+            format!("{valid}not a PEM boundary: {valid}"),
         ),
     ] {
-        fs::write(&bundle, contents).unwrap();
         assert!(
             matches!(
-                configured_policy(directory.path(), 443, &bundle),
+                policy(&contents),
                 Err(ConfigError::Interception {
                     source: SelectionError::Interception(InterceptError::Roots),
+                    ..
+                })
+            ),
+            "{case}"
+        );
+    }
+    for (case, contents) in [
+        ("truncated only certificate", String::new()),
+        ("truncated trailing certificate", valid.clone()),
+    ] {
+        assert!(
+            matches!(
+                policy(&format!("{contents}-----BEGIN CERTIFICATE-----\nAA==\n")),
+                Err(ConfigError::Interception {
+                    source: SelectionError::Interception(InterceptError::CertificatePem(
+                        rustls::pki_types::pem::Error::MissingSectionEnd { .. },
+                    )),
                     ..
                 })
             ),
