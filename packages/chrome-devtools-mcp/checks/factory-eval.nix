@@ -166,6 +166,12 @@ in {
       checkRows "package entry" {
         "does not lose the package executable or settings argv" =
           packageEntry.command == "${pkgs.hello}/bin/chrome-devtools-mcp" && packageEntry.args == expectedArgs;
+        "passes the configured idle timeout as one argument" =
+          (render (mcpLib.mkStdioEntry {
+            package = pkgs.hello;
+            settings = {inherit (settings) executablePath;} // {idleTimeout = "30m";};
+          })).args
+          == ["--executablePath=/run/examples/chrome" "--idleTimeout=30m"];
         "rejects an entry without package, command or URL" = rejectsChange (input: (render input).type) {
           valid = packageInput;
           invalid = removeAttrs packageInput ["package"];
@@ -188,6 +194,16 @@ in {
         checkRows "typed settings" {
           "browserUrl rejects an empty URL" = rejectsValue "browserUrl" samples.browserUrl "";
           "executablePath rejects an empty path" = rejectsValue "executablePath" settings.executablePath "";
+          "idleTimeout accepts and preserves each unit at its maximum" = lib.all (value:
+            argsFor {
+              inherit (settings) executablePath;
+              idleTimeout = value;
+            }
+            == ["--executablePath=/run/examples/chrome" "--idleTimeout=${value}"])
+          ["0002147483s" "35791m" "596h"];
+          "idleTimeout rejects invalid or out-of-range durations" =
+            lib.all (rejectsValue "idleTimeout" "90s")
+            ["" "30" "0s" "-1m" "1.5h" "30ms" "30M" " 30m" "2147484s" "35792m" "597h" 30];
           # The image format does not affect browser choice or conflicts, so
           # this catches a factory that renders settings without validating them.
           "factory entry refuses a value only the typed merge rejects" = rejectsChange argsFor {

@@ -51,6 +51,7 @@
     fileNavigations = setting "fileNavigations" "--fileNavigations";
     filesystemRoot = setting "workspace" "--workspace";
     headless = setting "headless" "--headless";
+    idleTimeout = setting "idleTimeout" "--idleTimeout";
     ignoreDefaultChromeArg = setting "ignoreDefaultChromeArg" "--ignoreDefaultChromeArg";
     isolated = setting "isolated" "--isolated";
     javascriptEvaluation = setting "javascriptEvaluation" "--javascriptEvaluation";
@@ -84,9 +85,25 @@
     string = "string";
   };
 
-  # These rows refine yargs' `number` to the integer bounds its coercion
-  # functions enforce before a value reaches the server.
-  numberRefinements = {
+  # Match the formats and bounds upstream's coercions enforce.
+  coercedRefinements = {
+    idleTimeout = {
+      type = "string";
+      refine = {types, ...}:
+        types.addCheck types.str (value: let
+          # Strip leading zeroes and bound the magnitude before converting.
+          parts = builtins.match "0*([1-9][0-9]{0,6})([smh])" value;
+          unitMs = {
+            s = 1000;
+            m = 60000;
+            h = 3600000;
+          };
+        in
+          parts
+          != null
+          && builtins.fromJSON (builtins.elemAt parts 0) * unitMs.${builtins.elemAt parts 1} <= 2147483647)
+        // {description = "positive integer followed by s, m or h, at most 2147483647 milliseconds";};
+    };
     maxNavigationSaved = {
       type = "number";
       refine = {types, ...}: types.ints.between 1 25;
@@ -138,7 +155,7 @@
     };
   };
 
-  refinements = numberRefinements // listRefinements // stringRefinements;
+  refinements = coercedRefinements // listRefinements // stringRefinements;
 
   nodeOf = key: row: let
     record = options.${key};
@@ -191,7 +208,7 @@
       unclassifiedOptions = missing (builtins.attrNames options) (builtins.attrNames classification);
       unprovenRefinements =
         lib.sort builtins.lessThan
-        (lib.filter (key: !(options.${key} ? coerce)) (builtins.attrNames numberRefinements));
+        (lib.filter (key: !(options.${key} ? coerce)) (builtins.attrNames coercedRefinements));
     }
     // generated.report;
 

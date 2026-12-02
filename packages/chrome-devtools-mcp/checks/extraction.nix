@@ -101,6 +101,18 @@
           inherit value;
         }) {
           "filesystemRoot.alias" = "workspace";
+          "idleTimeout.coerce".function = {
+            name = "coerce";
+            source = lib.concatStringsSep "\n" [
+              "(value) => {"
+              "            if (value === undefined) {"
+              "                return;"
+              "            }"
+              "            parseDurationMs('idleTimeout', value);"
+              "            return value;"
+              "        }"
+            ];
+          };
           "screenshotFormat.choices" = ["jpeg" "png" "webp"];
           "screenshotFormat.type" = "string";
           # A change in coercion (even with the same yargs type) needs review
