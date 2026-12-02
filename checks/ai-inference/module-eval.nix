@@ -158,7 +158,7 @@ in {
               };
             }))
           // {
-            catalog.vendors.opencode-go.models = ["beam-free" "claude-haiku-5-5" "gemini-4-argon"];
+            catalog.vendors.opencode-go.models = ["beam-contributor" "claude-haiku-5-5" "gemini-4-argon"];
           });
       in
         checkRows "${backend}: OpenCode Go chat grant" {
@@ -167,7 +167,7 @@ in {
             == [
               {
                 name = "go";
-                models = ["beam-free" "gemini-4-argon"];
+                models = ["beam-contributor" "gemini-4-argon"];
               }
             ];
         }) ["devenv" "hm"]
