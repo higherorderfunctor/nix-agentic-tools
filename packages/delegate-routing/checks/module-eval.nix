@@ -1738,16 +1738,19 @@
     # named families made incomplete, so the expected drift proves the active
     # prefix set rather than merely echoing the supplied option.
     "module-delegate-routing-${name}-opencode-go-scope" = mkTest "delegate-routing-${name}-opencode-go-scope" (let
-      inheritedEntries = {
-        beam = lib.mkDefault "BEAM-";
-        gemini = lib.mkDefault "gemini-";
+      # Beam's mixed case proves prefixes match case-insensitively.
+      prefixes = {
+        beam = "BEAM-";
+        gemini = "gemini-";
+        grok = "grok-";
       };
+      inheritedEntries = lib.mapAttrs (_: lib.mkDefault) {inherit (prefixes) beam gemini;};
       # Resolve each preset family from the shipped list so a vendor rename needs no edit here.
       goFamilies = result.config.ai.programs.delegate-routing.families.opencode-go;
       familyFor = prefix: lib.findFirst (family: lib.hasPrefix (lib.toLower prefix) (lib.toLower goFamilies.${family}.match)) (throw "no OpenCode Go family matches ${prefix}") (builtins.attrNames goFamilies);
-      beam = familyFor "beam-";
-      gemini = familyFor "gemini-";
-      grok = familyFor "grok-";
+      beam = familyFor prefixes.beam;
+      gemini = familyFor prefixes.gemini;
+      grok = familyFor prefixes.grok;
       scopeCase = entries: incompleteFamilies:
         change {
           ai.programs.delegate-routing = {
@@ -1758,16 +1761,16 @@
             ];
           };
         };
-      added = scopeCase {grok = "grok-";} [beam gemini grok];
+      added = scopeCase {inherit (prefixes) grok;} [beam gemini grok];
       removed = scopeCase {gemini = null;} [beam gemini];
-      replaced = scopeCase {beam = "grok-";} [];
+      replaced = scopeCase {beam = prefixes.grok;} [];
       replacementExcludesNew =
         scopeCase
-        {beam = "grok-";}
+        {beam = prefixes.grok;}
         [grok];
       replacementRestoresOld =
         scopeCase
-        {beam = "grok-";}
+        {beam = prefixes.grok;}
         [beam];
       malformed = scopeCase {legacy = "";} [];
       scopeOf = evaluation:
@@ -1787,22 +1790,18 @@
       scopeOf result
       == {}
       && scopeOf added
-      == {
-        beam = "BEAM-";
-        gemini = "gemini-";
-        grok = "grok-";
-      }
+      == prefixes
       && skillBuilds added
       && scopeOf removed
       == {
-        beam = "BEAM-";
+        inherit (prefixes) beam;
         gemini = null;
       }
       && !(skillBuilds removed)
       && scopeOf replaced
       == {
-        beam = "grok-";
-        gemini = "gemini-";
+        beam = prefixes.grok;
+        inherit (prefixes) gemini;
       }
       && skillBuilds replacementExcludesNew
       && !(skillBuilds replacementRestoresOld)
