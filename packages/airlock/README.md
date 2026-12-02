@@ -82,6 +82,10 @@ tunnels share a 10-second deadline for both TLS handshakes and origin HTTP
 setup. If setup fails after CONNECT was accepted, Airlock closes the tunnel
 rather than sending a second HTTP reply.
 
+With an HTTP/2 origin, response trailers reach the HTTP/1.1 client only if the
+origin declares them in a `Trailer` header and the client sends `TE: trailers`.
+Hyper’s HTTP/1 encoder drops undeclared trailers.
+
 The listen address also accepts IPv6 loopback (`::1` in JSON, `[::1]:9000` on
 the CLI) and port `0` to choose a free port. Startup prints the bound address.
 The server owns at most 128 accepted connections. Each HTTP/2 connection allows

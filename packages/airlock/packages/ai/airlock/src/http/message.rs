@@ -101,7 +101,7 @@ pub(crate) fn prepare_response(
             StatusCode::NO_CONTENT | StatusCode::NOT_MODIFIED
         )
     {
-        // Hyper can forward only declared trailers to HTTP/1 and needs chunked framing.
+        // Hyper’s HTTP/1 encoder needs chunked framing and sends only declared trailers to clients that advertise TE: trailers.
         if response.version() == Version::HTTP_2
             && (accepts_trailers || response.headers().contains_key(TRAILER))
         {

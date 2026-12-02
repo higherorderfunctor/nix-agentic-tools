@@ -489,6 +489,7 @@ async fn selected_tls_half_close_keeps_the_pending_response_alive() {
 async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstream() {
     for origin_transport in TRANSPORTS {
         for transport in TRANSPORTS {
+            let row = &format!("outer {transport:?}, origin {origin_transport:?}");
             let Some(directory) = private_root::trusted_root() else {
                 return;
             };
@@ -508,7 +509,7 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
                             headers(&mut socket)
                                 .await
                                 .starts_with("GET /pending HTTP/1.1"),
-                            "{transport:?}"
+                            "{row}"
                         );
                         received.send(()).unwrap();
                         let result = socket.read(&mut [0]).await;
@@ -517,7 +518,7 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
                     Transport::Http2 => {
                         let mut connection = h2::server::handshake(socket).await.unwrap();
                         let (request, _pending) = connection.accept().await.unwrap().unwrap();
-                        assert_eq!(request.uri().path(), "/pending");
+                        assert_eq!(request.uri().path(), "/pending", "{row}");
                         received.send(()).unwrap();
                         connection.accept().await.is_none_or(|r| r.is_err())
                     }
@@ -537,19 +538,22 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
                     .write_all(request.repeat(2).as_bytes())
                     .await
                     .unwrap();
-                request_seen.await.unwrap();
                 (client, guards)
             };
             let (mut client, mut guards) = tokio::select! {
-                result = &mut origin => panic!("{transport:?}: origin ended before reset: {result:?}"),
-                started = timeout(LIMIT, start) => started.unwrap_or_else(|_| panic!("{transport:?}: origin did not receive pending request")),
+                result = &mut origin => panic!("{row}: origin ended before reset: {result:?}"),
+                started = timeout(LIMIT, start) => started.unwrap_or_else(|_| panic!("{row}: setup or pipelined write timed out")),
+            };
+            tokio::select! {
+                result = &mut origin => panic!("{row}: origin ended before reset: {result:?}"),
+                seen = timeout(LIMIT, request_seen) => seen.unwrap_or_else(|_| panic!("{row}: origin did not receive pending request")).unwrap(),
             };
             if transport == Transport::Http2 {
                 client.shutdown().await.unwrap();
                 guards.wait_for_end_stream().await;
                 tokio::select! {
                     biased;
-                    result = &mut origin => panic!("{transport:?}: origin must still be pending after END_STREAM: {result:?}"),
+                    result = &mut origin => panic!("{row}: origin must still be pending after END_STREAM: {result:?}"),
                     _ = std::future::ready(()) => {},
                 }
                 guards
@@ -564,15 +568,15 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
             }
             let result = timeout(LIMIT, origin)
                 .await
-                .unwrap_or_else(|_| panic!("{transport:?}: reset did not close pending origin"));
-            assert!(result, "{transport:?}: expected origin closure after reset");
+                .unwrap_or_else(|_| panic!("{row}: reset did not close pending origin"));
+            assert!(result, "{row}: expected origin closure after reset");
             drop(guards);
             let mut health = tokio::net::TcpStream::connect(address).await.unwrap();
             assert!(
                 common::request(&mut health, "GET", "/health")
                     .await
                     .starts_with("HTTP/1.1 200"),
-                "{transport:?}"
+                "{row}"
             );
             drop(health);
         }
@@ -582,16 +586,24 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
 #[tokio::test]
 async fn reset_or_deadline_during_origin_tls_setup_closes_the_accepted_tunnel() {
     for transport in TRANSPORTS {
-        stalled_setup(transport, true, false).await;
+        stalled_setup(transport, SetupCase::ResetDuringTls).await;
     }
     // Exercise both timeout phases in one real deadline interval.
     tokio::join!(
-        stalled_setup(Transport::Http2, false, false),
-        stalled_setup(Transport::Http2, false, true)
+        stalled_setup(Transport::Http2, SetupCase::TlsDeadline),
+        stalled_setup(Transport::Http2, SetupCase::SettingsDeadline)
     );
 }
 
-async fn stalled_setup(transport: Transport, reset: bool, stall_settings: bool) {
+#[derive(Debug, PartialEq, Eq)]
+enum SetupCase {
+    ResetDuringTls,
+    TlsDeadline,
+    SettingsDeadline,
+}
+
+/// Stall the origin at ClientHello or the H2 preface and observe closure after reset or timeout.
+async fn stalled_setup(transport: Transport, case: SetupCase) {
     let Some(directory) = private_root::trusted_root() else {
         return;
     };
@@ -614,7 +626,7 @@ async fn stalled_setup(transport: Transport, reset: bool, stall_settings: bool) 
         _ = &mut exchange => panic!("{transport:?}: client handshake ended before origin ClientHello"),
         origin = timeout(LIMIT, client_hello) => origin.unwrap_or_else(|_| panic!("{transport:?}: no origin ClientHello")),
     };
-    let mut origin: outer::BoxIo = if stall_settings {
+    let mut origin: outer::BoxIo = if case == SetupCase::SettingsDeadline {
         let mut tls = hello.into_stream(config).await.unwrap();
         let mut preface = [0; 24];
         timeout(LIMIT, tls.read_exact(&mut preface))
@@ -626,20 +638,29 @@ async fn stalled_setup(transport: Transport, reset: bool, stall_settings: bool) 
     } else {
         Box::new(hello.io)
     };
-    if !reset {
-        // The CLI setup deadline runs on a separate clock.
+    if case != SetupCase::ResetDuringTls {
+        // The CLI’s crate-private CONNECT_TIMEOUT is not visible to integration tests.
+        const SETUP_DEADLINE: Duration = Duration::from_secs(10);
+        let milestone = std::time::Instant::now();
         assert!(
-            timeout(Duration::from_secs(10) + LIMIT, exchange)
+            timeout(SETUP_DEADLINE + LIMIT, exchange)
                 .await
                 .expect("Http2: setup deadline did not close the tunnel")
                 .is_err()
+        );
+        let elapsed = milestone.elapsed();
+        assert!(
+            // The production timer starts before the test sees its milestone, so leave
+            // room for slow setup; a halved deadline still fails.
+            elapsed >= SETUP_DEADLINE / 2,
+            "{case:?}: tunnel closed early after {elapsed:?}"
         );
     } else if let Some(send) = &guards.reset {
         send.lock().await.send_reset(h2::Reason::CANCEL);
     } else {
         drop(exchange);
     }
-    if stall_settings {
+    if case == SetupCase::SettingsDeadline {
         // The client SETTINGS can follow its preface before the connection closes.
         let _ = timeout(LIMIT, origin.read_to_end(&mut Vec::new()))
             .await

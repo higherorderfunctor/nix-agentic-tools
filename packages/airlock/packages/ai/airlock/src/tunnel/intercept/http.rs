@@ -23,6 +23,7 @@ use std::{
     num::NonZeroU16,
     pin::Pin,
     sync::{Arc, Mutex as StdMutex, Weak},
+    task::Poll,
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -54,26 +55,30 @@ pub(crate) enum InnerError {
 pub(super) struct OriginTasks(Arc<StdMutex<JoinSet<()>>>);
 
 #[derive(Clone)]
-struct OriginExecutor(Weak<StdMutex<JoinSet<()>>>, watch::Sender<bool>);
+struct OriginExecutor {
+    tasks: Weak<StdMutex<JoinSet<()>>>,
+    pump_progress: watch::Sender<Poll<()>>,
+}
 
 impl<F: Future<Output = ()> + Send + 'static> hyper::rt::Executor<F> for OriginExecutor {
     fn execute(&self, future: F) {
-        if let Some(tasks) = self.0.upgrade() {
+        if let Some(tasks) = self.tasks.upgrade() {
             let mut tasks = tasks.lock().unwrap();
             while tasks.try_join_next().is_some() {}
-            if !self.1.is_closed() {
+            if !self.pump_progress.is_closed() {
                 // During setup, notify connect after the socket pump processes frames.
-                let setup = self.1.clone();
+                let setup = self.pump_progress.clone();
                 tasks.spawn(async move {
                     let mut future = std::pin::pin!(future);
                     tokio::select! {
                         () = poll_fn(|cx| {
                             let progress = future.as_mut().poll(cx);
-                            let _ = setup.send(progress.is_ready());
+                            let _ = setup.send(progress);
                             progress
                         }) => return,
                         () = setup.closed() => {},
                     }
+                    // Dropping the setup receiver stops monitoring, not the pump.
                     future.await;
                 });
             } else {
@@ -94,6 +99,7 @@ pub(super) struct Origin {
 }
 
 impl OriginTasks {
+    /// Open an HTTP sender and driver on the negotiated origin stream; for H2, wait for SETTINGS.
     pub(super) async fn connect(
         &self,
         io: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -101,8 +107,11 @@ impl OriginTasks {
     ) -> Result<Origin, super::ExchangeError> {
         let io = TokioIo::new(io);
         Ok(if h2 {
-            let (progress, mut setup) = watch::channel(false);
-            let executor = OriginExecutor(Arc::downgrade(&self.0), progress);
+            let (progress, mut setup) = watch::channel(Poll::Pending);
+            let executor = OriginExecutor {
+                tasks: Arc::downgrade(&self.0),
+                pump_progress: progress,
+            };
             let (sender, driver) = http2::Builder::new(executor)
                 .initial_max_send_streams(0)
                 .handshake(io)
@@ -110,7 +119,7 @@ impl OriginTasks {
             // Hyper's sender.ready() only checks for closure. h2 replaces zero
             // with the peer's stream limit when it processes initial SETTINGS.
             while driver.current_max_send_streams() == 0 {
-                if setup.changed().await.is_err() || *setup.borrow_and_update() {
+                if setup.changed().await.is_err() || setup.borrow_and_update().is_ready() {
                     return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
                 }
             }
@@ -165,7 +174,7 @@ async fn forward(
     port: u16,
     sender: &Mutex<Sender>,
 ) -> Result<ProxyResponse, InnerError> {
-    let authority = validated_forwarded_host(&request, host, port)?;
+    let authority = validated_authority(&request, host, port)?;
     let mut request = prepare_request(request)?;
     let path = request
         .uri()
@@ -176,7 +185,9 @@ async fn forward(
     let accepts_trailers = request.headers().contains_key(TE);
     let result = match &mut *sender.lock().await {
         Sender::H1(sender) => {
-            request.headers_mut().insert(HOST, authority);
+            request
+                .headers_mut()
+                .insert(HOST, HeaderValue::from_str(authority.as_str())?);
             *request.uri_mut() = path.into();
             sender.ready().await?;
             sender.send_request(request).await?
@@ -188,7 +199,7 @@ async fn forward(
             *request.version_mut() = Version::HTTP_2;
             *request.uri_mut() = hyper::Uri::builder()
                 .scheme("https")
-                .authority(authority.as_bytes())
+                .authority(authority)
                 .path_and_query(path)
                 .build()
                 .map_err(|_| InnerError::Destination)?;
@@ -200,11 +211,11 @@ async fn forward(
 }
 
 /// Require both authorities to match. Absolute form supplies the forwarded Host (RFC 9112 §3.2.2).
-pub(super) fn validated_forwarded_host<B>(
+pub(super) fn validated_authority<B>(
     request: &Request<B>,
     host: &str,
     port: u16,
-) -> Result<HeaderValue, InnerError> {
+) -> Result<Authority, InnerError> {
     let matches = |a: &Authority| {
         let target = ConnectTarget::from_authority(a, NonZeroU16::new(443))?;
         if target.dns_destination() == Some((host, port)) {
@@ -226,12 +237,13 @@ pub(super) fn validated_forwarded_host<B>(
     if headers.next().is_some() {
         return Err(InnerError::Destination);
     }
-    matches(&header.to_str()?.parse()?)?;
+    let header = header.to_str()?.parse()?;
+    matches(&header)?;
     match uri.authority() {
         Some(a) => {
             matches(a)?;
-            Ok(HeaderValue::from_str(a.as_str())?)
+            Ok(a.clone())
         }
-        None => Ok(header.clone()),
+        None => Ok(header),
     }
 }
