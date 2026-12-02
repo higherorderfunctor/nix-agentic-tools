@@ -51,6 +51,29 @@ class Projection(unittest.TestCase):
                 reply["data"]["limits"] = [{"unit": unit, "number": number, "percentage": 0}]
                 self.assertEqual(list(self.observe(reply)["windows"]), [name])
 
+    def test_quota_roles_do_not_depend_on_arrival_order(self):
+        """A five-hour and a weekly quota are identified by what z.ai measured, never by which row came last."""
+        five_hour = {"unit": 3, "number": 5, "percentage": 40, "nextResetTime": 1900000000123}
+        weekly = {"unit": 6, "number": 1, "percentage": 70, "nextResetTime": 1900000900123}
+        expected = {"5h": {"usedPercent": 40, "windowSeconds": 18000}, "7d": {"usedPercent": 70, "windowSeconds": 604800}}
+        for limits in ([five_hour, weekly], [weekly, five_hour]):
+            with self.subTest(limits=limits):
+                reply = json.loads((FIXTURES / "input.json").read_text())
+                reply["data"]["limits"] = limits
+                windows = self.observe(reply)["windows"]
+                self.assertEqual({name: {key: window[key] for key in ("usedPercent", "windowSeconds")}
+                                  for name, window in windows.items()}, expected)
+
+    def test_equal_duration_quotas_conflict_instead_of_overwriting(self):
+        """Two quotas of one length are one ambiguous identity: report the conflict, never the surviving row."""
+        unused = {"unit": 3, "number": 5, "percentage": 0, "nextResetTime": None}
+        exhausted = {"unit": 3, "number": 5, "percentage": 100, "nextResetTime": 1900000000123}
+        for limits in ([unused, exhausted], [exhausted, unused]):
+            with self.subTest(limits=limits):
+                reply = json.loads((FIXTURES / "input.json").read_text())
+                reply["data"]["limits"] = limits
+                self.assertEqual(self.observe(reply)["windows"], {"5h": {"state": "invalid", "reason": "conflicting-meter"}})
+
     def test_invalid_reply_is_not_an_observation(self):
         """Each change to the valid fixture breaks one distinct vendor requirement."""
         for path, value, reason in [

@@ -6,11 +6,12 @@ from typing import Literal, Self
 
 from pydantic import HttpUrl, JsonValue, PositiveInt, field_validator, model_validator
 
-from credential_usage.envelope import Account, Binding, Envelope, Name, ObservedWindow, Percent, SlotStates, Unsupported, Window
+from credential_usage.envelope import Account, Binding, Envelope, InvalidWindow, Name, ObservedWindow, Percent, SlotStates, Unsupported, Window
 from credential_usage.transport import FrozenModel, HttpRequest, Transport
 
 
 SECONDS_PER_UNIT: dict[float, int] = {3: 3600, 6: 604800}
+QUOTA_ROLE_SECONDS: dict[int, str] = {18000: "5h", 604800: "7d"}
 
 
 class QuotaLimit(FrozenModel):
@@ -44,10 +45,12 @@ class QuotaLimit(FrozenModel):
 
 
 def window_name(seconds: int) -> str:
-    """Keep established pool window names; label other durations by their exact length."""
+    """Name a quota by the role its measured length establishes; label other durations by their exact length."""
+    if seconds in QUOTA_ROLE_SECONDS:
+        return QUOTA_ROLE_SECONDS[seconds]
     if 2419200 <= seconds <= 2678400:
         return "monthly"
-    return {18000: "5h", 604800: "7d"}.get(seconds, f"{seconds}s")
+    return f"{seconds}s"
 
 
 class PlanQuota(FrozenModel):
@@ -69,11 +72,13 @@ class PlanQuota(FrozenModel):
         return supported
 
     def windows(self) -> dict[str, Window]:
-        """Return only measured quotas; an unsupported inventory is not an observation."""
+        """Return measured quotas keyed by role; a second quota of one length is a reported conflict, not the survivor."""
         windows: dict[str, Window] = {}
         for limit in self.limits:
             window = limit.window()
-            windows[window_name(int(window.windowSeconds))] = window
+            name = window_name(int(window.windowSeconds))
+            # Two quotas cannot share one measured role, so neither reading is the meter; say so rather than pick one.
+            windows[name] = InvalidWindow(state="invalid", reason="conflicting-meter") if name in windows else window
         return windows
 
 
