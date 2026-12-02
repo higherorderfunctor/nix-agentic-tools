@@ -5,7 +5,7 @@ use hyper::body::Bytes;
 use std::{io, net::SocketAddr, sync::Arc};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
-    sync::Mutex,
+    sync::{Mutex, oneshot},
     task::JoinHandle,
 };
 
@@ -20,6 +20,7 @@ pub struct Guards {
     // Dropped with the guard, which stops the HTTP/2 connection driver.
     _client: Option<h2_client::Client>,
     relay: Option<JoinHandle<()>>,
+    end_stream: Option<oneshot::Receiver<()>>,
     pub reset: Option<Arc<Mutex<SendStream<Bytes>>>>,
 }
 impl Drop for Guards {
@@ -37,8 +38,43 @@ impl Drop for Guards {
     }
 }
 
-pub async fn connect(address: SocketAddr, target: &str, h2: bool) -> (BoxIo, Guards) {
-    if !h2 {
+/// Outer protocol for the same TLS exchange.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    Http1,
+    Http2,
+}
+pub const TRANSPORTS: [Transport; 2] = [Transport::Http1, Transport::Http2];
+
+impl Guards {
+    /// Wait until the H2 bridge has submitted END_STREAM; H1 shutdown is direct.
+    pub async fn wait_for_end_stream(&mut self) {
+        if let Some(end) = self.end_stream.take() {
+            tokio::time::timeout(super::tls::LIMIT, end)
+                .await
+                .expect("Http2 END_STREAM deadline")
+                .expect("Http2 bridge stopped before END_STREAM");
+        }
+    }
+}
+
+/// Give cancellation tests a TCP reset on drop, or an explicit H2 reset handle.
+pub async fn resettable(
+    address: SocketAddr,
+    target: &str,
+    transport: Transport,
+) -> (BoxIo, Guards) {
+    if transport == Transport::Http1 {
+        let socket = super::tls::connect_tunnel(address, target).await;
+        socket.set_zero_linger().unwrap();
+        (Box::new(socket), Guards::default())
+    } else {
+        connect(address, target, transport).await
+    }
+}
+
+pub async fn connect(address: SocketAddr, target: &str, transport: Transport) -> (BoxIo, Guards) {
+    if transport == Transport::Http1 {
         return (
             Box::new(super::tls::connect_tunnel(address, target).await),
             Guards::default(),
@@ -52,6 +88,7 @@ pub async fn connect(address: SocketAddr, target: &str, h2: bool) -> (BoxIo, Gua
     let (io, bridge) = tokio::io::duplex(8192);
     let (mut read, mut write) = tokio::io::split(bridge);
     // Copy between the duplex end the test holds and the CONNECT stream.
+    let (submitted, end_stream) = oneshot::channel();
     let relay = tokio::spawn(async move {
         let upload = async {
             let mut buffer = [0; 8192];
@@ -59,9 +96,11 @@ pub async fn connect(address: SocketAddr, target: &str, h2: bool) -> (BoxIo, Gua
                 let count = read.read(&mut buffer).await?;
                 let mut writer = writer.lock().await;
                 if count == 0 {
-                    return writer
+                    writer
                         .send_data(Bytes::new(), true)
-                        .map_err(io::Error::other);
+                        .map_err(io::Error::other)?;
+                    let _ = submitted.send(());
+                    return Ok::<_, io::Error>(());
                 }
                 h2_client::write(&mut writer, Bytes::copy_from_slice(&buffer[..count]))
                     .await
@@ -86,6 +125,7 @@ pub async fn connect(address: SocketAddr, target: &str, h2: bool) -> (BoxIo, Gua
             _client: Some(client),
             relay: Some(relay),
             reset: Some(send),
+            end_stream: Some(end_stream),
         },
     )
 }

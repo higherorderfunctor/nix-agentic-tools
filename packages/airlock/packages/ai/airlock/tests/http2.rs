@@ -397,55 +397,42 @@ async fn stalled_selected_stream_does_not_block_an_opaque_stream_on_the_same_con
     let Some(root) = private_root::trusted_root() else {
         return;
     };
-    let base = airlock::ca::RuntimeBase::home(root.path().into()).unwrap();
-    // An explicit root keeps startup independent of the host's system roots.
-    let ca_path = airlock::ca::init(&base, &"default".parse().unwrap()).unwrap();
     let selected = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = selected.local_addr().unwrap().port();
     let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let opaque_port = opaque.local_addr().unwrap().port();
     let other = format!("other.test:{opaque_port}");
-    let path = root.path().join("config.json");
-    std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
-        "base": root.path(), "instance":"default", "upstream_roots":ca_path, "destinations":[&other, format!("LOCALHOST.:{port}")]
-    }}).to_string()).unwrap();
-    let (_child, address) = cli_server::start(
+    let (_child, address) = tls::selected_proxy(
+        &root,
+        &[other.clone(), format!("LOCALHOST.:{port}")],
+        &tls_config::fixture_certificate("localhost").1,
         process::command()
             .env("SSL_CERT_FILE", root.path().join("missing.pem"))
-            .env_remove("SSL_CERT_DIR")
-            .args(["serve", "--config"])
-            .arg(&path),
+            .env_remove("SSL_CERT_DIR"),
     );
-    let h2 = Client::connect(address).await;
-    let (mut stalled, _recv) = h2.tunnel(format!("localhost:{port}")).await;
-    // Once the origin accepts, the selected stream is waiting for its TLS reply.
-    let mut client = rustls::ClientConnection::new(
-        tls::instance_client_config(&root),
-        "localhost".try_into().unwrap(),
-    )
-    .unwrap();
-    let mut hello = Vec::new();
-    client.write_tls(&mut hello).unwrap();
-    let padding = 65_535 - hello.len();
-    h2_client::write(&mut stalled, Bytes::from(hello))
-        .await
+    let sibling_echo = async {
+        let h2 = Client::connect(address).await;
+        let (mut stalled, mut selected_response) = h2.tunnel(format!("localhost:{port}")).await;
+        // Once the origin accepts, the selected stream is waiting for its TLS reply.
+        let mut client = rustls::ClientConnection::new(
+            tls::instance_client_config(&root),
+            "localhost".try_into().unwrap(),
+        )
         .unwrap();
-    let (_blocked_origin, _) = timeout(tls::LIMIT, selected.accept())
-        .await
-        .unwrap()
-        .unwrap();
-    timeout(
-        tls::LIMIT,
-        h2_client::write(&mut stalled, Bytes::from(vec![0; padding])),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    let (_other_send, _other_recv) = h2.tunnel(other).await;
-    let target = format!("localhost:{opaque_port}");
-    let (mut send, response) = h2.request_tunnel(&target).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    timeout(tls::LIMIT, async {
+        let mut hello = Vec::new();
+        client.write_tls(&mut hello).unwrap();
+        let padding = 65_535 - hello.len();
+        h2_client::write(&mut stalled, Bytes::from(hello))
+            .await
+            .unwrap();
+        let (_blocked_origin, _) = selected.accept().await.unwrap();
+        h2_client::write(&mut stalled, Bytes::from(vec![0; padding]))
+            .await
+            .unwrap();
+        let (_other_send, _other_recv) = h2.tunnel(other).await;
+        let target = format!("localhost:{opaque_port}");
+        let (mut send, response) = h2.request_tunnel(&target).await;
+        assert_eq!(response.status(), StatusCode::OK);
         let (mut origin, _) = opaque.accept().await.unwrap();
         // A sender may wait for enough capacity for one DATA frame.
         let payload = Bytes::from(vec![42; 16_384]);
@@ -460,8 +447,14 @@ async fn stalled_selected_stream_does_not_block_an_opaque_stream_on_the_same_con
         origin.write_all(&upload).await.unwrap();
         origin.shutdown().await.unwrap();
         assert_eq!(read_all(&mut response.into_body()).await, upload);
-    })
-    .await
-    .expect("the opaque H2 upload must finish while the selected stream holds its window");
-    stalled.send_reset(h2::Reason::CANCEL);
+        tokio::select! {
+            biased;
+            result = selected_response.data() => panic!("selected stream ended or replied before sibling echo: {result:?}"),
+            _ = std::future::ready(()) => {},
+        }
+        stalled.send_reset(h2::Reason::CANCEL);
+    };
+    timeout(tls::LIMIT, sibling_echo)
+        .await
+        .expect("sibling echo must finish before the selected stream setup deadline");
 }

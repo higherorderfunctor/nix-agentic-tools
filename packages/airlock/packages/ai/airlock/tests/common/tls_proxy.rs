@@ -2,7 +2,12 @@
 use crate::tls_config::{client_config, fixture_certificate};
 use airlock::ca::{self, RuntimeBase};
 use rustls::pki_types::ServerName;
-use std::{fs, io, net::SocketAddr, process::Stdio, time::Duration};
+use std::{
+    fs, io,
+    net::SocketAddr,
+    process::{Command, Stdio},
+    time::Duration,
+};
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
@@ -35,22 +40,32 @@ pub fn proxy_with_stderr(
     root: Option<&str>,
     stderr: Stdio,
 ) -> (super::cli_server::Process, SocketAddr) {
-    let base = RuntimeBase::home(directory.path().to_owned()).unwrap();
-    ca::init(&base, &"default".parse().unwrap()).unwrap();
     let root = root
         .map(std::borrow::Cow::Borrowed)
         .unwrap_or_else(|| std::borrow::Cow::Owned(fixture_certificate("unused.test").1));
+    selected_proxy(
+        directory,
+        &[format!("localhost:{}", target.port())],
+        &root,
+        super::process::command().stderr(stderr),
+    )
+}
+
+/// Start an intercepting proxy with the selected authorities, PEM trust roots and process settings supplied by the test.
+pub fn selected_proxy(
+    directory: &TempDir,
+    authorities: &[String],
+    root: &str,
+    command: &mut Command,
+) -> (super::cli_server::Process, SocketAddr) {
+    let base = RuntimeBase::home(directory.path().to_owned()).unwrap();
+    ca::init(&base, &"default".parse().unwrap()).unwrap();
     let path = directory.path().join("upstream.pem");
     fs::write(&path, root.as_bytes()).unwrap();
-    let config = serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception":{"base":directory.path(), "instance":"default", "destinations":[format!("localhost:{}",target.port())],"upstream_roots":path}});
+    let config = serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception":{"base":directory.path(), "instance":"default", "destinations":authorities,"upstream_roots":path}});
     let path = directory.path().join("config.json");
     fs::write(&path, config.to_string()).unwrap();
-    super::cli_server::start(
-        super::process::command()
-            .args(["serve", "--config"])
-            .arg(path)
-            .stderr(stderr),
-    )
+    super::cli_server::start(command.args(["serve", "--config"]).arg(path))
 }
 
 /// A client config that trusts only the `default` instance CA under `directory`.
