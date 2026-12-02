@@ -192,6 +192,9 @@ class TestEnvelope(unittest.TestCase):
         typed = {"expiresAt": (datetime(2026, 1, 1, tzinfo=UTC), "1")}
         bonuses = Envelope.model_validate(observed | {"bonuses": [dated | typed, handled | typed]}).model_dump(mode="json")["bonuses"]
         self.assertEqual([bonus["expiresAt"] for bonus in bonuses], [terms["expiresAt"]] * 2)
+        # A numeric offset is the same instant as its Z spelling, so it prints and hashes the same.
+        offset = printed([dated | {"expiresAt": "2025-12-31T23:30:00.0000001-00:30"}])[0]
+        self.assertEqual(offset, rows[0])
         zero = {"basis": "reported", "value": 0}
         for bonuses, message in (
             ([dated, dated | {"quantity": 1}], "must share one quantity"),
