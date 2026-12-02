@@ -9,7 +9,7 @@
           "id": "allowance",
           "models": ["canonical-a"],
           "naturalResetAt": null,
-          "reason": "invalid-window: windowSeconds",
+          "reason": "invalid-duration",
           "remaining": 0.0,
           "role": "gate",
           "status": "invalid",

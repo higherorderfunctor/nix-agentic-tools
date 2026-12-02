@@ -1,8 +1,7 @@
 """Compare handwritten pacing cases with the whole normalizer result.
 
 The Nix observation check runs this file with its script and case directories.
-Each case's JSON is parsed once at this boundary; only the two properties below
-construct inputs in memory.
+Cases exercise saved shell output; the GPT and CPA fixtures exercise versioned Reader output.
 """
 
 from __future__ import annotations
@@ -86,19 +85,42 @@ class WholeOutcomes(unittest.TestCase):
                     actual = N.normalize(N.Snapshot.model_validate(case.snapshot), case.now)
                     self.assertEqual(actual.model_dump(mode="json"), expected)
 
+    def test_replay_keeps_source_clock_reasons_and_inventory(self) -> None:
+        """A clipped capture loses wallet terms, spend attribution, or the cause of missing pace."""
+        gpt, cpa = (json.loads(Path(path).read_bytes()) for path in sys.argv[3:5])
+        # Exercise a scoped lot and a cap without spend, neither present in the GPT Reader's fixture.
+        gpt["balances"][0]["scope"] = ["canonical-a"]
+        gpt.update(creditsUsable=False, spendLimit={"amount": 0, "currency": "USD"})
+        gpt["windows"]["5h"] = {"state": "invalid", "reason": "conflicting-meter"}
+        gpt["windows"]["monthly"] = {"state": "missing", "reason": "meter-unreported"}
+        for wire, expected in [
+            (gpt, [("5h", 1767225600, "conflicting-meter", None), ("7d", 1767225600, "enforced-unknown", 60),
+                   ("monthly", 1767225600, "meter-unreported", None)]),
+            (cpa, [("monthly", 1793707200, "enforced-unknown", 0)]),
+        ]:
+            with self.subTest(pool=wire["pool"]):
+                limits = {key: N.LimitSpec(capacity=100, models=["canonical-a"], role="pace", window=key)
+                          for key in wire["windows"]}
+                snapshot = N.Snapshot(pools={"budget": N.SnapshotRegistration(readerPool=wire["pool"], limits=limits)},
+                    readers={"budget": {"exit": 0, "finishedAt": "2026-11-12T00:00:00Z", "stdout": json.dumps(wire)}},
+                    routes=[N.Route(id="canonical-a", maker=None, model="served-fable")])
+                pool = N.normalize(snapshot, NOW).pools["budget"]
+                self.assertEqual([(v.id, v.observedAt, v.reason, v.remaining) for v in pool.limits], expected)
+                self.assertEqual(pool.model_dump(mode="json")["envelope"], wire)
+
     def test_reader_requires_balances_and_bonuses_arrays(self) -> None:
         """Wrong: a missing or object-valued collection supplies usable Reader evidence."""
-        fixtures = Path(__file__).resolve().parent / "invalid-reader-arrays"
-        expected = json.loads((fixtures / "expected.json").read_text())
-        invalid = json.loads((fixtures / "input.json").read_text())
-        self.assertEqual(set(invalid), {"balances-missing", "balances-object", "bonuses-missing", "bonuses-object"})
-        registration = N.SnapshotRegistration(readerPool="reader", limits={})
-        for name, stdout in invalid.items():
-            with self.subTest(case=name):
-                evidence = N.read_capture({"exit": 0, "stdout": stdout}, registration)
-                self.assertEqual(evidence._asdict(), expected)
-        evidence = N.read_capture({"exit": 0, "stdout": reader_stdout({})}, registration)
-        self.assertIsNone(evidence.reason)
+        for wire in [json.loads(Path(sys.argv[3]).read_bytes()), json.loads(reader_stdout({}))]:
+            registration = N.SnapshotRegistration(readerPool=wire["pool"], limits={})
+            def capture(fields):
+                return N.read_capture({"exit": 0, "stdout": json.dumps(fields)}, registration)
+            self.assertIsNone(capture(wire).reason)
+            for field in ("balances", "bonuses"):
+                without_field = {key: value for key, value in wire.items() if key != field}
+                for invalid in (without_field, {**wire, field: {}}):
+                    with self.subTest(pool=wire["pool"], field=field, missing=field not in invalid):
+                        result = capture(invalid)
+                        self.assertEqual((result.envelope, result.reason), (None, "invalid-envelope"))
 
     @example(remaining=0, breakage="quantities-total-not-100")
     @given(
@@ -110,7 +132,7 @@ class WholeOutcomes(unittest.TestCase):
     def test_broken_window_keeps_a_reported_zero_and_never_a_positive_allowance(
         self, remaining: int, breakage: str
     ) -> None:
-        """Wrong: a broken window leaks a positive allowance, or loses a reported zero."""
+        """Wrong: a broken window leaks a positive allowance, or loses a zero when only timing is broken."""
         window: dict[str, object] = {
             "status": None,
             "remainingPercent": float(remaining),
@@ -126,10 +148,10 @@ class WholeOutcomes(unittest.TestCase):
             window["windowSeconds"] = durations[breakage]
         limits = {"allowance": N.LimitSpec(capacity=40.0, models=["canonical-a"], role="pace", window="7d")}
         result = N.normalize(snapshot_with_windows(limits, {"7d": window}), NOW)
-        reason = "invalid-window: window" if breakage == "quantities-total-not-100" else "invalid-window: windowSeconds"
+        reason = "invalid-utilization" if breakage == "quantities-total-not-100" else "invalid-duration"
         self.assertEqual(
             [(item.id, item.status, item.reason, item.remaining) for item in result.pools["budget"].limits],
-            [("allowance", "invalid", reason, 0 if remaining == 0 else None)],
+            [("allowance", "invalid", reason, 0 if remaining == 0 and reason == "invalid-duration" else None)],
         )
 
     @given(

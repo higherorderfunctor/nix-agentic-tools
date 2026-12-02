@@ -23,7 +23,7 @@
           "models": ["canonical-a"],
           "naturalResetAt": null,
           "observedAt": 1794447240,
-          "reason": "invalid-window: enforced, status",
+          "reason": "invalid-utilization",
           "remaining": null,
           "role": "pace",
           "status": "invalid",

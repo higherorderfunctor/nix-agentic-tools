@@ -11,7 +11,7 @@ from enum import Enum
 from cliproxyapi.usage.transport import UnknownBinding
 from credential_usage.runner import MissingReader, ReaderCapture, ReaderFailure, ReaderSuccess
 from credential_usage.transport import FrozenModel, HttpPolicy, RequestFailure
-from usage_normalize import CaptureEvidence, parse_reader_stdout
+from usage_normalize import CaptureEvidence, attributed_capture
 
 from .scope import Nonempty, Registration, Route
 
@@ -50,7 +50,7 @@ def collect_credential(
     except RequestFailure:
         return CaptureFailure.REQUEST
     if isinstance(capture, ReaderSuccess):
-        return parse_reader_stdout(capture.stdout, reader, int(capture.completed_at.timestamp()))
+        return attributed_capture(capture.stdout, reader, int(capture.completed_at.timestamp()))
     return capture
 
 

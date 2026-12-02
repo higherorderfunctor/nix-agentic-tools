@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def reader_stdout(windows: dict[str, object]) -> str:
-    """Use the shell Readers' full envelope so tests can pass malformed windows to the parser."""
+    """Wrap untagged test windows in the schema emitted by usage-cpa.sh."""
     return json.dumps({
         "account": {"auth_index": None, "name": "fixture", "plan": None},
         "balances": [], "bonuses": [], "pool": "reader", "windows": windows,

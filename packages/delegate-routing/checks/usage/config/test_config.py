@@ -22,7 +22,7 @@ def packaged_manifest(skill: Path) -> str:
     return Path(manifest[1]).read_text()
 
 
-def check_collection(raw: str, expected_routes: list[dict[str, object]]) -> None:
+def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: dict[str, object]) -> None:
     """A wrong pin must discard all allowance, retain every route and preserve the sibling capture."""
     manifest = UsageManifest.model_validate_json(raw)
     cases = Path(__file__).with_name("attribution")
@@ -37,7 +37,7 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]]) -> None
                     return UnknownBinding.AMBIGUOUS
                 raise RequestFailure("private diagnostic")
             identity = first if credential == "first" else inputs["second"]
-            stdout = json.dumps({**inputs["capture"], **identity})
+            stdout = json.dumps({**gpt, **identity})
             return ReaderSuccess(datetime.fromisoformat(inputs["finished"][credential]), stdout)
 
         results = manifest.pacing.collect(read)
@@ -52,19 +52,21 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]]) -> None
             assert first_capture is CaptureFailure.REQUEST, (name, "first", first_capture)
             assert second_capture is UnknownBinding.AMBIGUOUS, (name, "second", second_capture)
         else:
-            for credential, outcome, want in (
+            for credential, outcome, (timestamp, reason) in (
                 ("first", first_capture, expected[name]),
                 ("second", second_capture, expected["unpinned sibling"]),
             ):
-                actual = [outcome.observed_at, outcome.reason, {k: v.window.remainingPercent for k, v in outcome.windows.items()}]
-                assert actual == want, (name, credential, actual, want)
+                assert (outcome.observed_at, outcome.reason) == (timestamp, reason), (name, credential, outcome)
+                wire = {**gpt, **(first if credential == "first" else inputs["second"])}
+                actual = outcome.envelope.model_dump(mode="json") if outcome.envelope else None
+                assert actual == (wire if reason is None else None), (name, credential, actual)
 
 
 if __name__ == "__main__":
     expected = json.loads(Path(__file__).with_name("expected.json").read_text())
     runtimes = []
     claude_manifest = None
-    for skill in sys.argv[2:]:
+    for skill in sys.argv[3:]:
         raw = packaged_manifest(Path(skill))
         shipped = json.loads(raw)
         runtime = shipped["runtime"]
@@ -76,5 +78,5 @@ if __name__ == "__main__":
     # Each backend supplies module then manual skills per runtime. Counting alone misses a swapped manifest.
     assert runtimes == ["claude", "claude", "codex", "codex"] * 2, runtimes
     # The collector reads only pacing; above, every Claude build proved it ships the same input.
-    check_collection(claude_manifest, expected["claude"]["routes"])
-    print(f"PASS {len(sys.argv) - 2} packaged credential manifests and capture retention")
+    check_collection(claude_manifest, expected["claude"]["routes"], json.loads(Path(sys.argv[2]).read_bytes()))
+    print(f"PASS {len(sys.argv) - 3} packaged credential manifests and capture retention")
