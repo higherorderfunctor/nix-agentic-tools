@@ -1,43 +1,53 @@
-# Deliver every selected client's offers alongside the Readers that can measure them.
-# Only public launch identities and the registered technique command enter the manifest.
+# Group selected CPA offers (or concrete direct pins) into one manifest row per canonical model.
+# Credential registrations supply the reachable layers and bound Readers.
 {
   lib,
+  catalog,
   cpaRoutes,
   credentialUsage,
-  directOffers,
   gptReaderCommand,
+  launchRoutes,
   runtime,
+  servedModels,
   techniques,
 }: let
-  allRoutes = lib.concatLists (lib.mapAttrsToList (runtime: offers:
-    map (offer: {
-      inherit runtime;
-      inherit (offer) id maker model;
-      # Manual builders can supply model offers without CPA attribution.
-      instance = offer.instance or null;
-      credential = offer.credential or null;
-    })
-    offers) (lib.filterAttrs (_: offers: offers != null) cpaRoutes));
-  offers =
-    if (cpaRoutes.${runtime} or null) == null
-    then directOffers
-    else builtins.filter (route: route.runtime == runtime) allRoutes;
+  # With no CPA client, only a concrete local pin identifies a launch-ready model.
+  directOffers = let
+    providers = import ../../cliproxyapi/lib/providers.nix {inherit lib catalog servedModels;};
+    localRoutes = builtins.filter (route: route.target == runtime) launchRoutes;
+    pins = lib.unique (lib.concatMap (route: map (technique: technique.model) route.techniques) localRoutes);
+  in
+    map (pin: let
+      inherit (providers.canonical null pin.value) id;
+    in {
+      inherit id;
+      maker = catalog.models.${id}.maker;
+      model = pin.value;
+    }) (builtins.filter (pin: !pin.isPattern) pins);
+  grants = lib.filterAttrs (_: offers: offers != null) cpaRoutes;
+  runtimeOffers = grants.${runtime} or directOffers;
+  attributed = offer: (offer.instance or null) != null && (offer.credential or null) != null;
+  publicOffer = offer: {
+    inherit (offer) model;
+    credential = offer.credential or null;
+    instance = offer.instance or null;
+  };
   # A launch pins a served spelling, not the credential CPA will charge.
-  modelReach = id: grants: {
+  modelReach = id: offers: {
     inherit id runtime;
-    inherit (lib.head grants) maker model;
-    offers = lib.unique (map (lib.getAttrs ["credential" "instance" "model"]) grants);
-    layers = lib.sort builtins.lessThan (lib.unique (lib.concatMap (grant:
-      if grant.instance == null || grant.credential == null
-      then []
-      else credentialUsage."${grant.instance}/${grant.credential}".layers or [])
-    grants));
+    inherit (lib.head offers) maker;
+    offers = lib.unique (map publicOffer offers);
+    layers = lib.sort builtins.lessThan (lib.unique (lib.concatMap (offer:
+      if attributed offer
+      then credentialUsage."${offer.instance}/${offer.credential}".layers or []
+      else [])
+    offers));
   };
   byCredential = offers:
     lib.groupBy (offer: "${offer.instance}/${offer.credential}")
-    (builtins.filter (offer: offer.instance != null && offer.credential != null) offers);
-  available = byCredential allRoutes;
-  local = byCredential offers;
+    (builtins.filter attributed offers);
+  available = byCredential (lib.concatLists (builtins.attrValues grants));
+  local = byCredential runtimeOffers;
   registration = name: settings: let
     inherit (settings) usage;
     technique = techniques.${usage.runtime}.${usage.technique} or null;
@@ -63,14 +73,14 @@
       then "gpt"
       else settings.readerPool;
     command =
-      if usage == null || (limits == {} && settings.layers == [])
+      if usage == null || limits == {}
       then null
       else if technique != null && technique.enable && technique.kind == "usage" && technique.command != null && lib.trim technique.command != ""
       then technique.command
       else throw "delegate-routing.credentialUsage.${name}.usage: select an enabled Reader technique with a command";
   };
 in {
-  routes = lib.mapAttrsToList modelReach (lib.groupBy (offer: offer.id) offers);
+  routes = lib.mapAttrsToList modelReach (lib.groupBy (offer: offer.id) runtimeOffers);
   readers =
     if lib.subtractLists (builtins.attrNames available) (builtins.attrNames credentialUsage) != []
     then throw "delegate-routing.credentialUsage: registrations must name a selected CPA credential"

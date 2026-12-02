@@ -1,6 +1,6 @@
-"""Collect the packaged manifest's CPA offers with a credential-bound Reader.
+"""Collect one manifest row per canonical model, including concrete direct pins.
 
-A vendor Reader receives the CPA identity, explicit pin and transport policy.
+Each row retains the layers registered on its CPA credentials and each offer's served spelling.
 All offers of that credential share its capture, including a binding failure.
 """
 
@@ -13,7 +13,7 @@ from credential_usage.runner import MissingReader, ReaderCapture, ReaderFailure,
 from credential_usage.transport import FrozenModel, HttpPolicy, RequestFailure
 from usage_normalize import CaptureEvidence, attributed_capture
 
-from .scope import Nonempty, Registration, Route
+from .scope import Nonempty, Registration
 
 
 class CredentialReader(Registration):
@@ -31,10 +31,12 @@ class Offer(FrozenModel):
     model: Nonempty
 
 
-class ModelReach(Route):
+class ModelReach(FrozenModel, extra="forbid"):
     """One canonical launch and the distinct layers its offers can draw from."""
 
+    id: Nonempty
     layers: tuple[Nonempty, ...]
+    maker: Nonempty | None
     offers: tuple[Offer, ...]
     runtime: Nonempty
 

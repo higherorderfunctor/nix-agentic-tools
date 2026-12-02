@@ -201,8 +201,21 @@
     moduleText = builtins.readFile "${config.ai.claude.skills.delegate-routing}/SKILL.md";
     credentialUsage = builtins.fromJSON (builtins.readFile ./usage/config/input.json);
     registered = change {
-      ai.programs.delegate-routing = {inherit credentialUsage;};
-      ai.cliproxyapi.instances.test.clientKeys.one.routes = lib.mkAfter (map chat ["second" "filtered"] ++ [{credential = "wide";}]);
+      ai.programs.delegate-routing = {
+        inherit credentialUsage;
+        families.fixture.alpha.example.claude = "solo";
+      };
+      ai.cliproxyapi.instances.test = {
+        credentials.second.apiKey.apis.anthropic.models = lib.mkForce ["solo"];
+        clientKeys.one.routes = lib.mkForce (map chat ["second" "first" "filtered"]
+          ++ [
+            {
+              credential = "second";
+              api = "anthropic";
+            }
+            {credential = "wide";}
+          ]);
+      };
     };
     # Read the actual skill from each builder; its wrapper points to the shipped manifest.
     delivered = cfg: runtime: let

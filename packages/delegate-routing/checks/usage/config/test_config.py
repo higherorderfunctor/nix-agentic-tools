@@ -42,11 +42,11 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: di
 
         results = manifest.pacing.collect(read)
         # Overlapping offers must not trigger extra calls, mix pins, or lose transport settings.
-        assert calls == [("test", "first", "account-17", 3, 11), ("test", "second", None, 0, 75)], (name, calls)
+        assert calls == [("test", "second", None, 0, 75), ("test", "first", "account-17", 3, 11)], (name, calls)
         routes = [result.route.model_dump(mode="json") for result in results]
         assert routes == expected_routes, (name, routes)
         outcomes = [[capture.outcome for capture in result.captures] for result in results]
-        (first_capture, second_capture, second_repeat, wide), (wide_repeat,), (missing,), (first_repeat,) = outcomes
+        (second_capture, second_repeat, first_capture, wide), (wide_repeat,), (missing,), (first_repeat,) = outcomes
         assert wide is wide_repeat is MissingReader.NO_COMMAND, (name, wide)
         assert first_repeat is first_capture and second_repeat is second_capture, (name, "offers did not share their capture")
         assert missing is MissingReader.NO_COMMAND, (name, missing)
@@ -74,5 +74,7 @@ if __name__ == "__main__":
         assert shipped["pacing"] == expected[case], (case, skill, shipped["pacing"])
         assert "synthetic-private-upstream-" not in raw and "/run/secrets/upstream" not in raw, skill
         if case == "claude":
+            pins = {technique["model"]["value"] for route in shipped["routes"] if route["target"] == "claude" for technique in route["techniques"]}
+            assert pins == {"solo"}, (skill, pins)
             check_collection(raw, expected[case]["routes"], json.loads(Path(sys.argv[2]).read_bytes()))
     print(f"PASS {len(cases)} packaged credential manifests and capture retention")
