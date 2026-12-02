@@ -195,6 +195,7 @@ class Usage(VendorResponse):
     cedar_ember: Annotated[GrantInventory | None, invalid_as(None)] = None
     extra_usage: Annotated[ExtraUsage | None, invalid_as(None)] = None
     spend: Annotated[Spend | None, invalid_as(None)] = None
+    five_hour: ReportedMeter = None
     seven_day: ReportedMeter = None
     limits: Annotated[list[Annotated[Limit, BeforeValidator(limit_object_or_empty)]] | None, invalid_as(None)] = []
 
@@ -209,6 +210,14 @@ class Usage(VendorResponse):
             return True
         return None
 
+    def recognized(self) -> bool:
+        """An empty or error-only object carries no usage evidence: require a meter field, an explicit off switch or a valid cap."""
+        return bool(
+            self.model_fields_set & {"five_hour", "limits", "seven_day"}
+            or self.credit_usable() is False
+            or (self.spend is not None and self.spend.limit is not None)
+        )
+
     def windows(self) -> dict[str, Window]:
         """Publish the weekly meter under `7d` and the one named Fable limit under `7d:fable`."""
         # Unreadable supplemental limits can only be skipped when the weekly meter supplied usage.
@@ -217,6 +226,8 @@ class Usage(VendorResponse):
             if self.seven_day is None or self.seven_day.utilization is None:
                 raise RequestFailure("invalid claude usage response")
             limits = []
+        if not self.recognized():
+            raise RequestFailure("invalid claude usage response")
         weekly_status = next((limit.severity for limit in limits if limit.kind == "weekly_all"), None)
         rows: dict[str, Window] = {
             "7d": self.seven_day.window(WEEK_SECONDS, weekly_status)

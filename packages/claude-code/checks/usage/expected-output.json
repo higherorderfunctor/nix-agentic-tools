@@ -1,5 +1,6 @@
 {
-  "common": {
+  "baseline": {
+    "schemaVersion": 1,
     "account": { "auth_index": null, "name": null, "plan": null },
     "binding": {
       "endpoint": "https://api.anthropic.com/",
@@ -7,133 +8,180 @@
     },
     "observedAt": "2026-01-01T00:00:00Z",
     "pool": "claude",
-    "schemaVersion": 1,
     "windows": {
       "7d": {
-        "from": "$week",
+        "state": "observed",
+        "enforced": null,
         "remainingPercent": 100,
         "resetsAt": null,
-        "usedPercent": 0
+        "status": null,
+        "usedPercent": 0,
+        "windowSeconds": 604800
       }
     },
-    "bonuses": [],
+    "accountedSpend": {
+      "cost": 1.275,
+      "currency": "BHD",
+      "source": "claude-extra-usage"
+    },
     "balances": [
-      { "from": "$lot" },
-      { "from": "$lot", "funding": "purchased", "amount": 4.56 }
+      {
+        "kind": "credit",
+        "amount": 1.23,
+        "expiresAt": null,
+        "funding": "promotional",
+        "scope": null,
+        "unit": "USD",
+        "usable": true
+      },
+      {
+        "kind": "credit",
+        "amount": 4.56,
+        "expiresAt": null,
+        "funding": "purchased",
+        "scope": null,
+        "unit": "USD",
+        "usable": true
+      }
     ],
+    "bonuses": [],
+    "creditsUsable": true,
     "slotStates": {
+      "accountedSpend": { "state": "observed" },
       "credits": { "state": "observed" },
       "grants": { "state": "unknown", "reason": "grants-unavailable" },
       "resetInventory": { "state": "unsupported" }
-    }
-  },
-  "parts": {
-    "spend-bhd": {
-      "currency": "BHD",
-      "source": "claude-extra-usage",
-      "cost": 1.275
     },
-    "cap-bhd": { "amount": 100.0, "currency": "BHD" },
-    "cap-zero-bhd": { "amount": 0, "currency": "BHD" },
-    "cap-usd": { "amount": 100.0, "currency": "USD" },
-    "cap-zero-usd": { "amount": 0, "currency": "USD" },
-    "observed": { "state": "observed" },
-    "unsupported": { "state": "unsupported" },
-    "unavailable": { "state": "unknown", "reason": "spend-unavailable" },
-    "week": {
-      "state": "observed",
-      "enforced": null,
-      "remainingPercent": 80,
-      "resetsAt": "2026-01-03T00:00:00Z",
-      "status": null,
-      "usedPercent": 20,
-      "windowSeconds": 604800
-    },
-    "fable": { "from": "$week", "remainingPercent": 60, "usedPercent": 40 },
-    "missing-week": { "state": "missing", "reason": "meter-unreported" },
-    "lot": {
-      "kind": "credit",
-      "expiresAt": null,
-      "unit": "USD",
-      "scope": null,
-      "funding": "promotional",
-      "amount": 1.23
-    }
-  },
-  "defaults": {
-    "spend": null,
-    "state": "$unsupported",
-    "usable": null
+    "spendLimit": { "amount": 100, "currency": "BHD" }
   },
   "cases": {
     "cap-currency-mismatch": {
-      "state": "$unavailable",
-      "usable": true,
-      "cap": "$cap-usd"
-    },
-    "extra-usage-off": { "usable": false },
-    "headroom": {
-      "spend": "$spend-bhd",
-      "state": "$observed",
-      "usable": true,
-      "cap": "$cap-bhd"
+      "creditsUsable": true,
+      "spendLimit": { "amount": 100, "currency": "USD" },
+      "accountedSpend": null,
+      "spendState": { "state": "unknown", "reason": "spend-unavailable" }
     },
     "limit-reached": {
-      "spend": "$spend-bhd",
-      "state": "$observed",
-      "usable": false,
-      "cap": "$cap-bhd"
+      "creditsUsable": false,
+      "lotUsable": [false, false],
+      "spendLimit": { "amount": 100, "currency": "BHD" },
+      "accountedSpend": {
+        "cost": 1.275,
+        "currency": "BHD",
+        "source": "claude-extra-usage"
+      },
+      "spendState": { "state": "observed" }
     },
-    "off-with-unreadable-switch": { "usable": false },
-    "unreadable-switch": {},
-    "unreported": {},
-    "user-disabled": { "usable": false },
-    "zero-cap": { "usable": false, "cap": "$cap-zero-bhd" },
+    "extra-usage-off": {
+      "creditsUsable": false,
+      "spendLimit": "absent",
+      "accountedSpend": null,
+      "spendState": { "state": "unsupported" }
+    },
+    "user-disabled": {
+      "creditsUsable": false,
+      "spendLimit": "absent",
+      "spendState": { "state": "unsupported" }
+    },
+    "off-with-unreadable-switch": {
+      "creditsUsable": false,
+      "spendLimit": "absent"
+    },
+    "unreadable-switch": {
+      "creditsUsable": "absent",
+      "spendLimit": "absent",
+      "accountedSpend": null
+    },
+    "unreported": {
+      "creditsUsable": "absent",
+      "spendLimit": "absent",
+      "accountedSpend": null
+    },
+    "zero-cap": {
+      "creditsUsable": false,
+      "spendLimit": { "amount": 0, "currency": "BHD" },
+      "accountedSpend": null,
+      "spendState": { "state": "unsupported" }
+    },
     "zero-cap-currency-mismatch": {
-      "state": "$unavailable",
-      "usable": false,
-      "cap": "$cap-zero-usd"
-    }
-  },
-  "windows": {
+      "creditsUsable": false,
+      "spendLimit": { "amount": 0, "currency": "USD" },
+      "accountedSpend": null,
+      "spendState": { "state": "unknown", "reason": "spend-unavailable" }
+    },
     "fable-and-weekly": {
-      "7d": { "from": "$week", "status": "normal" },
-      "7d:fable": { "from": "$fable", "status": "active" }
+      "windows": {
+        "7d": {
+          "state": "observed",
+          "enforced": null,
+          "remainingPercent": 80,
+          "resetsAt": "2026-01-03T00:00:00Z",
+          "status": "normal",
+          "usedPercent": 20,
+          "windowSeconds": 604800
+        },
+        "7d:fable": {
+          "state": "observed",
+          "enforced": null,
+          "remainingPercent": 60,
+          "resetsAt": "2026-01-03T00:00:00Z",
+          "status": "active",
+          "usedPercent": 40,
+          "windowSeconds": 604800
+        }
+      }
     },
     "duplicate-fable": {
-      "7d": "$week",
-      "7d:fable": { "state": "invalid", "reason": "conflicting-meter" }
+      "windowIds": ["7d", "7d:fable"],
+      "fableWindow": { "state": "invalid", "reason": "conflicting-meter" }
     },
     "fable-without-weekly": {
-      "7d": "$missing-week",
-      "7d:fable": { "from": "$fable", "status": "inactive" }
-    },
-    "unlabeled-limit": { "7d": "$week" },
-    "five-hour-only": { "7d": "$missing-week" },
-    "wallet-only": { "7d": "$missing-week" }
-  },
-  "grants": {
-    "bonuses": [
-      {
-        "kind": "grant",
-        "clears": ["weekly"],
-        "effect": null,
-        "eligible": true,
-        "expiresAt": null,
-        "funding": "promotional",
-        "givesBackWeekly": true,
-        "handle": "g1",
-        "remaining": 3,
-        "requiresLimit": null,
-        "scope": null,
-        "startsAt": null,
-        "usable": true,
-        "weeklyResetsAt": "2026-01-03T00:00:00Z"
+      "windows": {
+        "7d": { "state": "missing", "reason": "meter-unreported" },
+        "7d:fable": {
+          "state": "observed",
+          "enforced": null,
+          "remainingPercent": 60,
+          "resetsAt": "2026-01-03T00:00:00Z",
+          "status": "inactive",
+          "usedPercent": 40,
+          "windowSeconds": 604800
+        }
       }
-    ],
-    "slotStates": {
-      "grants": { "state": "observed" },
-      "resetInventory": { "state": "unsupported" }
+    },
+    "unlabeled-limit": { "windowIds": ["7d"] },
+    "five-hour-only": {
+      "windows": {
+        "7d": { "state": "missing", "reason": "meter-unreported" }
+      }
+    },
+    "wallet-only": {
+      "windows": {
+        "7d": { "state": "missing", "reason": "meter-unreported" }
+      },
+      "creditsUsable": false,
+      "spendLimit": { "amount": 0, "currency": "BHD" }
+    },
+    "grants": {
+      "grantState": { "state": "observed" },
+      "bonuses": [
+        {
+          "kind": "grant",
+          "clears": ["weekly"],
+          "effect": null,
+          "eligible": true,
+          "expiresAt": null,
+          "funding": "promotional",
+          "givesBackWeekly": true,
+          "handle": "g1",
+          "remaining": 3,
+          "requiresLimit": null,
+          "scope": null,
+          "startsAt": null,
+          "usable": true,
+          "weeklyResetsAt": "2026-01-03T00:00:00Z"
+        }
+      ]
     }
   }
 }
