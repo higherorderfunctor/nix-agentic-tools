@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 import json
+import math
 import os
 import signal
 import subprocess
@@ -10,7 +11,7 @@ from threading import Timer
 import time
 
 from credential_usage.transport import DEADLINE_MARGIN, FrozenModel, RequestFailure, reader_deadline
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 
 class Reply(FrozenModel):
@@ -23,10 +24,18 @@ class Reply(FrozenModel):
 
 
 def read_rate_limits(env: Mapping[str, str], deadline: float | None) -> dict[str, JsonValue]:
-    """Return the login's raw rate-limit result before the Reader's monotonic deadline."""
-    timeout = 25 if deadline is None else min(25, deadline - time.monotonic() - DEADLINE_MARGIN)
+    """Return the login's raw rate-limit result before the deadline, or raise RequestFailure."""
+    timeout = min(25, math.inf if deadline is None else deadline - time.monotonic() - DEADLINE_MARGIN)
     if timeout <= 0:
         raise RequestFailure("codex app-server timed out")
+    try:
+        return _request_rate_limits(env, timeout)
+    except (OSError, ValidationError):
+        raise RequestFailure("codex app-server reply unavailable") from None
+
+
+def _request_rate_limits(env: Mapping[str, str], timeout: float) -> dict[str, JsonValue]:
+    """Run one bounded app-server conversation and return its raw result."""
     with subprocess.Popen(["codex", "app-server"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, start_new_session=True) as child:
         assert child.stdin and child.stdout
@@ -77,5 +86,5 @@ def read_rate_limits(env: Mapping[str, str], deadline: float | None) -> dict[str
 if __name__ == "__main__":
     try:
         print(json.dumps(read_rate_limits(os.environ, reader_deadline(os.environ))))
-    except (OSError, ValueError, RequestFailure):
+    except RequestFailure:
         sys.exit(1)  # The shell Reader reports failure without quoting a vendor reply.

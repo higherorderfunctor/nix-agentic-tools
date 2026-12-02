@@ -241,8 +241,7 @@ class UsageTests(unittest.TestCase):
         datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
 
     def direct_codex(self, usage=None):
-        # The real direct helper must still initialize app-server and request the
-        # rate limit, even after the CPA account list gives no matching login.
+        """Use the packaged helper for subsequent reads, with a fake direct-login server."""
         self.helpers["codex"] = os.environ["TEST_CODEX_USAGE"]
         executable = self.home / "bin/codex"
         executable.parent.mkdir(exist_ok=True)
