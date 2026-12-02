@@ -5,15 +5,15 @@ The weekly subscription meter and the named Fable weekly window are the only all
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from math import floor
+from math import floor, isfinite
 from string import ascii_lowercase, ascii_uppercase
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import MISSING, AliasPath, BeforeValidator, Field, HttpUrl, JsonValue, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
+from pydantic import MISSING, AliasPath, BeforeValidator, Field, HttpUrl, JsonValue, ValidationError, ValidatorFunctionWrapHandler, WrapValidator, model_validator
 
 from credential_usage.envelope import (
     Account, AccountedSpend, Binding, CreditLot, Envelope, Grant, Instant, InvalidWindow, MissingWindow, Name, Observed, ObservedWindow,
-    Percent, Quantity, Scope, SlotStates, SpendLimit, Unknown, Unsupported, Window,
+    Percent, Quantity, Scope, SlotState, SlotStates, SpendLimit, Unknown, Unsupported, Window,
 )
 from credential_usage.transport import FrozenModel, HttpRequest, RequestFailure, Transport
 
@@ -150,7 +150,7 @@ class ExtraUsage(VendorResponse):
 
 
 class Money(VendorResponse):
-    """Read vendor money with its own scale instead of assuming cents."""
+    """Read vendor money with its own scale, refusing an amount that overflows or rounds a positive cost to zero."""
 
     amount_minor: Quantity
     currency: Name
@@ -161,24 +161,32 @@ class Money(VendorResponse):
         """Convert the vendor's minor units into the envelope's currency units."""
         return float(f"{self.amount_minor}e-{self.exponent}")
 
+    @model_validator(mode="after")
+    def representable(self) -> Self:
+        """A cost the float cannot hold would publish as infinity or as a false zero."""
+        if not isfinite(self.amount) or (self.amount_minor > 0 and self.amount == 0):
+            raise ValueError("money amount outside the representable range")
+        return self
+
+
+Reported = Annotated[Money | None | Literal["invalid"], invalid_as("invalid")]
+
 
 class Spend(VendorResponse):
     """Read the extra-usage meter's monthly cost and cap in their reported currencies."""
 
     limit: Annotated[Money | None, invalid_as(None)] = None
-    used: Annotated[Money | None, invalid_as(None)] = None
+    used: Reported = None
 
-    def accounted_spend(self) -> AccountedSpend | None:
-        """Publish measured cost only; the cap is published separately so either can be absent."""
+    def project(self) -> tuple[AccountedSpend | None, SpendLimit | MISSING, SlotState]:
+        """Publish the cap, zero included, and measured cost; spend is unknown when malformed or in another currency than the cap."""
+        cap = MISSING if self.limit is None else SpendLimit(amount=self.limit.amount, currency=self.limit.currency)
         if self.used is None:
-            return None
-        return AccountedSpend(cost=self.used.amount, currency=self.used.currency, source="claude-extra-usage")
-
-    def spend_limit(self, spend: AccountedSpend | None) -> SpendLimit | MISSING:
-        """Publish the cap, zero included, unless its currency differs from measured spend, which the contract rejects."""
-        if self.limit is None or (spend is not None and spend.currency != self.limit.currency):
-            return MISSING
-        return SpendLimit(amount=self.limit.amount, currency=self.limit.currency)
+            return None, cap, Unsupported(state="unsupported")
+        if self.used == "invalid" or (self.limit is not None and self.limit.currency != self.used.currency):
+            return None, cap, Unknown(state="unknown", reason="spend-unavailable")
+        spend = AccountedSpend(cost=self.used.amount, currency=self.used.currency, source="claude-extra-usage")
+        return spend, cap, Observed(state="observed")
 
 
 class Usage(VendorResponse):
@@ -209,8 +217,6 @@ class Usage(VendorResponse):
             if self.seven_day is None or self.seven_day.utilization is None:
                 raise RequestFailure("invalid claude usage response")
             limits = []
-        elif not self.model_fields_set.difference({"cedar_ember", "extra_usage", "spend"}):
-            raise RequestFailure("invalid claude usage response")
         weekly_status = next((limit.severity for limit in limits if limit.kind == "weekly_all"), None)
         rows: dict[str, Window] = {
             "7d": self.seven_day.window(WEEK_SECONDS, weekly_status)
@@ -295,8 +301,7 @@ def read_usage(
     windows = usage.windows()
     credits_usable = usage.credit_usable()
     balances, credits = read_credits(get_body, credits_usable)
-    spend = usage.spend.accounted_spend() if usage.spend else None
-    cap = usage.spend.spend_limit(spend) if usage.spend else MISSING
+    spend, cap, spend_state = (usage.spend or Spend()).project()
     inventory = usage.cedar_ember
     unsupported = Unsupported(state="unsupported")
     return Envelope(
@@ -308,7 +313,7 @@ def read_usage(
             for grant in inventory.grants
         ] if inventory else [],
         slotStates=SlotStates(
-            accountedSpend=Observed(state="observed") if spend else unsupported, credits=credits, resetInventory=unsupported,
+            accountedSpend=spend_state, credits=credits, resetInventory=unsupported,
             grants=Observed(state="observed") if inventory else Unknown(state="unknown", reason="grants-unavailable"),
         ),
     )
