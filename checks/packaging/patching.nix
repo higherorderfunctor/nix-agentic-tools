@@ -10,7 +10,7 @@
 in {
   checks = {
     # Build the exact updater used by preparation before accepting an input bump.
-    nix-update-patch = self.ciNixUpdate.${pkgs.stdenv.hostPlatform.system};
+    ci-nix-update = self.ciNixUpdate.${pkgs.stdenv.hostPlatform.system};
 
     # Catch backup/reject leakage in actual patched source trees. These are the
     # recipes that expose their patched tree as a derivation; recipes that patch
