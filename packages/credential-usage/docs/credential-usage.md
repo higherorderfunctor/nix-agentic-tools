@@ -45,15 +45,20 @@ An `invalid-utilization` window may retain the vendor's `reportedUsage`: a
 `percent` with its out-of-range `used` value, or a `quantity` with `used`,
 `limit` and `unit`. Neither is a pacing share. Reset lots without a vendor
 handle use `kind: anonymous-reset`; unknown reset inventory distinguishes
-applicability, eligibility and unavailable details. `accountedSpend` may include
-a positive `limit` (`amount` and matching `currency`) and the actual query
-`interval` (`startsAt`, `endsAt`, equal for an empty range).
+applicability, eligibility and unavailable details.
 
-The models reject unknown fields, NaN and infinities, and timestamps without an
-offset. Types are the contract: a Reader that builds an `Envelope` it can't
-validate fails in strict Pyright or at construction, not in a consumer. Reset
-and credit policy (spend or hold) belongs to the consumer's configuration, not
-the Reader.
+`accountedSpend` is null without measured cost. Its optional `interval` gives
+the actual `startsAt` and `endsAt` (equal for an empty range). Report
+`spendLimit` independently, even at zero: `amount`, `currency` and any known
+`resetsAt`. The currency must match any measured spend.
+
+Credit lots keep native amount, unit, scope and refill (`resetsAt`), not just
+expiry. Claude extra usage (#3991) can report `creditsUsable: false` even when
+the prepaid read fails. Omit the switch if unknown.
+
+Strict Pyright checks Reader code. The models reject unknown fields, non-finite
+numbers and timestamps without an offset at construction. Consumers decide
+whether to spend or hold credits and resets.
 
 ## Deadline
 

@@ -4,6 +4,7 @@ The Nix check imports the installed package. Local runs use its checkout path.
 """
 
 from datetime import UTC, datetime, timedelta
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +18,7 @@ if PACKAGE.is_dir():
 from pydantic import ValidationError
 
 from credential_usage import runner
-from credential_usage.envelope import AccountedSpend, Envelope, InvalidWindow, Unknown
+from credential_usage.envelope import Envelope, InvalidWindow, Unknown
 
 
 class TestRunner(unittest.TestCase):
@@ -81,6 +82,18 @@ class TestRunner(unittest.TestCase):
         ])
 
 
+def empty_envelope(**slot_states: dict[str, str]) -> dict[str, object]:
+    """Start wire cases with no measurements; each case declares the slots it reads."""
+    slots = dict.fromkeys(("accountedSpend", "credits", "grants", "resetInventory"), {"state": "unsupported"})
+    return {
+        "schemaVersion": 1, "account": dict.fromkeys(("auth_index", "name", "plan")),
+        "binding": {"endpoint": "https://usage.test/", "transport": "direct"},
+        "observedAt": "2026-01-01T00:00:00Z", "pool": "test",
+        "windows": {"monthly": {"state": "missing", "reason": "meter-unreported"}},
+        "accountedSpend": None, "balances": [], "bonuses": [], "slotStates": slots | slot_states,
+    }
+
+
 class TestEnvelope(unittest.TestCase):
     def test_reported_usage_is_evidence_not_a_pacing_share(self) -> None:
         window = {"state": "invalid", "reason": "invalid-utilization"}
@@ -105,44 +118,54 @@ class TestEnvelope(unittest.TestCase):
                 InvalidWindow.model_validate(window | {"reason": reason, "reportedUsage": meter})
 
     def test_spend_retains_full_cost_and_actual_interval(self) -> None:
-        spend = {"cost": 12, "currency": "USD", "source": "analytics"}
-        limit = {"amount": 10, "currency": "USD"}
-        interval = {"startsAt": "2026-01-01T01:00:00+01:00", "endsAt": "2026-01-01T00:00:00Z"}
-        self.assertEqual(AccountedSpend.model_validate(spend).model_dump(), spend)
-        wire = spend | {"limit": limit, "interval": interval}
-        later = interval | {"endsAt": "2026-01-02T00:00:00Z"}
-        nonempty = AccountedSpend.model_validate(spend | {"interval": later}).model_dump(mode="json")
-        self.assertEqual(nonempty["interval"]["endsAt"], "2026-01-02T00:00:00Z")
-        actual = AccountedSpend.model_validate(wire).model_dump(mode="json")
-        self.assertEqual(actual, wire | {"interval": dict.fromkeys(interval, "2026-01-01T00:00:00Z")})
-        for patch, message in (
-            ({"interval": interval | {"endsAt": "2025-12-31T23:59:59Z"}}, "ends before it starts"),
-            ({"limit": limit | {"currency": "EUR"}}, "currencies must match"),
-            ({"limit": limit | {"amount": 0}}, "greater than 0"),
-            ({"limit": limit | {"amount": float("inf")}}, "finite number"),
+        """Round-trip independent money facts through the same JSON boundary as a Reader capture."""
+        observed = {"state": "observed"}
+        measured = empty_envelope(accountedSpend=observed)
+        missing = empty_envelope(accountedSpend={"state": "unknown", "reason": "spend-unavailable"},
+                                 credits={"state": "unknown", "reason": "prepaid-unavailable"})
+        start, end, refill = "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"
+        spend = {"cost": 12, "currency": "USD", "source": "claude-extra-usage"}
+        interval = {"startsAt": start, "endsAt": end}
+        limit = {"amount": 10, "currency": "USD", "resetsAt": refill}
+        balance = {"kind": "credit", "amount": 36, "unit": "USD", "scope": "account", "expiresAt": None,
+                   "funding": "purchased", "resetsAt": refill, "usable": None}
+        for case, wire in (
+            ("cost above cap", measured | {"accountedSpend": spend | {"interval": interval}, "spendLimit": limit}),
+            ("measured zero without a cap", measured | {"accountedSpend": spend | {"cost": 0}}),
+            ("known cap only", missing | {"spendLimit": limit}),
+            ("zero cap only", missing | {"spendLimit": limit | {"amount": 0}}),
+            ("off without a balance", missing | {"creditsUsable": False}),
+            ("scoped balance and refill", empty_envelope(credits=observed) | {"balances": [balance]}),
         ):
-            with self.subTest(patch=patch), self.assertRaisesRegex(ValidationError, message):
-                AccountedSpend.model_validate(wire | patch)
+            with self.subTest(case=case):
+                self.assertEqual(json.loads(Envelope.model_validate_json(json.dumps(wire)).model_dump_json()), wire)
+        empty_range = {"startsAt": "2026-01-01T01:00:00+01:00", "endsAt": start}
+        wire = measured | {"accountedSpend": spend | {"interval": empty_range}}
+        actual = Envelope.model_validate_json(json.dumps(wire)).model_dump(mode="json")
+        self.assertEqual(actual["accountedSpend"]["interval"], {"startsAt": start, "endsAt": start})
+        for wire, message in (
+            (measured | {"accountedSpend": spend | {"interval": {"startsAt": end, "endsAt": start}}}, "ends before it starts"),
+            (measured | {"accountedSpend": spend, "spendLimit": limit | {"currency": "EUR"}}, "currencies must match"),
+            (missing | {"spendLimit": limit | {"amount": -1}}, "greater than or equal to 0"),
+            (missing | {"spendLimit": limit | {"amount": float("inf")}}, "finite number"),
+            (measured | {"spendLimit": limit}, "requires a measurement"),
+            (missing | {"accountedSpend": spend}, "only this state permits one"),
+        ):
+            with self.subTest(wire=wire), self.assertRaisesRegex(ValidationError, message):
+                Envelope.model_validate_json(json.dumps(wire))
 
     def test_anonymous_lots_need_observed_reset_inventory(self) -> None:
         lot = {"kind": "anonymous-reset", "expiresAt": None, "quantity": 1}
         dated = lot | {"expiresAt": "2026-02-01T00:00:00Z"}
-        slots = dict.fromkeys(("accountedSpend", "credits", "grants"), {"state": "unsupported"})
-        wire = {
-            "schemaVersion": 1, "account": dict.fromkeys(("auth_index", "name", "plan")),
-            "binding": {"endpoint": "https://usage.test", "transport": "direct"},
-            "observedAt": "2026-01-01T00:00:00Z", "pool": "test",
-            "windows": {"monthly": {"state": "missing", "reason": "meter-unreported"}},
-            "accountedSpend": None, "balances": [], "bonuses": [lot, dated],
-            "slotStates": slots | {"resetInventory": {"state": "observed"}},
-        }
+        inventory = {"bonuses": [lot, dated]}
+        wire = empty_envelope(resetInventory={"state": "observed"}) | inventory
         self.assertEqual(Envelope.model_validate(wire).model_dump(mode="json")["bonuses"], [lot, dated])
         for reason in ("reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown"):
             state = {"state": "unknown", "reason": reason}
             with self.subTest(reason=reason):
                 self.assertEqual(Unknown.model_validate(state).model_dump(), state)
                 with self.assertRaisesRegex(ValidationError, "bonus requires an observed inventory"):
-                    Envelope.model_validate(wire | {"slotStates": slots | {"resetInventory": state}})
+                    Envelope.model_validate(empty_envelope(resetInventory=state) | inventory)
 
 
 if __name__ == "__main__":

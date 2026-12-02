@@ -53,13 +53,14 @@ Instant = Annotated[
 ]
 """Publish UTC instants at microsecond precision. Drop finer digits without rounding."""
 
+Amount = Annotated[float, Field(ge=0)]
 Name = Annotated[str, Field(pattern=r"\S")]
 Percent = Annotated[float, Field(ge=0, le=100)]
 Quantity = Annotated[int, Field(ge=0)]
 PositiveAmount = Annotated[float, Field(gt=0)]
 SlotReason = Literal[
     "grants-unavailable", "prepaid-organization-unknown", "prepaid-unavailable",
-    "reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown",
+    "reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown", "spend-unavailable",
 ]
 Scope = Literal["account"] | Annotated[list[Name], Field(min_length=1)] | None
 WindowId = Annotated[str, Field(pattern=r"^[^:\s]+(:[^:\s][^:]*)?$")]
@@ -197,9 +198,10 @@ class CreditLot(ContractModel):
     """Keep one wallet lot's value, expiry and reach separate from allowance."""
 
     kind: Literal["credit"]
-    amount: Annotated[float, Field(ge=0)]
+    amount: Amount
     expiresAt: Instant | None
     funding: Name
+    resetsAt: Instant | MISSING = MISSING
     scope: Scope
     unit: Name
     usable: bool | None
@@ -255,26 +257,20 @@ class SpendInterval(ContractModel):
 
 
 class SpendLimit(ContractModel):
-    """Keep the configured budget's denomination for comparison with the measured cost."""
+    """Publish a cap in its own currency, even when the Reader could not measure spend."""
 
-    amount: PositiveAmount
+    amount: Amount
     currency: Name
+    resetsAt: Instant | MISSING = MISSING
 
 
 class AccountedSpend(ContractModel):
     """Attribute an observed cost to its source and currency."""
 
-    cost: Annotated[float, Field(ge=0)]
+    cost: Amount
     currency: Name
     source: Name
     interval: SpendInterval | MISSING = MISSING
-    limit: SpendLimit | MISSING = MISSING
-
-    @model_validator(mode="after")
-    def matching_currency(self) -> Self:
-        if self.limit is not MISSING and self.limit.currency != self.currency:
-            raise ValueError("spend and limit currencies must match")
-        return self
 
 
 class Envelope(ContractModel):
@@ -292,7 +288,17 @@ class Envelope(ContractModel):
     accountedSpend: AccountedSpend | None
     balances: list[CreditLot]
     bonuses: list[Annotated[AnonymousResetLot | Grant | ResetLot, Field(discriminator="kind")]]
+    creditsUsable: bool | MISSING = MISSING
     slotStates: SlotStates
+    spendLimit: SpendLimit | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def matching_spend_currency(self) -> Self:
+        """Consumers can compare a cap with measured spend only in the same currency."""
+        spend, limit = self.accountedSpend, self.spendLimit
+        if spend is not None and limit is not MISSING and spend.currency != limit.currency:
+            raise ValueError("spend and limit currencies must match")
+        return self
 
     @model_validator(mode="after")
     def entries_require_observed_slots(self) -> Self:
