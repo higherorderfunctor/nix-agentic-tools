@@ -1,0 +1,14 @@
+{
+  "usage": {
+    "monthly": {
+      "percent": 40,
+      "resetsAt": "2032-03-01T01:00:00+01:00",
+      "status": "ok"
+    },
+    "rolling": {
+      "percent": 12.5,
+      "resetsAt": "2032-02-28T19:30:00Z",
+      "status": "paused"
+    }
+  }
+}

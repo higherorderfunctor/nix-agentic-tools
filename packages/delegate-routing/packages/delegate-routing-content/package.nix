@@ -28,7 +28,7 @@
       inherit (pkgs.ai.generic) python-stack;
     };
     inherit (pkgs.ai.generic) openai-platform-usage;
-    opencode-usage = mkUsageScript "opencode-usage" [pkgs.curl pkgs.jq pkgs.python3] [../../scripts/opencode-usage.sh];
+    inherit (pkgs.ai.generic) opencode-usage;
     proxy-accounted-usage = (import ../../../cliproxyapi/lib/default.nix {inherit lib;}).ai.cliproxyapi.usageReader {
       inherit pkgs;
       inherit (pkgs.ai.generic) python-stack;
