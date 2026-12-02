@@ -144,6 +144,7 @@ in {
       '';
     delegate-routing-usage-runtime =
       pkgs.runCommand "delegate-routing-usage-runtime" {
+        TEST_CODEX_USAGE = lib.getExe pkgs.delegate-routing-content.usageScripts.codex-usage;
         nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.curl pkgs.jq pkgs.python3];
       } ''
         set -euETo pipefail

@@ -243,6 +243,7 @@ class UsageTests(unittest.TestCase):
     def direct_codex(self, usage=None):
         # The real direct helper must still initialize app-server and request the
         # rate limit, even after the CPA account list gives no matching login.
+        self.helpers["codex"] = os.environ["TEST_CODEX_USAGE"]
         executable = self.home / "bin/codex"
         executable.parent.mkdir(exist_ok=True)
         fixture = self.home / "codex-response.json"
