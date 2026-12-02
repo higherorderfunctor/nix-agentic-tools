@@ -69,7 +69,7 @@ in
       };
       environmentVariables = {
         backends = [];
-        reason = "github.com Copilot reads no environment variables from repository files; the cloud agent's environment comes from .github/workflows/copilot-setup-steps.yml and the repository's Copilot secrets and variables. See ${docs "how-tos/use-copilot-agents/cloud-agent/customize-the-agent-environment"}.";
+        reason = "github.com Copilot reads no environment variables from repository files; the cloud agent runs in GitHub's default environment, which a repository may customize with .github/workflows/copilot-setup-steps.yml, plus the repository's Copilot secrets and variables. See ${docs "how-tos/use-copilot-agents/cloud-agent/customize-the-agent-environment"}.";
       };
       hooks = {
         backends = [];
@@ -89,7 +89,7 @@ in
       };
       shell = {
         backends = [];
-        reason = "github.com Copilot runs in GitHub's cloud environment, set up by .github/workflows/copilot-setup-steps.yml; a repository file cannot select its shell. See ${docs "how-tos/use-copilot-agents/cloud-agent/customize-the-agent-environment"}.";
+        reason = "github.com Copilot runs in GitHub's cloud environment, which a repository may customize with .github/workflows/copilot-setup-steps.yml; no file this module writes selects its shell. See ${docs "how-tos/use-copilot-agents/cloud-agent/customize-the-agent-environment"}.";
       };
       skills = {
         backends = ["devenv"];
