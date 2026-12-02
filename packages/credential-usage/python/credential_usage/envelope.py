@@ -62,7 +62,8 @@ def precise_instant(value: object) -> tuple[datetime, str]:
             return aware_instant(instant), finer.rstrip("0")
         case str() if (found := WIRE_TIMESTAMP.fullmatch(value)):
             return aware_instant(value), (found[1] or "")[6:].rstrip("0")
-    raise ValueError("expiry needs a (datetime, digits) pair or a timestamp like 2026-01-01T00:00:00.0000001Z")
+        case _:
+            raise ValueError("expiry needs a (datetime, digits) pair or a timestamp like 2026-01-01T00:00:00.0000001Z")
 
 
 Instant = Annotated[AwareDatetime, BeforeValidator(aware_instant), PlainSerializer(utc_text, when_used="json")]
