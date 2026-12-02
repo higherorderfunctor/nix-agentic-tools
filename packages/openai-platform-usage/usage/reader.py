@@ -1,4 +1,4 @@
-"""The Platform CLI reads organization costs into spend and an a declared grant."""
+"""The Platform CLI reads organization costs into spend and a declared grant."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, DecimalException, Inexact, localcontext
@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from credential_usage.envelope import (
-    Account, AccountedSpend, Binding, Envelope, Observed, SlotStates, SpendInterval, SpendLimit, Unsupported,
+    Account, AccountedSpend, Binding, Envelope, MissingWindow, Observed, SlotStates, SpendInterval, SpendLimit, Unsupported,
 )
 from credential_usage.transport import DirectHttp, FrozenModel, HttpRequest, RequestFailure
 from pydantic import MISSING, Field, HttpUrl
@@ -51,11 +51,8 @@ def billing_start(observed_at: datetime, reset_day: int) -> datetime:
     return month.replace(day=reset_day, hour=0, minute=0, second=0, microsecond=0)
 
 
-def organization_spend(http: DirectHttp, endpoint: HttpUrl, organization: str, start: int, end: int, limit: float | None) -> AccountedSpend:
-    """Return accounted spend for the exact UTC-second range [start, end).
-
-    Attach the optional USD limit only to USD spend; reject a currency mismatch.
-    """
+def organization_spend(http: DirectHttp, endpoint: HttpUrl, organization: str, start: int, end: int) -> AccountedSpend:
+    """Return accounted spend for the exact UTC-second range [start, end)."""
     query = {"start_time": str(start), "end_time": str(end)}
     seen_cursors: set[str] = set()
     buckets_by_start: dict[int, CostBucket] = {}
@@ -101,8 +98,6 @@ def organization_spend(http: DirectHttp, endpoint: HttpUrl, organization: str, s
     if total < 0 or Decimal(str(cost)) != total:
         raise RequestFailure("unrepresentable organization costs")
     denomination = (currency or "usd").upper()
-    if limit is not None and denomination != "USD":
-        raise RequestFailure("cannot compare non-USD costs to a USD limit")
     return AccountedSpend(
         cost=cost, currency=denomination, source="organization.costs",
         interval=SpendInterval(startsAt=datetime.fromtimestamp(start, UTC), endsAt=datetime.fromtimestamp(end, UTC)),
@@ -110,11 +105,9 @@ def organization_spend(http: DirectHttp, endpoint: HttpUrl, organization: str, s
 
 
 def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset_day: int, pool: str, organization: str, limit: float | None = None) -> Envelope:
-    """Read all costs since the configured reset; compare with a grant only if the consumer declared one."""
-    if limit is not None and reset_day != 1:
-        raise ValueError("a grant requires a calendar month")
+    """Read costs since the configured reset and publish a declared grant as spendLimit."""
     start = billing_start(observed_at, reset_day)
-    spend = organization_spend(http, endpoint, organization, int(start.timestamp()), int(observed_at.timestamp()), limit)
+    spend = organization_spend(http, endpoint, organization, int(start.timestamp()), int(observed_at.timestamp()))
     unsupported = Unsupported(state="unsupported")
     return Envelope(
         schemaVersion=1,
@@ -123,7 +116,7 @@ def read_costs(http: DirectHttp, endpoint: HttpUrl, observed_at: datetime, reset
         account=Account(auth_index=None, name=organization, plan=None),
         binding=Binding(transport="direct", endpoint=endpoint),
         accountedSpend=spend,
-        windows={"monthly": {"state": "missing", "reason": "meter-unreported"}},
+        windows={"monthly": MissingWindow(state="missing", reason="meter-unreported")},
         spendLimit=MISSING if limit is None else SpendLimit(
             amount=limit, currency="USD", resetsAt=(start + timedelta(days=31)).replace(day=1),
         ),

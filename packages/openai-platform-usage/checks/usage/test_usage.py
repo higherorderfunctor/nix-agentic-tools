@@ -16,6 +16,8 @@ from urllib.parse import parse_qsl, urlsplit
 import unittest
 from unittest.mock import Mock, patch
 
+from pydantic import ValidationError
+
 from credential_usage.transport import DEADLINE_VARIABLE, DirectHttp, HttpPolicy, HttpResponse, RequestFailure
 
 SOURCE = Path(__file__).resolve().parents[2] / "usage"
@@ -24,13 +26,7 @@ from usage import cli, reader
 
 
 def fixture(name):
-    data = json.loads(Path(__file__).with_name(name).read_text())
-    if name == "cost-pages.json":
-        for page in data:
-            for bucket in page["data"]:
-                bucket["start_time"] += 2678400
-                bucket["end_time"] += 2678400
-    return data
+    return json.loads(Path(__file__).with_name(name).read_text())
 
 
 class Projection(unittest.TestCase):
@@ -42,13 +38,13 @@ class Projection(unittest.TestCase):
         if bodies is None:
             bodies = map(json.dumps, self.pages)
         self.http.request.side_effect = [HttpResponse(status_code=200, body=body) for body in bodies]
-        return reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2026, 1, day, hour, tzinfo=UTC), 1, "platform", "org-test", limit)
+        return reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2025, 12, day, hour, tzinfo=UTC), 1, "platform", "org-test", limit)
 
     def test_complete_december_window_without_an_allowance(self) -> None:
         self.assertEqual(Path(reader.__file__).resolve(), SOURCE / "reader.py")
         result = self.read()
         first, second = [dict(call.args[0].url.query_params()) for call in self.http.request.call_args_list]
-        self.assertEqual(first, {"start_time": "1767225600", "end_time": "1768608000"})
+        self.assertEqual(first, {"start_time": "1764547200", "end_time": "1765929600"})
         self.assertEqual(second, {**first, "page": "page+/="})
         self.assertEqual(result.accountedSpend.cost, 0.3)
         self.assertEqual(result.account.name, "org-test")
@@ -67,7 +63,7 @@ class Projection(unittest.TestCase):
     def test_non_usd_spend_cannot_measure_a_usd_grant(self) -> None:
         for page in self.pages:
             page["data"][0]["results"][0]["amount"]["currency"] = "eur"
-        with self.assertRaisesRegex(RequestFailure, "cannot compare non-USD costs to a USD limit"):
+        with self.assertRaisesRegex(ValidationError, "currencies must match"):
             self.read(limit=200)
 
     def test_empty_terminal_page_reports_observed_zero_usd(self) -> None:
@@ -112,13 +108,13 @@ class Projection(unittest.TestCase):
     def test_bucket_bounds_match_queried_days(self) -> None:
         bucket = self.pages[1]["data"][0]
         for start, end, failure in (
-            (1768608000, 1768694400, None),  # A full-day label for a query within one day.
-            (1768608000, 1768611600, None),  # Same day, clipped to the exclusive query end.
-            ("1768608000", 1768694400, "page"),
-            (1767139200, 1767225600, "bucket"),
-            (1768694400, 1768780800, "bucket"),
-            (1768608000, 1768608000, "bucket"),
-            (1768608000, 1768780800, "bucket"),
+            (1765929600, 1766016000, None),  # A full-day label for a query within one day.
+            (1765929600, 1765933200, None),  # Same day, clipped to the exclusive query end.
+            ("1765929600", 1766016000, "page"),
+            (1764460800, 1764547200, "bucket"),
+            (1766016000, 1766102400, "bucket"),
+            (1765929600, 1765929600, "bucket"),
+            (1765929600, 1766102400, "bucket"),
         ):
             with self.subTest(start=start, end=end):
                 bucket.update(start_time=start, end_time=end)
@@ -139,10 +135,11 @@ class Projection(unittest.TestCase):
 class CheckoutCli(unittest.TestCase):
     def test_invalid_grant_is_rejected_before_key_access(self):
         for flags, reason in (
-            (["--limit", "2"], "--limit requires --reset-day"),
+            (["--limit", "2"], "--limit requires --reset-day 1"),
             (["--limit", "0", "--reset-day", "1"], "finite positive USD amount"),
             (["--limit", "inf", "--reset-day", "1"], "finite positive USD amount"),
-            (["--limit", "2", "--reset-day", "15"], "calendar month"),
+            (["--limit", "2", "--reset-day", "15"], "--limit requires --reset-day 1"),
+            (["--organization", "org_bad"], "argument --organization: expected an organization ID"),
         ):
             with self.subTest(flags=flags), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
                 cli.main(["--pool", "platform", "--organization", "org-test", "--admin-key-file", "absent", *flags], {}, lambda: datetime.now(UTC))
@@ -203,7 +200,7 @@ class CheckoutCli(unittest.TestCase):
                     with self.subTest(case=case), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
                         env = {} if timeout is None else {DEADLINE_VARIABLE: timeout}
                         with patch.object(cli, "DirectHttp", partial(DirectHttp, policy=HttpPolicy(timeout=0.4))) if timeout is None else nullcontext():
-                            code = cli.main(argv + flags, env, lambda: datetime(2026, 1, 17, microsecond=500000, tzinfo=UTC), endpoint)
+                            code = cli.main(argv + flags, env, lambda: datetime(2025, 12, 17, microsecond=500000, tzinfo=UTC), endpoint)
                         self.assertFalse(key in out.getvalue() or key in err.getvalue(), "credential appeared in CLI output")
                         if case in ("expired", "standalone-drip"):
                             self.assertEqual((code, out.getvalue(), err.getvalue()), (1, "", "usage: HTTP request deadline passed\n"))
@@ -211,14 +208,7 @@ class CheckoutCli(unittest.TestCase):
                         elif status == 200:
                             self.assertEqual((code, err.getvalue()), (0, ""))
                             self.assertEqual([record.pop("organization") for record in records], ["org-test", "org-test"])
-                            expected_requests = fixture("expected-requests.json")
-                            for request in expected_requests:
-                                for query in request["query"]:
-                                    if query[0] == "start_time":
-                                        query[1] = "1767225600"
-                                    elif query[0] == "end_time":
-                                        query[1] = "1768608000"
-                            self.assertEqual(records, expected_requests)
+                            self.assertEqual(records, fixture("expected-requests.json"))
                             expected = fixture("expected-output.json")[case]
                             expected["binding"]["endpoint"] = expected["binding"]["endpoint"].format(port=port)
                             self.assertEqual(json.loads(out.getvalue()), expected)
