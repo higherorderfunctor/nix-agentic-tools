@@ -43,9 +43,11 @@ A Reader prints one JSON `Envelope` on stdout for one account. Its fields:
 
 An `invalid-utilization` window may retain the vendor's `reportedUsage`: a
 `percent` with its out-of-range `used` value, or a `quantity` with `used`,
-`limit` and `unit`. Neither is a pacing share. Reset lots without a vendor
-handle use `kind: anonymous-reset`; unknown reset inventory distinguishes
-applicability, eligibility and unavailable details.
+`limit` and `unit`. Neither is a pacing share. Reset lots keep `quantity`,
+`usable`, every `expiresAt` digit and any `target` or `restoredPercent` with its
+`basis`, never inferred. Lots without a `handle` are `anonymous-reset`, with an
+`id` hashed from their facts; list identical lots once. Unknown reset inventory
+distinguishes applicability, eligibility and unavailable details.
 
 The spend slot is observed exactly when measured cost is present, including
 zero. A cap or switch does not change its state. `accountedSpend` is null

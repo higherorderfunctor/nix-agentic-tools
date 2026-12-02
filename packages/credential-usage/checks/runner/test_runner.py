@@ -156,19 +156,41 @@ class TestEnvelope(unittest.TestCase):
             with self.subTest(wire=wire), self.assertRaisesRegex(ValidationError, message):
                 Envelope.model_validate_json(json.dumps(wire))
 
-    def test_anonymous_lots_need_observed_reset_inventory(self) -> None:
-        lot = {"kind": "anonymous-reset", "expiresAt": None, "quantity": 1}
-        dated = lot | {"expiresAt": "2026-02-01T00:00:00Z"}
-        inventory = {"bonuses": [lot, dated]}
-        wire = empty_envelope(resetInventory={"state": "observed"}) | inventory
-        self.assertEqual(Envelope.model_validate(wire).model_dump(mode="json")["bonuses"], [lot, dated])
+    def test_reset_lots_keep_sourced_terms_exact_expiry_and_fact_ids(self) -> None:
+        """Round-trip reset lots through the capture's JSON boundary; an anonymous lot's ID follows only its facts."""
+        lot = {"kind": "anonymous-reset", "expiresAt": None, "quantity": 1, "usable": None}
+        # Later than observedAt within the same microsecond, so the GPT Reader counts it as usable.
+        terms = {"expiresAt": "2026-01-01T00:00:00.0000001Z", "usable": True,
+                 "restoredPercent": {"basis": "declared", "value": 100}, "target": {"basis": "documented", "value": "7d"}}
+        dated = lot | terms | {"quantity": 2**55 + 1}
+        partial = dated | {"restoredPercent": {"basis": "reported", "value": 50}}
+        handled = lot | terms | {"kind": "reset", "handle": "vendor"}
+        observed = empty_envelope(resetInventory={"state": "observed"})
+
+        def printed(bonuses: list[dict[str, object]]) -> list[dict[str, object]]:
+            return json.loads(Envelope.model_validate_json(json.dumps(observed | {"bonuses": bonuses})).model_dump_json())["bonuses"]
+
+        rows = printed([dated, partial, lot, handled])
+        ids = [row["id"] for row in rows[:3]]
+        self.assertEqual(rows, [dated | {"id": ids[0]}, partial | {"id": ids[1]}, lot | {"id": ids[2]}, handled])
+        # A per-process hash would pass every other assertion but break IDs across runs.
+        self.assertEqual(ids[2], "anonymous-reset:104715855f5851c7")
+        self.assertEqual(len(set(ids)), 3)
+        self.assertEqual([row["id"] for row in printed([partial, dated])], ids[1::-1])
+        self.assertEqual(printed(rows), rows)
+        for bonuses, message in (
+            ([dated, dated | {"quantity": 1}], "must share one quantity"),
+            ([dated | {"id": ids[2]}], "ID does not match its facts"),
+            ([dated | {"target": {"basis": "inferred", "value": "7d"}}], "'declared', 'documented' or 'reported'"),
+        ):
+            with self.subTest(bonuses=bonuses), self.assertRaisesRegex(ValidationError, message):
+                printed(bonuses)
         for reason in ("reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown"):
             state = {"state": "unknown", "reason": reason}
             with self.subTest(reason=reason):
                 self.assertEqual(Unknown.model_validate(state).model_dump(), state)
         with self.assertRaisesRegex(ValidationError, "bonus requires an observed inventory"):
-            Envelope.model_validate(empty_envelope(resetInventory=state) | inventory)
-
+            Envelope.model_validate(empty_envelope(resetInventory=state) | {"bonuses": [lot]})
 
 if __name__ == "__main__":
     unittest.main()

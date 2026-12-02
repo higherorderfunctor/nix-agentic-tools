@@ -1,8 +1,11 @@
 """Usage Readers emit one Envelope per binding. Consumers validate its JSON at capture time."""
 
 from datetime import UTC, datetime
+from hashlib import sha256
+import json
 from math import isclose
-from typing import Annotated, Literal, Self
+import re
+from typing import Annotated, Literal, Self, cast
 
 from pydantic import (
     MISSING,
@@ -12,7 +15,9 @@ from pydantic import (
     ConfigDict,
     Field,
     HttpUrl,
+    ModelWrapValidatorHandler,
     PlainSerializer,
+    computed_field,
     model_validator,
 )
 
@@ -40,18 +45,26 @@ def aware_instant(value: object) -> datetime:
         raise ValueError("timestamp falls outside the UTC calendar") from None
 
 
-def utc_text(value: datetime) -> str:
-    """Write a UTC instant with just the fractional digits the capture needs."""
-    stamp = value.replace(tzinfo=None).isoformat()
-    if value.microsecond:
-        stamp = stamp.rstrip("0")
-    return stamp + "Z"
+def utc_text(value: datetime, finer: str = "") -> str:
+    """Write a UTC instant with just the fractional digits the capture needs, including any finer than microseconds."""
+    stamp = value.replace(tzinfo=None).isoformat(timespec="microseconds") + finer
+    return stamp.rstrip("0").rstrip(".") + "Z"
+
+
+def precise_instant(value: object) -> tuple[datetime, str]:
+    """Split a timestamp into its UTC microsecond instant and the nonzero digits beyond, which order as text."""
+    finer = re.search(r"\.\d{6}(\d+)", value) if isinstance(value, str) else None
+    return aware_instant(value), finer[1].rstrip("0") if finer else ""
 
 
 Instant = Annotated[
     AwareDatetime, BeforeValidator(aware_instant), PlainSerializer(utc_text, when_used="json")
 ]
 """Publish UTC instants at microsecond precision. Drop finer digits without rounding."""
+
+# A reset expiring later in the capture's microsecond is still usable; consumers compare `(observedAt, "")`.
+PreciseInstant = Annotated[tuple[AwareDatetime, str], BeforeValidator(precise_instant),
+                           PlainSerializer(lambda pair: utc_text(*pair), when_used="json")]
 
 Amount = Annotated[float, Field(ge=0)]
 Name = Annotated[str, Field(pattern=r"\S")]
@@ -226,21 +239,51 @@ class Grant(ContractModel):
     weeklyResetsAt: Instant | None
 
 
-class ResetLot(ContractModel):
-    """Identify one lot of resets with its remaining count and expiry."""
+class Sourced[T](ContractModel):
+    """Say whether a reset term came from the vendor's reply, its documented terms or the consumer's declaration."""
+
+    basis: Literal["declared", "documented", "reported"]
+    value: T
+
+
+class HeldResets(ContractModel):
+    """Hold a lot's count, expiry, usability, and the sourced window and percent one reset restores, never inferred."""
+
+    expiresAt: PreciseInstant | None
+    quantity: Quantity
+    restoredPercent: Sourced[Percent] | MISSING = MISSING
+    target: Sourced[WindowId] | MISSING = MISSING
+    usable: bool | None
+
+
+class ResetLot(HeldResets):
+    """Identify one lot of resets by the vendor's handle."""
 
     kind: Literal["reset"]
-    expiresAt: Instant | None
     handle: Name
-    quantity: Quantity
 
 
-class AnonymousResetLot(ContractModel):
-    """Publish an expiring reset count when the vendor supplies no handle."""
+class AnonymousResetLot(HeldResets):
+    """Name a lot the vendor gives no handle by its facts, so a proposal can cite it without a fabricated handle."""
 
     kind: Literal["anonymous-reset"]
-    expiresAt: Instant | None
-    quantity: Quantity
+
+    @computed_field
+    @property
+    def id(self) -> str:
+        """Hash the lot's JSON without its count, so identical lots share an ID in every run and order."""
+        facts = self.model_dump(mode="json", exclude={"id", "quantity"})
+        return "anonymous-reset:" + sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()[:16]
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def published_id_matches(cls, data: object, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        """Re-read a printed lot, but refuse an ID its facts do not produce."""
+        fields: dict[str, object] = cast(dict[str, object], data) if isinstance(data, dict) else {}
+        lot = handler({name: value for name, value in fields.items() if name != "id"} if fields else data)
+        if fields.get("id", lot.id) != lot.id:
+            raise ValueError("anonymous reset ID does not match its facts")
+        return lot
 
 
 class SpendInterval(ContractModel):
@@ -312,4 +355,12 @@ class Envelope(ContractModel):
             state = states.grants if isinstance(bonus, Grant) else states.resetInventory
             if not isinstance(state, Observed):
                 raise ValueError("bonus requires an observed inventory")
+        return self
+
+    @model_validator(mode="after")
+    def anonymous_lots_listed_once(self) -> Self:
+        """Each anonymous ID must name one lot, so a Reader counts identical lots in one quantity."""
+        ids = [bonus.id for bonus in self.bonuses if isinstance(bonus, AnonymousResetLot)]
+        if len(ids) != len(set(ids)):
+            raise ValueError("identical anonymous lots must share one quantity")
         return self
