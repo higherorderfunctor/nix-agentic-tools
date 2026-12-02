@@ -1,0 +1,87 @@
+{
+  "app": {
+    "rateLimits": {
+      "primary": {
+        "windowDurationMins": 10080,
+        "usedPercent": 25,
+        "resetsAt": 1900000000
+      },
+      "secondary": {
+        "windowDurationMins": 300,
+        "usedPercent": 10,
+        "resetsAt": 1900000000
+      },
+      "credits": {
+        "hasCredits": true,
+        "balance": "17.25",
+        "unlimited": false
+      }
+    },
+    "rateLimitResetCredits": {
+      "availableCount": 2
+    }
+  },
+  "wham": {
+    "plan_type": "fixture",
+    "rate_limit": {
+      "primary_window": {
+        "limit_window_seconds": 604800,
+        "used_percent": 40,
+        "reset_at": 1900000000
+      },
+      "secondary_window": {
+        "limit_window_seconds": 18000,
+        "used_percent": 25,
+        "reset_at": 1900000000
+      }
+    },
+    "credits": {
+      "has_credits": true,
+      "balance": "1234.50"
+    },
+    "rate_limit_reset_credits": {
+      "available_count": 4,
+      "applicable_available_count": 1.0
+    }
+  },
+  "details": {
+    "credits": [
+      {
+        "expires_at": 3793564800.0,
+        "expiresAt": "bad",
+        "status": "available",
+        "is_supported_by_plan": true
+      },
+      {
+        "expires_at": "2090-03-17T12:46:40.987654-05:00",
+        "status": "available",
+        "is_supported_by_plan": true
+      },
+      {
+        "expires_at": "1999-01-01T00:00:00Z",
+        "status": "available",
+        "is_supported_by_plan": true
+      },
+      {
+        "expires_at": null,
+        "expiresAt": "2080-01-01T00:00:00Z",
+        "status": "available",
+        "is_supported_by_plan": false
+      },
+      {
+        "expires_at": "2070-01-01T00:00:00Z",
+        "status": "redeemed",
+        "is_supported_by_plan": true
+      }
+    ]
+  },
+  "accountTerms": {
+    "accountId": "account-fixture-b",
+    "monthlyCredits": {
+      "resetsAt": "2026-02-03T00:00:00Z",
+      "scope": "account",
+      "usable": true
+    },
+    "weeklyResetPercent": 100
+  }
+}

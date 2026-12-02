@@ -133,8 +133,52 @@ in {
           == cases.${name}.expected
           || throw "delegate-routing opencode-go scope case `${name}` failed") (builtins.attrNames cases)
       );
-    delegate-routing-plan-runtime =
+    delegate-routing-plan-runtime = let
+      content = pkgs.delegate-routing-content;
+      labels = {
+        custom = "codex";
+        explicit = "gpt";
+        legacy = "codex";
+        unrelated = "another-reader";
+      };
+      skill = content.mkSkill {
+        runtime = "codex";
+        picker.entries = [];
+        techniques = lib.recursiveUpdate content.techniques {
+          codex.custom = {
+            kind = "usage";
+            command = "custom-reader";
+          };
+        };
+        cpaRoutes.codex = map (credential: {
+          inherit credential;
+          instance = "fixture";
+          id = "gpt-6.1-sol";
+          maker = "openai";
+          model = "gpt-6.1-sol";
+        }) (lib.attrNames labels);
+        credentialUsage = lib.mapAttrs' (name: readerPool:
+          lib.nameValuePair "fixture/${name}" {
+            inherit readerPool;
+            limits.weekly = {
+              capacity = 100;
+              role = "pace";
+              window = "7d";
+            };
+            usage = {
+              runtime = "codex";
+              technique =
+                if name == "custom"
+                then "custom"
+                else "usage";
+            };
+          })
+        labels;
+      };
+    in
       pkgs.runCommand "delegate-routing-plan-runtime" {
+        GPT_READER_ENVELOPE = ../chatgpt-codex/checks/usage/expected-envelope.json;
+        GPT_READER_MANIFEST = skill.manifest;
         nativeBuildInputs = [pkgs.bash routingTestPython];
       } ''
         set -euETo pipefail
@@ -144,7 +188,6 @@ in {
       '';
     delegate-routing-usage-runtime =
       pkgs.runCommand "delegate-routing-usage-runtime" {
-        TEST_CODEX_USAGE = lib.getExe pkgs.delegate-routing-content.usageScripts.codex-usage;
         nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.curl pkgs.jq pkgs.python3];
       } ''
         set -euETo pipefail

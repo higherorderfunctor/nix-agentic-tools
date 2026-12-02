@@ -6,11 +6,10 @@ import math
 import os
 import signal
 import subprocess
-import sys
 from threading import Timer
 import time
 
-from credential_usage.transport import DEADLINE_MARGIN, FrozenModel, RequestFailure, reader_deadline
+from credential_usage.transport import DEADLINE_MARGIN, FrozenModel, RequestFailure
 from pydantic import JsonValue, ValidationError
 
 
@@ -81,10 +80,3 @@ def _request_rate_limits(env: Mapping[str, str], timeout: float) -> dict[str, Js
                 kill_group()
                 timer.cancel()
                 timer.join()
-
-
-if __name__ == "__main__":
-    try:
-        print(json.dumps(read_rate_limits(os.environ, reader_deadline(os.environ))))
-    except RequestFailure:
-        sys.exit(1)  # The shell Reader reports failure without quoting a vendor reply.
