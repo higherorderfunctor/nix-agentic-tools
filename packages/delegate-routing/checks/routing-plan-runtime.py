@@ -1394,31 +1394,11 @@ class Routing(unittest.TestCase):
         warnings = [w for w in result["warnings"] if w.startswith("WARNING:") and not w.startswith(helper.PICKER_WARNING)]
         self.assertEqual(warnings, ["WARNING: outside: window 5h\\nFORGED\\x1b pace dropped: invalid windowSeconds. Report this failure to the user."])
 
-    def test_shared_unpriced_diagnostic(self):
-        config = manifest([route(), route("other", pool="session")])
-        config["readers"][1]["command"] = "reader-outside"
-        cases = [
-            ('{"reason":"unpriced-models","count":2}', "; 2 unpriced models"),
-            ('{"reason":"unpriced-models","count":true}', ""),
-            ('{"reason":"unpriced-models","count":0}', ""),
-            ('{"reason":"unpriced-models","count":"2"}', ""),
-            ('{"reason":"unpriced-models","count":2,"model":"secret-model"}', ""),
-            ("secret-diagnostic", ""),
-        ]
-        for payload, suffix in cases:
-            with self.subTest(payload=payload):
-                result, calls = self.run_plan(config, context(names=("sol", "other")), outputs={"reader-outside": subprocess.CompletedProcess("private", 7, payload, "secret-stderr")})
-                self.assertEqual(calls.count("reader-outside"), 2)
-                self.assertEqual(result["pools"]["outside"], {"reason": "Reader exited 7" + suffix, "status": "unreachable"})
-                self.assertEqual(result["pools"]["session"], result["pools"]["outside"])
-                self.assertEqual([w for w in result["warnings"] if "Reader for" in w], [f"WARNING: Reader for outside, session failed: Reader exited 7{suffix}. Report this failure to the user."])
-                self.assertNotIn("secret", json.dumps(result))
-
     def test_unpriced_diagnostic_uses_only_final_retry(self):
         from credential_usage.runner import capture_command, ReaderPolicy
 
         cases = [
-            (('{"reason":"unpriced-models","count":8}', '{"reason":"unpriced-models","count":2}'), "Reader exited 7; 2 unpriced models"),
+            (('{"reason":"unpriced-models","count":8}', '{"reason":"unpriced-models","count":2}'), "Reader exited 7; unpriced models: 2"),
             (('{"reason":"unpriced-models","count":8}', "private"), "Reader exited 7"),
         ]
         for outputs, expected in cases:
@@ -1431,6 +1411,12 @@ class Routing(unittest.TestCase):
         # Wrong: failed Readers become fit-only choices, including HTTP 429.
         failures = [
             (subprocess.CompletedProcess("secret-command", 7, "", "HTTP 429 secret-stderr"), "Reader exited 7"),
+            (subprocess.CompletedProcess("secret-command", 7, json.dumps({"count": 2, "reason": "unpriced-models"}) + "\n", "secret-stderr"), "Reader exited 7; unpriced models: 2"),
+            (subprocess.CompletedProcess("secret-command", 7, '{"reason":"unpriced-models","count":true}', "secret-stderr"), "Reader exited 7"),
+            (subprocess.CompletedProcess("secret-command", 7, '{"reason":"unpriced-models","count":0}', "secret-stderr"), "Reader exited 7"),
+            (subprocess.CompletedProcess("secret-command", 7, '{"reason":"unpriced-models","count":"2"}', "secret-stderr"), "Reader exited 7"),
+            (subprocess.CompletedProcess("secret-command", 7, '{"reason":"unpriced-models","count":2,"model":"secret-model"}', "secret-stderr"), "Reader exited 7"),
+            (subprocess.CompletedProcess("secret-command", 7, "secret-diagnostic", "secret-stderr"), "Reader exited 7"),
             (subprocess.TimeoutExpired("secret-command", 10, stderr="secret-stderr"), "Reader timed out"),
             (OSError("secret-command secret-stderr"), "Reader could not execute"),
             (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "secret-decoding"), "invalid Reader output"),
@@ -1445,8 +1431,9 @@ class Routing(unittest.TestCase):
                 config["readers"][1]["command"] = "reader-outside"
                 outputs = {"reader-outside": value}
                 result, calls = self.run_plan(config, context(names=("sol", "other")), outputs=outputs)
-                self.assertEqual(calls.count("reader-outside"), 2 if reason in {"Reader exited 7", "Reader timed out"} else 1)
+                self.assertEqual(calls.count("reader-outside"), 2 if reason.startswith("Reader exited 7") or reason == "Reader timed out" else 1)
                 self.assertEqual(result["pools"]["outside"], {"reason": reason, "status": "unreachable"})
+                self.assertEqual(result["pools"]["session"], result["pools"]["outside"])
                 self.assertEqual(result["roles"]["writer"]["candidates"], [])
                 self.assertEqual([w for w in result["warnings"] if "Reader for" in w], [f"WARNING: Reader for outside, session failed: {reason}. Report this failure to the user."])
                 self.assertNotIn("secret-", json.dumps(result))
