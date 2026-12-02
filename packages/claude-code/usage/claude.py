@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from math import floor, isfinite
 from string import ascii_lowercase, ascii_uppercase
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, NamedTuple, Self
 
 from pydantic import MISSING, AliasPath, BeforeValidator, Field, HttpUrl, JsonValue, ValidationError, ValidatorFunctionWrapHandler, WrapValidator, model_validator
 
@@ -22,6 +22,7 @@ VENDOR = HttpUrl("https://api.anthropic.com")
 PROFILE_URL = HttpUrl("https://api.anthropic.com/api/oauth/profile")
 USAGE_URL = HttpUrl("https://api.anthropic.com/api/oauth/usage?cedar_ember=1")
 ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
+FIVE_HOUR_ID = "5h"
 WEEK_SECONDS = 604800
 
 
@@ -210,29 +211,16 @@ class Usage(VendorResponse):
             return True
         return None
 
-    def recognized(self) -> bool:
-        """An empty or error-only object carries no usage evidence: require a meter field, an explicit off switch or a valid cap."""
-        return bool(
-            self.model_fields_set & {"five_hour", "limits", "seven_day"}
-            or self.credit_usable() is False
-            or (self.spend is not None and self.spend.limit is not None)
-        )
-
-    def windows(self) -> dict[str, Window]:
-        """Publish the weekly meter under `7d` and the one named Fable limit under `7d:fable`."""
-        # Unreadable supplemental limits can only be skipped when the weekly meter supplied usage.
-        limits = self.limits
-        if limits is None:
-            if self.seven_day is None or self.seven_day.utilization is None:
-                raise RequestFailure("invalid claude usage response")
-            limits = []
-        if not self.recognized():
-            raise RequestFailure("invalid claude usage response")
+    def meter_readings(self) -> dict[str, Window]:
+        """Project primary meters for recognition, including the five-hour meter omitted from the envelope."""
+        limits = self.limits or []
         weekly_status = next((limit.severity for limit in limits if limit.kind == "weekly_all"), None)
         rows: dict[str, Window] = {
             "7d": self.seven_day.window(WEEK_SECONDS, weekly_status)
             if self.seven_day else MissingWindow(state="missing", reason="meter-unreported"),
         }
+        if self.five_hour is not None:
+            rows[FIVE_HOUR_ID] = self.five_hour.window(5 * 3600, None)
         fables = [
             limit for limit in limits
             if limit.kind == "weekly_scoped" and limit.display_name and limit.display_name.translate(ASCII_LOWER) == "fable"
@@ -243,6 +231,19 @@ class Usage(VendorResponse):
             active = fables[0].is_active
             rows["7d:fable"] = fables[0].window(WEEK_SECONDS, None if active is None else "active" if active else "inactive")
         return rows
+
+
+class AccountFacts(NamedTuple):
+    """Carry the primary reply's independent non-meter facts into the envelope; absent values do not identify a usage reply."""
+
+    spend: AccountedSpend | None
+    cap: SpendLimit | MISSING
+    credits_usable: bool | None
+    inventory: GrantInventory | None
+
+    def has_evidence(self) -> bool:
+        """False usability, zero cap and a reported empty inventory are evidence too."""
+        return any(value is not None and value is not MISSING for value in self)
 
 
 class Profile(VendorResponse):
@@ -309,16 +310,22 @@ def read_usage(
     except RequestFailure:
         raise RequestFailure("claude usage request failed") from None
     usage = Usage.model_validate_json(body)
-    windows = usage.windows()
-    credits_usable = usage.credit_usable()
-    balances, credits = read_credits(get_body, credits_usable)
+    windows = usage.meter_readings()
     spend, cap, spend_state = (usage.spend or Spend()).project()
-    inventory = usage.cedar_ember
+    facts = AccountFacts(spend, cap, usage.credit_usable(), usage.cedar_ember)
+    has_measured_share = any(
+        not isinstance(window, MissingWindow) and window.remainingPercent is not MISSING for window in windows.values()
+    )
+    if not (facts.has_evidence() or has_measured_share):
+        raise RequestFailure("invalid claude usage response")
+    windows.pop(FIVE_HOUR_ID, None)
+    balances, credits = read_credits(get_body, facts.credits_usable)
+    inventory = facts.inventory
     unsupported = Unsupported(state="unsupported")
     return Envelope(
         schemaVersion=1, account=account, binding=binding, observedAt=clock(), pool="claude",
-        windows=windows, accountedSpend=spend, balances=balances, spendLimit=cap,
-        creditsUsable=MISSING if credits_usable is None else credits_usable,
+        windows=windows, accountedSpend=facts.spend, balances=balances, spendLimit=facts.cap,
+        creditsUsable=MISSING if facts.credits_usable is None else facts.credits_usable,
         bonuses=[
             grant.public_grant(inventory.eligible, inventory.weekly_resets_at)
             for grant in inventory.grants

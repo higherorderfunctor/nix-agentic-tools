@@ -90,7 +90,9 @@
     "unreadable-switch": {
       "creditsUsable": "absent",
       "spendLimit": "absent",
-      "accountedSpend": null
+      "accountedSpend": null,
+      "lotUsable": [null, null],
+      "spendState": { "state": "unsupported" }
     },
     "unreported": {
       "creditsUsable": "absent",
@@ -132,8 +134,18 @@
       }
     },
     "duplicate-fable": {
-      "windowIds": ["7d", "7d:fable"],
-      "fableWindow": { "state": "invalid", "reason": "conflicting-meter" }
+      "windows": {
+        "7d": {
+          "state": "observed",
+          "enforced": null,
+          "remainingPercent": 80,
+          "resetsAt": "2026-01-03T00:00:00Z",
+          "status": null,
+          "usedPercent": 20,
+          "windowSeconds": 604800
+        },
+        "7d:fable": { "state": "invalid", "reason": "conflicting-meter" }
+      }
     },
     "fable-without-weekly": {
       "windows": {
@@ -149,20 +161,29 @@
         }
       }
     },
-    "unlabeled-limit": { "windowIds": ["7d"] },
-    "five-hour-only": {
+    "unlabeled-limit": {
       "windows": {
-        "7d": { "state": "missing", "reason": "meter-unreported" }
+        "7d": {
+          "state": "observed",
+          "enforced": null,
+          "remainingPercent": 80,
+          "resetsAt": "2026-01-03T00:00:00Z",
+          "status": null,
+          "usedPercent": 20,
+          "windowSeconds": 604800
+        }
       }
     },
+    "five-hour-only": {
+      "windows": { "7d": { "state": "missing", "reason": "meter-unreported" } }
+    },
     "wallet-only": {
-      "windows": {
-        "7d": { "state": "missing", "reason": "meter-unreported" }
-      },
+      "windows": { "7d": { "state": "missing", "reason": "meter-unreported" } },
       "creditsUsable": false,
       "spendLimit": { "amount": 0, "currency": "BHD" }
     },
-    "grants": {
+    "cap-only": { "spendLimit": { "amount": 0, "currency": "BHD" } },
+    "grant-only": {
       "grantState": { "state": "observed" },
       "bonuses": [
         {
@@ -181,7 +202,29 @@
           "usable": true,
           "weeklyResetsAt": "2026-01-03T00:00:00Z"
         }
-      ]
+      ],
+      "resetInventory": { "state": "unsupported" }
+    },
+    "off-only": { "creditsUsable": false },
+    "spend-only": {
+      "accountedSpend": {
+        "cost": 1.275,
+        "currency": "BHD",
+        "source": "claude-extra-usage"
+      }
+    },
+    "unreadable-limits-with-cap": {
+      "spendLimit": { "amount": 1.23, "currency": "USD" }
+    },
+    "usability-only": { "creditsUsable": true },
+    "weekly-zero-with-unknown-reset": {
+      "windows": {
+        "7d": {
+          "state": "invalid",
+          "reason": "invalid-reset",
+          "remainingPercent": 0
+        }
+      }
     }
   }
 }

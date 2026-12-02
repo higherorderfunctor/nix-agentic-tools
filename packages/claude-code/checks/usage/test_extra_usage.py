@@ -38,8 +38,8 @@ def read(usage, profile=REPLIES["profile"], prepaid=REPLIES["prepaid"]):
 def project(usage, want):
     """Pick the facts a row asserts from the envelope; `absent` marks a field the Reader left out."""
     env = read(usage)[1]
-    env |= {"spendState": env["slotStates"]["accountedSpend"], "grantState": env["slotStates"]["grants"], "windowIds": list(env["windows"]),
-            "lotUsable": [lot["usable"] for lot in env["balances"]], "fableWindow": env["windows"].get("7d:fable", "absent")}
+    env |= {"spendState": env["slotStates"]["accountedSpend"], "grantState": env["slotStates"]["grants"], "resetInventory": env["slotStates"]["resetInventory"],
+            "lotUsable": [lot["usable"] for lot in env["balances"]]}
     return {key: env.get(key, "absent") for key in want}
 
 
@@ -74,8 +74,8 @@ class ExtraUsageTest(unittest.TestCase):
             with self.subTest(name=name):
                 headroom = REPLIES["usage"]["headroom"]
                 usage = headroom | {"spend": {"limit": headroom["spend"]["limit"], "used": {"currency": "BHD"} | money}}
-                self.assertEqual(project(usage, ["accountedSpend", "spendState", "spendLimit", "creditsUsable"]),
-                                 {"accountedSpend": spend, "spendState": state, "spendLimit": BHD_CAP, "creditsUsable": True})
+                self.assertEqual(project(usage, ["accountedSpend", "spendState", "spendLimit", "creditsUsable", "windows"]),
+                                 {"accountedSpend": spend, "spendState": state, "spendLimit": BHD_CAP, "creditsUsable": True, "windows": EXPECTED["baseline"]["windows"]})
 
 
 if __name__ == "__main__":
