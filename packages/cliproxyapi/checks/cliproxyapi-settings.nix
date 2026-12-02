@@ -1,3 +1,4 @@
+# cspell:ignore aicode
 # The generated settings type, its render and CLIProxyAPI's own loader agree:
 # a sample that sets every leaf, rendered with each secret placeholder
 # replaced as a launcher replaces it (the value JSON-encoded), loads through
@@ -20,6 +21,7 @@
   overrides = {
     # refinements: the values they admit
     "access.key-allowlist[].credentials[].kind" = "oauth";
+    "api-keys.claude[].keys[].cloak.entrypoint" = "cli";
     "api-keys.claude[].keys[].cloak.mode" = "uncloak";
     config-version = 8;
     # config/passthrough.go: HTTP(S) base, upstream path and object-key paths
@@ -42,6 +44,10 @@
     "models.devin-catalog" = "/catalog.json";
     # config/disable_image_generation_mode.go: the custom decoder accepts off
     "multimedia.disable-image-generation" = "off";
+    # config/config_normalization.go: supported mode and positive Go durations
+    "oauth.providers.antigravity.aicode-endpoint-mode" = "v1internal";
+    "oauth.providers.antigravity.connection-pool.idle-conn-timeout" = "1s";
+    "oauth.providers.antigravity.tos-pause-window" = "6h";
     # config/codex_live.go: an IP, two UDP ports per session, STUN/TURN URLs
     "oauth.providers.codex.live-media-relay.ice-servers[].urls[]" = "stun:127.0.0.1";
     "oauth.providers.codex.live-media-relay.public-ip" = "127.0.0.1";
@@ -64,10 +70,14 @@
     # config/config_validation.go: raw params must contain valid JSON text
     "requests.payload.default-raw[].params.<name>" = "{}";
     "requests.payload.override-raw[].params.<name>" = "{}";
+    # config/config_types.go: positive duration with whole-second precision
+    "server.kv-store.thought-signature-ttl" = "24h";
     # config/server_id.go: a supplied identity is a nonzero hyphenated UUID
     "server.server-id" = "69ec4306-978f-4dae-8365-5409c17985fc";
     # config/trusted_proxies.go: an IP or CIDR
     "server.trusted-proxies[]" = "127.0.0.1";
+    # config/claude_cloak.go: supported entrypoint
+    "upstream.claude.cloak.entrypoint" = "cli";
     # config/config_normalization.go: supported client-request-id mode
     "upstream.claude.header-defaults.client-request-id" = "on";
   };

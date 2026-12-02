@@ -4,7 +4,7 @@ Keep validated grouped configuration, keyed synthesis, alias resolution and
 management indexes independent of chat compatibility. Add a raw client route,
 executor and internal-only model registration using native selection, cooldown
 and per-client usage reporting. Select configured response objects and usage
-locations. Upstream 8.1.6 uses validateStartupConfig for shared startup parsing;
+locations. Upstream 8.1.11 uses validateStartupConfig for shared startup parsing;
 the passthrough YAML precheck remains ahead of optional-loader fallback.
 Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
@@ -617,7 +617,7 @@ index 0000000..bf9e29d
 +	}
 +}
 diff --git a/internal/api/server_routes.go b/internal/api/server_routes.go
-index 57a8fd8..5aa29dc 100644
+index d8005a9..11c3b16 100644
 --- a/internal/api/server_routes.go
 +++ b/internal/api/server_routes.go
 @@ -31,6 +31,7 @@ import (
@@ -633,9 +633,9 @@ index 57a8fd8..5aa29dc 100644
  			s.unifiedModelsHandler(openaiHandlers, claudeCodeHandlers)(c)
  		})
 +		v1.POST("/passthrough", (&passthrough.Handler{BaseAPIHandler: s.handlers}).Execute)
+ 		v1.POST("/decisions", openaiHandlers.Decisions)
  		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
  		v1.POST("/completions", openaiHandlers.Completions)
- 		v1.POST("/images/generations", openaiHandlers.ImagesGenerations)
 diff --git a/internal/config/config.go b/internal/config/config.go
 index f9e632f..1280c6d 100644
 --- a/internal/config/config.go
@@ -767,7 +767,7 @@ index 0000000..d9e9061
 +	}
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index b5f9da8..28e1437 100644
+index 8d04d16..acfcbfe 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
 @@ -57,6 +57,10 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
@@ -781,7 +781,7 @@ index b5f9da8..28e1437 100644
  	if err == nil {
  		err = validateCredentialWeightsNode(docs[0].Content[0])
  	}
-@@ -109,6 +113,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+@@ -116,6 +120,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
  	if errValidate := cfg.ValidateClaudeToolAliases(); errValidate != nil {
  		return nil, errValidate
  	}
@@ -1854,18 +1854,18 @@ index 0000000..919cabd
 +	}
 +}
 diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_execution.go
-index e368be0..8817c5d 100644
+index 9442ceb..93d014f 100644
 --- a/sdk/api/handlers/handlers_execution.go
 +++ b/sdk/api/handlers/handlers_execution.go
-@@ -10,6 +10,7 @@ import (
- 	"github.com/MoeForge/moego/json"
+@@ -11,6 +11,7 @@ import (
+ 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
 +	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
  	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
  	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -62,7 +63,14 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+@@ -69,7 +70,14 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	if routeDecision.ExecutorPluginID != "" {
  		return h.executeWithPluginExecutor(ctx, entryProtocol, responseProtocol, modelName, originalRequestedModel, rawJSON, alt, routeDecision.ExecutorPluginID, execOptions)
  	}
@@ -1881,7 +1881,7 @@ index e368be0..8817c5d 100644
  	if errMsg != nil {
  		return nil, nil, errMsg
  	}
-@@ -107,7 +115,16 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+@@ -114,7 +122,16 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	opts.Metadata = reqMeta
  	ctx = enrichContextWithSessionHierarchy(ctx, opts.Headers, req.Payload, opts.Metadata)
  	var interceptErr *interfaces.ErrorMessage
@@ -1899,7 +1899,7 @@ index e368be0..8817c5d 100644
  	if interceptErr != nil {
  		lifecycle.completeError(ctx, interceptErr)
  		return nil, nil, interceptErr
-@@ -125,7 +142,10 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+@@ -146,7 +163,10 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	rawResponseHeaders := cloneHeader(resp.Headers)
  	passthroughHeaders := executionPassthroughHeaders(h.CurrentConfig(), execOptions.InternalSource)
  	responseHeaders := downstreamHeadersFromExecutor(rawResponseHeaders, passthroughHeaders)

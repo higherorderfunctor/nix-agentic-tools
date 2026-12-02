@@ -101,6 +101,10 @@
       "description": "CacheUserID controls whether Claude user_id values are cached per API key.\nWhen false, a fresh random user_id is generated for every request.",
       "type": "bool"
     },
+    "api-keys.claude[].keys[].cloak.entrypoint": {
+      "description": "Entrypoint selects the cloaked Claude Code flavor: \"cli\" (default) or \"sdk-cli\".\nOverrides upstream.claude.cloak.entrypoint for this credential.",
+      "type": "string"
+    },
     "api-keys.claude[].keys[].cloak.mode": {
       "description": "Mode controls cloaking behavior: \"auto\" (default), \"always\", \"never\", or \"uncloak\".\nSupplying this CloakConfig explicitly enables cloaking for an unprofiled API key.\n- \"auto\": cloak unless strong request signals identify a verified native entrypoint\n- \"always\": cloak every unconfirmed client; confirmed native Claude Code remains passthrough\n- \"never\" / \"uncloak\": never apply cloaking; on non-CLI API keys, also strip incoming Claude Code identity and billing attribution",
       "type": "string"
@@ -135,6 +139,14 @@
     "api-keys.claude[].keys[].cloak.strict-mode": {
       "description": "StrictMode controls how caller system prompts are handled when cloaking.\n- false (default): legacy-model whitelist uses a user reminder; all other models use a mid-conversation system message\n- true: strip caller system prompts and keep only the Claude Code billing and identity blocks",
       "type": "bool"
+    },
+    "api-keys.claude[].keys[].cloak.system-prompt-prefix": {
+      "description": "SystemPromptPrefix supplies optional extra top-level system text block(s) inserted\nafter the billing and identity blocks on cloaked requests.",
+      "type": "string"
+    },
+    "api-keys.claude[].keys[].cloak.system-prompt-prefix-file": {
+      "description": "SystemPromptPrefixFile loads optional extra top-level system text block(s) from a file\nwhen SystemPromptPrefix is empty.",
+      "type": "string"
     },
     "api-keys.claude[].keys[].connection-pool": {
       "description": "ConnectionPool configures upstream connection reuse for this credential.\nOmitted disables pooling (preserving the fresh-transport-per-request default);\npools stay per credential, so opting in never shares connections with another key.",
@@ -702,6 +714,10 @@
       "type": "list"
     },
     "api-keys.gemini[]": { "type": "object" },
+    "api-keys.gemini[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.gemini[].base-url": {
       "description": "BaseURL optionally overrides the Gemini API endpoint.",
       "type": "string"
@@ -738,6 +754,10 @@
     "api-keys.gemini[].headers.<name>": { "type": "string" },
     "api-keys.gemini[].keys": { "type": "list" },
     "api-keys.gemini[].keys[]": { "type": "object" },
+    "api-keys.gemini[].keys[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.gemini[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing Gemini API services.",
       "type": "string"
@@ -982,6 +1002,10 @@
       "type": "list"
     },
     "api-keys.interactions[]": { "type": "object" },
+    "api-keys.interactions[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.interactions[].base-url": {
       "description": "BaseURL optionally overrides the Gemini API endpoint.",
       "type": "string"
@@ -1018,6 +1042,10 @@
     "api-keys.interactions[].headers.<name>": { "type": "string" },
     "api-keys.interactions[].keys": { "type": "list" },
     "api-keys.interactions[].keys[]": { "type": "object" },
+    "api-keys.interactions[].keys[].allow-vertex-signatures": {
+      "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
+      "type": "bool"
+    },
     "api-keys.interactions[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing Gemini API services.",
       "type": "string"
@@ -2614,9 +2642,13 @@
       "template": "Antigravity provider behavior.",
       "type": "object"
     },
+    "oauth.providers.antigravity.aicode-endpoint-mode": {
+      "description": "AICodeEndpointMode selects the upstream Antigravity inference protocol.\nSupported values: \"\" / \"v1internal\" (default), \"auto\", \"v1alpha\".\nOverridden at runtime by the USE_AICODE=true|false environment variable.",
+      "type": "string"
+    },
     "oauth.providers.antigravity.antigravity-credits": {
       "description": "AntigravityCredits enables credits-based last-resort fallback for Claude models.\nWhen all free-tier auths are exhausted (429/503), the conductor retries with\nan auth that has available Google One AI credits.",
-      "template": "\"You are Codex, an agent based on GPT-5.\": \"You are a helpful coding assistant.\"\n(default \"0\" = disabled; set a positive duration such as \"6h\" to enable pool-wide pause)\nUse credits as a last resort after free-tier Claude quota is exhausted.",
+      "template": "Use credits as a last resort after free-tier Claude quota is exhausted.",
       "type": "bool"
     },
     "oauth.providers.antigravity.connection-pool": {
@@ -2665,6 +2697,10 @@
     "oauth.providers.antigravity.signature-bypass-strict": { "type": "bool" },
     "oauth.providers.antigravity.signature-cache-enabled": {
       "description": "AntigravitySignatureCacheEnabled controls whether signature cache validation is enabled for thinking blocks.\nWhen true (default), cached signatures are preferred and validated.\nWhen false, client signatures are used directly after normalization (bypass mode).",
+      "type": "bool"
+    },
+    "oauth.providers.antigravity.skip-refresh-on-tos-violation": {
+      "description": "SkipRefreshOnTOSViolation disables periodic background OAuth /token refresh\nfor Antigravity credentials suspended with 403 TOS_VIOLATION. Defaults to\nfalse to preserve existing self-healing refresh behavior.",
       "type": "bool"
     },
     "oauth.providers.antigravity.tos-pause-window": {
@@ -3352,6 +3388,11 @@
       "template": "Controls which credential failures rebind an established session to the failover credential:\nrequest only while keeping the session bound to its original credential; quota and auth\nerrors (429, 401/402/403, 404/model support, invalid_grant) rebind as normal.\nkeep the binding and return the error (or retry the same credential) instead.\nIgnored when routing.session-affinity is false.",
       "type": "string"
     },
+    "routing.session-affinity-rebind-on-models": {
+      "description": "SessionAffinityRebindOnModels lists models that always use the \"never\" rebind policy\nregardless of SessionAffinityRebindOn. Unlisted models keep the global policy.\nMatching ignores case and thinking suffixes (e.g. \"claude-fable-5-2(high)\" matches\n\"claude-fable-5-2\"). Empty by default. Ignored when SessionAffinity is false.",
+      "type": "list"
+    },
+    "routing.session-affinity-rebind-on-models[]": { "type": "string" },
     "routing.session-affinity-subagents": {
       "description": "SessionAffinitySubagents controls whether subagents (child sessions with parent references)\ninherit and bind to the parent's upstream credential across all providers (Claude, Codex,\nAntigravity, Gemini), maximizing prompt and KV cache reuse.\nWhen false, subagents are distributed across the credential pool via the fallback selector.\nDefault: true. Ignored when SessionAffinity is false.",
       "template": "When true (default), subagents (child sessions with parent references) inherit and bind\nto the parent's upstream credential across all providers (Claude, Codex, Antigravity, Gemini),\nfor the same model, maximizing Prompt/KV Cache reuse and minimizing TTFT.\nGuardian reviews (X-Openai-Subagent: guardian) may inherit across models from the\nparent's most recent selection on the same real provider, if that credential is eligible.\nThis includes mixed-provider pools; result-driven TTL refreshes do not reorder selections.\nExisting child bindings take precedence. Parent lookups do not extend the parent's TTL.\nWhen false, subagents are distributed across the credential pool via the fallback selector\nfor maximum parallel concurrency.\nIgnored when routing.session-affinity is false.",
@@ -3426,7 +3467,7 @@
     },
     "server.kv-store": {
       "description": "KVStore configures the local bbolt key-value store.",
-      "template": "Local persistent KV store settings (bbolt). Ignored when Home mode is enabled.",
+      "template": "Local persistent KV store settings (bbolt) and global cache retention defaults.\nLocal bbolt persistence (disabled/path) is ignored when Home mode is enabled.",
       "type": "object"
     },
     "server.kv-store.disabled": {
@@ -3437,6 +3478,11 @@
     "server.kv-store.path": {
       "description": "Path is the file system path to the bbolt database file.\nWhen empty, it defaults to \"<auth-dir>/kv.db\".",
       "template": "File path for the bbolt database (default: \"<auth-dir>/kv.db\" when empty).",
+      "type": "string"
+    },
+    "server.kv-store.thought-signature-ttl": {
+      "description": "ThoughtSignatureTTL specifies how long cached thought signatures and\nAntigravity thought-signature ownership leases remain valid (Go duration\nstring with whole-second precision, minimum \"1s\", e.g. \"24h\", \"168h\", \"720h\";\ndefaults to 168h / 7 days).",
+      "template": "Global TTL for cached thought signatures and Antigravity thought-signature ownership leases\n(Go duration string with whole-second precision, minimum \"1s\", e.g. \"24h\", \"168h\", \"720h\"; default: \"168h\").\nApplies to both persistent KV (local bbolt / Home KV) and in-memory fallback.",
       "type": "string"
     },
     "server.max-request-body-bytes": {
@@ -3504,6 +3550,22 @@
     "upstream.claude": {
       "description": "ClaudeCode configures Claude Code compatibility behavior.\n\nClaude configures provider-wide Claude request behavior.",
       "type": "object"
+    },
+    "upstream.claude.cloak": {
+      "description": "Cloak configures provider-wide defaults for cloaked Claude requests\n(such as entrypoint flavor and optional top-level system-prompt prefix).\nPer-credential auth attributes and per-key cloak blocks override these values.",
+      "type": "object"
+    },
+    "upstream.claude.cloak.entrypoint": {
+      "description": "Entrypoint selects the cloaked Claude Code flavor: \"cli\" (default) or \"sdk-cli\".\nSwitching this keeps the identity prompt, cc_entrypoint billing tag, User-Agent suffix,\nand entrypoint-specific Anthropic-Beta headers aligned.",
+      "type": "string"
+    },
+    "upstream.claude.cloak.system-prompt-prefix": {
+      "description": "SystemPromptPrefix supplies optional extra top-level system text block(s) inserted\nafter the billing and identity blocks on cloaked requests.",
+      "type": "string"
+    },
+    "upstream.claude.cloak.system-prompt-prefix-file": {
+      "description": "SystemPromptPrefixFile loads optional extra top-level system text block(s) from a file\nwhen SystemPromptPrefix is empty.",
+      "type": "string"
     },
     "upstream.claude.disable-claude-cloak-mode": {
       "description": "DisableClaudeCloakMode globally disables Claude request cloaking when true.\nCloaking disguises requests as the official Claude Code CLI and replaces the\nsystem prompt. When true, every Claude credential defaults to no cloaking\n(\"never\"); a specific credential can still re-enable or override it via its own\ncloak settings (the per claude-api-key \"cloak\" block, or a \"cloak_mode\" value in\nthe auth/OAuth token file). Default false preserves the per-client \"auto\" behavior.",
