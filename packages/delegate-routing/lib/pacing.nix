@@ -24,15 +24,15 @@
       maker = catalog.models.${id}.maker;
       model = pin.value;
     }) (builtins.filter (pin: !pin.isPattern) pins);
-  grants = lib.filterAttrs (_: offers: offers != null) cpaRoutes;
-  runtimeOffers = grants.${runtime} or directOffers;
+  selectedOffers = lib.filterAttrs (_: offers: offers != null) cpaRoutes;
+  runtimeOffers = selectedOffers.${runtime} or directOffers;
   attributed = offer: (offer.instance or null) != null && (offer.credential or null) != null;
   publicOffer = offer: {
     inherit (offer) model;
     credential = offer.credential or null;
     instance = offer.instance or null;
   };
-  # A launch pins a served spelling, not the credential CPA will charge.
+  # Offers keep their served spellings; a row never picks one.
   modelReach = id: offers: {
     inherit id runtime;
     inherit (lib.head offers) maker;
@@ -46,7 +46,7 @@
   byCredential = offers:
     lib.groupBy (offer: "${offer.instance}/${offer.credential}")
     (builtins.filter attributed offers);
-  available = byCredential (lib.concatLists (builtins.attrValues grants));
+  available = byCredential (lib.concatLists (builtins.attrValues selectedOffers));
   local = byCredential runtimeOffers;
   registration = name: settings: let
     inherit (settings) usage;

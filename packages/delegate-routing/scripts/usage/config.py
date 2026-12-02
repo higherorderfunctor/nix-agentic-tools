@@ -23,7 +23,7 @@ class CredentialReader(Registration):
     transport: HttpPolicy
 
 
-class Offer(FrozenModel):
+class Offer(FrozenModel, extra="forbid"):
     """A served spelling and the CPA identity to bind, or null for a direct launch."""
 
     credential: Nonempty | None

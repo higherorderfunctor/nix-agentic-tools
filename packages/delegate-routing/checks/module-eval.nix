@@ -715,10 +715,10 @@
         manifest_path = re.search(r"--manifest (/nix/store/[^\s]+)", script)[1]
         manifest = json.loads(Path(manifest_path).read_text())
         pacing = manifest["pacing"]
-        assert pacing["readers"] == {}
+        assert pacing["readers"] == {}, pacing["readers"]
         direct, = pacing["routes"]
-        assert direct["id"] == "fixture-model" and direct["layers"] == []
-        assert direct["offers"] == [{"credential": None, "instance": None, "model": "fixture-model"}]
+        assert direct["id"] == "fixture-model" and direct["layers"] == [], direct
+        assert direct["offers"] == [{"credential": None, "instance": None, "model": "fixture-model"}], direct["offers"]
         assert manifest["reviewPolicy"]["planCheck"] == {"requireRubric": False, "requireSize": False, "requiredReviewRoles": [], "workerRoles": ["planner"]}
         assert manifest["reviewPolicy"]["roles"]["judge"]["tiers"] == ["mid"]
         assert manifest["effortLevels"] == ["minimal", "low", "medium", "high", "xhigh", "max"]
