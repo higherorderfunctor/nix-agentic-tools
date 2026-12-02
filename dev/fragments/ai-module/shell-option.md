@@ -238,13 +238,13 @@ three runtimes demonstrably do not perform.
 
 ### Why Copilot is excluded
 
-`ai.copilot` is github.com Copilot, which runs in GitHub's cloud environment,
-set up by `.github/workflows/copilot-setup-steps.yml`; no repository file this
-module writes selects its shell. The record declares `shell` with
-`backends = []` and that reason. The Copilot CLI's shell mechanism was never
-established either: it is a Node SEA whose app code only becomes searchable
-after it self-extracts. That measurement, for when the CLI returns under
-`ai.copilot.cli`: `git show 6a45d50c:dev/fragments/ai-module/shell-option.md`.
+`ai.copilot` is github.com Copilot, which runs in GitHub's cloud environment. No
+repository file this module writes selects its shell. The record declares
+`shell` with `backends = []` and that reason. The Copilot CLI's shell mechanism
+was never established either: it is a Node SEA whose app code only becomes
+searchable after it self-extracts. That measurement, for when the CLI returns
+under `ai.copilot.cli`:
+`git show 6a45d50c:dev/fragments/ai-module/shell-option.md`.
 
 ### Verifying a change here
 

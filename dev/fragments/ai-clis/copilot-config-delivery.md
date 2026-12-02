@@ -67,14 +67,14 @@ with its own copies.
 Every other shared surface is declared `backends = []` with GitHub's reason and
 a docs.github.com link, so the shared registry warns at the path a consumer set:
 
-| surface              | why github.com cannot take it from this module                           |
-| -------------------- | ------------------------------------------------------------------------ |
-| agents               | code review never reads `.github/agents`                                 |
-| environmentVariables | the cloud agent's environment is `copilot-setup-steps.yml` and secrets   |
-| hooks                | code review runs none; the cloud agent reads `.github/hooks/*.json` only |
-| mcpServers           | a repository setting on github.com, not a file                           |
-| settings             | no settings file; model and review options are repository settings       |
-| shell                | GitHub's cloud environment, set by `copilot-setup-steps.yml`             |
+| surface              | why github.com cannot take it from this module                                                      |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| agents               | code review never reads `.github/agents`                                                            |
+| environmentVariables | GitHub's default environment; `copilot-setup-steps.yml` and secrets customize Actions sessions only |
+| hooks                | code review runs none; the cloud agent reads `.github/hooks/*.json` only                            |
+| mcpServers           | a repository setting on github.com, not a file                                                      |
+| settings             | no settings file; model and review options are repository settings                                  |
+| shell                | GitHub's cloud environment; no file this module writes selects the shell                            |
 
 Permissions has no shared option; its policy rows carry the same kind of reason.
 Home Manager has no repository, so the three delivered pools warn there too. The
