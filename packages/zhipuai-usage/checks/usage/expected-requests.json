@@ -1,0 +1,60 @@
+{
+  "cpa": [
+    {
+      "method": "GET",
+      "path": "/v8/management/config/api-keys/claude",
+      "headers": {
+        "Authorization": "Bearer fake-manager",
+        "Content-Type": "application/json"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/v8/management/config/api-keys/codex",
+      "headers": {
+        "Authorization": "Bearer fake-manager",
+        "Content-Type": "application/json"
+      },
+      "body": null
+    },
+    {
+      "method": "GET",
+      "path": "/v8/management/config/api-keys/openai-compatibility",
+      "headers": {
+        "Authorization": "Bearer fake-manager",
+        "Content-Type": "application/json"
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "/v0/management/api-call",
+      "headers": {
+        "Authorization": "Bearer fake-manager",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "method": "GET",
+        "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+        "auth_index": "z1",
+        "header": {
+          "Accept-Language": "en-US,en",
+          "Authorization": "Bearer $TOKEN$",
+          "Content-Type": "application/json"
+        }
+      }
+    }
+  ],
+  "direct": [
+    {
+      "method": "GET",
+      "path": "/custom/api/monitor/usage/quota/limit",
+      "headers": {
+        "Authorization": "Bearer fake-direct",
+        "Accept-Language": "en-US,en"
+      },
+      "body": null
+    }
+  ]
+}

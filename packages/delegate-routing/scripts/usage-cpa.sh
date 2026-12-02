@@ -2,12 +2,10 @@
 # cspell:ignore fromdateiso noproxy todateiso
 readonly delegate_usage_claude_url='https://api.anthropic.com/api/oauth/usage'
 readonly delegate_usage_claude_beta='oauth-2025-04-20'
-readonly delegate_usage_zhipuai_url='https://api.z.ai/api/monitor/usage/quota/limit'
 # API-key vendors: the upstream hostname and base-URL path prefix that identify
 # their key among CPA's configured credentials, whatever transport carries it.
 declare -rA delegate_usage_api_keys=(
 	[cloudflare]='api.cloudflare.com /client/v4'
-	[zhipuai]='api.z.ai'
 )
 
 # All usage techniques and the runtime fixtures read this common schema.
@@ -26,7 +24,6 @@ usage_project() {
     def window($seconds; $used; $reset; $status):
       if ($used | type) != "number" or ($used | isfinite | not) then error("usage percent") else
         {usedPercent: $used, remainingPercent: (100 - $used),
-         # z.ai omits the reset time of a window that has not started yet.
          resetsAt: (if $reset == null and $used == 0 then null else ($reset | utc) end),
          status: $status, windowSeconds: $seconds} end;
     def duration:
@@ -66,13 +63,7 @@ usage_project() {
           }
       elif $vendor == "cloudflare" then
         $base + {windows: {daily: window(86400; .percent; .reset; null)}}
-      else
-        if .code != 200 then error("z.ai envelope") else . end
-        | [.data.limits[]? | select(.unit == 3 or .unit == 6)
-          | named_window(((if .unit == 3 then 3600 else 604800 end) * .number); null;
-              .percentage; (.nextResetTime | if . == null then null else . / 1000 end); null)] as $windows
-        | if $windows == [] then error("z.ai windows") else
-            $base + {account: ($base.account + {plan: .data.level}), windows: ($windows | from_entries)} end
+      else error("unknown usage vendor")
       end
   ' 2>/dev/null
 }
@@ -185,15 +176,13 @@ except (AttributeError, TypeError, ValueError):
 			request=$("$request_builder" <<<"$account") || usage_cpa_error 'invalid vendor request'
 		else
 			request=$(jq -cn --argjson account "$account" --arg vendor "$vendor" \
-				--arg claude_url "$delegate_usage_claude_url" --arg claude_beta "$delegate_usage_claude_beta" \
-				--arg zhipuai_url "$delegate_usage_zhipuai_url" '{
+				--arg claude_url "$delegate_usage_claude_url" --arg claude_beta "$delegate_usage_claude_beta" '{
       auth_index: $account.auth_index,
       method: "GET",
       url: (if $vendor == "claude" then $claude_url
-            else $zhipuai_url end),
+            else error("unknown usage vendor") end),
       header: ({Authorization: "Bearer $TOKEN$", "Content-Type": "application/json"} +
         if $vendor == "claude" then {"anthropic-beta": $claude_beta}
-        elif $vendor == "zhipuai" then {"Accept-Language": "en-US,en"}
         else {Accept: "application/json"} end)
     }' 2>/dev/null) || usage_cpa_error 'invalid account metadata'
 		fi
