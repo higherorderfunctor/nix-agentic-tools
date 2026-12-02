@@ -10,9 +10,10 @@ from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError
 
-from cliproxyapi.usage.transport import CpaInstance
 from credential_usage.envelope import AccountedSpend, AuthIndices, Name, SpendInterval
 from credential_usage.transport import FrozenModel, RequestFailure
+
+from .transport import CpaInstance
 
 
 CURRENCY = "USD"
