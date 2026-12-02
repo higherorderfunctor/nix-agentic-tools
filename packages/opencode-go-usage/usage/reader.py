@@ -1,4 +1,8 @@
-"""Read OpenCode Go's rolling and monthly allowances through the CLI's bound transport."""
+"""Read OpenCode Go's rolling and monthly allowances through the CLI's bound transport.
+
+Called by usage/cli.py: the usage response parses into the two meter roles,
+which become the envelope's `5h` and `monthly` windows.
+"""
 
 from calendar import monthrange
 from collections.abc import Callable
