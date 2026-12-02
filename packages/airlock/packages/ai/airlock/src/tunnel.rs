@@ -2,6 +2,9 @@
 //! CONNECT tunnel steps both HTTP versions share: `prepare` checks the target
 //! and connects upstream before the client gets any reply, and `relay` copies
 //! bytes between the client stream and that upstream.
+// HTTP/1 wiring in PR #4021 supplies the first production relay caller.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) mod intercept;
 use std::io;
 
 use crate::{

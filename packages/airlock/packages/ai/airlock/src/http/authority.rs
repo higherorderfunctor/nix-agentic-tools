@@ -85,7 +85,7 @@ impl ConnectTarget {
         ))
     }
 
-    fn from_authority(
+    pub(crate) fn from_authority(
         authority: &Authority,
         default: Option<NonZeroU16>,
     ) -> Result<Self, TargetError> {

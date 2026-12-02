@@ -3,7 +3,7 @@
 //! task after hyper hands over the raw socket.
 use std::{convert::Infallible, io, os::fd::AsFd, sync::Arc, time::Duration};
 
-use http_body_util::{Either, Full};
+use http_body_util::Either;
 use hyper::{
     Method, Request, body::Incoming, server::conn::http1, service::service_fn, upgrade::OnUpgrade,
 };
@@ -145,5 +145,5 @@ async fn handle(
     } else {
         Reply::route(request.method(), request.uri())
     };
-    Ok(reply.response().map(|body| Either::Left(Full::new(body))))
+    Ok(reply.proxy_response())
 }

@@ -448,7 +448,8 @@ async fn configured_connect_refuses_exact_destinations_and_relays_other_tunnels(
         return;
     };
     let base = airlock::ca::RuntimeBase::home(root.path().into()).unwrap();
-    airlock::ca::init(&base, &"selected".parse().unwrap()).unwrap();
+    // An explicit root keeps startup independent of the host's system roots.
+    let ca_path = airlock::ca::init(&base, &"selected".parse().unwrap()).unwrap();
     let selected = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = selected.local_addr().unwrap().port();
     let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -456,10 +457,15 @@ async fn configured_connect_refuses_exact_destinations_and_relays_other_tunnels(
     let other = format!("other.test:{opaque_port}");
     let path = root.path().join("config.json");
     std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
-        "base": root.path(), "instance":"selected", "destinations":[&other, format!("LOCALHOST.:{port}")]
+        "base": root.path(), "instance":"selected", "upstream_roots":ca_path, "destinations":[&other, format!("LOCALHOST.:{port}")]
     }}).to_string()).unwrap();
-    let (_child, address) =
-        cli_server::start(process::command().args(["serve", "--config"]).arg(&path));
+    let (_child, address) = cli_server::start(
+        process::command()
+            .env("SSL_CERT_FILE", root.path().join("missing.pem"))
+            .env_remove("SSL_CERT_DIR")
+            .args(["serve", "--config"])
+            .arg(&path),
+    );
     let mut socket = TcpStream::connect(address).await.unwrap();
     let h2 = Client::connect(address).await;
     for (target, listener) in [(other, &opaque), (format!("localhost:{port}"), &selected)] {

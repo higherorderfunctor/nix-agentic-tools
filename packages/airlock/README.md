@@ -66,11 +66,12 @@ with a port. Plain startup needs no CA or runtime directory.
 
 An optional `interception` object takes an absolute `base` (the `AIRLOCK_HOME`
 used by `ca init`), an `instance` name and a nonempty `destinations` list such
-as `["example.com:443"]`. Startup checks the existing CA before binding. It
-never creates or repairs it. Both CONNECT protocols currently return `403` for
-these exact DNS names and ports; no client TLS is terminated. Case and a final
-DNS root dot do not change selection. Other destinations still tunnel opaque
-bytes.
+as `["example.com:443"]`. Startup checks the existing CA before binding.
+Optional `upstream_roots` names a PEM file whose certificates supplement system
+roots for origin verification. Startup never creates or repairs it. Both CONNECT
+protocols currently return `403` for these exact DNS names and ports; no client
+TLS is terminated. Case and a final DNS root dot do not change selection. Other
+destinations still tunnel opaque bytes.
 
 The listen address also accepts IPv6 loopback (`::1` in JSON, `[::1]:9000` on
 the CLI) and port `0` to choose a free port. Startup prints the bound address.
