@@ -88,10 +88,10 @@ async fn transport_error(monitor: &TcpStream) {
     {}
 }
 
-/// An accepted CONNECT waiting for hyper to hand over the client socket.
+/// The route to run once hyper hands over the accepted CONNECT socket.
 struct PendingTunnel<'a> {
     upgrade: OnUpgrade,
-    upstream: tunnel::Prepared<'a>,
+    route: tunnel::Prepared<'a>,
 }
 
 impl PendingTunnel<'_> {
@@ -103,7 +103,7 @@ impl PendingTunnel<'_> {
             return;
         };
         let client = TokioIo::new(upgraded);
-        match self.upstream {
+        match self.route {
             tunnel::Prepared::Opaque(socket) => {
                 let _ = tunnel::relay(client, socket).await;
             }
@@ -116,16 +116,16 @@ impl PendingTunnel<'_> {
     }
 }
 
-/// Prepare the upstream before registering the pending upgrade with hyper.
+/// Choose the tunnel route before registering the pending upgrade with hyper.
 async fn open_tunnel(
     mut request: Request<Incoming>,
     deadline: Instant,
     selection: &Selection,
 ) -> Result<PendingTunnel<'_>, tunnel::PrepareError> {
-    let upstream = tunnel::prepare(request.uri(), deadline, selection).await?;
+    let route = tunnel::prepare(request.uri(), deadline, selection).await?;
     Ok(PendingTunnel {
         upgrade: hyper::upgrade::on(&mut request),
-        upstream,
+        route,
     })
 }
 

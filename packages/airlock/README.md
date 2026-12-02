@@ -208,4 +208,6 @@ points.
 registration, selection defaults and overrides, and Claude settings delivery.
 `checks.airlock-instance-runtime` starts each backend's generated service
 launcher and requests `/health` at a configured nondefault port. Rust protocol
-tests run through the Nix package's `doCheck`.
+tests run through the Nix package's `doCheck`. The Nix sandbox skips
+interception tests that need a trusted root; the VM check
+`./checks/airlock-tests#checks.x86_64-linux.airlock-tests` runs them.

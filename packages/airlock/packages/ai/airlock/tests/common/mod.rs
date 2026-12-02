@@ -80,7 +80,7 @@ pub async fn headers(socket: &mut (impl AsyncRead + Unpin)) -> String {
 
 /// Read an HTTP/1 request or response head and its `content-length` body.
 #[allow(dead_code)]
-pub async fn message(socket: &mut TcpStream) -> String {
+pub async fn message(socket: &mut (impl AsyncRead + Unpin)) -> String {
     let mut response = headers(socket).await;
     let length: usize = response
         .lines()

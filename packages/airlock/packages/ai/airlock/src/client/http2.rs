@@ -101,10 +101,7 @@ async fn handle(
     let upstream = match prepared {
         Ok(tunnel::Prepared::Opaque(upstream)) => upstream,
         Ok(tunnel::Prepared::Selected(..)) => {
-            let _ = send_reply(
-                &mut respond,
-                Reply::PrepareFailed(tunnel::PrepareError::Selected),
-            );
+            let _ = send_reply(&mut respond, Reply::SelectedTunnelUnavailable);
             return;
         }
         Err(error) => {

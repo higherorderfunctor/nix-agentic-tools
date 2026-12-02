@@ -1,37 +1,14 @@
 // cspell:words alpn rcgen rustls
+use crate::tls_config::{client_config, fixture_certificate};
 use airlock::ca::{self, RuntimeBase};
-use rcgen::{CertificateParams, KeyPair};
-use rustls::{
-    ClientConfig, ServerConfig,
-    pki_types::{PrivatePkcs8KeyDer, ServerName},
-};
-use std::{fs, io, net::SocketAddr, process::Stdio, sync::Arc, time::Duration};
+use rustls::pki_types::ServerName;
+use std::{fs, io, net::SocketAddr, process::Stdio, time::Duration};
 use tempfile::TempDir;
 use tokio::{net::TcpStream, time::timeout};
 use tokio_rustls::TlsConnector;
-pub fn fixture_certificate(host: &str) -> (Arc<ServerConfig>, String) {
-    certificate_from_params(CertificateParams::new(vec![host.to_owned()]).unwrap())
-}
-
-pub fn certificate_from_params(parameters: CertificateParams) -> (Arc<ServerConfig>, String) {
-    let key = KeyPair::generate().unwrap();
-    let certificate = parameters.self_signed(&key).unwrap();
-    let mut config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(
-                vec![certificate.der().clone()],
-                PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-            )
-            .unwrap();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    (Arc::new(config), certificate.pem())
-}
-
 pub const LIMIT: Duration = Duration::from_secs(3);
-pub async fn outer(address: SocketAddr, target: &str) -> TcpStream {
+/// Send CONNECT and return the socket after the proxy accepts it.
+pub async fn connect_tunnel(address: SocketAddr, target: &str) -> TcpStream {
     let mut socket = TcpStream::connect(address).await.unwrap();
     assert!(
         super::common::request(&mut socket, "CONNECT", target)
@@ -56,9 +33,11 @@ pub fn proxy_with_stderr(
 ) -> (super::cli_server::Process, SocketAddr) {
     let base = RuntimeBase::home(directory.path().to_owned()).unwrap();
     ca::init(&base, &"default".parse().unwrap()).unwrap();
-    let fallback = fixture_certificate("unused.test").1;
+    let root = root
+        .map(std::borrow::Cow::Borrowed)
+        .unwrap_or_else(|| std::borrow::Cow::Owned(fixture_certificate("unused.test").1));
     let path = directory.path().join("upstream.pem");
-    fs::write(&path, root.unwrap_or(&fallback)).unwrap();
+    fs::write(&path, root.as_bytes()).unwrap();
     let config = serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception":{"base":directory.path(), "instance":"default", "destinations":[format!("localhost:{}",target.port())],"upstream_roots":path}});
     let path = directory.path().join("config.json");
     fs::write(&path, config.to_string()).unwrap();
@@ -70,16 +49,9 @@ pub fn proxy_with_stderr(
     )
 }
 
-pub fn client_config(directory: &TempDir) -> Arc<ClientConfig> {
-    let pem =
-        pem::parse(fs::read(directory.path().join("runtime/default/ca.pem")).unwrap()).unwrap();
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(pem.into_contents().into()).unwrap();
-    let mut config = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Arc::new(config)
+/// A client config that trusts only the `default` instance CA under `directory`.
+pub fn instance_client_config(directory: &TempDir) -> std::sync::Arc<rustls::ClientConfig> {
+    client_config(&directory.path().join("runtime/default/ca.pem"))
 }
 
 pub async fn tls_client(
@@ -89,7 +61,7 @@ pub async fn tls_client(
 ) -> io::Result<tokio_rustls::client::TlsStream<TcpStream>> {
     timeout(
         LIMIT,
-        TlsConnector::from(client_config(directory))
+        TlsConnector::from(instance_client_config(directory))
             .connect(ServerName::try_from(name.to_owned()).unwrap(), socket),
     )
     .await

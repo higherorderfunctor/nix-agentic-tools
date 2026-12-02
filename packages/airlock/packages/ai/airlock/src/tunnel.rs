@@ -20,8 +20,6 @@ use tokio::{
 /// Why a driver cannot accept CONNECT; only the reply layer chooses the public message.
 #[derive(Debug, Error)]
 pub(crate) enum PrepareError {
-    #[error("selected destination requires interception")]
-    Selected,
     #[error(transparent)]
     InvalidTarget(#[from] TargetError),
     #[error(transparent)]
@@ -35,8 +33,11 @@ pub(crate) fn connect_deadline() -> Instant {
     Instant::now() + CONNECT_TIMEOUT
 }
 
+/// What the driver can do with the checked destination.
 pub(crate) enum Prepared<'a> {
+    /// Relay bytes to this already-connected socket.
     Opaque(TcpStream),
+    /// Let the interceptor check the client hello before dialing this target.
     Selected(&'a intercept::Interceptor, ConnectTarget),
 }
 

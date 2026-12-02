@@ -12,9 +12,12 @@ use std::{sync::Arc, time::Duration};
 mod private_root;
 #[path = "common/tls_proxy.rs"]
 mod tls;
-use common::headers;
+#[path = "common/tls_config.rs"]
+mod tls_config;
+use common::{headers, message};
 use rustls::pki_types::ServerName;
-use tls::{LIMIT, client_config, fixture_certificate, outer, proxy, tls_client};
+use tls::{LIMIT, connect_tunnel, instance_client_config, proxy, tls_client};
+use tls_config::fixture_certificate;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -22,6 +25,20 @@ use tokio::{
     time::timeout,
 };
 use tokio_rustls::{TlsAcceptor, TlsConnector};
+
+/// Decode one fixture response chunk, returning None at the end of its body.
+async fn response_chunk(reader: &mut (impl tokio::io::AsyncBufRead + Unpin)) -> Option<Vec<u8>> {
+    use tokio::io::AsyncBufReadExt;
+    let mut line = String::new();
+    reader.read_line(&mut line).await.unwrap();
+    let size = usize::from_str_radix(line.trim_end(), 16).unwrap();
+    let mut bytes = vec![0; size];
+    reader.read_exact(&mut bytes).await.unwrap();
+    let mut crlf = [0; 2];
+    reader.read_exact(&mut crlf).await.unwrap();
+    assert_eq!(&crlf, b"\r\n");
+    (size != 0).then_some(bytes)
+}
 
 #[tokio::test]
 async fn selected_h1_connect_preserves_native_payload_and_streams_sse() {
@@ -65,16 +82,16 @@ async fn selected_h1_connect_preserves_native_payload_and_streams_sse() {
         partial.send(()).unwrap();
         socket.read_exact(&mut body[8..]).await.unwrap();
         assert_eq!(&body, br#"{"model":"native-model"}"#);
-        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/event-stream\r\nConnection: x-up-hop\r\nX-Up-Hop: remove\r\n\r\n8\r\ndata: 1\n\r\n").await.unwrap();
+        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/event-stream\r\nConnection: x-up-hop\r\nX-Up-Hop: remove\r\n\r\n9\r\ndata: 1\n\n\r\n").await.unwrap();
         continue_recv.await.unwrap();
         socket
-            .write_all(b"8\r\ndata: 2\n\r\n0\r\n\r\n")
+            .write_all(b"9\r\ndata: 2\n\n\r\n0\r\n\r\n")
             .await
             .unwrap();
         socket.shutdown().await.unwrap();
     });
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = outer(address, &format!("localhost:{}", target.port())).await;
+    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
     assert_eq!(
         client.get_ref().1.alpn_protocol(),
@@ -92,19 +109,22 @@ async fn selected_h1_connect_preserves_native_payload_and_streams_sse() {
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     assert!(head.contains("content-type: text/event-stream"), "{head}");
     assert!(!head.contains("x-up-hop"), "{head}");
-    let mut first = [0; 13];
-    timeout(LIMIT, client.read_exact(&mut first))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(&first, b"8\r\ndata: 1\n\r\n");
-    continue_send.send(()).unwrap();
-    let mut rest = [0; 18];
-    timeout(LIMIT, client.read_exact(&mut rest))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(&rest, b"8\r\ndata: 2\n\r\n0\r\n\r\n");
+    let mut client = tokio::io::BufReader::new(client);
+    timeout(LIMIT, async {
+        let mut first = Vec::new();
+        while first.len() < b"data: 1\n\n".len() {
+            first.extend(response_chunk(&mut client).await.expect("first event"));
+        }
+        assert_eq!(first, b"data: 1\n\n");
+        continue_send.send(()).unwrap();
+        let mut rest = Vec::new();
+        while let Some(chunk) = response_chunk(&mut client).await {
+            rest.extend(chunk);
+        }
+        assert_eq!(rest, b"data: 2\n\n");
+    })
+    .await
+    .expect("stream events before deadline");
     upstream.await.unwrap();
     drop(client);
 }
@@ -118,10 +138,10 @@ async fn sni_mismatch_and_plaintext_never_connect_to_the_selected_upstream() {
     let target = listener.local_addr().unwrap();
     let (_, root) = fixture_certificate("localhost");
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = outer(address, &format!("localhost:{}", target.port())).await;
+    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     assert!(tls_client(&directory, socket, "wrong.test").await.is_err());
 
-    let mut socket = outer(address, &format!("localhost:{}", target.port())).await;
+    let mut socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     socket
         .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
         .await
@@ -134,8 +154,8 @@ async fn sni_mismatch_and_plaintext_never_connect_to_the_selected_upstream() {
         alert.is_empty() || alert[0] == 21,
         "plaintext was not rejected with a TLS alert"
     );
-    let socket = outer(address, &format!("localhost:{}", target.port())).await;
-    let mut config = (*client_config(&directory)).clone();
+    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
+    let mut config = (*instance_client_config(&directory)).clone();
     config.enable_sni = false;
     assert!(
         timeout(
@@ -168,7 +188,7 @@ async fn root_dotted_connect_name_is_still_intercepted() {
         TlsAcceptor::from(config).accept(socket).await.unwrap();
     });
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = outer(address, &format!("localhost.:{}", target.port())).await;
+    let socket = connect_tunnel(address, &format!("localhost.:{}", target.port())).await;
     // The client trusts only Airlock's CA, so the handshake succeeds only if
     // Airlock intercepted rather than passing the upstream's certificate on.
     let client = tls_client(&directory, socket, "localhost").await.unwrap();
@@ -224,7 +244,7 @@ async fn upstream_untrusted_wrong_name_and_expired_certificates_fail_before_down
             params.not_before = now - time::Duration::days(2);
             params.not_after = now - time::Duration::days(1);
         }
-        let (config, root) = tls::certificate_from_params(params);
+        let (config, root) = tls_config::certificate_from_params(params);
         let upstream = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let error = TlsAcceptor::from(config).accept(socket).await.unwrap_err();
@@ -242,10 +262,14 @@ async fn upstream_untrusted_wrong_name_and_expired_certificates_fail_before_down
             trusted.then_some(root.as_str()),
             OwnedFd::from(stderr).into(),
         );
-        let socket = outer(address, &format!("localhost:{}", target.port())).await;
-        assert!(
-            tls_client(&directory, socket, "localhost").await.is_err(),
-            "{case}"
+        let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
+        let error = tls_client(&directory, socket, "localhost")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::UnexpectedEof,
+            "{case}: {error}"
         );
         timeout(LIMIT, upstream).await.unwrap().unwrap();
         let mut line = String::new();
@@ -275,29 +299,50 @@ async fn inner_authority_scheme_nested_connect_and_upgrade_are_rejected_without_
         assert!(bytes.is_empty(), "unexpected upstream plaintext: {bytes:?}");
     });
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = outer(address, &format!("localhost:{}", target.port())).await;
+    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
     let host = format!("localhost:{}", target.port());
-    for request in [
-        "GET / HTTP/1.1\r\nHost: wrong.test\r\n\r\n".to_owned(),
-        "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n".to_owned(),
-        format!("GET https://wrong.test/ HTTP/1.1\r\nHost: {host}\r\n\r\n"),
-        format!("GET http://{host}/ HTTP/1.1\r\nHost: {host}\r\n\r\n"),
-        format!("CONNECT {host} HTTP/1.1\r\nHost: {host}\r\n\r\n"),
-        format!(
-            "GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: upgrade\r\n\r\n"
+    let wrong_host = format!("wrong.test:{}", target.port());
+    for (case, request) in [
+        (
+            "wrong Host name",
+            format!("GET / HTTP/1.1\r\nHost: {wrong_host}\r\n\r\n"),
+        ),
+        (
+            "omitted Host port",
+            "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n".to_owned(),
+        ),
+        (
+            "wrong URI name",
+            format!("GET https://{wrong_host}/ HTTP/1.1\r\nHost: {host}\r\n\r\n"),
+        ),
+        (
+            "plaintext scheme",
+            format!("GET http://{host}/ HTTP/1.1\r\nHost: {host}\r\n\r\n"),
+        ),
+        (
+            "nested CONNECT",
+            format!("CONNECT {host} HTTP/1.1\r\nHost: {host}\r\n\r\n"),
+        ),
+        (
+            "upgrade",
+            format!(
+                "GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: upgrade\r\n\r\n"
+            ),
         ),
     ] {
         client.write_all(request.as_bytes()).await.unwrap();
-        let head = headers(&mut client).await;
-        assert!(head.starts_with("HTTP/1.1 400"), "{head}");
-        let length: usize = head
-            .lines()
-            .find_map(|line| line.strip_prefix("content-length: "))
-            .unwrap()
-            .parse()
-            .unwrap();
-        client.read_exact(&mut vec![0; length]).await.unwrap();
+        let response = message(&mut client).await;
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        assert_eq!(
+            head.lines().next(),
+            Some("HTTP/1.1 400 Bad Request"),
+            "{case}"
+        );
+        assert_eq!(
+            body, "inner request must match CONNECT destination\n",
+            "{case}"
+        );
     }
     drop(client);
 
@@ -323,7 +368,7 @@ async fn unselected_dns_port_and_ip_remain_opaque_on_http1() {
         }
     });
     for authority in [format!("localhost:{}", target.port()), target.to_string()] {
-        let mut socket = outer(address, &authority).await;
+        let mut socket = connect_tunnel(address, &authority).await;
         socket.write_all(b"opaque bytes").await.unwrap();
         let mut reply = [0; 4];
         timeout(LIMIT, socket.read_exact(&mut reply))
@@ -368,7 +413,7 @@ async fn selected_tls_half_close_keeps_the_pending_response_alive() {
         socket.shutdown().await.unwrap();
     });
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = outer(address, &format!("localhost:{}", target.port())).await;
+    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
     client
         .write_all(
@@ -383,13 +428,10 @@ async fn selected_tls_half_close_keeps_the_pending_response_alive() {
     timeout(LIMIT, request_seen).await.unwrap().unwrap();
     client.shutdown().await.unwrap();
     reply.send(()).unwrap();
-    assert!(headers(&mut client).await.starts_with("HTTP/1.1 200"));
-    let mut bytes = [0; 5];
-    timeout(LIMIT, client.read_exact(&mut bytes))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(&bytes, b"final");
+    let response = message(&mut client).await;
+    let (head, body) = response.split_once("\r\n\r\n").unwrap();
+    assert_eq!(head.lines().next(), Some("HTTP/1.1 200 OK"));
+    assert_eq!(body, "final");
     upstream.await.unwrap();
     drop(client);
 }
@@ -416,7 +458,7 @@ async fn pipelined_h1_reset_cancels_owned_tls_upstream() {
         assert!(result.is_err() || result.unwrap() == 0);
     });
     let (_child, address) = proxy(&directory, target, Some(&root));
-    let socket = outer(address, &format!("localhost:{}", target.port())).await;
+    let socket = connect_tunnel(address, &format!("localhost:{}", target.port())).await;
     socket.set_zero_linger().unwrap();
     let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
     let request = format!(

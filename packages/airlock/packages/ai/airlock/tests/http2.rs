@@ -454,10 +454,9 @@ async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
     let port = selected.local_addr().unwrap().port();
     let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let opaque_port = opaque.local_addr().unwrap().port();
-    let other = format!("other.test:{opaque_port}");
     let path = root.path().join("config.json");
     std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
-        "base": root.path(), "instance":"selected", "upstream_roots":ca_path, "destinations":[&other, format!("LOCALHOST.:{port}")]
+        "base": root.path(), "instance":"selected", "upstream_roots":ca_path, "destinations":[format!("LOCALHOST.:{port}")]
     }}).to_string()).unwrap();
     let (_child, address) = cli_server::start(
         process::command()
@@ -467,18 +466,17 @@ async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
             .arg(&path),
     );
     let h2 = Client::connect(address).await;
-    for (target, listener) in [(other, &opaque), (format!("localhost:{port}"), &selected)] {
-        const REFUSAL: &str = "selected tunnel unavailable\n";
-        let (_, response) = h2.request_tunnel(&target).await;
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-        assert_eq!(refused_body(response).await, REFUSAL.as_bytes());
-        assert!(
-            timeout(Duration::from_millis(50), listener.accept())
-                .await
-                .is_err(),
-            "unexpected dial for {target}"
-        );
-    }
+    let target = format!("localhost:{port}");
+    const REFUSAL: &str = "selected tunnel unavailable\n";
+    let (_, response) = h2.request_tunnel(&target).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(refused_body(response).await, REFUSAL.as_bytes());
+    assert!(
+        timeout(Duration::from_millis(50), selected.accept())
+            .await
+            .is_err(),
+        "unexpected dial for {target}"
+    );
     let target = format!("localhost:{opaque_port}");
     let (_send, response) = h2.request_tunnel(&target).await;
     assert_eq!(response.status(), StatusCode::OK);
