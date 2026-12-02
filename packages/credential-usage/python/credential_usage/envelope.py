@@ -17,6 +17,7 @@ from pydantic import (
     HttpUrl,
     ModelWrapValidatorHandler,
     PlainSerializer,
+    PlainValidator,
     computed_field,
     model_validator,
 )
@@ -51,24 +52,32 @@ def utc_text(value: datetime, finer: str = "") -> str:
     return stamp.rstrip("0").rstrip(".") + "Z"
 
 
+WIRE_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.(\d+))?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII)
+
+
 def precise_instant(value: object) -> tuple[datetime, str]:
-    """Split a timestamp into its UTC microsecond instant and the nonzero digits beyond, which order as text."""
-    finer = re.search(r"\.\d{6}(\d+)", value) if isinstance(value, str) else None
-    return aware_instant(value), finer[1].rstrip("0") if finer else ""
+    """Read a Reader's (instant, finer digits) pair or one wire timestamp into a UTC microsecond instant and the digits beyond it."""
+    match value:
+        case tuple([datetime() as instant, str() as finer]) if re.fullmatch("[0-9]*", finer):
+            return aware_instant(instant), finer.rstrip("0")
+        case str() if (found := WIRE_TIMESTAMP.fullmatch(value)):
+            return aware_instant(value), (found[1] or "")[6:].rstrip("0")
+    raise ValueError("expiry needs a (datetime, digits) pair or a timestamp like 2026-01-01T00:00:00.0000001Z")
 
 
-Instant = Annotated[
-    AwareDatetime, BeforeValidator(aware_instant), PlainSerializer(utc_text, when_used="json")
-]
+Instant = Annotated[AwareDatetime, BeforeValidator(aware_instant), PlainSerializer(utc_text, when_used="json")]
 """Publish UTC instants at microsecond precision. Drop finer digits without rounding."""
 
-# A reset expiring later in the capture's microsecond is still usable; consumers compare `(observedAt, "")`.
-PreciseInstant = Annotated[tuple[AwareDatetime, str], BeforeValidator(precise_instant),
-                           PlainSerializer(lambda pair: utc_text(*pair), when_used="json")]
+PreciseInstant = Annotated[
+    tuple[datetime, str], PlainValidator(precise_instant, json_schema_input_type=str),
+    PlainSerializer(lambda pair: utc_text(*pair), return_type=str, when_used="json"),
+]
+"""Keep an expiry later in the capture's microsecond usable; consumers compare it with `(observedAt, "")`."""
 
 Amount = Annotated[float, Field(ge=0)]
 Name = Annotated[str, Field(pattern=r"\S")]
-Percent = Annotated[float, Field(ge=0, le=100)]
+Percent = Annotated[float, Field(ge=0, le=100), AfterValidator(abs)]
+"""A share from 0 to 100; `abs` folds -0.0 into 0.0 so equal shares print, and hash, alike."""
 Quantity = Annotated[int, Field(ge=0)]
 PositiveAmount = Annotated[float, Field(gt=0)]
 SlotReason = Literal[
@@ -279,9 +288,11 @@ class AnonymousResetLot(HeldResets):
     @classmethod
     def published_id_matches(cls, data: object, handler: ModelWrapValidatorHandler[Self]) -> Self:
         """Re-read a printed lot, but refuse an ID its facts do not produce."""
-        fields: dict[str, object] = cast(dict[str, object], data) if isinstance(data, dict) else {}
-        lot = handler({name: value for name, value in fields.items() if name != "id"} if fields else data)
-        if fields.get("id", lot.id) != lot.id:
+        if not isinstance(data, dict) or "id" not in data:
+            return handler(data)
+        fields = cast(dict[str, object], data).copy()
+        claimed, lot = fields.pop("id"), handler(fields)
+        if claimed != lot.id:
             raise ValueError("anonymous reset ID does not match its facts")
         return lot
 

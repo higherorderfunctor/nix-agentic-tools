@@ -45,9 +45,12 @@ An `invalid-utilization` window may retain the vendor's `reportedUsage`: a
 `percent` with its out-of-range `used` value, or a `quantity` with `used`,
 `limit` and `unit`. Neither is a pacing share. Reset lots keep `quantity`,
 `usable`, every `expiresAt` digit and any `target` or `restoredPercent` with its
-`basis`, never inferred. Lots without a `handle` are `anonymous-reset`, with an
-`id` hashed from their facts; list identical lots once. Unknown reset inventory
-distinguishes applicability, eligibility and unavailable details.
+`basis`, never inferred. A reset `expiresAt` is `YYYY-MM-DDTHH:MM:SS`, any
+fraction of a second, then `Z` or `±HH:MM`; Python Readers may pass a UTC
+`(datetime, digits)` pair instead. Lots without a `handle` are
+`anonymous-reset`, with an `id` hashed from their facts; list identical lots
+once. Unknown reset inventory distinguishes applicability, eligibility and
+unavailable details.
 
 The spend slot is observed exactly when measured cost is present, including
 zero. A cap or switch does not change its state. `accountedSpend` is null

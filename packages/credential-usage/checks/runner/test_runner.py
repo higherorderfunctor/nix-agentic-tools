@@ -178,8 +178,27 @@ class TestEnvelope(unittest.TestCase):
         self.assertEqual(len(set(ids)), 3)
         self.assertEqual([row["id"] for row in printed([partial, dated])], ids[1::-1])
         self.assertEqual(printed(rows), rows)
+        for fact, change in (
+            ("target", {"target": {"basis": "documented", "value": "7d:fable"}}),
+            ("target basis", {"target": {"basis": "declared", "value": "7d"}}),
+            ("restored amount", {"restoredPercent": {"basis": "declared", "value": 50}}),
+            ("restored basis", {"restoredPercent": {"basis": "reported", "value": 100}}),
+            ("usability", {"usable": False}),
+            ("finer expiry", {"expiresAt": "2026-01-01T00:00:00.0000002Z"}),
+        ):
+            with self.subTest(fact=fact):
+                self.assertNotEqual(printed([dated | change])[0]["id"], ids[0])
+        # The GPT Reader hands over its parsed expiry as this pair.
+        typed = {"expiresAt": (datetime(2026, 1, 1, tzinfo=UTC), "1")}
+        bonuses = Envelope.model_validate(observed | {"bonuses": [dated | typed, handled | typed]}).model_dump(mode="json")["bonuses"]
+        self.assertEqual([bonus["expiresAt"] for bonus in bonuses], [terms["expiresAt"]] * 2)
+        zero = {"basis": "reported", "value": 0}
         for bonuses, message in (
             ([dated, dated | {"quantity": 1}], "must share one quantity"),
+            ([dated | {"restoredPercent": zero}, dated | {"restoredPercent": zero | {"value": -0.0}}], "must share one quantity"),
+            ([dated | {"expiresAt": "2026-01-01T00:00:00,0000001Z"}], "expiry needs"),
+            ([dated | {"expiresAt": "2026-01-01T01:00:00+01:00:00.0000001"}], "expiry needs"),
+            ([dated | {"expiresAt": [terms["expiresAt"], ""]}], "expiry needs"),
             ([dated | {"id": ids[2]}], "ID does not match its facts"),
             ([dated | {"target": {"basis": "inferred", "value": "7d"}}], "'declared', 'documented' or 'reported'"),
         ):
