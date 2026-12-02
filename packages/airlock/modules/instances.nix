@@ -54,7 +54,7 @@ in {
             destinations = lib.mkOption {
               type = lib.types.nullOr (lib.types.nonEmptyListOf lib.types.str);
               default = null;
-              description = "Exact DNS name:port destinations requiring interception. Selected HTTP/1 CONNECT tunnels use the existing instance CA; selected HTTP/2 tunnels are refused. Other tunnels stay opaque.";
+              description = "Exact DNS name:port destinations requiring interception. Selected HTTP/1 and HTTP/2 CONNECT tunnels use the existing instance CA. Other tunnels stay opaque.";
             };
             instance = derivedString;
           };

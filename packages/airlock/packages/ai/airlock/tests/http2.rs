@@ -5,80 +5,30 @@ mod common;
 mod private_root;
 #[path = "common/process.rs"]
 mod process;
+#[allow(dead_code)]
+#[path = "common/tls_proxy.rs"]
+mod tls;
+#[allow(dead_code)]
+#[path = "common/tls_config.rs"]
+mod tls_config;
 
-use std::{future::poll_fn, net::SocketAddr, time::Duration};
+use std::{future::poll_fn, time::Duration};
 
 use common::{closed_loopback_address, request, start, wait_for_listener_release};
-use h2::{RecvStream, SendStream, client::SendRequest};
-use hyper::{Request, Response, StatusCode, Version, body::Bytes};
+use h2::{RecvStream, SendStream};
+use hyper::{Request, Response, StatusCode, body::Bytes};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
-    task::JoinHandle,
+    net::TcpListener,
     time::timeout,
 };
 
-struct Client {
-    sender: SendRequest<Bytes>,
-    driver: JoinHandle<Result<(), h2::Error>>,
-}
+#[path = "common/h2_client.rs"]
+mod h2_client;
+use h2_client::Client;
 
-impl Drop for Client {
-    fn drop(&mut self) {
-        self.driver.abort();
-    }
-}
-
-impl Client {
-    async fn connect(address: SocketAddr) -> Self {
-        let socket = TcpStream::connect(address).await.unwrap();
-        let (sender, connection) = h2::client::handshake(socket).await.unwrap();
-        Self {
-            sender,
-            driver: tokio::spawn(connection),
-        }
-    }
-
-    async fn open_tunnel(
-        &self,
-        target: impl ToString,
-    ) -> (h2::client::ResponseFuture, SendStream<Bytes>) {
-        let mut sender = self.sender.clone().ready().await.unwrap();
-        let request = Request::builder()
-            .method("CONNECT")
-            .uri(target.to_string())
-            .version(Version::HTTP_2)
-            .body(())
-            .unwrap();
-        sender.send_request(request, false).unwrap()
-    }
-
-    async fn request_tunnel(
-        &self,
-        target: impl ToString,
-    ) -> (SendStream<Bytes>, Response<RecvStream>) {
-        let (response, send) = self.open_tunnel(target).await;
-        let response = timeout(Duration::from_secs(2), response)
-            .await
-            .unwrap()
-            .unwrap();
-        (send, response)
-    }
-
-    async fn tunnel(&self, target: SocketAddr) -> (SendStream<Bytes>, RecvStream) {
-        let (send, response) = self.request_tunnel(target).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        (send, response.into_body())
-    }
-}
-
-async fn send_all(send: &mut SendStream<Bytes>, mut bytes: Bytes) {
-    while !bytes.is_empty() {
-        send.reserve_capacity(bytes.len());
-        let capacity = poll_fn(|cx| send.poll_capacity(cx)).await.unwrap().unwrap();
-        let count = capacity.min(bytes.len());
-        send.send_data(bytes.split_to(count), false).unwrap();
-    }
+async fn send_all(send: &mut SendStream<Bytes>, bytes: Bytes) {
+    h2_client::write(send, bytes).await.unwrap();
     send.send_data(Bytes::new(), true).unwrap();
 }
 
@@ -443,50 +393,68 @@ async fn shutdown_keeps_http2_driver_polling_during_active_drain() {
 }
 
 #[tokio::test]
-async fn selected_http2_connect_is_refused_but_another_port_relays_bytes() {
+async fn stalled_selected_stream_does_not_block_an_opaque_stream_on_the_same_connection() {
     let Some(root) = private_root::trusted_root() else {
         return;
     };
-    let base = airlock::ca::RuntimeBase::home(root.path().into()).unwrap();
-    // An explicit root keeps startup independent of the host's system roots.
-    let ca_path = airlock::ca::init(&base, &"selected".parse().unwrap()).unwrap();
     let selected = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = selected.local_addr().unwrap().port();
     let opaque = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let opaque_port = opaque.local_addr().unwrap().port();
-    let path = root.path().join("config.json");
-    std::fs::write(&path, serde_json::json!({"listen":{"host":"127.0.0.1","port":0}, "interception": {
-        "base": root.path(), "instance":"selected", "upstream_roots":ca_path, "destinations":[format!("LOCALHOST.:{port}")]
-    }}).to_string()).unwrap();
-    let (_child, address) = cli_server::start(
+    let other = format!("other.test:{opaque_port}");
+    let (_child, address) = tls::selected_proxy(
+        &root,
+        &[other.clone(), format!("LOCALHOST.:{port}")],
+        &tls_config::fixture_certificate("localhost").1,
         process::command()
             .env("SSL_CERT_FILE", root.path().join("missing.pem"))
-            .env_remove("SSL_CERT_DIR")
-            .args(["serve", "--config"])
-            .arg(&path),
+            .env_remove("SSL_CERT_DIR"),
     );
-    let h2 = Client::connect(address).await;
-    let target = format!("localhost:{port}");
-    const REFUSAL: &str = "selected tunnel unavailable\n";
-    let (_, response) = h2.request_tunnel(&target).await;
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(refused_body(response).await, REFUSAL.as_bytes());
-    assert!(
-        timeout(Duration::from_millis(50), selected.accept())
+    let sibling_echo = async {
+        let h2 = Client::connect(address).await;
+        let (mut stalled, mut selected_response) = h2.tunnel(format!("localhost:{port}")).await;
+        // Once the origin accepts, the selected stream is waiting for its TLS reply.
+        let mut client = rustls::ClientConnection::new(
+            tls::instance_client_config(&root),
+            "localhost".try_into().unwrap(),
+        )
+        .unwrap();
+        let mut hello = Vec::new();
+        client.write_tls(&mut hello).unwrap();
+        let padding = 65_535 - hello.len();
+        h2_client::write(&mut stalled, Bytes::from(hello))
             .await
-            .is_err(),
-        "unexpected dial for {target}"
-    );
-    let target = format!("localhost:{opaque_port}");
-    let (_send, response) = h2.request_tunnel(&target).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    timeout(Duration::from_secs(2), async {
-        const PAYLOAD: &[u8] = b"opaque\0bytes";
+            .unwrap();
+        let (_blocked_origin, _) = selected.accept().await.unwrap();
+        h2_client::write(&mut stalled, Bytes::from(vec![0; padding]))
+            .await
+            .unwrap();
+        let (_other_send, _other_recv) = h2.tunnel(other).await;
+        let target = format!("localhost:{opaque_port}");
+        let (mut send, response) = h2.request_tunnel(&target).await;
+        assert_eq!(response.status(), StatusCode::OK);
         let (mut origin, _) = opaque.accept().await.unwrap();
-        origin.write_all(PAYLOAD).await.unwrap();
+        // A sender may wait for enough capacity for one DATA frame.
+        let payload = Bytes::from(vec![42; 16_384]);
+        send.reserve_capacity(payload.len());
+        while send.capacity() < payload.len() {
+            poll_fn(|cx| send.poll_capacity(cx)).await.unwrap().unwrap();
+        }
+        send.send_data(payload.clone(), true).unwrap();
+        let mut upload = Vec::new();
+        origin.read_to_end(&mut upload).await.unwrap();
+        assert_eq!(upload, payload);
+        origin.write_all(&upload).await.unwrap();
         origin.shutdown().await.unwrap();
-        assert_eq!(read_all(&mut response.into_body()).await, PAYLOAD);
-    })
-    .await
-    .expect("the unselected H2 tunnel relays opaque bytes");
+        assert_eq!(read_all(&mut response.into_body()).await, upload);
+        tokio::select! {
+            biased;
+            result = selected_response.data() => panic!("selected stream ended or replied before sibling echo: {result:?}"),
+            _ = std::future::ready(()) => {},
+        }
+        stalled.send_reset(h2::Reason::CANCEL);
+    };
+    timeout(tls::LIMIT, sibling_echo)
+        .await
+        .expect("sibling echo must finish before the selected stream setup deadline");
 }

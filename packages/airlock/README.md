@@ -5,17 +5,15 @@ Rust workspace.
 
 The server listens only on IP loopback addresses and detects HTTP/1.1 or
 cleartext HTTP/2 prior knowledge on the same port. For destinations selected in
-configuration, Airlock intercepts TLS over HTTP/1.1 CONNECT and refuses HTTP/2
-CONNECT. For other destinations, it forwards opaque bytes to the requested
-hostname or IP address and explicit port. Proxy authentication is not
-implemented.
+configuration, Airlock intercepts TLS over both HTTP/1.1 and HTTP/2 CONNECT. For
+other destinations, it forwards opaque bytes to the requested hostname or IP
+address and explicit port. Proxy authentication is not implemented.
 
 Cleartext clients choose HTTP/2 by sending its prior-knowledge preface; HTTP/1.1
 clients use the same listener automatically. The proxy listener does not yet
-offer TLS or ALPN negotiation. Only explicitly selected HTTP/1 CONNECT
-destinations are intercepted. Native Claude traffic through `HTTPS_PROXY` has
-not been validated to use HTTP/2; the HTTP/2 tests here select it with a
-prior-knowledge client.
+offer TLS or ALPN negotiation. Only explicitly selected CONNECT destinations are
+intercepted. Native Claude traffic through `HTTPS_PROXY` has not been validated
+to use HTTP/2; the HTTP/2 tests here select it with a prior-knowledge client.
 
 HTTP/1.1 clients can also send absolute-form `http://` proxy requests. Airlock
 streams request and response bodies without buffering a complete body, following
@@ -41,15 +39,15 @@ Origin-form `GET /health` returns `200 OK` with an `ok` body once the listener
 is ready. Other origin-form paths return `404`; other methods on `/health`
 return `405` with `Allow: GET`. Malformed CONNECT targets return `400`. For
 opaque tunnels a failed dial returns `502` and a dial exceeding 10 seconds
-returns `504`. Selected HTTP/1 CONNECT sends `200` before dialing; a later dial
-or handshake failure closes the tunnel without a second response. HTTP
-forwarding rejects malformed proxy targets with `400`, HTTP/1.0 proxy requests
-with `505`, and upstream setup failures (including timeouts) or upstream request
-failures with `502`. Both paths limit an upstream connection attempt to 10
-seconds, including DNS capacity waits and lookup. At most 16 blocking DNS
-lookups run or wait in the runtime's blocking queue across CONNECT and HTTP
-forwarding. A timed-out lookup retains its slot until the resolver finishes. IP
-literals bypass DNS.
+returns `504`. Selected CONNECT sends `200` before dialing; a later dial or
+handshake failure closes the tunnel without a second response. HTTP forwarding
+rejects malformed proxy targets with `400`, HTTP/1.0 proxy requests with `505`,
+and upstream setup failures (including timeouts) or upstream request failures
+with `502`. Both paths limit an upstream connection attempt to 10 seconds,
+including DNS capacity waits and lookup. At most 16 blocking DNS lookups run or
+wait in the runtime's blocking queue across CONNECT and HTTP forwarding. A
+timed-out lookup retains its slot until the resolver finishes. IP literals
+bypass DNS.
 
 ```bash
 airlock serve                         # 127.0.0.1:8318
@@ -74,12 +72,11 @@ never creates or repairs it. Case and a final DNS root dot do not change
 selection. Other destinations, including other ports on the same name, still
 tunnel opaque bytes.
 
-For a selected HTTP/1 CONNECT, client SNI must match the destination. Airlock
-verifies the origin using the system trust roots plus any PEM certificates in
+For a selected CONNECT, client SNI must match the destination. Airlock verifies
+the origin using the system trust roots plus any PEM certificates in
 `interception.upstream_roots` before it completes client TLS. The client must
 trust the instance CA. Airlock streams HTTP/1.1 requests and responses over the
-two TLS connections and refuses requests for other authorities. Selected HTTP/2
-CONNECT streams still receive `403`.
+two TLS connections and refuses requests for other authorities.
 
 The listen address also accepts IPv6 loopback (`::1` in JSON, `[::1]:9000` on
 the CLI) and port `0` to choose a free port. Startup prints the bound address.

@@ -102,17 +102,7 @@ impl PendingTunnel<'_> {
         let Ok(upgraded) = self.upgrade.await else {
             return;
         };
-        let client = TokioIo::new(upgraded);
-        match self.route {
-            tunnel::Prepared::Opaque(socket) => {
-                let _ = tunnel::relay(client, socket).await;
-            }
-            tunnel::Prepared::Selected(policy, target) => {
-                if let Err(error) = policy.relay(client, target).await {
-                    eprintln!("airlock: selected CONNECT: {error}");
-                }
-            }
-        }
+        self.route.relay(TokioIo::new(upgraded)).await;
     }
 }
 
