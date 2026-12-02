@@ -293,16 +293,18 @@
       "${id} (${lib.concatStringsSep ", " owners})")
     catalog;
 
+  # Every vendor's families: the shipped set, or the caller's guidance.
+  guidanceFamilies =
+    if guidance == null
+    then import ./families.nix // {opencode-go = families;}
+    else guidance;
+
   # Coverage includes native guidance without copying it into Go families.
-  # Missing/ambiguous human guidance fails; disappearing models do not. The
-  # maker refusal covers every routed id, since guidance exclusions do not
-  # change which models a preset routes.
+  # Missing/ambiguous human guidance fails here; a preset that no longer matches
+  # any catalog model fails in unmatchedPresets. The maker refusal covers every routed
+  # id, since guidance exclusions do not change which models a preset routes.
   drift = let
-    flattened = (import ./select-families.nix {inherit lib;}).flatten (
-      if guidance == null
-      then import ./families.nix // {opencode-go = families;}
-      else guidance
-    );
+    flattened = (import ./select-families.nix {inherit lib;}).flatten guidanceFamilies;
     owners = id: lib.filter (family: matchesId family id) flattened;
     complete = family: (family.useFor or "") != "" && (family.avoidFor or "") != "" && (family.effort or "") != "";
   in
@@ -310,7 +312,16 @@
     ++ map (id: "catalog model `${id}` matches several presets: ${lib.concatStringsSep ", " (map (family: "${family.vendor}.${family.name}") (owners id))}") (lib.filter (id: lib.length (owners id) > 1) scopedCatalog)
     ++ map (id: "catalog model `${id}` is routed by a preset but has no maker") (lib.filter (id: owners id != [] && (modelIdentities.${id}.maker or null) == null) catalog)
     ++ map (id: "catalog model `${id}` lacks fit guidance") (lib.filter (id: lib.any (family: !(complete family)) (owners id)) scopedCatalog);
+
+  # Go presets that match no id in the unscoped catalog, by preset name. Only
+  # the shipped-preset check asserts this. Skill builds assert drift alone,
+  # because a consumer cannot fix a shipped preset and its own Go families may
+  # target models the pinned catalog does not list.
+  unmatchedPresets =
+    map (name: "preset `${vendor}.${name}` matches no catalog model")
+    (lib.filter (name: matches guidanceFamilies.${vendor}.${name} == [])
+      (builtins.attrNames (guidanceFamilies.${vendor} or {})));
 in {
-  inherit drift families overlaps poolHint scopeOption vendor;
+  inherit drift families overlaps poolHint scopeOption unmatchedPresets vendor;
   plans = builtins.attrNames fact.monthlyLimits;
 }

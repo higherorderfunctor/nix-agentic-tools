@@ -60,17 +60,19 @@ in {
         python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${./checks/pacing/cases}
         touch "$out"
       '';
-    # Extracted-data property: rejects missing or duplicate fit ownership and
+    # Extracted-data property: rejects missing or duplicate fit ownership,
     # routed models without a maker, including models previously hidden by
-    # fixed prefix exclusions.
+    # fixed prefix exclusions, and presets that match no pinned catalog model.
     delegate-routing-opencode-go-presets = let
-      inherit (import ./lib/opencode-go.nix {inherit lib;}) drift;
+      inherit (import ./lib/opencode-go.nix {inherit lib;}) drift unmatchedPresets;
+      failures = drift ++ unmatchedPresets;
     in
       harness.mkTest "delegate-routing-opencode-go-presets" (
-        drift == [] || throw "delegate-routing opencode-go presets drift from the pinned catalog: ${lib.concatStringsSep "; " drift}"
+        failures == [] || throw "delegate-routing opencode-go presets drift from the pinned catalog: ${lib.concatStringsSep "; " failures}"
       );
     # Synthetic properties: ignored scope, case-insensitive matching, and
-    # ambiguous, incomplete or maker-less routing are distinct failures.
+    # ambiguous, incomplete or maker-less routing are distinct failures. A
+    # case's `refusals` names the result list it reads; it defaults to drift.
     delegate-routing-opencode-go-scope = let
       fit = {
         avoidFor = "unverified output";
@@ -79,7 +81,7 @@ in {
         match = "fixture-*";
         useFor = "bounded fixture tasks";
       };
-      check = args: (import ./lib/opencode-go.nix ({inherit lib;} // args)).drift;
+      check = args: import ./lib/opencode-go.nix ({inherit lib;} // args);
       fixture = {
         guidance.example.test = fit;
         modelIdentities.fixture-model.maker = "fixture-maker";
@@ -127,6 +129,26 @@ in {
             };
           expected = ["catalog model `fixture-model` matches several presets: example.duplicate, example.test"];
         };
+        preset-matching-an-excluded-model-is-not-reported = {
+          input = {
+            activeExclusionPrefixes = ["fixture-"];
+            guidance.opencode-go.go-live = fit;
+            modelIds = ["fixture-model"];
+          };
+          expected = [];
+          refusals = "unmatchedPresets";
+        };
+        preset-matching-no-model-is-reported = {
+          input = {
+            guidance.opencode-go = {
+              go-gone = fit // {match = "gone-*";};
+              go-live = fit;
+            };
+            modelIds = ["fixture-model"];
+          };
+          expected = ["preset `opencode-go.go-gone` matches no catalog model"];
+          refusals = "unmatchedPresets";
+        };
         routed-model-without-maker-is-reported = {
           input = fixture // {modelIdentities.fixture-model.maker = null;};
           expected = ["catalog model `fixture-model` is routed by a preset but has no maker"];
@@ -148,7 +170,7 @@ in {
     in
       harness.mkTest "delegate-routing-opencode-go-scope" (
         lib.all (name:
-          check cases.${name}.input
+          (check cases.${name}.input).${cases.${name}.refusals or "drift"}
           == cases.${name}.expected
           || throw "delegate-routing opencode-go scope case `${name}` failed") (builtins.attrNames cases)
       );

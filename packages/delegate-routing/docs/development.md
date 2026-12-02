@@ -393,14 +393,18 @@ runtimes is allowed, and families that overlap with no preset selected are not
 checked. The `delegate-routing-opencode-go-presets` check fails when a servable
 in-scope catalog id matches no guidance owner or several, or its owner lacks
 use/avoid and effort guidance, and when any preset-routed catalog id, in scope
-or not, has a null or absent maker. Removing an upstream model does not fail
-this gate. Explicit scope exclusions do not suppress missing guidance for other
+or not, has a null or absent maker. It also fails when a shipped preset matches
+no model in the pinned catalog, and names that preset. So when upstream removes
+the last model a preset matches, remove or update that preset in the same
+change. Explicit scope exclusions do not suppress missing guidance for other
 ids.
 
 Skill builds check the full configured family map, including consumer guidance
 overrides, and the consumer's merged catalog identities for the maker rule;
 runtime selectors do not narrow that coverage. The independent shipped-preset
-check still validates package defaults.
+check still validates package defaults. Skill builds skip the unmatched-preset
+rule: a consumer cannot edit a shipped preset, so only this repository's check
+fails on it.
 
 Each runtime chooses families through `runtimes.<runtime>.models`. Selectors are
 alternatives; within a selector every non-empty field must match the vendor,
