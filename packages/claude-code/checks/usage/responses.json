@@ -1,0 +1,229 @@
+{
+  "profile": { "organization": { "uuid": "test-org" } },
+  "prepaid": {
+    "promo_tranches": [
+      { "currency": "USD", "remaining_amount_minor_units": 123 }
+    ],
+    "tranches": [{ "currency": "USD", "remaining_amount_minor_units": 456 }]
+  },
+  "usage": {
+    "headroom": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": {
+        "limit": { "amount_minor": 10000, "currency": "BHD", "exponent": 2 },
+        "used": { "amount_minor": 1275, "currency": "BHD", "exponent": 3 }
+      }
+    },
+    "cap-currency-mismatch": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": {
+        "limit": { "amount_minor": 10000, "currency": "USD", "exponent": 2 },
+        "used": { "amount_minor": 1275, "currency": "BHD", "exponent": 3 }
+      }
+    },
+    "limit-reached": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": true,
+        "user_disabled": false
+      },
+      "spend": {
+        "limit": { "amount_minor": 10000, "currency": "BHD", "exponent": 2 },
+        "used": { "amount_minor": 1275, "currency": "BHD", "exponent": 3 }
+      }
+    },
+    "extra-usage-off": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": false,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": { "enabled": true }
+    },
+    "user-disabled": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": true
+      },
+      "spend": { "enabled": true }
+    },
+    "off-with-unreadable-switch": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": false,
+        "spend_limit_reached": false,
+        "user_disabled": "unknown"
+      },
+      "spend": { "enabled": true }
+    },
+    "unreadable-switch": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": "unknown"
+      },
+      "spend": { "enabled": true }
+    },
+    "unreported": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": null,
+      "spend": null
+    },
+    "zero-cap": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": { "is_enabled": false },
+      "spend": {
+        "limit": { "amount_minor": 0, "currency": "BHD", "exponent": 2 }
+      }
+    },
+    "zero-cap-currency-mismatch": {
+      "seven_day": { "utilization": 0 },
+      "extra_usage": { "is_enabled": false },
+      "spend": {
+        "limit": { "amount_minor": 0, "currency": "USD", "exponent": 2 },
+        "used": { "amount_minor": 1275, "currency": "BHD", "exponent": 3 }
+      }
+    },
+    "fable-and-weekly": {
+      "five_hour": { "utilization": 50 },
+      "seven_day": { "utilization": 20, "resets_at": "2026-01-03T00:00:00Z" },
+      "seven_day_opus": { "utilization": 30 },
+      "limits": [
+        { "kind": "weekly_all", "percent": 20, "severity": "normal" },
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "is_active": true,
+          "scope": { "model": { "display_name": "Fable" } }
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 90,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "is_active": true,
+          "scope": { "model": { "display_name": "Other" } }
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 10,
+          "resets_at": "2026-01-03T00:00:00Z"
+        }
+      ]
+    },
+    "duplicate-fable": {
+      "seven_day": { "utilization": 20, "resets_at": "2026-01-03T00:00:00Z" },
+      "limits": [
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "scope": { "model": { "display_name": "Fable" } }
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 50,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "scope": { "model": { "display_name": "fable" } }
+        }
+      ]
+    },
+    "fable-without-weekly": {
+      "limits": [
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "is_active": false,
+          "scope": { "model": { "display_name": "Fable" } }
+        }
+      ]
+    },
+    "unlabeled-limit": {
+      "seven_day": { "utilization": 20, "resets_at": "2026-01-03T00:00:00Z" },
+      "limits": [
+        {
+          "kind": "weekly_scoped",
+          "percent": 10,
+          "resets_at": "2026-01-03T00:00:00Z"
+        }
+      ]
+    },
+    "five-hour-only": { "five_hour": { "utilization": 0 } },
+    "cap-only": {
+      "spend": {
+        "limit": { "amount_minor": 0, "currency": "BHD", "exponent": 2 }
+      }
+    },
+    "grant-only": {
+      "cedar_ember": {
+        "eligible": true,
+        "weekly_resets_at": "2026-01-03T00:00:00Z",
+        "grants": [
+          {
+            "id": "g1",
+            "clears": ["weekly"],
+            "resets_left": 3,
+            "usable_now": true,
+            "paused": false,
+            "gives_back_weekly": true
+          },
+          { "id": "g2", "clears": ["weekly"], "resets_left": 2 }
+        ]
+      }
+    },
+    "off-only": { "extra_usage": { "is_enabled": false } },
+    "spend-only": {
+      "spend": {
+        "used": { "amount_minor": 0, "currency": "BHD", "exponent": 3 }
+      }
+    },
+    "unreadable-limits-with-cap": {
+      "limits": "unreadable",
+      "spend": {
+        "limit": { "amount_minor": 123, "currency": "USD", "exponent": 2 }
+      }
+    },
+    "usability-only": {
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      }
+    },
+    "weekly-zero-with-unknown-reset": {
+      "seven_day": { "utilization": 100, "resets_at": "unreadable" }
+    }
+  },
+  "invalid": {
+    "empty-object": {},
+    "error-only": { "error": { "type": "rate_limit_error" } },
+    "unreadable-limits-without-weekly": { "limits": "unreadable" },
+    "no-validated-facts": {
+      "cedar_ember": { "grants": [{}] },
+      "extra_usage": { "is_enabled": true },
+      "five_hour": null,
+      "limits": [{ "kind": "weekly_scoped", "percent": 0 }],
+      "seven_day": { "utilization": "unknown" },
+      "spend": { "limit": {}, "used": {} }
+    },
+    "invalid-five-hour-meter": {
+      "five_hour": { "utilization": 25, "resets_at": "unreadable" }
+    }
+  }
+}

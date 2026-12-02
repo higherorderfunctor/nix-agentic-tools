@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "GET",
+    "headers": {
+      "anthropic-beta": "oauth-2025-04-20",
+      "User-Agent": "test-reader"
+    },
+    "body": null
+  },
+  "urls": [
+    "https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
+    "https://api.anthropic.com/api/oauth/profile",
+    "https://api.anthropic.com/api/oauth/organizations/test-org/prepaid/credits"
+  ]
+}
