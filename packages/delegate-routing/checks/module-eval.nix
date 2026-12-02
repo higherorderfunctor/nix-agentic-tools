@@ -1742,6 +1742,12 @@
         beam = lib.mkDefault "BEAM-";
         gemini = lib.mkDefault "gemini-";
       };
+      # Resolve each preset family from the shipped list so a vendor rename needs no edit here.
+      goFamilies = result.config.ai.programs.delegate-routing.families.opencode-go;
+      familyFor = prefix: lib.findFirst (family: lib.hasPrefix (lib.toLower prefix) (lib.toLower goFamilies.${family}.match)) (throw "no OpenCode Go family matches ${prefix}") (builtins.attrNames goFamilies);
+      beam = familyFor "beam-";
+      gemini = familyFor "gemini-";
+      grok = familyFor "grok-";
       scopeCase = entries: incompleteFamilies:
         change {
           ai.programs.delegate-routing = {
@@ -1752,17 +1758,17 @@
             ];
           };
         };
-      added = scopeCase {grok = "grok-";} ["go-beam-contributor" "go-gemini-4-argon" "go-grok-4.7"];
-      removed = scopeCase {gemini = null;} ["go-beam-contributor" "go-gemini-4-argon"];
+      added = scopeCase {grok = "grok-";} [beam gemini grok];
+      removed = scopeCase {gemini = null;} [beam gemini];
       replaced = scopeCase {beam = "grok-";} [];
       replacementExcludesNew =
         scopeCase
         {beam = "grok-";}
-        ["go-grok-4.7"];
+        [grok];
       replacementRestoresOld =
         scopeCase
         {beam = "grok-";}
-        ["go-beam-contributor"];
+        [beam];
       malformed = scopeCase {legacy = "";} [];
       scopeOf = evaluation:
         evaluation.config.ai.programs.delegate-routing.opencodeGo.presetScope.excludeModelPrefixes;
