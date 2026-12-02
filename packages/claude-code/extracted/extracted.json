@@ -1079,7 +1079,18 @@
       "modelPricing.overrides.*": { "type": "object" },
       "modelPricing.overrides.*.cacheRead": { "type": "number" },
       "modelPricing.overrides.*.cacheWrite": { "type": "number" },
+      "modelPricing.overrides.*.cacheWrite1h": { "type": "number" },
+      "modelPricing.overrides.*.cacheWrite5m": { "type": "number" },
       "modelPricing.overrides.*.input": { "type": "number" },
+      "modelPricing.overrides.*.longPrompt": { "type": "object" },
+      "modelPricing.overrides.*.longPrompt.abovePromptTokens": {
+        "type": "integer"
+      },
+      "modelPricing.overrides.*.longPrompt.cacheRead": { "type": "number" },
+      "modelPricing.overrides.*.longPrompt.cacheWrite1h": { "type": "number" },
+      "modelPricing.overrides.*.longPrompt.cacheWrite5m": { "type": "number" },
+      "modelPricing.overrides.*.longPrompt.input": { "type": "number" },
+      "modelPricing.overrides.*.longPrompt.output": { "type": "number" },
       "modelPricing.overrides.*.output": { "type": "number" },
       "modelProposedGoals": {
         "enum": ["alwaysAsk", "auto", "disabled"],
