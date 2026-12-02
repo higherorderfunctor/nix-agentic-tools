@@ -19,11 +19,30 @@
     ]
   },
   "usage": {
-    "five_hour": {
+    "seven_day": {
       "utilization": 0
     }
   },
   "cases": {
+    "cap-currency-mismatch": {
+      "extra_usage": {
+        "is_enabled": true,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": {
+        "limit": {
+          "amount_minor": 10000,
+          "currency": "USD",
+          "exponent": 2
+        },
+        "used": {
+          "amount_minor": 500,
+          "currency": "BHD",
+          "exponent": 3
+        }
+      }
+    },
     "extra-usage-off": {
       "extra_usage": {
         "is_enabled": false,
@@ -108,6 +127,145 @@
       "spend": {
         "enabled": true
       }
+    },
+    "zero-cap": {
+      "extra_usage": {
+        "is_enabled": false,
+        "spend_limit_reached": false,
+        "user_disabled": false
+      },
+      "spend": {
+        "limit": {
+          "amount_minor": 0,
+          "currency": "BHD",
+          "exponent": 2
+        }
+      }
+    }
+  },
+  "windows": {
+    "fable-and-weekly": {
+      "five_hour": {
+        "utilization": 50,
+        "resets_at": "2026-01-03T00:00:00Z"
+      },
+      "seven_day": {
+        "utilization": 20,
+        "resets_at": "2026-01-03T00:00:00Z"
+      },
+      "seven_day_opus": {
+        "utilization": 30,
+        "resets_at": "2026-01-03T00:00:00Z"
+      },
+      "seven_day_sonnet": {
+        "utilization": 35,
+        "resets_at": "2026-01-03T00:00:00Z"
+      },
+      "limits": [
+        {
+          "kind": "weekly_all",
+          "percent": 20,
+          "severity": "normal"
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "is_active": true,
+          "scope": {
+            "model": {
+              "display_name": "Fable"
+            }
+          }
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 90,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "scope": {
+            "model": {
+              "display_name": "Other"
+            }
+          }
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 10,
+          "resets_at": "2026-01-03T00:00:00Z"
+        }
+      ]
+    },
+    "duplicate-fable": {
+      "seven_day": {
+        "utilization": 20,
+        "resets_at": "2026-01-03T00:00:00Z"
+      },
+      "limits": [
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "scope": {
+            "model": {
+              "display_name": "Fable"
+            }
+          }
+        },
+        {
+          "kind": "weekly_scoped",
+          "percent": 50,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "scope": {
+            "model": {
+              "display_name": "fable"
+            }
+          }
+        }
+      ]
+    },
+    "fable-without-weekly": {
+      "limits": [
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z",
+          "is_active": false,
+          "scope": {
+            "model": {
+              "display_name": "Fable"
+            }
+          }
+        }
+      ]
+    },
+    "unlabeled-limit": {
+      "seven_day": {
+        "utilization": 20,
+        "resets_at": "2026-01-03T00:00:00Z"
+      },
+      "limits": [
+        {
+          "kind": "weekly_scoped",
+          "percent": 40,
+          "resets_at": "2026-01-03T00:00:00Z"
+        }
+      ]
+    }
+  },
+  "grants": {
+    "cedar_ember": {
+      "eligible": true,
+      "weekly_resets_at": "2026-01-03T00:00:00Z",
+      "grants": [
+        {
+          "id": "g1",
+          "clears": ["weekly"],
+          "resets_left": 3,
+          "usable_now": true,
+          "paused": false,
+          "gives_back_weekly": true
+        }
+      ]
     }
   }
 }

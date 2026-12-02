@@ -1,4 +1,4 @@
-"""The claude-usage command emits allowance windows, extra-usage spend, prepaid credits and reset grants for one login."""
+"""The claude-usage command emits the weekly and Fable allowance windows, extra-usage spend and cap, prepaid credits and reset grants for one login."""
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime

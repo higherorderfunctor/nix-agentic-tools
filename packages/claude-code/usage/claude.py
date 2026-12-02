@@ -1,4 +1,7 @@
-"""Read usage, profile and prepaid replies on the CLI's bound transport for one usage envelope."""
+"""Read usage, profile and prepaid replies on the CLI's bound transport for one usage envelope.
+
+The weekly subscription meter and the named Fable weekly window are the only allowance windows published.
+"""
 
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -19,6 +22,7 @@ VENDOR = HttpUrl("https://api.anthropic.com")
 PROFILE_URL = HttpUrl("https://api.anthropic.com/api/oauth/profile")
 USAGE_URL = HttpUrl("https://api.anthropic.com/api/oauth/usage?cedar_ember=1")
 ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
+WEEK_SECONDS = 604800
 
 
 def invalid_as(fallback: object) -> WrapValidator:
@@ -165,14 +169,16 @@ class Spend(VendorResponse):
     used: Annotated[Money | None, invalid_as(None)] = None
 
     def accounted_spend(self) -> AccountedSpend | None:
-        """Publish measured cost with a comparable positive cap, without guessing a reset date."""
+        """Publish measured cost only; the cap is published separately so either can be absent."""
         if self.used is None:
             return None
-        limit = MISSING
-        currency = self.used.currency
-        if self.limit and self.limit.currency == currency and self.limit.amount > 0:
-            limit = SpendLimit(amount=self.limit.amount, currency=currency)
-        return AccountedSpend(cost=self.used.amount, currency=currency, source="claude-extra-usage", limit=limit)
+        return AccountedSpend(cost=self.used.amount, currency=self.used.currency, source="claude-extra-usage")
+
+    def spend_limit(self, spend: AccountedSpend | None) -> SpendLimit | MISSING:
+        """Publish the cap, zero included, unless its currency differs from measured spend, which the contract rejects."""
+        if self.limit is None or (spend is not None and spend.currency != self.limit.currency):
+            return MISSING
+        return SpendLimit(amount=self.limit.amount, currency=self.limit.currency)
 
 
 class Usage(VendorResponse):
@@ -181,10 +187,7 @@ class Usage(VendorResponse):
     cedar_ember: Annotated[GrantInventory | None, invalid_as(None)] = None
     extra_usage: Annotated[ExtraUsage | None, invalid_as(None)] = None
     spend: Annotated[Spend | None, invalid_as(None)] = None
-    five_hour: ReportedMeter = None
     seven_day: ReportedMeter = None
-    seven_day_opus: ReportedMeter = None
-    seven_day_sonnet: ReportedMeter = None
     limits: Annotated[list[Annotated[Limit, BeforeValidator(limit_object_or_empty)]] | None, invalid_as(None)] = []
 
     def credit_usable(self) -> bool | None:
@@ -199,35 +202,29 @@ class Usage(VendorResponse):
         return None
 
     def windows(self) -> dict[str, Window]:
-        """Publish expected rows even when absent and include each reported optional scope."""
-        # Unreadable supplemental limits can only be skipped when a separate meter supplied usage.
+        """Publish the weekly meter under `7d` and the one named Fable limit under `7d:fable`."""
+        # Unreadable supplemental limits can only be skipped when the weekly meter supplied usage.
         limits = self.limits
         if limits is None:
-            meters = (self.five_hour, self.seven_day, self.seven_day_opus, self.seven_day_sonnet)
-            if not any(meter is not None and meter.utilization is not None for meter in meters):
+            if self.seven_day is None or self.seven_day.utilization is None:
                 raise RequestFailure("invalid claude usage response")
             limits = []
         elif not self.model_fields_set.difference({"cedar_ember", "extra_usage", "spend"}):
             raise RequestFailure("invalid claude usage response")
         weekly_status = next((limit.severity for limit in limits if limit.kind == "weekly_all"), None)
-        missing = MissingWindow(state="missing", reason="meter-unreported")
         rows: dict[str, Window] = {
-            "5h": self.five_hour.window(18000, None) if self.five_hour else missing,
-            "7d": self.seven_day.window(604800, weekly_status) if self.seven_day else missing,
+            "7d": self.seven_day.window(WEEK_SECONDS, weekly_status)
+            if self.seven_day else MissingWindow(state="missing", reason="meter-unreported"),
         }
-        for name, meter in (("opus", self.seven_day_opus), ("sonnet", self.seven_day_sonnet)):
-            if meter is not None:
-                rows[f"7d:{name}"] = meter.window(604800, None)
-        for limit in limits:
-            # Only named weekly scopes identify a separate window.
-            if limit.kind != "weekly_scoped" or not limit.display_name:
-                continue
-            status = None if limit.is_active is None else "active" if limit.is_active else "inactive"
-            window_id = f"7d:{limit.display_name.translate(ASCII_LOWER)}"
-            if window_id in rows:
-                rows[window_id] = InvalidWindow(state="invalid", reason="conflicting-meter")
-            else:
-                rows[window_id] = limit.window(604800, status)
+        fables = [
+            limit for limit in limits
+            if limit.kind == "weekly_scoped" and limit.display_name and limit.display_name.translate(ASCII_LOWER) == "fable"
+        ]
+        if len(fables) > 1:
+            rows["7d:fable"] = InvalidWindow(state="invalid", reason="conflicting-meter")
+        elif fables:
+            active = fables[0].is_active
+            rows["7d:fable"] = fables[0].window(WEEK_SECONDS, None if active is None else "active" if active else "inactive")
         return rows
 
 
@@ -296,13 +293,16 @@ def read_usage(
         raise RequestFailure("claude usage request failed") from None
     usage = Usage.model_validate_json(body)
     windows = usage.windows()
-    balances, credits = read_credits(get_body, usage.credit_usable())
+    credits_usable = usage.credit_usable()
+    balances, credits = read_credits(get_body, credits_usable)
     spend = usage.spend.accounted_spend() if usage.spend else None
+    cap = usage.spend.spend_limit(spend) if usage.spend else MISSING
     inventory = usage.cedar_ember
     unsupported = Unsupported(state="unsupported")
     return Envelope(
         schemaVersion=1, account=account, binding=binding, observedAt=clock(), pool="claude",
-        windows=windows, accountedSpend=spend, balances=balances,
+        windows=windows, accountedSpend=spend, balances=balances, spendLimit=cap,
+        creditsUsable=MISSING if credits_usable is None else credits_usable,
         bonuses=[
             grant.public_grant(inventory.eligible, inventory.weekly_resets_at)
             for grant in inventory.grants
