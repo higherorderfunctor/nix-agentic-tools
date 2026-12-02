@@ -1,4 +1,3 @@
-# cspell:ignore hungerg
 # The Home Manager and devenv harnesses render credential defaults from the merged catalog.
 # Both compare the rendered routes with the extracted vendor inventories.
 {
@@ -156,9 +155,7 @@
   # Routed models without canonical_id expect their hand-written maker (a
   # placeholder for stealth models); any other such model is expected as null.
   expectedMaker = id:
-    if id == "hungerg-free"
-    then "hungerg"
-    else if id == "iceman-contributor-free"
+    if id == "iceman-contributor-free"
     then "iceman"
     else if go.${id} ? canonical_id
     then lib.head (lib.splitString "/" go.${id}.canonical_id)

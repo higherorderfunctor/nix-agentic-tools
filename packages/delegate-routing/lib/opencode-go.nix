@@ -1,4 +1,4 @@
-# cspell:ignore hungerg iceman longcat mimo multimodal
+# cspell:ignore iceman longcat mimo multimodal
 # OpenCode Go preset families, their pool hints and their drift from the
 # pinned catalog. Every tier is a provisional routing judgment from the
 # per-model research; none was measured on the operator's Go workload.
@@ -112,14 +112,6 @@
       tier = "strong";
       useFor = "agentic knowledge work; coding with acceptance checks; an alternate-vendor implementer";
     };
-    go-hungerg-free = {
-      avoidFor = "long autonomous tool loops; sole judging; confidential inputs; work that depends on free capacity lasting";
-      defaultEffort = null;
-      effort = "leave unset; no effort levels advertised";
-      match = "hungerg-free";
-      tier = "small";
-      useFor = "provisional: disposable experiments, drafts and image or video reading with human checks; maker undisclosed";
-    };
     go-hy3 = {
       avoidFor = "image input; sole judging; hardest architecture or long unattended runs";
       defaultEffort = "high";
@@ -159,14 +151,6 @@
       match = "iceman-contributor-free";
       tier = "small";
       useFor = "provisional: disposable tool-free experiments and drafts with human checks; maker undisclosed";
-    };
-    "go-kimi-k2.7-code" = {
-      avoidFor = "sole judging; forced tool choice; general writing or analysis without a task check";
-      defaultEffort = null;
-      effort = "always thinks; no effort levels";
-      match = "kimi-k2.7-code";
-      tier = "mid";
-      useFor = "repo repairs and terminal implementation with test feedback";
     };
     go-kimi-k3 = {
       avoidFor = "routine extraction; latency-sensitive work; final presentation polish; sole judge";
