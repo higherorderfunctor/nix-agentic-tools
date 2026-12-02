@@ -77,6 +77,17 @@ PreciseInstant = Annotated[
 
 Amount = Annotated[float, Field(ge=0)]
 Name = Annotated[str, Field(pattern=r"\S")]
+
+
+def distinct_names(values: tuple[Name, ...]) -> tuple[Name, ...]:
+    """A credential set cannot contain the same index twice."""
+    if len(values) != len(set(values)):
+        raise ValueError("spend credential indices must be distinct")
+    return values
+
+
+AuthIndices = Annotated[tuple[Name, ...], Field(min_length=1), AfterValidator(distinct_names)]
+"""A nonempty, deduplicated credential set attributed on the shared wire."""
 Percent = Annotated[float, Field(ge=0, le=100), AfterValidator(abs)]
 """A share from 0 to 100; `abs` folds -0.0 into 0.0 so equal shares print, and hash, alike."""
 Quantity = Annotated[int, Field(ge=0)]
@@ -320,11 +331,12 @@ class SpendLimit(ContractModel):
 
 
 class AccountedSpend(ContractModel):
-    """Attribute an observed cost to its source and currency."""
+    """Attribute an observed cost to its source and currency, and to the queried credentials when known."""
 
     cost: Amount
     currency: Name
     source: Name
+    authIndices: AuthIndices | MISSING = MISSING
     interval: SpendInterval | MISSING = MISSING
 
 

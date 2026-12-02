@@ -892,35 +892,16 @@ still reports their count.
 
 ### Proxy accounted usage
 
-`proxy-accounted-usage` reads a monthly budget that CPA Manager+ accounts for
-one upstream credential, such as an Anthropic API key spent through the proxy.
-Manager+ collects the proxy usage queue into SQLite and prices it at read time,
-so the reported cost is its priced estimate; the output is the shared usage
-schema with one `monthly` window carrying status `"estimated"` and a
-`windowSeconds` that is the real calendar length in the configured zone. The
-package ships no technique default and no pool for it: a consumer declares the
-technique with this command under
+`proxy-accounted-usage` reads a monthly budget for a selected set of upstream
+credentials, such as Anthropic API keys used through CPA. Manager+ prices the
+proxy's collected traffic at read time, so the `monthly` window is an estimate.
+The package ships no technique default or pool for it. Declare the technique
+with this command under
 `ai.programs.delegate-routing.runtimes.<runtime>.techniques` and a pool whose
 `usage` names it.
 
-The command takes `--provider` and `--base-url` for credential discovery through
-Manager+ (zero or several matches are errors naming the count), `--auth-index`,
-repeatable, to pin indices through key rotation, `--limit` (a finite positive
-USD amount; Manager+ prices in USD only), `--reset-day` (1 through 28) and
-`--time-zone` (an IANA name, UTC by default) for the calendar window, `--pool`
-and `--account-name` for the output, and `--now-ms` to fix the clock for replay
-and tests. `MANAGER_URL` and `MANAGER_KEY_FILE` carry the Manager+ endpoint and
-its admin key file; the key is read in process and sent through curl `--config`
-on stdin, never through argv. The reader fails when the collector is not
-running, when discovery matches zero or several credentials, when the analytics
-response is invalid (`model_stats` may be empty only when the summary reports
-zero calls), when its coverage reports deleted raw events or a degraded summary,
-or when an analytics model row reports tokens with zero cost: Manager+ prices a
-row through its billing or pricing model and leaves one it cannot price at zero,
-and coverage is judged from those analytics rows, not a price book. Calls that
-used no tokens cost nothing legitimately. A display model that merges a priced
-and an unpriced billing model shows a positive total and is not detected; that
-is the limit of the estimate, which is why the window's status is `estimated`.
+See the [Manager+ Reader](../../cliproxyapi/docs/proxy-accounted-usage.md) for
+its arguments, credential selection and price coverage.
 
 A consumer example with placeholder values:
 

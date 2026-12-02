@@ -125,12 +125,14 @@ class TestEnvelope(unittest.TestCase):
                                  credits={"state": "unknown", "reason": "prepaid-unavailable"})
         start, end, refill = "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-02-01T00:00:00Z"
         spend = {"cost": 12, "currency": "USD", "source": "claude-extra-usage"}
+        scoped = spend | {"source": "cpa-manager-plus", "authIndices": ["current", "rotated"]}
         interval = {"startsAt": start, "endsAt": end}
         limit = {"amount": 10, "currency": "USD", "resetsAt": refill}
         balance = {"kind": "credit", "amount": 36, "unit": "USD", "scope": "account", "expiresAt": None,
                    "funding": "purchased", "resetsAt": refill, "usable": None}
         for case, wire in (
             ("cost above cap", measured | {"accountedSpend": spend | {"interval": interval}, "spendLimit": limit}),
+            ("cost above cap, scoped to two credentials", measured | {"accountedSpend": scoped | {"interval": interval}, "spendLimit": limit}),
             ("measured zero without a cap", measured | {"accountedSpend": spend | {"cost": 0}}),
             ("known cap only", missing | {"spendLimit": limit}),
             ("zero cap only", missing | {"spendLimit": limit | {"amount": 0}}),
@@ -140,6 +142,9 @@ class TestEnvelope(unittest.TestCase):
         ):
             with self.subTest(case=case):
                 self.assertEqual(json.loads(Envelope.model_validate_json(json.dumps(wire)).model_dump_json()), wire)
+        for indices, message in (([], "at least 1 item"), ([" "], "match pattern"), (["current", "current"], "must be distinct")):
+            with self.subTest(indices=indices), self.assertRaisesRegex(ValidationError, message):
+                Envelope.model_validate_json(json.dumps(measured | {"accountedSpend": scoped | {"authIndices": indices}}))
         empty_range = {"startsAt": "2026-01-01T01:00:00+01:00", "endsAt": start}
         wire = measured | {"accountedSpend": spend | {"interval": empty_range}}
         actual = Envelope.model_validate_json(json.dumps(wire)).model_dump(mode="json")
