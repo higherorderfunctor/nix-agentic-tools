@@ -44,6 +44,11 @@
     "systems": ["x86_64-linux"],
     "type": "string"
   },
+  "cli.options.mcp.idleTimeout.coerce": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "object"
+  },
   "cli.options.mcp.performanceCrux.default": {
     "source": "static",
     "systems": ["x86_64-linux"],
