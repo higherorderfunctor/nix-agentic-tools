@@ -4,7 +4,7 @@ Keep validated grouped configuration, keyed synthesis, alias resolution and
 management indexes independent of chat compatibility. Add a raw client route,
 executor and internal-only model registration using native selection, cooldown
 and per-client usage reporting. Select configured response objects and usage
-locations. Upstream 8.1.11 uses validateStartupConfig for shared startup parsing;
+locations. Upstream 8.1.12 uses validateStartupConfig for shared startup parsing;
 the passthrough YAML precheck remains ahead of optional-loader fallback.
 Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
@@ -1869,14 +1869,14 @@ index 9442ceb..93d014f 100644
  	if routeDecision.ExecutorPluginID != "" {
  		return h.executeWithPluginExecutor(ctx, entryProtocol, responseProtocol, modelName, originalRequestedModel, rawJSON, alt, routeDecision.ExecutorPluginID, execOptions)
  	}
--	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
+-	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
 +	var providers []string
 +	var normalizedModel string
 +	var errMsg *interfaces.ErrorMessage
 +	if entryProtocol == coreexecutor.PassthroughProtocol {
 +		providers, normalizedModel = registry.GetGlobalRegistry().GetModelProviders(modelName), modelName
 +	} else {
-+		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions)
++		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
 +	}
  	if errMsg != nil {
  		return nil, nil, errMsg

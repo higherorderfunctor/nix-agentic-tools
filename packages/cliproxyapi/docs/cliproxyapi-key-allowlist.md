@@ -41,8 +41,8 @@ relative to `<stateDir>/auth`. Named upstream credentials require `oauth.vendor`
 and `oauth.account` (a redact reference), lowering to an `accounts` rule through
 the existing secret renderer. An account rule matches only OAuth with a nonempty
 native `AccountInfo()` email, compared case-sensitively after trimming both
-values. CPA v8.1.11's
-[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.11/sdk/cliproxy/auth/types.go#L965-L987)
+values. CPA v8.1.12's
+[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.12/sdk/cliproxy/auth/types.go#L965-L987)
 reads `Metadata.email`, with a service-account `client_email` fallback. An
 account with no matching login selects nothing; several matching logins remain
 eligible. `accounts` combined with `kind = "apikey"` matches nothing. A config
@@ -128,7 +128,7 @@ Codex continuity retries, and cooldown waits. `SelectAuth` always uses the
 legacy loop; mixed `Execute` with a built-in selector exercises the scheduler
 fast path. Plugin schedulers receive only surviving candidates. Home dispatch is
 the one legacy path that bypasses the predicate, and it is refused. In CPA
-8.1.11, Antigravity credits fallback uses the shared predicate when selection
+8.1.12, Antigravity credits fallback uses the shared predicate when selection
 fails because a client key has no Antigravity rule. Plugin executors and
 `host.auth.get` bypass eligibility; this is why enabling plugins must be
 refused. `checks/key_allowlist_loops_test.go`, a go/types scan joined to the
@@ -224,8 +224,9 @@ Manager and devenv.
 ## Bumping CPA
 
 The package applies `patches/key-allowlist.patch`,
-`patches/zhipuai-tool-shims.patch`, and `patches/passthrough-provider.patch` in
-that order. Extraction and the Go checks read the same patched source.
+`patches/zhipuai-tool-shims.patch`, `patches/passthrough-provider.patch`, and
+`patches/kimi-responses-sse-boundaries.patch` in that order. Extraction and the
+Go checks read the same patched source.
 
 Fetch the version from `sources.json` into scratch and verify its unpacked NAR
 hash. Check each patch with `patch --dry-run -p1 --fuzz=0`, then apply it before

@@ -2,7 +2,7 @@ CLIProxyAPI: access.key-allowlist, a fail-closed per-client-key credential allow
 
 Home dispatch and plugins choose credentials outside the allowlist: Home is
 refused while it is set, and the instance module refuses plugins beside it.
-Upstream 8.1.11 computes shared Antigravity eligibility; the patch passes the
+Upstream 8.1.12 computes shared Antigravity eligibility; the patch passes the
 Manager allowlist pointer into that predicate.
 Applied with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-key-allowlist.md.
@@ -784,7 +784,7 @@ index 2395a43..1e42bd8 100644
  	}
  	m.runtimeConfig.Store(cfg)
 +	m.keyAllowlist.Store(compileClientKeyAllowlist(cfg))
- 	if skipAntigravityTOSRefreshEnabled(previousCfg) != skipAntigravityTOSRefreshEnabled(cfg) {
+ 	if skipAntigravityTOSRefreshEnabled(previousCfg) != skipAntigravityTOSRefreshEnabled(cfg) || antigravityRefreshSettings(previousCfg) != antigravityRefreshSettings(cfg) {
  		m.rescheduleAntigravityRefreshLoop()
  	}
 diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conductor_execution.go

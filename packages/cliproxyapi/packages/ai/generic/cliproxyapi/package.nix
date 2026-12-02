@@ -34,6 +34,7 @@
           # Per-credential Z.ai tool aliases and Codex shell-argument cleanup.
           ../../../../patches/zhipuai-tool-shims.patch
           ../../../../patches/passthrough-provider.patch
+          ../../../../patches/kimi-responses-sse-boundaries.patch
         ];
         # A CPA release that changes the patched context fails here, loudly.
         inherit (packageLib) patchFlags;

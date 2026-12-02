@@ -1,0 +1,38 @@
+CLIProxyAPI: retain Kimi SSE boundaries after apply-patch conversion
+
+Upstream 8.1.12 detects clean EOF without a complete terminal event.
+Recognize complete frames from the apply-patch bridge without splitting
+the payloads sent to clients. Retire when upstream handles these frames.
+Applied with --fuzz=0.
+
+--- a/internal/runtime/executor/kimi_executor.go
++++ b/internal/runtime/executor/kimi_executor.go
+@@ -866,6 +866,8 @@
+ 		emitTranslatedLine := func(line []byte) bool {
+ 			trimmedLine := bytes.TrimSpace(line)
+ 			isBlankLine := len(trimmedLine) == 0
++			// Expanded apply-patch events already carry a complete SSE boundary.
++			frameEnded := isBlankLine || bytes.HasSuffix(line, []byte("\n\n"))
+ 			isTerminalFrame := false
+ 			isFailureFrame := false
+ 			var failErr statusErr
+@@ -901,7 +903,8 @@
+ 					} else if isFailureFrame {
+ 						pendingFailureFrame = true
+ 						terminalFailureErr = failErr
+-					} else if isBlankLine {
++					}
++					if frameEnded {
+ 						if pendingTerminalFrame {
+ 							terminalDelivered = true
+ 							pendingTerminalFrame = false
+@@ -938,7 +941,8 @@
+ 				terminalFailureErr = nil
+ 			} else if isFailureFrame {
+ 				terminalFailureErr = failErr
+-			} else if isBlankLine {
++			}
++			if frameEnded {
+ 				if len(frameData) == 0 && openAICompatErrorEvent(frameEvent) && terminalFailureErr == nil {
+ 					terminalFailureErr = statusErr{code: http.StatusBadGateway, msg: "upstream error event ended without data"}
+ 				}
