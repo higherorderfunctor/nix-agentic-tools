@@ -6,6 +6,6 @@
   credentialUsageModule = (import ../../credential-usage/lib/default.nix).ai.credential-usage.pythonModule {inherit pkgs python-stack;};
   runnerPackages = ps: [ps.pydantic ps.urllib3 credentialUsageModule];
 in {
-  routingTestPython = python-stack.withPackages (ps: runnerPackages ps ++ [ps.hypothesis]);
+  routingTestPython = python-stack.withPackages (ps: runnerPackages ps ++ [ps.hypothesis cpaUsageModule]);
   usagePython = python-stack.withPackages (ps: runnerPackages ps ++ [cpaUsageModule]);
 }

@@ -28,5 +28,6 @@ JSON, for example:
 
 Only a matching ChatGPT account ID from CPA enables these terms. Without a
 match, the balance is still visible. CPA reports the earliest eligible resets up
-to the applicable count. Identical lots share one quantity. Expiry does not
-establish what a reset restores; a direct count alone does not establish lots.
+to the applicable count. Resets that expire at the same moment appear as one
+entry with a quantity. Expiry does not establish what a reset restores; a direct
+count alone does not establish lots.

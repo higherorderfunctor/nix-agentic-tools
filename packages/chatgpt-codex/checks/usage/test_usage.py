@@ -1,14 +1,14 @@
 """Compare both vendor projections and isolate partial inventory from allowance."""
 
-from contextlib import ExitStack, redirect_stdout, redirect_stderr
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
-from tempfile import TemporaryDirectory
-from threading import Thread
-from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
 import time
 import unittest
 from unittest.mock import patch
@@ -31,6 +31,9 @@ class Projection(unittest.TestCase):
         self.assertEqual(Path(reader.__file__).resolve(), SOURCE / "reader.py")
         self.inputs = json.loads((HERE / "input.json").read_text())
 
+    def app(self):
+        return reader.project_app(reader.AppUsage.model_validate(self.inputs['app']))
+
     def wham(self, *, details_available=True):
         replies = {"usage": self.inputs["wham"], "rate-limit-reset-credits": self.inputs["details"]}
 
@@ -45,15 +48,14 @@ class Projection(unittest.TestCase):
 
     def test_duration_wallet_and_earliest_eligible_lots(self):
         expected = json.loads((HERE / 'expected-output.json').read_text())
-        app = reader.project_app(reader.AppUsage.model_validate(self.inputs['app']))
-        for path, measurement in [('app', app), ('wham', self.wham())]:
+        for path, measurement in [('app', self.app()), ('wham', self.wham())]:
             with self.subTest(path=path):
                 self.assertEqual(TypeAdapter(reader.Measurement).dump_python(measurement, mode='json'), expected[path])
 
     def test_single_short_meter_and_absent_windows(self):
         for limits, primary, secondary, duration, value, project in [
             (self.inputs['app']['rateLimits'], 'primary', 'secondary', 'windowDurationMins', 2,
-             lambda: reader.project_app(reader.AppUsage.model_validate(self.inputs['app']))),
+             self.app),
             (self.inputs['wham']['rate_limit'], 'primary_window', 'secondary_window', 'limit_window_seconds', 120, self.wham),
         ]:
             with self.subTest(duration=duration):
@@ -66,7 +68,7 @@ class Projection(unittest.TestCase):
 
     def test_optional_wallet_preserves_windows(self):
         for path, limits, flag, project in [
-            ('app', self.inputs['app']['rateLimits'], 'hasCredits', lambda: reader.project_app(reader.AppUsage.model_validate(self.inputs['app']))),
+            ('app', self.inputs['app']['rateLimits'], 'hasCredits', self.app),
             ('wham', self.inputs['wham'], 'has_credits', self.wham),
         ]:
             for wallet, expected in [({flag: True, 'balance': True}, None), ({flag: True, 'balance': '1_234.50'}, None),
@@ -97,17 +99,17 @@ class Projection(unittest.TestCase):
 
     def test_incomplete_inventory_preserves_allowance(self):
         rows = self.inputs['details']['credits']
-        for count, patch, reason in [
+        for count, row_patch, reason in [
             (3, {}, 'eligibility-unknown'), ('1', {}, 'applicability-unknown'),
             (1.5, {}, 'applicability-unknown'), (1, {'expires_at': 1.5}, 'details-unavailable'),
             (1, {'expires_at': '3786912000'}, 'details-unavailable'), (0, {'status': 1}, None),
             (1, {'status': None}, 'eligibility-unknown'), (1, {'is_supported_by_plan': 'yes'}, 'eligibility-unknown'),
             (0, {'expires_at': '2090-02-30T00:00:00Z'}, 'details-unavailable'), (0, {}, None),
         ]:
-            with self.subTest(count=count, patch=patch):
+            with self.subTest(count=count, row_patch=row_patch):
                 self.inputs['wham']['rate_limit_reset_credits']['applicable_available_count'] = count
                 original = rows[0]
-                rows[0] = original | patch
+                rows[0] = original | row_patch
                 measured = self.wham()
                 rows[0] = original
                 self.assertEqual(measured.resets, 'reset-' + reason if reason else [])
@@ -116,6 +118,13 @@ class Projection(unittest.TestCase):
 
 class Binding(unittest.TestCase):
     """Compare the checkout CLI's output and the requests received by a local CPA."""
+
+    def test_invalid_account_terms_fail_before_transport(self):
+        for binding in [{}, {'DELEGATE_USAGE_CPA_CODEX_URL': 'http://127.0.0.1'}]:
+            with self.subTest(binding=binding), patch.object(cli, 'read_rate_limits') as transport:
+                with self.assertRaisesRegex(RequestFailure, '^invalid GPT_USAGE_ACCOUNT_TERMS$'):
+                    cli.observation(binding | {'GPT_USAGE_ACCOUNT_TERMS': '{'}, lambda: NOW)
+                transport.assert_not_called()
 
     def test_direct_login_keeps_week_and_credits_but_count_is_not_inventory(self):
         inputs = json.loads((HERE / 'input.json').read_text())

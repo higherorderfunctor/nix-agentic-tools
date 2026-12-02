@@ -179,7 +179,6 @@ in {
       pkgs.runCommand "delegate-routing-plan-runtime" {
         GPT_READER_ENVELOPE = ../chatgpt-codex/checks/usage/expected-envelope.json;
         GPT_READER_MANIFEST = skill.manifest;
-        PYTHONPATH = "${usagePython}/${python-stack.sitePackages}";
         nativeBuildInputs = [pkgs.bash routingTestPython];
       } ''
         set -euETo pipefail

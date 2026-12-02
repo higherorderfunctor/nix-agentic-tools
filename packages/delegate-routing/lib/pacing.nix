@@ -26,7 +26,7 @@
   registration = name: settings: let
     inherit (settings) usage;
     technique = techniques.${usage.runtime}.${usage.technique} or null;
-    builtInGpt = usage != null && usage.runtime == "codex" && usage.technique == "usage" && technique.command or null == gptReaderCommand;
+    builtInGpt = usage != null && usage.runtime == "codex" && usage.technique == "usage" && (technique.command or null) == gptReaderCommand;
     modelIds = offers: lib.unique (map (offer: offer.id) offers);
     models = modelIds local.${name};
     scope = _: limit:

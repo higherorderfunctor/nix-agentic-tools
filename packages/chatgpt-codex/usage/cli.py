@@ -8,7 +8,7 @@ import sys
 from cliproxyapi.usage.transport import CpaBinding, UnknownBinding
 from credential_usage.envelope import Account, Binding, Envelope, Observed, SlotStates, Unknown, Unsupported
 from credential_usage.transport import FrozenModel, RequestFailure, reader_deadline
-from pydantic import HttpUrl
+from pydantic import HttpUrl, Json, ValidationError
 
 from .app_server import read_rate_limits
 from .reader import VENDOR, AccountTerms, AppUsage, project_app, read_wham
@@ -17,10 +17,10 @@ from .reader import VENDOR, AccountTerms, AppUsage, project_app, read_wham
 class Settings(FrozenModel):
     """Accept the registered binding or the legacy pair naming a CPA instance."""
 
-    GPT_USAGE_ACCOUNT_TERMS: str | None = None
     CODEX_USAGE_CPA_BINDING: str | None = None
     DELEGATE_USAGE_CPA_CODEX_MANAGEMENT_KEY_FILE: str | None = None
     DELEGATE_USAGE_CPA_CODEX_URL: str | None = None
+    GPT_USAGE_ACCOUNT_TERMS: Json[AccountTerms] | None = None
 
     def proxy(self) -> CpaBinding | None:
         """Only a proxy with no settings at all permits a local app-server read."""
@@ -37,7 +37,10 @@ class Settings(FrozenModel):
 def observation(env: Mapping[str, str], clock: Callable[[], datetime]) -> Envelope:
     """Stamp the chosen login's measurement with its public binding and slot states."""
     deadline = reader_deadline(env)
-    settings = Settings.model_validate(dict(env))
+    try:
+        settings = Settings.model_validate(dict(env))
+    except ValidationError as error:
+        raise RequestFailure("invalid GPT_USAGE_ACCOUNT_TERMS") from error
     proxy = settings.proxy()
     index = None
     if proxy is None:
@@ -48,8 +51,7 @@ def observation(env: Mapping[str, str], clock: Callable[[], datetime]) -> Envelo
         if isinstance(selected, UnknownBinding):
             raise RequestFailure(selected.value)
         index = selected.auth_index
-        terms = AccountTerms.model_validate_json(settings.GPT_USAGE_ACCOUNT_TERMS) if settings.GPT_USAGE_ACCOUNT_TERMS else None
-        measured = read_wham(selected, selected.account_id, clock, terms)
+        measured = read_wham(selected, selected.account_id, clock, settings.GPT_USAGE_ACCOUNT_TERMS)
         binding = Binding(transport="cpa", endpoint=proxy.endpoint)
     observed, unsupported = Observed(state="observed"), Unsupported(state="unsupported")
     resets = measured.resets

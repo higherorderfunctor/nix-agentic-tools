@@ -13,6 +13,8 @@ from pydantic import MISSING, BeforeValidator, Field, HttpUrl, ValidationError, 
 
 
 VENDOR = HttpUrl("https://chatgpt.com")
+WEEK: WindowId = "7d"
+WEEK_SECONDS = 604800
 
 
 def whole_number(value: object) -> object:
@@ -181,16 +183,15 @@ def reset_lots(summary: ResetSummary | None, details: str | None, now: datetime,
     eligible = sorted(row.expiry for row in rows if row.status == "available" and row.is_supported_by_plan and row.expiry > (now, ""))
     if len(eligible) < count:
         return "reset-eligibility-unknown"
-    target = MISSING if restored is None else Sourced[WindowId](basis="declared", value="7d")
+    target = MISSING if restored is None else Sourced[WindowId](basis="declared", value=WEEK)
     share = MISSING if restored is None else Sourced[Percent](basis="declared", value=restored)
     return [AnonymousResetLot(kind="anonymous-reset", expiresAt=expiry, quantity=n, usable=True, target=target, restoredPercent=share)
             for expiry, n in Counter(eligible[:count]).items()]
 
 
-
 def windows(meters: Iterable[tuple[int, float, datetime | None]]) -> dict[str, Window]:
     """Only an unambiguous week measures the subscription, never a shorter fallback."""
-    weekly = [(used, reset) for seconds, used, reset in meters if seconds == 604800]
+    weekly = [(used, reset) for seconds, used, reset in meters if seconds == WEEK_SECONDS]
     match weekly:
         case []:
             window = MissingWindow(state="missing", reason="meter-unreported")
@@ -198,10 +199,10 @@ def windows(meters: Iterable[tuple[int, float, datetime | None]]) -> dict[str, W
             window = InvalidWindow(state="invalid", reason="invalid-reset", remainingPercent=0) if used == 100 else InvalidWindow(state="invalid", reason="invalid-reset")
         case [(used, reset)]:
             window = ObservedWindow(state="observed", usedPercent=used, remainingPercent=100-used,
-                                    resetsAt=reset, windowSeconds=604800, enforced=None, status=None)
+                                    resetsAt=reset, windowSeconds=WEEK_SECONDS, enforced=None, status=None)
         case _:
             window = InvalidWindow(state="invalid", reason="conflicting-meter")
-    return {"7d": window}
+    return {WEEK: window}
 
 
 def balances(has_credits: bool, amount: float | None, monthly: MonthlyCredits | None = None) -> list[CreditLot] | None:
