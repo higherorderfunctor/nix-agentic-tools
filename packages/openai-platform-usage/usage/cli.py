@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from math import isfinite
 import os
 from pathlib import Path
-from typing import Annotated
 import sys
+from typing import Annotated
 
 from credential_usage.envelope import Name
 from credential_usage.transport import DirectHttp, RequestFailure, reader_deadline
