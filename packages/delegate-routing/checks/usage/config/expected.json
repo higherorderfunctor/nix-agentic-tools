@@ -3,69 +3,109 @@
     "readers": {
       "test/first": {
         "command": "fixture-reader",
-        "limits": {
+        "layers": ["api"],
+        "meters": {
           "specific": {
-            "capacity": 40,
+            "baseline": false,
+            "layer": "api",
             "models": ["test-alpha-1"],
-            "role": "gate",
             "window": "daily"
           }
         },
         "pin": "account-17",
         "readerPool": "measured",
-        "transport": { "retries": 3, "timeout": 11 }
+        "transport": {
+          "retries": 3,
+          "timeout": 11
+        }
       },
       "test/second": {
         "command": "fixture-reader",
-        "limits": {
+        "layers": ["api"],
+        "meters": {
           "weekly": {
-            "capacity": 10,
+            "baseline": false,
+            "layer": "api",
             "models": ["test-alpha-1"],
-            "role": "pace",
             "window": "weekly"
           }
         },
         "pin": null,
         "readerPool": "discovered",
-        "transport": { "retries": 0, "timeout": 75 }
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
       },
       "test/wide": {
         "command": null,
-        "limits": {},
+        "layers": ["subscription"],
+        "meters": {},
         "pin": null,
         "readerPool": "wide",
-        "transport": { "retries": 0, "timeout": 75 }
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
       }
     },
     "routes": [
       {
         "id": "test-alpha-1",
-        "layers": ["api", "subscription"],
+        "layerReaders": {
+          "api": {
+            "test/first": ["specific"],
+            "test/second": ["weekly"]
+          },
+          "subscription": {
+            "test/wide": []
+          }
+        },
         "maker": "alpha",
         "offers": [
-          { "credential": "second", "instance": "test", "model": "short" },
-          { "credential": "second", "instance": "test", "model": "solo" },
+          {
+            "credential": "second",
+            "instance": "test",
+            "model": "short"
+          },
+          {
+            "credential": "second",
+            "instance": "test",
+            "model": "solo"
+          },
           {
             "credential": "first",
             "instance": "test",
             "model": "test-alpha-1"
           },
-          { "credential": "wide", "instance": "test", "model": "test-alpha-1" }
+          {
+            "credential": "wide",
+            "instance": "test",
+            "model": "test-alpha-1"
+          }
         ],
         "runtime": "claude"
       },
       {
         "id": "test-alpha-2",
-        "layers": ["subscription"],
+        "layerReaders": {
+          "subscription": {
+            "test/wide": []
+          }
+        },
         "maker": "alpha",
         "offers": [
-          { "credential": "wide", "instance": "test", "model": "test-alpha-2" }
+          {
+            "credential": "wide",
+            "instance": "test",
+            "model": "test-alpha-2"
+          }
         ],
         "runtime": "claude"
       },
       {
         "id": "test-beta-1",
-        "layers": [],
+        "layerReaders": {},
         "maker": "beta",
         "offers": [
           {
@@ -78,7 +118,11 @@
       },
       {
         "id": "test-unknown-1",
-        "layers": ["api"],
+        "layerReaders": {
+          "api": {
+            "test/first": []
+          }
+        },
         "maker": null,
         "offers": [
           {
@@ -95,19 +139,31 @@
     "readers": {
       "test/first": {
         "command": null,
-        "limits": {},
+        "layers": ["api"],
+        "meters": {},
         "pin": "account-17",
         "readerPool": "measured",
-        "transport": { "retries": 3, "timeout": 11 }
+        "transport": {
+          "retries": 3,
+          "timeout": 11
+        }
       }
     },
     "routes": [
       {
         "id": "test-beta-1",
-        "layers": ["api"],
+        "layerReaders": {
+          "api": {
+            "test/first": []
+          }
+        },
         "maker": "beta",
         "offers": [
-          { "credential": "first", "instance": "test", "model": "test-beta-1" }
+          {
+            "credential": "first",
+            "instance": "test",
+            "model": "test-beta-1"
+          }
         ],
         "runtime": "codex"
       }
@@ -118,9 +174,15 @@
     "routes": [
       {
         "id": "test-alpha-1",
-        "layers": [],
+        "layerReaders": {},
         "maker": "alpha",
-        "offers": [{ "credential": null, "instance": null, "model": "solo" }],
+        "offers": [
+          {
+            "credential": null,
+            "instance": null,
+            "model": "solo"
+          }
+        ],
         "runtime": "codex"
       }
     ]

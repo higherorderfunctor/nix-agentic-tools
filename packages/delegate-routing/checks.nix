@@ -8,17 +8,19 @@
   cases = import ./eval/cases.nix {inherit harness lib pkgs;};
   fixtures = pkgs.writeText "delegate-routing-cases.json" (builtins.toJSON cases);
   gptEnvelope = ../chatgpt-codex/checks/usage/expected-envelope.json;
+  savedWindows = ./checks/pacing/ranking-cases/window-models;
+  windowManifest = savedWindows + "/manifest.json";
 in {
   checks = rec {
-    # Handwritten saved captures and properties reject clipped pace and unreadable evidence.
-    delegate-routing-allowance-ranking =
+    delegate-routing-allowance-ranking = let
+      helper = pkgs.delegate-routing-content.mkPlanHelper windowManifest;
+    in
       pkgs.runCommand "delegate-routing-allowance-ranking" {
-        nativeBuildInputs = [routingTestPython];
+        nativeBuildInputs = [usagePython];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-        python3 -I -B ${./checks/pacing}/test_allowance.py ${./scripts} ${./checks/pacing/ranking-cases}
+        python3 -I -B ${./checks/pacing}/test_allowance.py ${lib.getExe helper} ${savedWindows}
         touch "$out"
       '';
     delegate-routing-cpa-routes = let
@@ -48,15 +50,14 @@ in {
         python ${./eval}/suite.py --dry-run --fixtures ${fixtures} --out "$TMPDIR/suite" > "$TMPDIR/dry-run.log"
         touch "$out"
       '';
-    # Saved captures retain routes and measured allowance when another component fails.
+    # Keep attribution and manifest errors distinct without testing retired gate semantics.
     delegate-routing-observation-normalize =
       pkgs.runCommand "delegate-routing-observation-normalize" {
-        nativeBuildInputs = [routingTestPython];
+        nativeBuildInputs = [usagePython];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-        python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${./checks/pacing/cases} ${gptEnvelope} ${../cliproxyapi/checks/usage/expected-output.json}
+        python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${gptEnvelope} ${../cliproxyapi/checks/usage/expected-output.json} ${windowManifest}
         touch "$out"
       '';
     # Extracted-data property: rejects missing or duplicate fit ownership,
@@ -159,9 +160,10 @@ in {
         credentialUsage = lib.mapAttrs' (name: readerPool:
           lib.nameValuePair "fixture/${name}" {
             inherit readerPool;
-            limits.weekly = {
-              capacity = 100;
-              role = "pace";
+            layers = ["subscription"];
+            meters.weekly = {
+              baseline = true;
+              layer = "subscription";
               window = "7d";
             };
             usage = {

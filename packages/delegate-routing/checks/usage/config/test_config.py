@@ -58,7 +58,7 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: di
                 ("first", first_capture, expected[name]),
                 ("second", second_capture, expected["unpinned sibling"]),
             ):
-                assert (outcome.observed_at, outcome.reason) == (timestamp, reason), (name, credential, outcome)
+                assert (int(outcome.observed_at.timestamp()), outcome.reason) == (timestamp, reason), (name, credential, outcome)
                 wire = {**gpt, **(first if credential == "first" else inputs["second"])}
                 actual = outcome.envelope.model_dump(mode="json") if outcome.envelope else None
                 assert actual == (wire if reason is None else None), (name, credential, actual)

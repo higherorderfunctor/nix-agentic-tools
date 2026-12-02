@@ -1,247 +1,87 @@
-# Saved Reader observations
+# Replay saved allowance windows
 
-`normalize(snapshot, now)` turns saved Reader output into allowance records for
-ranking. It runs no Reader command and reads no clock, so the same snapshot and
-Unix-second `now` always produce the same result. Collecting Reader output,
-deciding what a vendor means by its status, and ranking candidates are separate
-layers.
+Run `delegate-routing-plan --replay <captures.json>` with the installed helper.
+Replay uses the helper's manifest, the saved capture set and its `asOf` time. It
+does not read the current clock, run a Reader, invoke the picker, or need a
+launch context. Live planning and `--check-plan` still use their own inputs;
+replay does not validate a launch plan.
 
 ## Register a credential Reader
 
 Set `ai.programs.delegate-routing.credentialUsage."<instance>/<credential>"` in
-Home Manager or devenv. Pass the same `credentialUsage` to `mkSkill`. The
-packaged manifest has one row per canonical model. Each row keeps the served
-spellings and credentials offered by the selected client and API. Without a CPA
-client it keeps concrete local pins instead, never family patterns.
+Home Manager or devenv. Pass the same `credentialUsage` to `mkSkill` for a
+manual setup.
 
 ```nix
 credentialUsage."office/work" = {
-  usage = { runtime = "claude"; technique = "usage"; };
-  layers = ["subscription" "wallet"];
-  readerPool = "claude";
+  layers = ["subscription"];
+  meters.week = {
+    baseline = true;
+    layer = "subscription";
+    window = "7d";
+  };
   pin = "account-17";
-  limits.week = { capacity = 100; models = ["model-a"]; role = "pace"; window = "7d"; };
+  readerPool = "claude";
   transport = { retries = 1; timeout = 30; };
+  usage = { runtime = "claude"; technique = "usage"; };
 };
 ```
 
-`layers` names the layers a launch can reach through this credential. A row
-lists each reachable layer once even if two credentials share it. Unregistered
-offers and direct pins add no credential layers. A missing or failed Reader
-changes the evidence, not the reach. The collector runs each Reader once and
-keeps its result with every matching offer.
+A meter binds one exact Reader window to a configured layer. Omit `models` to
+cover every model this credential offers the client, or list canonical IDs to
+scope a meter. Mark the subscription or main window that supplies the pool's
+baseline period. Do not mark a nested window as the baseline. Omit `pin` to let
+the Reader discover a single eligible account. `readerPool` is the expected
+envelope label, not the pool name in the ranking. The latter comes from the
+canonical model's maker.
 
-`pin` is CPA's auth index. Omit it to let the Reader discover a single eligible
-account. `readerPool` must match the envelope label. Each limit names its Reader
-window, capacity and role (`gate` or `pace`). Omit `models` to cover all models
-this credential offers the client. HTTP requests default to a 75-second timeout
-and zero retries.
+The manifest keeps one row per canonical model, with its served offers and exact
+layer-to-Reader/meter bindings. Unregistered offers and direct pins contribute
+no credential layers. A registered layer can remain visible without any usable
+evidence. Live credential collection shares one command result per Reader across
+all its offers.
 
-## Input and output
-
-A snapshot has three parts:
-
-- `routes`: the model identities configured in CPA. Each route has a canonical
-  `id`, a nullable `maker`, and the served `model` spelling.
-- `pools`: a map of pool registrations. Each registration names the exact
-  `readerPool` it accepts and a `limits` map. A limit names its positive
-  `capacity`, a `models` list of canonical model ids, `gate` or `pace` role, and
-  the exact Reader `window` key that supplies it. Two limits in one pool cannot
-  claim the same window.
-- `readers`: a map keyed by pool name. Each value is one saved command result:
-  an integer `exit`, the Reader's JSON `stdout`, and an optional ISO 8601
-  `finishedAt` with an offset. A successful Reader prints the shared
-  [usage envelope](../../credential-usage/docs/credential-usage.md#the-envelope).
-  The collector checks the pool label and rejects a reported account index that
-  contradicts the pin before handing any evidence to a route.
-
-Each window reports a measurement, an invalid reading with a reason, or a
-missing meter. A measured window with no reset is usable only when idle (0 used
-and 100 remaining) or when a gate has allowance above zero.
-
-`normalize` returns a `Normalized` object:
-
-- `asOf` is the supplied Unix time.
-- `routes` is copied unchanged.
-- Each pool contains every configured limit, sorted by its id, and a
-  `scopeResolved` flag. The flag is true only when the pool's capture parsed,
-  named the registered Reader pool, and contained no window outside its
-  registrations.
-- On success, `envelope` holds the account-checked Reader result, including
-  readings outside the registered limits. Balances keep their scope, resets
-  their IDs and terms, and spend its credential set and query interval. A cap
-  does not require a spend measurement. Missing or rejected evidence has no
-  envelope.
-- Each limit keeps `capacity`, `models`, and `role`; adds its configured id; and
-  supplies `remaining` in capacity units, `windowSeconds` as a duration,
-  `enforced`, `status` and a nullable `reason`, with `naturalResetAt` as Unix
-  seconds. A versioned success uses the envelope's `observedAt`; failed captures
-  and shell captures use `finishedAt` when present and otherwise omit
-  `observedAt`.
-
-The Claude and Cloudflare shell projectors supply limit observations, not a
-versioned `envelope`.
-
-The status is `valid`, `stale`, `invalid`, or `missing`. A valid enforced limit
-has no reason. Other results carry a local reason code so a maintainer can see
-why ranking cannot use the allowance without seeing Reader errors or stack
-traces.
-
-## The three safety rules
-
-1. Reject a malformed versioned envelope as a whole. A valid `invalid` or
-   `missing` window is different: keep its reason and its sibling readings.
-2. Keep a measured zero when only timing is invalid. Neither an unknown balance
-   nor conflicting meter readings prove exhaustion.
-3. Every configured limit always has a result. Missing captures, unreadable
-   JSON, a nonzero exit, a pool mismatch, a missing window, and an invalid
-   window become `missing` or `invalid` observations with reasons. Only a
-   configuration error raises: unknown model ids in registrations and duplicate
-   window registrations are rejected before captures are read.
-
-## Vendor modules
-
-Each vendor Reader translates its own status vocabulary into `enforced` and
-reports any unavailable meters. Replay projects the same evidence onto the
-registered limits without running a Reader or ranking routes.
-
-## Add a behavior case
-
-Create `packages/delegate-routing/checks/pacing/cases/<name>/`, where the name
-states the behavior and the wrong implementation it catches. Put a complete
-`input.json` there and exactly one expected file:
-
-- `expected.json` contains the complete normalizer output.
-- `expected-error.json` gives the refused configuration’s `validationError` and
-  `location`, plus a `control` patch keyed by limit id that makes it valid.
-
-The runner discovers every case directory, parses both files once, and compares
-the whole result. Add a Hypothesis test in `run_cases.py` only when one behavior
-spans many inputs. Build the check with:
-
-```bash
-flock /tmp/nat-vm-spike.lock systemd-run --user --scope -q -p CPUQuota=200% -p MemoryMax=6G nix build --max-jobs 1 --cores 2 --no-link -L .#checks.x86_64-linux.delegate-routing-observation-normalize
-```
-
-This unversioned snapshot has one 40-unit pace limit with half its allowance
-left:
+## Save a capture set
 
 ```json
 {
-  "now": 1794447300,
-  "snapshot": {
-    "pools": {
-      "budget": {
-        "limits": {
-          "allowance": {
-            "capacity": 40.0,
-            "models": ["canonical-a"],
-            "role": "pace",
-            "window": "7d"
-          }
-        },
-        "readerPool": "reader"
-      }
-    },
-    "readers": {
-      "budget": {
-        "exit": 0,
-        "stdout": "{\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"balances\":[],\"bonuses\":[],\"pool\":\"reader\",\"windows\":{\"7d\":{\"enforced\":true,\"status\":\"ok\",\"remainingPercent\":50,\"resetsAt\":\"2026-11-19T01:35:00Z\",\"usedPercent\":50,\"windowSeconds\":604800}}}"
-      }
-    },
-    "routes": [{ "id": "canonical-a", "maker": null, "model": "served-fable" }]
-  }
+  "asOf": "2026-12-08T10:00:00Z",
+  "readers": {}
 }
 ```
 
-Its whole expected output is:
+Use offset-bearing ISO timestamps. `readers` maps `instance/credential` keys
+from the manifest to an integer `exit`, the JSON `stdout` string, and optional
+`finishedAt`. A missing entry means nothing was captured. Replay checks the pool
+label and refuses a reported account index that contradicts the pin. A
+successful Reader emits the shared
+[usage envelope](../../credential-usage/docs/credential-usage.md#the-envelope);
+existing shell Readers use their unversioned window shape and use `finishedAt`
+as their observation clock.
 
-```json
-{
-  "asOf": 1794447300,
-  "pools": {
-    "budget": {
-      "limits": [
-        {
-          "capacity": 40.0,
-          "enforced": true,
-          "id": "allowance",
-          "models": ["canonical-a"],
-          "naturalResetAt": 1795052100,
-          "reason": null,
-          "remaining": 20.0,
-          "role": "pace",
-          "status": "valid",
-          "windowSeconds": 604800.0
-        }
-      ],
-      "scopeResolved": true
-    }
-  },
-  "routes": [{ "id": "canonical-a", "maker": null, "model": "served-fable" }]
-}
-```
+## Read the ranking
 
-## Allowance ranking
+Replay prints `{ ranked, pools }`. Each pool card shows the shared `asOf`, the
+baseline normal rate, the known subtotal, all configured layers and any omitted
+layers. Meters show their observed share, period, reset, source, account and
+reason when the evidence is unusable. The card for a pool includes layers that
+only some of its models can reach.
 
-`rank(normalized, policy=None)` in `scripts/pacing.py` returns a `Ranking`: the
-original typed `Normalized` snapshot and ordered `Entry` models. Call
-`normalize(snapshot, now)` first. The owner tests are the library's callers
-today, and there is no ranking command.
+Divide a usable remaining share by the hours to its next refill. Take the lowest
+hourly rate for meters on the same work, sum each counted layer once, and divide
+by the pool's normal rate (one baseline period divided by its hours). A missing,
+invalid or elapsed timer supplies no rate, even for a full window. An unknown
+meter makes its layer's minimum unknown unless a valid sibling proves zero. A
+subtotal with no known contribution is null. Replay counts window layers over
+their full period, never counts held resets, and applies no floors or cost
+multipliers.
 
-`RankingPolicy` has positive finite `idleBaseline`, default 1.0, and a `weights`
-map of finite nonnegative numbers; omitted pools weigh 1:
+A row shows the canonical ID, a served spelling, reachable layer names, rate and
+pace. A nested window clamps only the row's pace, not the rate of its reachable
+parent layers. Score equals pace. Rows sort by descending unrounded score, then
+by pool and canonical ID, with null scores last. Zero remains visible as `out`;
+null stays distinct from exhaustion and is not a launch decision.
 
-```python
-policy = RankingPolicy.model_validate(
-    {"idleBaseline": 2.5, "weights": {"budget": 1.5}}
-)
-ranking = rank(normalize(snapshot, now), policy)
-```
-
-Unknown weight keys are refused before entries are produced. Ready scores are
-pace times weight; weight zero changes preference without making a ready entry
-unavailable. Overflow is refused by the result model.
-
-A pool applies when one of its limits names the route's canonical `id`, while
-the served `model` spelling stays separate. Every applicable credential remains
-an alternative, and an unmatched route gets one null-pool entry. The lowest pace
-across applicable paced limits is restrictive. Ranking sees no raw
-`usedPercent`; normalized `remaining == capacity` identifies an idle pace.
-
-For a valid enforced pace with a future reset, the rate is:
-
-```text
-remaining / capacity × windowSeconds / seconds until reset
-```
-
-The rate is not clipped: half a weekly allowance with half the week left is 1.0,
-a full weekly allowance then is 2.0, half a weekly allowance with an hour left
-is 84, and 10% of a monthly allowance with half the month left is 0.2.
-
-An idle pace with an absent, equal, or past reset uses `idleBaseline`. There is
-no positive remaining time to divide by, and ranking never invents a refill.
-Unused valid evidence therefore ranks while stale or invalid positive evidence
-stays unusable.
-
-- A positive valid gate does not change pace, and a gate alone supplies no pace.
-- Any proven zero blocks readiness; a proven paced zero stays pace zero when
-  timing evidence is invalid.
-- Missing, invalid, stale, unknown-enforcement, not-enforced, or
-  unresolved-scope evidence cannot establish positive pace or readiness.
-- Failed and exhausted alternatives remain, with their reasons on the retained
-  snapshot's observations rather than global diagnostics.
-
-Entries expose `pace` (restrictive rate or null), `pool` (applicable credential
-or null), `score` (weighted pace when ready, otherwise zero), and `state`
-(`ready` or `out`). They sort by descending score, ready before out, then pool,
-served model, canonical id, and maker (null before strings). Ranking itself has
-no session-reserve rule.
-
-The `delegate-routing-allowance-ranking` check reads every case in
-`checks/pacing/ranking-cases/`, parses each input and one expected file, and
-compares the complete serialized ranking, including its retained snapshot.
-Expected errors record the ranking boundary error. Its properties prove that
-invalid timing cannot hide a proven paced zero, positive unknown evidence never
-becomes ready, overlapping paced limits use the smaller rate, and pool and route
-permutations cannot change weighted ordering.
+The `delegate-routing-allowance-ranking` check runs the packaged replay command
+on saved December captures and verifies the result and the absence of Reader or
+picker calls.

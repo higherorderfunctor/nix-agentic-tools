@@ -32,16 +32,18 @@
     credential = offer.credential or null;
     instance = offer.instance or null;
   };
-  # Offers keep their served spellings; a row never picks one.
   modelReach = id: offers: {
     inherit id runtime;
     inherit (lib.head offers) maker;
     offers = lib.unique (map publicOffer offers);
-    layers = lib.sort builtins.lessThan (lib.unique (lib.concatMap (offer:
-      if attributed offer
-      then credentialUsage."${offer.instance}/${offer.credential}".layers or []
-      else [])
-    offers));
+    layerReaders = lib.foldl' (bindings: name: let
+      reader = readers.${name};
+    in
+      bindings
+      // lib.genAttrs reader.layers (layer:
+        (bindings.${layer} or {})
+        // {${name} = builtins.attrNames (lib.filterAttrs (_: meter: meter.layer == layer && lib.elem id meter.models) reader.meters);})) {}
+    (builtins.attrNames (builtins.intersectAttrs (byCredential offers) readers));
   };
   byCredential = offers:
     lib.groupBy (offer: "${offer.instance}/${offer.credential}")
@@ -54,35 +56,39 @@
     builtInGpt = usage != null && usage.runtime == "codex" && usage.technique == "usage" && (technique.command or null) == gptReaderCommand;
     modelIds = offers: lib.unique (map (offer: offer.id) offers);
     models = modelIds local.${name};
-    scope = _: limit:
-      limit
+    scope = _: meter:
+      meter
       // {
         models =
-          if limit.models == null
+          if meter.models == null
           then models
-          else if lib.all (model: lib.elem model (modelIds available.${name})) limit.models
-          then lib.intersectLists models limit.models
-          else throw "delegate-routing.credentialUsage.${name}.limits: models must be offered by this credential";
+          else if lib.all (model: lib.elem model (modelIds available.${name})) meter.models
+          then lib.intersectLists models meter.models
+          else throw "delegate-routing.credentialUsage.${name}.meters: models must be offered by this credential";
       };
-    limits = lib.filterAttrs (_: limit: limit.models != []) (lib.mapAttrs scope settings.limits);
+    meters =
+      if lib.all (meter: lib.elem meter.layer settings.layers) (builtins.attrValues settings.meters)
+      then lib.filterAttrs (_: meter: meter.models != []) (lib.mapAttrs scope settings.meters)
+      else throw "delegate-routing.credentialUsage.${name}.meters: meters must name a registered layer";
   in {
-    inherit limits;
-    inherit (settings) pin transport;
+    inherit meters;
+    inherit (settings) layers pin transport;
     readerPool =
       if settings.readerPool == "codex" && builtInGpt
       then "gpt"
       else settings.readerPool;
     command =
-      if usage == null || limits == {}
+      if usage == null || meters == {}
       then null
       else if technique != null && technique.enable && technique.kind == "usage" && technique.command != null && lib.trim technique.command != ""
       then technique.command
       else throw "delegate-routing.credentialUsage.${name}.usage: select an enabled Reader technique with a command";
   };
-in {
-  routes = lib.mapAttrsToList modelReach (lib.groupBy (offer: offer.id) runtimeOffers);
   readers =
     if lib.subtractLists (builtins.attrNames available) (builtins.attrNames credentialUsage) != []
     then throw "delegate-routing.credentialUsage: registrations must name a selected CPA credential"
     else lib.mapAttrs registration (builtins.intersectAttrs local credentialUsage);
+in {
+  inherit readers;
+  routes = lib.mapAttrsToList modelReach (lib.groupBy (offer: offer.id) runtimeOffers);
 }

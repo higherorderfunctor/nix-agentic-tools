@@ -1,18 +1,18 @@
-"""Attribute Reader stdout for live collection and replay; turn saved windows into ranking allowances."""
+"""Parse and attribute Reader stdout for credential collection and offline replay."""
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, NamedTuple, Self, cast
+from datetime import datetime
+from typing import Annotated, NamedTuple, cast
 
 from credential_usage.envelope import (
-    Account, Envelope, Instant, InvalidWindow, MissingWindow, ObservedWindow, Window, WindowId,
+    Account, Envelope, Instant, InvalidWindow, ObservedWindow, Window, WindowId,
 )
 from pydantic import (
-    MISSING, BaseModel, BeforeValidator, Field, JsonValue, StrictInt, StrictStr, TypeAdapter,
-    ValidationError, model_validator,
+    BaseModel, BeforeValidator, JsonValue, TypeAdapter, ValidationError,
 )
 
-from usage.scope import Amount, LimitSpec, LimitValues, Nonempty, Positive, Registration, Route
+from usage.scope import Nonempty, Registration
 
 
 def shell_window(value: object) -> Window:
@@ -46,29 +46,10 @@ class ShellEnvelope(BaseModel, extra="forbid", strict=True):
 reader_output: TypeAdapter[Envelope | ShellEnvelope] = TypeAdapter(Envelope | ShellEnvelope)
 
 
-def normalize(snapshot: Snapshot, now: int) -> Normalized:
-    """Keep every configured limit and explain allowance the ranking cannot use."""
-    pools: dict[str, PoolEvidence] = {}
-    for name, registration in sorted(snapshot.pools.items()):
-        capture = read_capture(snapshot.readers.get(name), registration)
-        limits = [
-            window_observation(identifier, spec, capture, now)
-            for identifier, spec in sorted(registration.limits.items())
-        ]
-        source = capture.envelope
-        registered = {spec.window for spec in registration.limits.values()}
-        pools[name] = PoolEvidence(
-            envelope=source if isinstance(source, Envelope) else None,
-            limits=limits,
-            scopeResolved=source is not None and source.windows.keys() <= registered,
-        )
-    return Normalized(asOf=now, pools=pools, routes=snapshot.routes)
-
-
 class Attributed(NamedTuple):
     """An account-checked capture: its source clock and the parsed envelope."""
 
-    observed_at: int | None
+    observed_at: datetime | None
     envelope: Envelope | ShellEnvelope
     reason: None = None
 
@@ -76,7 +57,7 @@ class Attributed(NamedTuple):
 class Refused(NamedTuple):
     """A refused capture: the command's finish time when known, and the reason."""
 
-    observed_at: int | None
+    observed_at: datetime | None
     reason: str
     envelope: None = None
 
@@ -85,23 +66,25 @@ class Refused(NamedTuple):
 CaptureEvidence = Attributed | Refused
 
 
-def read_capture(raw: object, registration: Registration) -> CaptureEvidence:
-    """Read a saved command and validate its single account before using its windows."""
-    if raw is None:
-        return Refused(None, "missing-capture")
-    try:
-        capture = Capture.model_validate(raw)
-    except ValidationError:
-        return Refused(None, "invalid-envelope")
+class Capture(BaseModel, extra="forbid", strict=True):
+    """Read a saved Reader exit status, finish time and stdout before attribution."""
 
-    finished_at = int(capture.finishedAt.timestamp()) if capture.finishedAt else None
+    exit: int
+    finishedAt: Instant | None = None
+    stdout: str
+
+
+def read_capture(capture: Capture | None, registration: Registration) -> CaptureEvidence:
+    """Attribute a saved result without executing its Reader."""
+    if capture is None:
+        return Refused(None, "missing-capture")
     if capture.exit != 0:
-        return Refused(finished_at, "exit-nonzero")
-    return attributed_capture(capture.stdout, registration, finished_at)
+        return Refused(capture.finishedAt, "exit-nonzero")
+    return attributed_capture(capture.stdout, registration, capture.finishedAt)
 
 
 def attributed_capture(
-    stdout: str, registration: Registration, finished_at: int | None
+    stdout: str, registration: Registration, finished_at: datetime | None
 ) -> CaptureEvidence:
     """Validate stdout and bind its evidence to the registered pool and credential."""
     try:
@@ -116,111 +99,5 @@ def attributed_capture(
     auth_index = envelope.account.auth_index
     if registration.pin is not None and auth_index is not None and registration.pin != auth_index:
         return Refused(finished_at, "account-mismatch")
-    source_time = int(envelope.observedAt.timestamp()) if isinstance(envelope, Envelope) else finished_at
+    source_time = envelope.observedAt if isinstance(envelope, Envelope) else finished_at
     return Attributed(source_time, envelope)
-
-
-def window_observation(identifier: str, spec: LimitSpec, capture: CaptureEvidence, now: int) -> Observation:
-    """Project one window onto its configured capacity; keep proven zeros and explain unusable readings."""
-    observation = Observation(
-        capacity=spec.capacity,
-        id=identifier,
-        models=spec.models,
-        observedAt=capture.observed_at,
-        role=spec.role,
-    )
-    window = capture.envelope.windows.get(spec.window) if capture.envelope is not None else None
-    if window is None:
-        observation.reason = capture.reason or "missing-window"
-        return observation
-    if isinstance(window, (InvalidWindow, MissingWindow)):
-        observation.status = window.state
-        observation.reason = window.reason
-        if isinstance(window, InvalidWindow) and window.remainingPercent is not MISSING:
-            observation.remaining = 0.0
-        return observation
-
-    observation.remaining = spec.capacity * (window.remainingPercent / 100)
-    observation.windowSeconds = window.windowSeconds
-    observation.enforced = window.enforced
-    observation.naturalResetAt = int(window.resetsAt.timestamp()) if window.resetsAt else None
-    idle = window.usedPercent == 0 and window.remainingPercent == 100
-    open_gate = spec.role == "gate" and window.remainingPercent > 0
-    if observation.naturalResetAt is None and not idle and not open_gate:
-        observation.status = "invalid"
-        observation.reason = "missing-reset"
-    elif observation.naturalResetAt is not None and observation.naturalResetAt <= now and not idle:
-        observation.status = "stale"
-        observation.reason = "expired-reset"
-    else:
-        observation.status = "valid"
-        observation.reason = {None: "enforced-unknown", False: "not-enforced", True: None}[window.enforced]
-        return observation
-
-    if observation.remaining > 0:
-        observation.remaining = None
-    return observation
-
-
-class SnapshotRegistration(Registration):
-    """Older saved snapshots identify only the pool, with no credential pin."""
-
-    pin: Nonempty | None = None
-
-
-class Snapshot(BaseModel):
-    """Bind saved commands to registered limits and routes before inspecting their output."""
-
-    pools: dict[str, SnapshotRegistration]
-    readers: dict[str, object]
-    routes: list[Route]
-
-    @model_validator(mode="after")
-    def registered_models_exist(self) -> Self:
-        """Refuse limits for models absent from the configured routes."""
-        registered = {
-            model
-            for pool in self.pools.values()
-            for spec in pool.limits.values()
-            for model in spec.models
-        }
-        if registered - {route.id for route in self.routes}:
-            raise ValueError("unknown-model")
-        return self
-
-
-class Capture(BaseModel):
-    """Read one saved command result without executing its Reader."""
-
-    exit: StrictInt
-    finishedAt: Instant | None = None
-    stdout: StrictStr
-
-
-class Observation(LimitValues):
-    """Give ranking one configured limit's allowance and validity status."""
-
-    enforced: bool | None = None
-    id: str
-    naturalResetAt: int | None = None
-    observedAt: int | None = Field(default=None, exclude_if=lambda timestamp: timestamp is None)
-    reason: str | None = None
-    remaining: Amount | None = None
-    status: Literal["invalid", "missing", "stale", "valid"] = "missing"
-    windowSeconds: Positive | None = None
-
-
-class PoolEvidence(BaseModel):
-    """Keep configured limits together with their scope completeness."""
-
-    envelope: Envelope | None = Field(default=None, exclude_if=lambda source: source is None)
-    limits: list[Observation]
-    scopeResolved: bool
-
-
-class Normalized(BaseModel):
-    """Return the replay clock, routes, and allowances used by ranking."""
-
-    asOf: int
-    pools: dict[str, PoolEvidence]
-    routes: list[Route]

@@ -1083,17 +1083,50 @@ def invalid_request(errors):
     return 2
 
 
+def replay_saved(path: str, manifest_path: str) -> int:
+    """Print a window envelope from saved inputs without entering live planning."""
+    from usage.config import UsageManifest
+    from usage.replay import Replay
+
+    label = "manifest"
+    try:
+        manifest = UsageManifest.model_validate_json(Path(manifest_path).read_bytes())
+        label = "replay"
+        replay = Replay.model_validate_json(Path(path).read_bytes())
+        result = replay.envelope(manifest)
+    except ValidationError as error:
+        return invalid_request([
+            {"path": ".".join((label, *map(str, issue["loc"]))), "message": issue["msg"]}
+            for issue in error.errors(include_input=False, include_context=False)
+        ])
+    except OSError:
+        return invalid_request([{"path": label, "message": "could not read saved input"}])
+    except ValueError as error:
+        return invalid_request([{"path": label, "message": str(error)}])
+    print(result.model_dump_json())
+    return 0
+
+
 def main():
     parser = RoutingParser(description=__doc__)
     parser.add_argument("--check-plan", help="validate saved JSON and prepared briefs against this invocation")
-    parser.add_argument("--max-concurrency", type=int, choices=range(1, 11), default=10, help="explicit host/user cap, at most ten")
+    parser.add_argument("--max-concurrency", type=int, choices=range(1, 11), help="explicit host/user cap, at most ten (default 10)")
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--reader-shell", required=True)
-    parser.add_argument("--launch-context", required=True)
-    parser.add_argument("--role", action="append", required=True)
+    parser.add_argument("--reader-shell")
+    parser.add_argument("--launch-context")
+    parser.add_argument("--replay", help="rank saved Reader captures at their recorded asOf time")
+    parser.add_argument("--role", action="append")
     parser.add_argument("--now", help="fixed UTC evaluation time for offline fixtures")
     try:
         args = parser.parse_args()
+        if args.replay is not None:
+            if any(value is not None for value in (args.check_plan, args.launch_context, args.max_concurrency, args.now, args.role)):
+                parser.error("--replay does not take live planning arguments")
+            return replay_saved(args.replay, args.manifest)
+        required = [f"--{name}" for name, value in (("reader-shell", args.reader_shell),
+                    ("launch-context", args.launch_context), ("role", args.role)) if value is None]
+        if required:
+            parser.error("the following arguments are required: " + ", ".join(required))
     except ValueError as error:
         return invalid_request([{"path": "argv", "message": str(error)}])
     manifest, manifest_errors = load_json(args.manifest, "manifest", CONFIGURATION_FAULT)

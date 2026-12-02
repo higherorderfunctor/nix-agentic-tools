@@ -1,0 +1,33 @@
+{
+  "asOf": "2026-12-08T10:00:00Z",
+  "readers": {
+    "test/claude": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"claude\",\"windows\":{\"7d\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":25,\"resetsAt\":\"2026-12-11T22:00:00+00:00\",\"status\":null,\"usedPercent\":75,\"windowSeconds\":604800},\"7d:fable\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":21.428571428571427,\"resetsAt\":\"2026-12-10T10:00:00+00:00\",\"status\":null,\"usedPercent\":78.57142857142857,\"windowSeconds\":604800}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    },
+    "test/go": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"opencode-go\",\"windows\":{\"5h\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":1,\"resetsAt\":\"2026-12-08T13:00:00+00:00\",\"status\":null,\"usedPercent\":99,\"windowSeconds\":18000},\"monthly\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":24,\"resetsAt\":\"2027-01-01T10:00:00+00:00\",\"status\":null,\"usedPercent\":76,\"windowSeconds\":2678400}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    },
+    "test/idle": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"idle\",\"windows\":{\"7d\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":100,\"resetsAt\":\"2026-12-08T10:00:00+00:00\",\"status\":null,\"usedPercent\":0,\"windowSeconds\":604800}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    },
+    "test/top-up": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"claude\",\"windows\":{\"7d\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":25,\"resetsAt\":\"2026-12-11T22:00:00+00:00\",\"status\":null,\"usedPercent\":75,\"windowSeconds\":604800}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    },
+    "test/top-up-copy": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"claude\",\"windows\":{\"7d\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":25,\"resetsAt\":\"2026-12-11T22:00:00+00:00\",\"status\":null,\"usedPercent\":75,\"windowSeconds\":604800}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    },
+    "test/zai": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"zhipuai\",\"windows\":{\"5h\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":10,\"resetsAt\":\"2026-12-08T12:00:00+00:00\",\"status\":null,\"usedPercent\":90,\"windowSeconds\":18000},\"7d\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":14.2857142857143,\"resetsAt\":\"2026-12-10T10:00:00+00:00\",\"status\":null,\"usedPercent\":85.7142857142857,\"windowSeconds\":604800}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    },
+    "test/zero": {
+      "exit": 0,
+      "stdout": "{\"schemaVersion\":1,\"account\":{\"auth_index\":null,\"name\":\"fixture\",\"plan\":null},\"binding\":{\"endpoint\":\"https://reader.invalid/\",\"transport\":\"cpa\"},\"observedAt\":\"2026-12-08T09:59:59.25Z\",\"pool\":\"zero\",\"windows\":{\"7d\":{\"state\":\"observed\",\"enforced\":null,\"remainingPercent\":0,\"resetsAt\":\"2026-12-10T10:00:00+00:00\",\"status\":null,\"usedPercent\":100,\"windowSeconds\":604800}},\"accountedSpend\":null,\"balances\":[],\"bonuses\":[],\"slotStates\":{\"accountedSpend\":{\"state\":\"unsupported\"},\"credits\":{\"state\":\"unsupported\"},\"grants\":{\"state\":\"unsupported\"},\"resetInventory\":{\"state\":\"unsupported\"}}}"
+    }
+  }
+}
