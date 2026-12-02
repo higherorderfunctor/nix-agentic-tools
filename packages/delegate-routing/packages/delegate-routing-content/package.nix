@@ -117,6 +117,8 @@
         activeExclusionPrefixes = activeExclusionPrefixesForScope (args.opencodeGo.presetScope or {});
         guidance = args.families;
         inherit lib;
+        # The consumer's merged catalog, so a declared maker lifts the refusal.
+        modelIdentities = args.catalog.models;
       }).drift;
     techniques = normalizeTechniques args.techniques;
     view = import ../../lib/routing-view.nix {

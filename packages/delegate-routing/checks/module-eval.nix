@@ -1775,6 +1775,21 @@
           opencodeGo.presetScope.excludeModelPrefixes = prefixes;
           runtime = "claude";
         };
+      # The consumer's merged catalog identity for a preset-routed model decides
+      # whether the skill builds; a guidance-only `STEP-` exclusion must not
+      # waive that refusal for a selected family.
+      stepFiveSkillFails = maker: scope:
+        skillFails {
+          ai.catalog.models.step-5.maker = lib.mkForce maker;
+          ai.programs.delegate-routing = {
+            opencodeGo.presetScope.excludeModelPrefixes = scope;
+            runtimes.claude = {
+              extraRuntimes = [];
+              manualExternalDelegates = [];
+              models = [{families = ["go-step-5"];}];
+            };
+          };
+        };
       effortOverride = change {ai.programs.delegate-routing.families.zhipuai.glm.defaultEffort = "max";};
       defaultPortable = result.config.ai.programs.delegate-routing;
     in
@@ -1807,6 +1822,10 @@
       && (builtins.tryEval (builtins.deepSeq (manual {legacy = "GLM-";}).drvPath true)).success
       && !(builtins.tryEval (builtins.deepSeq (manual {}).drvPath true)).success
       && !(builtins.tryEval (builtins.deepSeq (manual {legacy = "";}).drvPath true)).success
+      && stepFiveSkillFails null {}
+      && stepFiveSkillFails null {legacy = "STEP-";}
+      && !(stepFiveSkillFails "stepfun" {})
+      && !(stepFiveSkillFails "stepfun" {legacy = "STEP-";})
       && defaultPortable.families.zhipuai.glm.defaultEffort == "high"
       && defaultPortable.families.zhipuai.glm-flash.defaultEffort == null
       && effortOverride.config.ai.programs.delegate-routing.families.zhipuai.glm.defaultEffort == "max");

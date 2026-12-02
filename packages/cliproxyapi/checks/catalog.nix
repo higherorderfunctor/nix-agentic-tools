@@ -89,6 +89,17 @@
   # These standalone cases need neither module backend.
   catalogShapes = {
     "conflicting base URLs accepted" = refusesShape (shaped // {other = native "chat-completions" "https://elsewhere.example/v1";});
+    # Fails if the disclosed-maker fallback outranks an upstream canonical_id.
+    "disclosed maker overrides a canonical namespace" =
+      lib.mapAttrs (_: identity: identity.maker) (goVendor.identitiesOf {
+        step-5 = {
+          canonical_id = "canonical-maker/step-5";
+          owned_by = "opencode";
+        };
+      })
+      == {
+        step-5 = "canonical-maker";
+      };
     "Gemini exception applied to an unrelated model id" = refusesGemini (shaped // {other = gemini;});
     "Gemini pair accepted despite a missing interactions URL" = refusesGemini (shaped // {gemini-4-argon.api = gemini.api // {interactions = {};};});
     "Gemini pair skips validation of the unused interactions URL" = refusesGemini (shaped // {gemini-4-argon.api = gemini.api // {interactions.base_url = "not a url";};});
@@ -142,8 +153,8 @@
   # Select by input data rather than pinning a removable release model id.
   chosenZhipuai = lib.head zhipuai.models;
   # Independent maker expectations expose namespace drift and invented makers.
-  # Stealth models with a routing preset expect their hand-written placeholder;
-  # any other model without canonical_id has an undisclosed maker, expected as null.
+  # Routed models without canonical_id expect their hand-written maker (a
+  # placeholder for stealth models); any other such model is expected as null.
   expectedMaker = id:
     if id == "hungerg-free"
     then "hungerg"
@@ -151,6 +162,8 @@
     then "iceman"
     else if go.${id} ? canonical_id
     then lib.head (lib.splitString "/" go.${id}.canonical_id)
+    else if id == "step-5"
+    then "stepfun"
     else null;
   # Each backend exercises complete defaults, list overrides and vendor-scoped served spellings.
   checks = lib.mapAttrs (backendName: evaluate:

@@ -20,10 +20,12 @@ OpenCode Go and Z.ai through `packages/cliproxyapi/modules/catalog.nix`; its
 per-vendor files own maker identities and evidence. OpenCode Go's canonical
 namespaces are used as maker ids unchanged. A stealth model that has a
 delegate-routing preset gets a placeholder maker named after it: `iceman` for
-`iceman-contributor-free` and `hungerg` for `hungerg-free`. The placeholder lets
-`excludeMakers` remove the model, lets an exclusive client key compare it with
-OAuth, and lets delegate-routing launch it. Any other model without a canonical
-id gets a `null` maker, so no maker is guessed. Such a model has three limits:
+`iceman-contributor-free` and `hungerg` for `hungerg-free`. A model whose
+upstream entry omits `canonical_id` but whose description names its maker gets
+that maker: `stepfun` for `step-5`. The maker lets `excludeMakers` remove the
+model, lets an exclusive client key compare it with OAuth, and lets
+delegate-routing launch it. Any other model without a canonical id gets a `null`
+maker, so no maker is guessed. Such a model has three limits:
 
 - `excludeMakers` never removes it.
 - An exclusive client key that pairs it with an OAuth credential fails
@@ -32,8 +34,10 @@ id gets a `null` maker, so no maker is guessed. Such a model has three limits:
   evaluation, because a concrete launch needs a maker.
 
 Declare `ai.catalog.models.<id>.maker` to lift all three. Add the model to
-`placeholderMakers` in `packages/cliproxyapi/lib/vendors/opencode-go.nix` when
-it gets a delegate-routing preset.
+`placeholderMakers` (undisclosed maker) or `disclosedMakers` in
+`packages/cliproxyapi/lib/vendors/opencode-go.nix` when it gets a
+delegate-routing preset; the `delegate-routing-opencode-go-presets` check fails
+until you do.
 
 claude-code contributes its extracted Anthropic models and the `claude` vendor
 (every `anthropic` model) through `packages/claude-code/modules/catalog.nix`;
