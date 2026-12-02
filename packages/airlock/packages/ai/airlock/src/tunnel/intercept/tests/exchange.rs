@@ -2,6 +2,7 @@
 //! Exercise the relay directly, without either CONNECT driver.
 use super::*;
 use crate::config::{Config, ConfigError, Selection, SelectionError};
+use crate::tls_config::{client_config, fixture_certificate};
 use http_body_util::{BodyExt, Empty, Full};
 use hyper::{Response, StatusCode, body::Bytes, service::service_fn};
 use hyper_util::rt::TokioIo;
@@ -157,35 +158,6 @@ async fn selected_leaf_serves_only_requests_bound_to_authenticated_origin() {
     })
     .await
     .unwrap();
-}
-
-fn fixture_certificate(host: &str) -> (Arc<ServerConfig>, String) {
-    let parameters = CertificateParams::new(vec![host.to_owned()]).unwrap();
-    let key = KeyPair::generate().unwrap();
-    let certificate = parameters.self_signed(&key).unwrap();
-    let mut config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(
-                vec![certificate.der().clone()],
-                PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
-            )
-            .unwrap();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    (Arc::new(config), certificate.pem())
-}
-
-fn client_config(certificate: &std::path::Path) -> Arc<rustls::ClientConfig> {
-    let pem = pem::parse(std::fs::read(certificate).unwrap()).unwrap();
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(pem.into_contents().into()).unwrap();
-    let mut config = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Arc::new(config)
 }
 
 fn configured_policy(base: &Path, port: u16, bundle: &Path) -> Result<Selection, ConfigError> {

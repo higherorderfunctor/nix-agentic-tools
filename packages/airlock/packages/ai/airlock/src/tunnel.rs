@@ -1,9 +1,6 @@
 // cspell:words thiserror
-//! CONNECT tunnel steps both HTTP versions share: `prepare` checks the target
-//! and connects upstream before the client gets any reply, and `relay` copies
-//! bytes between the client stream and that upstream.
-// HTTP/1 wiring in PR #4021 supplies the first production relay caller.
-#[cfg_attr(not(test), allow(dead_code))]
+//! Classify the checked CONNECT destination before either protocol replies.
+//! Opaque tunnels dial immediately. Interception waits for client SNI.
 pub(crate) mod intercept;
 use std::io;
 
@@ -23,8 +20,6 @@ use tokio::{
 /// Why a driver cannot accept CONNECT; only the reply layer chooses the public message.
 #[derive(Debug, Error)]
 pub(crate) enum PrepareError {
-    #[error("selected destination requires interception")]
-    Selected,
     #[error(transparent)]
     InvalidTarget(#[from] TargetError),
     #[error(transparent)]
@@ -38,17 +33,30 @@ pub(crate) fn connect_deadline() -> Instant {
     Instant::now() + CONNECT_TIMEOUT
 }
 
-/// Validate the target and open its socket before either driver accepts the tunnel.
-pub(crate) async fn prepare(
+/// What the driver can do with the checked destination.
+pub(crate) enum Prepared<'a> {
+    /// Relay bytes to this already-connected socket.
+    Opaque(TcpStream),
+    /// Let the interceptor check the client hello before dialing this target.
+    Selected(&'a intercept::Interceptor, ConnectTarget),
+}
+
+/// Open opaque sockets before acceptance; selected tunnels need a client hello first.
+pub(crate) async fn prepare<'a>(
     target: &Uri,
     deadline: Instant,
-    selection: &Selection,
-) -> Result<TcpStream, PrepareError> {
+    selection: &'a Selection,
+) -> Result<Prepared<'a>, PrepareError> {
     let target = ConnectTarget::parse(target)?;
-    if selection.contains(&target) {
-        return Err(PrepareError::Selected);
+    if let Some(policy) = selection
+        .interceptor()
+        .filter(|policy| policy.contains(&target))
+    {
+        return Ok(Prepared::Selected(policy, target));
     }
-    Ok(timeout_at(deadline, connect_upstream(target)).await??)
+    Ok(Prepared::Opaque(
+        timeout_at(deadline, connect_upstream(target)).await??,
+    ))
 }
 
 /// Copy bytes both ways until both sides have closed, so one side's

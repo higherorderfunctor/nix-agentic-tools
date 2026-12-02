@@ -88,41 +88,53 @@ async fn transport_error(monitor: &TcpStream) {
     {}
 }
 
-/// An accepted CONNECT waiting for hyper to hand over the client socket.
-struct PendingTunnel {
+/// The route to run once hyper hands over the accepted CONNECT socket.
+struct PendingTunnel<'a> {
     upgrade: OnUpgrade,
-    upstream: TcpStream,
+    route: tunnel::Prepared<'a>,
 }
 
-impl PendingTunnel {
+impl PendingTunnel<'_> {
     // `serve` awaits this future instead of spawning it, so a live tunnel
     // still counts against the connection limit and gets the same shutdown
     // grace, then abort, as any other connection.
-    async fn relay(self) -> io::Result<()> {
-        let upgraded = self.upgrade.await.map_err(io::Error::other)?;
-        tunnel::relay(TokioIo::new(upgraded), self.upstream).await
+    async fn relay(self) {
+        let Ok(upgraded) = self.upgrade.await else {
+            return;
+        };
+        let client = TokioIo::new(upgraded);
+        match self.route {
+            tunnel::Prepared::Opaque(socket) => {
+                let _ = tunnel::relay(client, socket).await;
+            }
+            tunnel::Prepared::Selected(policy, target) => {
+                if let Err(error) = policy.relay(client, target).await {
+                    eprintln!("airlock: selected CONNECT: {error}");
+                }
+            }
+        }
     }
 }
 
-/// Prepare the upstream before registering the pending upgrade with hyper.
+/// Choose the tunnel route before registering the pending upgrade with hyper.
 async fn open_tunnel(
     mut request: Request<Incoming>,
     deadline: Instant,
     selection: &Selection,
-) -> Result<PendingTunnel, tunnel::PrepareError> {
-    let upstream = tunnel::prepare(request.uri(), deadline, selection).await?;
+) -> Result<PendingTunnel<'_>, tunnel::PrepareError> {
+    let route = tunnel::prepare(request.uri(), deadline, selection).await?;
     Ok(PendingTunnel {
         upgrade: hyper::upgrade::on(&mut request),
-        upstream,
+        route,
     })
 }
 
 /// Hand accepted tunnels to the connection task and return the HTTP/1 reply.
-async fn handle(
+async fn handle<'a>(
     request: Request<Incoming>,
-    sender: mpsc::Sender<PendingTunnel>,
+    sender: mpsc::Sender<PendingTunnel<'a>>,
     forwarder: &Mutex<Forwarder>,
-    selection: &Selection,
+    selection: &'a Selection,
 ) -> Result<ProxyResponse, Infallible> {
     let reply = if request.method() == Method::CONNECT {
         match open_tunnel(request, tunnel::connect_deadline(), selection).await {
