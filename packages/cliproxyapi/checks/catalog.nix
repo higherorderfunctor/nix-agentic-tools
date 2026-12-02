@@ -190,7 +190,7 @@
         fixture
         {
           ai.cliproxyapi.servedModels = {
-            opencode-go.beam-free = [];
+            opencode-go.${chosen} = [];
             zhipuai.${chosenZhipuai} = [];
           };
         }
@@ -423,7 +423,7 @@
         };
         "dropped extracted offer" = sorted catalog.vendors.opencode-go.models == eligible && sorted catalog.vendors.zhipuai.models == sorted zhipuai.models;
         "empty served spellings lost aliases or canonical fallback" =
-          clearedAliasesResult.config.ai.cliproxyapi.servedModels.opencode-go.beam-free
+          clearedAliasesResult.config.ai.cliproxyapi.servedModels.opencode-go.${chosen}
           == []
           && clearedAliasesResult.config.ai.cliproxyapi.servedModels.zhipuai.${chosenZhipuai} == []
           && offers clearedAliases "opencode-go" == offers settings "opencode-go"

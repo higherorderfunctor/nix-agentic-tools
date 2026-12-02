@@ -144,12 +144,23 @@
   refused = backend: fragment: ai: failsWith [fragment] (evaluate backend ai);
   instanceChange = change: {cliproxyapi.instances.clients = change;};
   routesFor = routes: {clientKeys = lib.mapAttrs (_: choices: {routes = lib.mkForce choices;}) routes;};
+  # CPA's extracted vendor facts, the single source for the model ids these checks select.
+  cpaFact = let
+    facts = import ../../lib/extracted/facts.nix {inherit lib;};
+  in
+    facts.get (facts.load {dir = ../../packages/cliproxyapi/extracted;}).aggregate;
+  goModels = (cpaFact "opencodeGo").models;
+  # The first OpenCode Go chat model that advertises the given API.
+  goChatWith = api: lib.findFirst (id: goModels.${id}.type == "chat" && goModels.${id}.api ? ${api}) (throw "no OpenCode Go chat model advertises ${api}") (builtins.attrNames goModels);
 in {
   checks = {
-    # The catalog check owns the rendered inventory. Pin a mixed subset here
-    # to catch the runtime grant drifting to the wrong API.
+    # The catalog check owns the rendered inventory. Select one model per API
+    # here to catch the runtime grant drifting to the wrong API.
     module-ai-inference-opencode-go-credential = mkTest "ai-inference-opencode-go-credential" (
       lib.all (backend: let
+        chat = goChatWith "chat-completions";
+        gemini = goChatWith "generate-content";
+        nativeClaude = goChatWith "messages";
         result = evaluate backend ((instanceChange ((routesFor {personal = [(route "go" // {api = "chat";})];})
             // {
               credentials.go = {
@@ -158,7 +169,7 @@ in {
               };
             }))
           // {
-            catalog.vendors.opencode-go.models = ["beam-free" "claude-haiku-5-5" "gemini-4-argon"];
+            catalog.vendors.opencode-go.models = lib.sort builtins.lessThan [chat gemini nativeClaude];
           });
       in
         checkRows "${backend}: OpenCode Go chat grant" {
@@ -167,7 +178,7 @@ in {
             == [
               {
                 name = "go";
-                models = ["beam-free" "gemini-4-argon"];
+                models = lib.sort builtins.lessThan [chat gemini];
               }
             ];
         }) ["devenv" "hm"]
@@ -176,8 +187,7 @@ in {
     # Cross-owner consumption only: CPA's extracted offers reach Claude's selected API.
     module-ai-inference-zhipuai-credential = mkTest "ai-inference-zhipuai-credential" (
       lib.all (backend: let
-        facts = import ../../lib/extracted/facts.nix {inherit lib;};
-        expected = (facts.get (facts.load {dir = ../../packages/cliproxyapi/extracted;}).aggregate "zhipuai").models;
+        expected = (cpaFact "zhipuai").models;
         result = evaluate backend (instanceChange {
           credentials.zhipuai = lib.mkForce {
             vendor = "zhipuai";

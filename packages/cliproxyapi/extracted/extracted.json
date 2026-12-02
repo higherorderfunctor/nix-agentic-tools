@@ -3683,7 +3683,7 @@
   },
   "opencodeGo": {
     "models": {
-      "beam-free": {
+      "beam-contributor": {
         "api": {
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
@@ -3722,18 +3722,18 @@
           }
         },
         "description": "Sparse mixture-of-experts reasoning model with 23B active parameters for coding and agentic workflows",
-        "family": "beam-free",
-        "id": "beam-free",
+        "family": "beam",
+        "id": "beam-contributor",
         "knowledge": "2026-06-30",
-        "last_updated": "2026-10-16",
+        "last_updated": "2026-12-01",
         "limit": { "context": 1048576, "output": 131072 },
         "modalities": { "input": ["text"], "output": ["text"] },
-        "name": "Beam Free",
+        "name": "Beam Contributor",
         "object": "model",
         "open_weights": true,
         "owned_by": "opencode",
         "recommended_api": "chat-completions",
-        "release_date": "2026-10-05",
+        "release_date": "2026-12-01",
         "type": "chat"
       },
       "claude-haiku-5-5": {
@@ -5483,7 +5483,6 @@
         "description": "Multimodal reasoning model for visual analysis, planning, and tool use",
         "family": "qwen-plus",
         "id": "qwen3.7-plus",
-        "knowledge": "2025-04",
         "last_updated": "2026-06-02",
         "limit": { "context": 1000000, "output": 65536 },
         "modalities": {
@@ -5807,7 +5806,7 @@
     },
     "monthlyLimits": {
       "go": {
-        "beam-free": "unlimited",
+        "beam-contributor": "unlimited",
         "claude-haiku-5-5": 15,
         "deepseek-v4-pro": 15,
         "deepseek-v4.1-flash": 100,
@@ -5844,7 +5843,7 @@
         "text-embedding-3-small": 10
       },
       "go-plus": {
-        "beam-free": "unlimited",
+        "beam-contributor": "unlimited",
         "claude-haiku-5-5": 60,
         "deepseek-v4-pro": 60,
         "deepseek-v4.1-flash": 200,
@@ -5881,7 +5880,7 @@
         "text-embedding-3-small": 40
       },
       "go-teams": {
-        "beam-free": "unlimited",
+        "beam-contributor": "unlimited",
         "claude-haiku-5-5": 20,
         "deepseek-v4-pro": 20,
         "deepseek-v4.1-flash": 105,

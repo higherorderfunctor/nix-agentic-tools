@@ -1738,10 +1738,19 @@
     # named families made incomplete, so the expected drift proves the active
     # prefix set rather than merely echoing the supplied option.
     "module-delegate-routing-${name}-opencode-go-scope" = mkTest "delegate-routing-${name}-opencode-go-scope" (let
-      inheritedEntries = {
-        beam = lib.mkDefault "BEAM-";
-        gemini = lib.mkDefault "gemini-";
+      # Beam's mixed case proves prefixes match case-insensitively.
+      prefixes = {
+        beam = "BEAM-";
+        gemini = "gemini-";
+        grok = "grok-";
       };
+      inheritedEntries = lib.mapAttrs (_: lib.mkDefault) {inherit (prefixes) beam gemini;};
+      # Resolve each preset family from the shipped list so a vendor rename needs no edit here.
+      goFamilies = result.config.ai.programs.delegate-routing.families.opencode-go;
+      familyFor = prefix: lib.findFirst (family: lib.hasPrefix (lib.toLower prefix) (lib.toLower goFamilies.${family}.match)) (throw "no OpenCode Go family matches ${prefix}") (builtins.attrNames goFamilies);
+      beam = familyFor prefixes.beam;
+      gemini = familyFor prefixes.gemini;
+      grok = familyFor prefixes.grok;
       scopeCase = entries: incompleteFamilies:
         change {
           ai.programs.delegate-routing = {
@@ -1752,17 +1761,12 @@
             ];
           };
         };
-      added = scopeCase {grok = "grok-";} ["go-beam-free" "go-gemini-4-argon" "go-grok-4.7"];
-      removed = scopeCase {gemini = null;} ["go-beam-free" "go-gemini-4-argon"];
-      replaced = scopeCase {beam = "grok-";} [];
-      replacementExcludesNew =
-        scopeCase
-        {beam = "grok-";}
-        ["go-grok-4.7"];
-      replacementRestoresOld =
-        scopeCase
-        {beam = "grok-";}
-        ["go-beam-free"];
+      added = scopeCase {inherit (prefixes) grok;} [beam gemini grok];
+      removed = scopeCase {gemini = null;} [beam gemini];
+      replaceBeam = scopeCase {beam = prefixes.grok;};
+      replaced = replaceBeam [];
+      replacementExcludesNew = replaceBeam [grok];
+      replacementRestoresOld = replaceBeam [beam];
       malformed = scopeCase {legacy = "";} [];
       scopeOf = evaluation:
         evaluation.config.ai.programs.delegate-routing.opencodeGo.presetScope.excludeModelPrefixes;
@@ -1781,22 +1785,18 @@
       scopeOf result
       == {}
       && scopeOf added
-      == {
-        beam = "BEAM-";
-        gemini = "gemini-";
-        grok = "grok-";
-      }
+      == prefixes
       && skillBuilds added
       && scopeOf removed
       == {
-        beam = "BEAM-";
+        inherit (prefixes) beam;
         gemini = null;
       }
       && !(skillBuilds removed)
       && scopeOf replaced
       == {
-        beam = "grok-";
-        gemini = "gemini-";
+        beam = prefixes.grok;
+        inherit (prefixes) gemini;
       }
       && skillBuilds replacementExcludesNew
       && !(skillBuilds replacementRestoresOld)
