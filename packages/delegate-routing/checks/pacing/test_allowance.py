@@ -1,212 +1,218 @@
-"""Check ranking from saved Reader captures through normalization.
-
-The Nix check loads handwritten cases from ranking-cases and runs properties
-for normalization and ranking in memory. Synthetic captures use the Reader
-envelope's JSON shape; cases set ``enforced`` instead of translating vendor status.
-"""
-
-from __future__ import annotations
+# cspell:ignore sitecustomize
+"""Run the installed replay CLI against saved December windows and independent answers."""
 
 import json
-import sys
-import unittest
+import os
 from pathlib import Path
-from typing import Any
-
-from hypothesis import HealthCheck, example, given, settings, strategies as st
-from pydantic import BaseModel
-
-# Loaded before the test classes so per-test @settings inherit it.
-settings.register_profile("ranking", database=None, deadline=None, max_examples=60)
-settings.load_profile("ranking")
-
-SCRIPTS = Path(sys.argv[1])
-sys.path[:0] = [str(SCRIPTS), str(Path(__file__).resolve().parent)]
-CASES = Path(sys.argv[2])
-import pacing as P
-import usage_normalize as N
-from reader_fixture import NOW, captured_pool, read_cases, reader_window, typed_snapshot
+import subprocess
+import sys
+import tempfile
+import unittest
 
 
-class RankingCase(BaseModel):
-    """Parse one external case at the file boundary, including ranking policy."""
+HELPER, CASE, SCRIPTS, MANIFEST = sys.argv[1:5]
+CASE = Path(CASE)
+sys.path.insert(0, SCRIPTS)
+from usage.config import UsageManifest
+from usage.replay import Replay
+# Audit subprocess calls independently of the commands that record their execution.
+TRIPWIRE = '''
+import os
+from pathlib import Path
+import sys
 
-    now: int
-    policy: P.RankingPolicy | None = None
-    snapshot: dict[str, Any]
+log = Path(os.environ["REPLAY_TRIPWIRE"])
+log.write_text("armed\\n")
 
+def record(event, _):
+    if event == "subprocess.Popen":
+        with log.open("a") as stream:
+            print("subprocess", file=stream)
 
-def serialized(ranking: P.Ranking) -> dict[str, Any]:
-    """Render the NamedTuple result with the same JSON shape its entries use."""
-    return {
-        "entries": [entry.model_dump(mode="json") for entry in ranking.entries],
-        "snapshot": ranking.snapshot.model_dump(mode="json"),
-    }
-
-
-def ranked_entry(
-    limits: dict[str, N.LimitSpec], windows: dict[str, object]
-) -> P.Entry:
-    """Normalize one budget capture and rank the sole route."""
-    snapshot = typed_snapshot(
-        {"budget": limits}, {"budget": captured_pool(windows)}, [N.Route(id="canonical", maker=None, model="served")]
-    )
-    return P.rank(N.normalize(snapshot, NOW)).entries[0]
+sys.addaudithook(record)
+'''
 
 
-class RankingCases(unittest.TestCase):
-    """Run literal saved-capture cases and generated ranking properties."""
+def round_for_fixture(number):
+    """Compare fixture decimals without making rounding part of the ranking."""
+    return round(number, 12) if number is not None else None
 
-    def test_handwritten_cases_match_the_whole_ranking_result(self) -> None:
-        regressions = {
-            "contract-rates": "reset horizons are compared as remaining shares instead of rates",
-            "gates-do-not-supply-pace": "positive gate-only routes get pace or zero gates fail to block",
-            "idle-baseline-configured": "full idle windows ignore the configured baseline",
-            "idle-baseline-default": "omitting policy drops absent or just-elapsed idle resets",
-            "unknown-policy-pool-refused": "a misspelled pool weight is silently ignored",
+
+class SavedReplay(unittest.TestCase):
+    maxDiff = None
+
+    def test_replay_rejects_bad_boundary_inputs(self):
+        """A numeric clock or an unregistered capture is not an observation for this manifest."""
+        raw = json.loads((CASE / "input.json").read_bytes())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.json"
+            for bad, field, message in [
+                ({**raw, "asOf": 1796724000}, "replay.asOf", "timestamp needs a UTC offset"),
+                ({**raw, "readers": {"unregistered": {"exit": 0, "stdout": "private payload"}}},
+                 "replay", "capture names an unregistered Reader"),
+            ]:
+                with self.subTest(field=field):
+                    path.write_text(json.dumps(bad))
+                    result = subprocess.run([HELPER, "--replay", str(path)], capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 2)
+                    error = json.loads(result.stdout)
+                    self.assertEqual(error["status"], "invalid-request")
+                    self.assertEqual([item["path"] for item in error["errors"]], [field])
+                    self.assertIn(message, error["errors"][0]["message"])
+                    self.assertNotIn("private payload", result.stdout + result.stderr)
+
+    def test_missing_baseline_capture_keeps_known_subtotal(self):
+        """A missing capture does not erase the registered baseline or the known supplement."""
+        raw = json.loads((CASE / "input.json").read_bytes())
+        del raw["readers"]["test/claude"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.json"
+            path.write_text(json.dumps(raw))
+            result = subprocess.run([HELPER, "--replay", str(path)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        card = json.loads(result.stdout)["pools"]["claude"]
+        self.assertEqual((round_for_fixture(card["normalRate"]), round_for_fixture(card["pace"])), (0.005952380952, 0.5))
+        self.assertEqual(card["omittedLayers"], {"held-resets": "no-meter", "subscription": "meter-rate-unknown"})
+
+    def test_each_row_uses_its_reachable_baseline(self):
+        """Disjoint rows can use different periods without assigning either one to the pool."""
+        manifest = json.loads(Path(MANIFEST).read_bytes())
+        pacing = manifest["pacing"]
+        monthly = next(row for row in pacing["routes"] if row["id"] == "go")
+        short = {**monthly, "id": "go-short", "offers": [{**monthly["offers"][0], "model": "go-short"}]}
+        pacing["routes"] = [monthly, short]
+        pacing["readers"] = {"test/go": pacing["readers"]["test/go"]}
+        specs = pacing["readers"]["test/go"]["meters"]
+        specs["monthly"]["models"] = ["go"]
+        specs["5h"].update(baseline=True, models=["go-short"])
+        raw = json.loads((CASE / "input.json").read_bytes())
+        raw["readers"] = {"test/go": raw["readers"]["test/go"]}
+        replay = Replay.model_validate_json(json.dumps(raw))
+        actual = replay.envelope(UsageManifest.model_validate_json(json.dumps(manifest)))
+        self.assertEqual([(row.id, round_for_fixture(row.pace)) for row in actual.ranked],
+                         [("go", 0.31), ("go-short", 0.016666666667)])
+        card = actual.pools["opencode-go"]
+        self.assertEqual((card.normalRate, card.normalRateReason, card.pace), (None, "mixed-baselines", None))
+        for spec in specs.values():
+            spec["baseline"] = False
+        card = replay.envelope(UsageManifest.model_validate_json(json.dumps(manifest))).pools["opencode-go"]
+        self.assertEqual((card.normalRate, card.normalRateReason, card.pace, card.omittedLayers),
+                         (None, "no-baseline", None, {}))
+        self.assertGreater(card.rate, 0)
+
+    def test_unusable_meter_evidence_keeps_layer_unknown(self):
+        """Missing or invalid windows retain their diagnostic evidence without supplying pace."""
+        manifest = UsageManifest.model_validate_json(Path(MANIFEST).read_bytes())
+        raw = json.loads((CASE / "input.json").read_bytes())
+        observed = json.loads(raw["readers"]["test/idle"]["stdout"])
+        valid = {**observed["windows"]["7d"], "remainingPercent": 50, "usedPercent": 50,
+                 "resetsAt": "2026-12-10T10:00:00Z"}
+        overage = {"kind": "percent", "used": 105}
+        for label, window, reason, share, reported in [
+            ("enforced", {**valid, "enforced": True}, None, 0.5, None),
+            ("enforcement unknown", valid, None, 0.5, None),
+            ("not enforced", {**valid, "enforced": False}, "not-enforced", 0.5, None),
+            ("expired reset", {**valid, "resetsAt": raw["asOf"]}, "expired-reset", 0.5, None),
+            ("reset outside window", {**valid, "resetsAt": "2026-12-16T10:00:00Z"}, "invalid-reset", 0.5, None),
+            ("missing reset", {**valid, "resetsAt": None}, "missing-reset", 0.5, None),
+            ("zero with invalid timing", {"state": "invalid", "reason": "invalid-reset", "remainingPercent": 0},
+             "invalid-reset", 0.0, None),
+            ("overage", {"state": "invalid", "reason": "invalid-utilization", "reportedUsage": overage},
+             "invalid-utilization", None, overage),
+            ("declared missing", {"state": "missing", "reason": "meter-unreported"}, "meter-unreported", None, None),
+        ]:
+            with self.subTest(label=label):
+                observed["windows"]["7d"] = window
+                raw["readers"] = {"test/idle": {"exit": 0, "stdout": json.dumps(observed)}}
+                layer, = Replay.model_validate_json(json.dumps(raw)).envelope(manifest).pools["idle"].layers
+                meter, = layer.meters
+                self.assertEqual((meter.reason, meter.remainingShare, meter.model_dump()["reportedUsage"]),
+                                 (reason, share, reported))
+                expected = 1 / 96 if reason is None else None
+                self.assertEqual((meter.rate, layer.rate), (expected, expected))
+                self.assertEqual(layer.remainingCapacity, share if reason is None else None)
+
+    def test_december_windows_rank_models_without_live_calls(self):
+        """Per-meter pace, repeated layers, nested raw rates, or idle refills would change these rows."""
+        manifest = json.loads(Path(MANIFEST).read_bytes())
+        reader, = manifest["readers"]
+        picker, = manifest["pickerEntries"]
+        self.assertIn("REPLAY_TRIPWIRE", reader["command"])
+        self.assertIn("REPLAY_TRIPWIRE", picker["command"])
+        self.assertEqual(len(manifest["pacing"]["readers"]), 8)
+        for name, registration in manifest["pacing"]["readers"].items():
+            with self.subTest(reader=name):
+                self.assertIn("REPLAY_TRIPWIRE", registration["command"])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "sitecustomize.py").write_text(TRIPWIRE)
+            log = root / "calls"
+            env = dict(os.environ, REPLAY_TRIPWIRE=str(log))
+            env["PYTHONPATH"] = os.pathsep.join(filter(None, [directory, env.get("PYTHONPATH")]))
+            launch_context = root / "context.json"
+            launch_context.write_text(json.dumps({
+                "nonInteractive": False, "proposerFamily": "sol", "roles": {"writer": {"effort": "medium"}},
+                "taskSummary": "exercise live Reader and picker commands",
+                "techniques": [{"efforts": ["medium"], "model": picker["model"], "runtime": picker["runtime"],
+                                "technique": picker["technique"]}],
+            }))
+            live = ["--launch-context", str(launch_context)]
+            replay = ["--replay", str(CASE / "input.json")]
+            for label, argv, message in [
+                ("live control", [*live, "--role", "writer"], None),
+                ("replay with saved-plan validation", [*replay, "--check-plan", str(CASE / "expected.json")],
+                 "--replay does not take live planning arguments"),
+                ("replay with live cap", [*replay, "--max-concurrency", "2"],
+                 "--replay does not take live planning arguments"),
+                ("live without role", live, "the following arguments are required: --role"),
+            ]:
+                with self.subTest(label=label):
+                    attempt = subprocess.run([HELPER, *argv], capture_output=True, env=env, text=True, timeout=10)
+                    self.assertEqual(attempt.returncode, 0 if message is None else 2, attempt.stdout + attempt.stderr)
+                    response = json.loads(attempt.stdout)
+                    if message is None:
+                        self.assertEqual(response["picker"]["provenance"]["model"], picker["model"])
+                        self.assertEqual(log.read_text(), "armed\nsubprocess\nreader\nsubprocess\npicker\n")
+                    else:
+                        self.assertEqual(response, {"status": "invalid-request", "errors": [{"path": "argv", "message": message}]})
+                        self.assertEqual(log.read_text(), "armed\n")
+            result = subprocess.run([HELPER, *replay], capture_output=True, env=env, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(log.read_text(), "armed\n", "replay entered the live Reader or picker path")
+        self.assertEqual(result.stderr, "")
+        envelope = json.loads(result.stdout)
+        ranked, pools = envelope["ranked"], envelope["pools"]
+        actual = {
+            "ranked": [[row["id"], row["model"], row["pool"], row["layers"], round_for_fixture(row["rate"]),
+                        round_for_fixture(row["pace"]), row["state"]] for row in ranked],
+            "pools": {name: [round_for_fixture(card["rate"]), round_for_fixture(card["pace"]), card["omittedLayers"]]
+                      for name, card in pools.items()},
         }
-        cases = read_cases(CASES)
-        self.assertEqual(cases.keys(), regressions.keys())
-        for name, (input_path, expected_path) in cases.items():
-            with self.subTest(case=name, regression=regressions[name]):
-                case = RankingCase.model_validate_json(input_path.read_text())
-                snapshot = N.normalize(N.Snapshot.model_validate(case.snapshot), case.now)
-                expected = json.loads(expected_path.read_text())
-                if expected_path.name == "expected-error.json":
-                    with self.assertRaises(ValueError) as failure:
-                        P.rank(snapshot, case.policy)
-                    self.assertEqual(str(failure.exception), expected["rankingError"])
-                    control = P.rank(snapshot, P.RankingPolicy(weights={"budget": 1}))
-                    self.assertEqual([(entry.id, entry.pool) for entry in control.entries], [("canonical", "budget")])
-                else:
-                    self.assertEqual(serialized(P.rank(snapshot, case.policy)), expected)
-
-    @example(remaining=0, breakage="quantities-total-not-100")
-    @given(
-        remaining=st.integers(min_value=0, max_value=100),
-        breakage=st.sampled_from(
-            ["negative-duration", "zero-duration", "text-duration", "quantities-total-not-100"]
-        ),
-    )
-    def test_broken_window_keeps_a_reported_zero_and_never_a_positive_allowance(
-        self, remaining: int, breakage: str
-    ) -> None:
-        """Wrong: a broken window leaks a positive allowance, or loses a zero when only timing is broken."""
-        window = reader_window(remaining, 604800, 604800)
-        if breakage == "quantities-total-not-100":
-            # Shift used by one so the two shares total 99 or 101.
-            window["usedPercent"] = float(99 - remaining) if remaining < 100 else 1.0
-        else:
-            durations = {"negative-duration": -604800.0, "zero-duration": 0.0, "text-duration": "not-a-duration"}
-            window["windowSeconds"] = durations[breakage]
-        limits = {"allowance": N.LimitSpec(capacity=40.0, models=["canonical-a"], role="pace", window="7d")}
-        snapshot = typed_snapshot({"budget": limits}, {"budget": captured_pool({"7d": window})},
-                                  [N.Route(id="canonical-a", maker=None, model="served-fable")])
-        result = N.normalize(snapshot, NOW)
-        reason = "invalid-utilization" if breakage == "quantities-total-not-100" else "invalid-duration"
-        self.assertEqual(
-            [(item.id, item.status, item.reason, item.remaining) for item in result.pools["budget"].limits],
-            [("allowance", "invalid", reason, 0 if remaining == 0 and reason == "invalid-duration" else None)],
-        )
-
-    @given(st.sampled_from(["malformed-reset", "null-duration", "numeric-reset"]))
-    def test_exhausted_pace_survives_invalid_timing(self, breakage: str) -> None:
-        """Wrong: an invalid timer turns a proven zero into unknown non-exhaustion."""
-        zero = reader_window(0, 604800, 604800)
-        field, value = {
-            "malformed-reset": ("resetsAt", "not-a-timestamp"),
-            "null-duration": ("windowSeconds", None),
-            "numeric-reset": ("resetsAt", NOW + 604800),
-        }[breakage]
-        zero[field] = value
-        entry = ranked_entry(
-            {"exhausted": N.LimitSpec(capacity=100, models=["canonical"], role="pace", window="zero")},
-            {"zero": zero},
-        )
-        self.assertEqual((entry.pace, entry.score, entry.state), (0.0, 0.0, "out"))
-
-    @given(st.sampled_from(["invalid", "not-enforced", "stale", "unknown-enforcement", "unresolved-scope", "valid"]))
-    def test_positive_unknown_evidence_never_ranks_ready(self, failure: str) -> None:
-        """Wrong: invalid, stale, unresolved, or unenforced evidence supplies positive pace."""
-        windows = {"7d": reader_window(50, 604800, 302400)}
-        if failure == "unknown-enforcement":
-            windows["7d"].pop("enforced")
-            windows["7d"]["status"] = None
-        elif failure == "not-enforced":
-            windows["7d"] = reader_window(50, 604800, 302400, enforced=False)
-        elif failure == "invalid":
-            windows["7d"]["resetsAt"] = "not-a-timestamp"
-        elif failure == "stale":
-            windows["7d"]["resetsAt"] = "2026-11-11T01:35:00Z"
-        elif failure == "unresolved-scope":
-            windows["private"] = reader_window(100, 604800, None)
-        entry = ranked_entry(
-            {"allowance": N.LimitSpec(capacity=100, models=["canonical"], role="pace", window="7d")},
-            windows,
-        )
-        expected = (1.0, 1.0, "ready") if failure == "valid" else (None, 0.0, "out")
-        self.assertEqual((entry.pace, entry.score, entry.state), expected)
-
-    # These small draws do not justify a runner-speed gate: the slow-input
-    # check has failed CI on a loaded runner.
-    @settings(suppress_health_check=[HealthCheck.too_slow])
-    @given(
-        shares=st.permutations((25, 50)),
-        capacities=st.tuples(st.integers(1, 99), st.integers(101, 200)),
-    )
-    def test_overlapping_paced_windows_use_actual_capacity_and_minimum(
-        self, shares: list[int], capacities: tuple[int, int]
-    ) -> None:
-        """Wrong: a fixed capacity divisor, first limit, or largest rate wins."""
-        # Half a window remains. At 25% and 50% allowance the rates are 0.5 and 1.
-        windows, limits = {}, {}
-        for index, (share, capacity) in enumerate(zip(shares, capacities)):
-            key = f"window-{index}"
-            windows[key] = reader_window(share, 18000, 9000)
-            limits[key] = N.LimitSpec(capacity=capacity, models=["canonical"], role="pace", window=key)
-        entry = ranked_entry(limits, windows)
-        self.assertEqual((entry.pace, entry.score, entry.state), (0.5, 0.5, "ready"))
-
-    @given(st.permutations(("a", "b", "c")), st.permutations(("covered", "uncovered", "vendor-covered")))
-    def test_pool_and_route_permutations_keep_whole_entry_order(self, pools: list[str], routes: list[str]) -> None:
-        """Wrong: order changes weighted alternatives, uncovered routes or maker ties."""
-        route_values = {
-            "covered": N.Route(id="canonical", maker=None, model="served"),
-            "vendor-covered": N.Route(id="canonical", maker="vendor", model="served"),
-            "uncovered": N.Route(id="uncovered", maker=None, model="other"),
-        }
-        limit = N.LimitSpec(capacity=100, models=["canonical"], role="pace", window="7d")
-        windows = {"7d": reader_window(50, 604800, 302400)}
-        capture = captured_pool(windows)
-        snapshot = typed_snapshot(
-            {name: {"allowance": limit} for name in pools},
-            {name: capture for name in pools if name != "a"},
-            [route_values[name] for name in routes],
-        )
-        normalized = N.normalize(snapshot, NOW)
-        # An absent Reader still leaves a registered alternative with unresolved scope.
-        missing = normalized.pools["a"]
-        self.assertFalse(missing.scopeResolved)
-        self.assertEqual(
-            [(limit.id, limit.status, limit.reason, limit.remaining) for limit in missing.limits],
-            [("allowance", "missing", "missing-capture", None)],
-        )
-        # Rank must not drop or rewrite the source of a failed alternative's reason.
-        original = normalized.model_copy(deep=True)
-        result = P.rank(normalized, P.RankingPolicy(weights={"b": 0, "c": 2}))
-        self.assertEqual(result.snapshot, original)
-        self.assertEqual(
-            [(e.id, e.model, e.pool, e.maker, e.pace, e.score, e.state) for e in result.entries],
-            [
-                ("canonical", "served", "c", None, 1.0, 2.0, "ready"),
-                ("canonical", "served", "c", "vendor", 1.0, 2.0, "ready"),
-                ("canonical", "served", "b", None, 1.0, 0.0, "ready"),
-                ("canonical", "served", "b", "vendor", 1.0, 0.0, "ready"),
-                ("uncovered", "other", None, None, None, 0.0, "out"),
-                ("canonical", "served", "a", None, None, 0.0, "out"),
-                ("canonical", "served", "a", "vendor", None, 0.0, "out"),
-            ],
-        )
+        self.assertEqual(actual, json.loads((CASE / "expected.json").read_bytes()))
+        scores = {row["id"]: row["score"] for row in ranked}
+        # Equal scores, including nulls, prefer pool order before model ID order.
+        self.assertIsNotNone(scores["zz-standard"])
+        self.assertEqual(scores["zz-standard"], scores["aa-glm"])
+        self.assertIsNone(scores["zz-idle"])
+        self.assertIsNone(scores["aa-missing"])
+        self.assertEqual(set(envelope), {"pools", "ranked"})
+        for row in ranked:
+            self.assertEqual(row["score"], row["pace"])
+            self.assertIsNone(row["costMultiplier"])
+            self.assertIs(row["resetProposed"], False)
+        claude = pools["claude"]
+        self.assertEqual(claude["asOf"], "2026-12-08T10:00:00Z")
+        self.assertEqual(claude["proposedResets"], [])
+        self.assertEqual([layer["name"] for layer in claude["layers"]], ["held-resets", "subscription", "supplement"])
+        go = pools["opencode-go"]
+        self.assertAlmostEqual(go["normalRate"], 1 / 744)
+        self.assertIsNone(go["layers"][0]["remainingCapacity"], "5h and monthly shares are not comparable")
+        short, monthly = go["layers"][0]["meters"]
+        self.assertEqual((short["name"], monthly["name"]), ("5h", "monthly"))
+        self.assertEqual((monthly["remainingShare"], monthly["windowSeconds"], monthly["observedAt"]),
+                         (0.24, 2678400, "2026-12-08T09:59:59.25Z"))
+        self.assertEqual(monthly["source"], {"endpoint": "https://reader.invalid/", "transport": "cpa"})
+        self.assertEqual(pools["missing"]["layers"][0]["meters"][0]["reason"], "missing-capture")
 
 
 if __name__ == "__main__":

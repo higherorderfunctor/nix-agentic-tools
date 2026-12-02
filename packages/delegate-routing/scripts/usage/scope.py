@@ -1,10 +1,10 @@
 """Validate the Reader identity and exact window bindings used by collection and replay."""
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
 from credential_usage.envelope import WindowId
 from credential_usage.transport import FrozenModel
-from pydantic import BaseModel, Field, StrictStr, StringConstraints, model_validator
+from pydantic import Field, StrictStr, StringConstraints, model_validator
 
 Nonempty = Annotated[StrictStr, StringConstraints(min_length=1)]
 
@@ -40,29 +40,3 @@ class LayerRegistration(Registration):
             if meter.layer not in self.layers:
                 raise ValueError("unknown-meter-layer")
         return self
-
-
-Amount = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
-Positive = Annotated[Amount, Field(gt=0)]
-
-
-class LimitValues(BaseModel):
-    """Carry the capacity, routes, and role shared by input and output limits."""
-
-    capacity: Positive
-    models: Annotated[list[Nonempty], Field(min_length=1)]
-    role: Literal["gate", "pace"]
-
-
-class LimitSpec(LimitValues, extra="forbid"):
-    """Bind a Reader window to one configured limit."""
-
-    window: Nonempty
-
-
-class Route(BaseModel):
-    """Carry one configured model identity into ranking."""
-
-    id: Nonempty
-    maker: StrictStr | None
-    model: Nonempty

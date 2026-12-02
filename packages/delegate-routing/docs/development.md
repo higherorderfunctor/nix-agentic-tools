@@ -757,11 +757,12 @@ inactive has unknown meaning. Ties sort non-session pools first, then
 family/runtime deterministically.
 
 The live helper above reads Reader windows directly. For saved Reader output,
-`normalize(snapshot, now)` returns one allowance per configured limit. See
-[saved Reader observations](pacing.md) for the input and output shapes and
-[check saved observations](pacing.md#check-saved-observations) to add a case.
-Build `delegate-routing-usage-types` to check the usage modules, normalization
-and ranking with strict Pyright and run both saved-capture suites.
+run `delegate-routing-plan --replay`; it passes attributed captures to
+`build_envelope` to build the pool cards and rank model rows. See
+[saved Reader observations](pacing.md) for the input and output shapes. The
+`delegate-routing-allowance-ranking` check runs replay, and
+`delegate-routing-observation-normalize` checks capture attribution and manifest
+validation. `delegate-routing-usage-types` runs both checks and strict Pyright.
 
 ```bash
 flock /tmp/nat-vm-spike.lock systemd-run --user --scope -q -p CPUQuota=200% -p MemoryMax=6G nix build --max-jobs 1 --cores 2 --no-link .#checks.x86_64-linux.delegate-routing-usage-types

@@ -8,18 +8,156 @@
   cases = import ./eval/cases.nix {inherit harness lib pkgs;};
   fixtures = pkgs.writeText "delegate-routing-cases.json" (builtins.toJSON cases);
   gptEnvelope = ../chatgpt-codex/checks/usage/expected-envelope.json;
-  windowManifest = ./checks/pacing/window-manifest.json;
+  savedWindows = ./checks/pacing/ranking-cases/window-models;
+  # Synthetic window Readers and a picker that record any live execution.
+  replaySkill = let
+    content = pkgs.delegate-routing-content;
+    usage = {
+      runtime = "codex";
+      technique = "replay-reader";
+    };
+    meter = layer: window: {inherit layer window;};
+    main = meter "main";
+    weekly = main "7d" // {baseline = true;};
+    mainReader = readerPool: models: meters: {
+      inherit meters models readerPool;
+      layers = ["main"];
+    };
+    supplement = {
+      layers = ["supplement"];
+      meters."7d" = meter "supplement" "7d";
+      models.fable-fast = ["fable"];
+      readerPool = "claude";
+    };
+    readers = {
+      # Parent and nested limits bind differently per model.
+      claude = {
+        layers = ["held-resets" "subscription"];
+        meters = {
+          "7d" = meter "subscription" "7d" // {baseline = true;};
+          "7d:fable" = meter "subscription" "7d:fable" // {models = ["fable-fast" "fable-limited"];};
+        };
+        models = {
+          fable-fast = ["fable"];
+          fable-limited = ["claude-fable"];
+          zz-standard = ["standard"];
+        };
+        readerPool = "claude";
+      };
+      # The December baseline is monthly, not weekly.
+      go = mainReader "opencode-go" {go = ["go-z" "go-december"];} {
+        "5h" = main "5h";
+        monthly = main "monthly" // {baseline = true;};
+      };
+      # A full but expired window is unknown; no capture is a separate case.
+      idle = mainReader "idle" {
+        idle = ["idle"];
+        zz-idle = ["idle-alias"];
+      } {"7d" = weekly;};
+      missing = mainReader "missing" {
+        aa-missing = ["missing-alias"];
+        missing = ["missing"];
+      } {"7d" = weekly;};
+      # Two credentials offer one layer; add it only once.
+      top-up = supplement;
+      top-up-copy = supplement;
+      # The slower meter wins and an unread layer stays visible.
+      zai =
+        (mainReader "zhipuai" {
+            aa-glm = ["a-glm-alias" "aa-glm"];
+            glm = ["glm"];
+          } {
+            "5h" = main "5h";
+            "7d" = weekly;
+            daily = meter "unread" "daily";
+          })
+        // {layers = ["main" "unread"];};
+      # A proven zero settles the minimum even without the 5-hour meter.
+      zero = mainReader "zero" {tripwire = ["tripwire"];} {
+        "5h" = main "5h";
+        "7d" = weekly;
+      };
+    };
+  in
+    content.mkSkill {
+      inherit (usage) runtime;
+      catalog.models.tripwire = {
+        maker = "zero";
+        source = ["synthetic replay picker"];
+      };
+      cpaRoutes.codex = lib.concatLists (lib.mapAttrsToList (credential: reader:
+        lib.concatLists (lib.mapAttrsToList (id:
+          map (model: {
+            inherit credential id model;
+            instance = "test";
+            maker = reader.readerPool;
+          }))
+        reader.models))
+      readers);
+      credentialUsage = lib.mapAttrs' (name: reader:
+        lib.nameValuePair "test/${name}" ((removeAttrs reader ["models"]) // {inherit usage;}))
+      readers;
+      families =
+        content.families
+        // {
+          fixture.tripwire = {
+            example.codex = "tripwire";
+            match = "tripwire";
+            tier = "strong";
+            useFor = "replay tripwire";
+          };
+        };
+      models = content.models // {codex = [{families = ["tripwire"];}];};
+      picker.entries = [
+        {
+          effort = "medium";
+          model = "tripwire";
+          technique = "codex exec";
+        }
+      ];
+      pools.trap = {inherit usage;};
+      techniques = lib.recursiveUpdate content.techniques {
+        codex = {
+          "codex exec".pickerCommand = {
+            command = ''
+              printf 'picker\n' >> "$REPLAY_TRIPWIRE"
+              printf '%s' '${builtins.toJSON {
+                schemaVersion = 1;
+                decisions = [
+                  {
+                    decision = "keep";
+                    family = "tripwire";
+                    reason = "fixture";
+                    role = "writer";
+                  }
+                ];
+              }}' > <output-file>
+            '';
+            resumeCommand = null;
+            sessionIdSource = null;
+          };
+          replay-reader = {
+            command = ''
+              printf 'reader\n' >> "$REPLAY_TRIPWIRE"
+              printf '%s' '{"account":{"auth_index":null,"name":null,"plan":null},"balances":[],"bonuses":[],"pool":"trap","windows":{}}'
+            '';
+            kind = "usage";
+          };
+        };
+      };
+    };
 in {
   checks = rec {
-    # Handwritten saved captures and properties reject clipped pace and unreadable evidence.
-    delegate-routing-allowance-ranking =
+    # Replay must rank the saved windows without executing the live Reader or picker.
+    delegate-routing-allowance-ranking = let
+      helper = pkgs.delegate-routing-content.mkPlanHelper replaySkill.manifest;
+    in
       pkgs.runCommand "delegate-routing-allowance-ranking" {
-        nativeBuildInputs = [routingTestPython];
+        nativeBuildInputs = [usagePython];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
-        python3 -I -B ${./checks/pacing}/test_allowance.py ${./scripts} ${./checks/pacing/ranking-cases}
+        python3 -I -B ${./checks/pacing}/test_allowance.py ${lib.getExe helper} ${savedWindows} ${./scripts} ${replaySkill.manifest}
         touch "$out"
       '';
     delegate-routing-cpa-routes = let
@@ -49,14 +187,14 @@ in {
         python ${./eval}/suite.py --dry-run --fixtures ${fixtures} --out "$TMPDIR/suite" > "$TMPDIR/dry-run.log"
         touch "$out"
       '';
-    # Check attribution and meter bindings alongside saved gate and pace observations.
+    # Reject mislabeled captures, false observation times and invalid meter bindings.
     delegate-routing-observation-normalize =
       pkgs.runCommand "delegate-routing-observation-normalize" {
         nativeBuildInputs = [usagePython];
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${./checks/pacing/cases} ${gptEnvelope} ${../cliproxyapi/checks/usage/expected-output.json} ${windowManifest}
+        python3 -I -B ${./checks/pacing}/run_cases.py ${./scripts} ${gptEnvelope} ${../cliproxyapi/checks/usage/expected-output.json} ${replaySkill.manifest}
         touch "$out"
       '';
     # Extracted-data property: rejects missing or duplicate fit ownership,

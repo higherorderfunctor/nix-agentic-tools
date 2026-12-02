@@ -2137,7 +2137,7 @@ class Routing(unittest.TestCase):
         # Wrong: check-plan bypasses the production Reader/CLI path or launches.
         with tempfile.TemporaryDirectory(prefix="routing-artifact-") as directory:
             root = Path(directory)
-            artifact = self.prepared_plan(root)
+            artifact = self.prepared_plan(root, 10)
             config = manifest()
             log = root / "reads"
             config["readers"] = [{"command": f"printf 'outside\\n' >> '{log}'; printf '%s' '{stream()}'", "name": "outside"}]
@@ -2156,17 +2156,28 @@ class Routing(unittest.TestCase):
                     self.assertIn("delegate-routing-plan: argv: argument --max-concurrency: invalid choice", proc.stderr)
                     self.assertEqual(json.loads(proc.stdout)["errors"][0]["path"], "argv")
                     self.assertFalse(log.exists())
-            command.extend(["--max-concurrency", "2"])
-            proc = subprocess.run(command, capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertEqual(json.loads(proc.stdout)["validation"]["status"], "valid")
-            self.assertEqual(log.read_text(), "outside\n")
+            # The default accepts ten concurrent units, and rejects the same plan at cap nine.
+            explicit_cap = ["--max-concurrency", "9"]
+            for cap, units, message in [(explicit_cap, 10, "1..9 concurrent units"),
+                                        ([], 10, None), ([], 11, "1..10 concurrent units")]:
+                with self.subTest(cap=cap, units=units):
+                    (root / "plan.json").write_text(json.dumps(self.prepared_plan(root, units)))
+                    proc = subprocess.run(command + cap, capture_output=True, text=True)
+                    self.assertEqual(proc.returncode, 0 if message is None else 2, proc.stderr)
+                    if message is None:
+                        self.assertEqual(json.loads(proc.stdout)["validation"],
+                                         {"status": "valid", "task": artifact["task"], "units": 10, "waves": 1})
+                    else:
+                        self.assertIn(message, proc.stderr)
+                    self.assertEqual(log.read_text(), "outside\n")
+                    log.unlink()
+            (root / "plan.json").write_text(json.dumps(artifact))
             (root / "writer.md").write_text("summary only")
             proc = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 2)
             self.assertIn("full rubric verbatim", proc.stderr)
             self.assertEqual(proc.stdout, "")
-            self.assertEqual(log.read_text(), "outside\noutside\n")
+            self.assertEqual(log.read_text(), "outside\n")
 
     def test_real_cli_only_fake_reader_and_nonzero_loop(self):
         # Exact CLI path exercises shell collection; launch command is a sentinel.
