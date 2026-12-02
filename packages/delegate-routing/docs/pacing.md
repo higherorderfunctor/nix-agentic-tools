@@ -65,10 +65,11 @@ and 100 remaining) or when a gate has allowance above zero.
   does not require a spend measurement. Missing or rejected evidence has no
   envelope.
 - Each limit keeps `capacity`, `models`, and `role`; adds its configured id; and
-  supplies `remaining`, `windowSeconds`, `enforced`, `naturalResetAt` as Unix
-  seconds, `status`, and a nullable `reason`. A versioned success uses the
-  envelope's `observedAt`; failed captures and shell captures use `finishedAt`
-  when present and otherwise omit `observedAt`.
+  supplies `remaining` in capacity units, `windowSeconds` as a duration,
+  `enforced`, `status` and a nullable `reason`, with `naturalResetAt` as Unix
+  seconds. A versioned success uses the envelope's `observedAt`; failed captures
+  and shell captures use `finishedAt` when present and otherwise omit
+  `observedAt`.
 
 The Claude and Cloudflare shell projectors supply limit observations, not a
 versioned `envelope`.

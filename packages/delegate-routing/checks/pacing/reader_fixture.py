@@ -1,4 +1,5 @@
-"""Serialize synthetic Reader stdout and discover observation and ranking cases.
+"""Serialize synthetic Reader stdout, discover observation and ranking cases, and
+share the replay clock and typed snapshot builders both runners use.
 
 Register each case name and the regression it catches in the owning runner's
 regressions table.

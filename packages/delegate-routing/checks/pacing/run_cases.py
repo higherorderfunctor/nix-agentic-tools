@@ -95,6 +95,7 @@ class WholeOutcomes(unittest.TestCase):
                 self.assertEqual(pool.model_dump(mode="json")["envelope"], wire)
 
     def test_malformed_reader_evidence_is_refused(self) -> None:
+        """Wrong: a versioned capture that only the shell schema's extra-field rule rejects is accepted as Reader evidence."""
         gpt = json.loads(Path(sys.argv[3]).read_bytes())
         shell = json.loads(reader_stdout({}))
         for wire, invalid in [(gpt, {**gpt, "windows": {}})] + [

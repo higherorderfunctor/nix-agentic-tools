@@ -66,17 +66,22 @@ def normalize(snapshot: Snapshot, now: int) -> Normalized:
 
 
 class Attributed(NamedTuple):
+    """An account-checked capture: its source clock and the parsed envelope."""
+
     observed_at: int | None
     envelope: Envelope | ShellEnvelope
     reason: None = None
 
 
 class Refused(NamedTuple):
+    """A refused capture: the command's finish time when known, and the reason."""
+
     observed_at: int | None
     reason: str
     envelope: None = None
 
 
+# Either variant, never both; the None fields keep .reason and .envelope readable on the union.
 CaptureEvidence = Attributed | Refused
 
 
