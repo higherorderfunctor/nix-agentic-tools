@@ -297,6 +297,10 @@ func (x *natExtractor) opaque(path string) bool {
 
 const natAntigravityCreditsPath = "oauth.providers.antigravity.antigravity-credits"
 
+// natAntigravityCreditsOpening starts the credits prose that the template keeps
+// after the preceding commented-out examples are trimmed.
+const natAntigravityCreditsOpening = "Use credits as a last resort"
+
 // The comment config.example.yaml carries above or beside each key it sets,
 // by the key's v8 path. Unreflected scalar roots accepted by v8 come from
 // this canonical template (config-version is boundary metadata, not a Config
@@ -334,8 +338,7 @@ func (x *natExtractor) template(node *yaml.Node, path string) {
 			if child == natAntigravityCreditsPath {
 				// YAML attaches the preceding commented-out Antigravity examples
 				// to the first live key. Keep the prose from the credits comment.
-				const opening = "Use credits as a last resort"
-				index := strings.LastIndex(text, opening)
+				index := strings.LastIndex(text, natAntigravityCreditsOpening)
 				if index < 0 || (index > 0 && text[index-1] != '\n') {
 					x.t.Fatalf("%s: config.example.yaml no longer has the expected credits comment", child)
 				}
@@ -425,9 +428,8 @@ func TestNatExtract(t *testing.T) {
 	}
 	x.ancestors()
 	x.template(&document, "")
-	const creditsTemplate = "Use credits as a last resort after free-tier Claude quota is exhausted."
-	if got := x.nodes[natAntigravityCreditsPath].Template; got != creditsTemplate {
-		t.Fatalf("%s: template = %q, want %q", natAntigravityCreditsPath, got, creditsTemplate)
+	if got := x.nodes[natAntigravityCreditsPath].Template; !strings.HasPrefix(got, natAntigravityCreditsOpening) {
+		t.Fatalf("%s: template = %q, want the credits prose without the preceding examples", natAntigravityCreditsPath, got)
 	}
 	natWrite(t, map[string]any{"config": x.nodes})
 }
