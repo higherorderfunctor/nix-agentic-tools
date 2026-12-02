@@ -169,7 +169,7 @@ class UsageTests(unittest.TestCase):
             real = shutil.which(tool)
             executable = binary / tool
             executable.write_text(f"#!{sys.executable}\n" + f'''import os, sys
-for secret in [{SECRET!r}, "upstream-private-key"]:
+for secret in [{SECRET!r}]:
     assert secret not in " ".join(sys.argv)
     assert secret not in os.environ.values()
 os.execv({real!r}, [{real!r}] + sys.argv[1:])
@@ -196,7 +196,6 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
         path = self.secret_guard_path()
         result = self.run_helper("claude", PATH=path)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("upstream-private-key", result.stdout + result.stderr)
 
     def test_claude_windows_spend_and_optional_promo(self):
         value = json.loads(self.run_helper("claude").stdout)

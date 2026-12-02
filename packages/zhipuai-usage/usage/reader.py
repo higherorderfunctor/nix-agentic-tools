@@ -45,7 +45,7 @@ class QuotaLimit(FrozenModel):
 
 
 def window_name(seconds: int) -> str:
-    """Name a quota by the role its measured length establishes; label other durations by their exact length."""
+    """Name a quota by the role its measured length establishes: five hours, a week, or the 28-to-31-day monthly range; label other durations by their exact length."""
     if seconds in QUOTA_ROLE_SECONDS:
         return QUOTA_ROLE_SECONDS[seconds]
     if 2419200 <= seconds <= 2678400:
@@ -72,12 +72,12 @@ class PlanQuota(FrozenModel):
         return supported
 
     def windows(self) -> dict[str, Window]:
-        """Return measured quotas keyed by role; a second quota of one length is a reported conflict, not the survivor."""
+        """Return measured quotas keyed by window name; a second quota resolving to the same name is a reported conflict, not the survivor."""
         windows: dict[str, Window] = {}
         for limit in self.limits:
             window = limit.window()
             name = window_name(int(window.windowSeconds))
-            # Two quotas cannot share one measured role, so neither reading is the meter; say so rather than pick one.
+            # Two quotas cannot share one window name, so neither reading is the meter; say so rather than pick one.
             windows[name] = InvalidWindow(state="invalid", reason="conflicting-meter") if name in windows else window
         return windows
 

@@ -5,12 +5,14 @@ windows for that runtime. The command prints one credential-usage envelope. An
 unused window can have no reset time; an active window must have one.
 
 The quota reply gives each window a unit count and a unit, and no role field, so
-the Reader identifies a quota by that measured length: a five-hour quota is `5h`
-and a weekly quota is `7d`, whatever order the rows arrive in. Each keeps its
-own usage and reset. If two quotas measure the same length, neither is the
-meter: the Reader reports that window as `invalid` with reason
-`conflicting-meter` instead of keeping one row. Other lengths are labelled by
-their exact duration.
+the Reader identifies a quota by that measured length: a five-hour quota is
+`5h`, a weekly quota is `7d`, and a quota of 28 to 31 days is `monthly`,
+whatever order the rows arrive in. Each keeps its own usage and reset. If two
+quota rows resolve to the same window name, neither is the meter: the Reader
+reports that window as `invalid` with reason `conflicting-meter` instead of
+keeping one row. That covers two rows of the same length and two different
+lengths inside the monthly range, such as 28 and 30 days. Other lengths are
+labelled by their exact duration.
 
 For CPA, set `DELEGATE_USAGE_CPA_<ROUTE>_URL` and
 `DELEGATE_USAGE_CPA_<ROUTE>_MANAGEMENT_KEY_FILE`, where `<ROUTE>` is `CLAUDE` or

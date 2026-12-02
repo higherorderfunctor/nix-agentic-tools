@@ -64,15 +64,19 @@ class Projection(unittest.TestCase):
                 self.assertEqual({name: {key: window[key] for key in ("usedPercent", "windowSeconds")}
                                   for name, window in windows.items()}, expected)
 
-    def test_equal_duration_quotas_conflict_instead_of_overwriting(self):
-        """Two quotas of one length are one ambiguous identity: report the conflict, never the surviving row."""
+    def test_quotas_resolving_to_one_window_conflict_instead_of_overwriting(self):
+        """Two quota rows that resolve to one window name are one ambiguous identity: report the conflict, never the surviving row."""
         unused = {"unit": 3, "number": 5, "percentage": 0, "nextResetTime": None}
         exhausted = {"unit": 3, "number": 5, "percentage": 100, "nextResetTime": 1900000000123}
-        for limits in ([unused, exhausted], [exhausted, unused]):
-            with self.subTest(limits=limits):
-                reply = json.loads((FIXTURES / "input.json").read_text())
-                reply["data"]["limits"] = limits
-                self.assertEqual(self.observe(reply)["windows"], {"5h": {"state": "invalid", "reason": "conflicting-meter"}})
+        # Distinct lengths inside the monthly range share one name; equal lengths alone cannot catch grouping by raw duration.
+        twenty_eight_days = {"unit": 6, "number": 4, "percentage": 25, "nextResetTime": 1900000000123}
+        thirty_days = {"unit": 3, "number": 720, "percentage": 100, "nextResetTime": 1900000000123}
+        for name, first, second in [("5h", unused, exhausted), ("monthly", twenty_eight_days, thirty_days)]:
+            for limits in ([first, second], [second, first]):
+                with self.subTest(name=name, limits=limits):
+                    reply = json.loads((FIXTURES / "input.json").read_text())
+                    reply["data"]["limits"] = limits
+                    self.assertEqual(self.observe(reply)["windows"], {name: {"state": "invalid", "reason": "conflicting-meter"}})
 
     def test_invalid_reply_is_not_an_observation(self):
         """Each change to the valid fixture breaks one distinct vendor requirement."""
