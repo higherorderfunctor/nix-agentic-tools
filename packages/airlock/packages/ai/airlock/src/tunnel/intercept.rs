@@ -87,9 +87,9 @@ pub(crate) struct Interceptor {
     upstream: TlsConnector,
 }
 
-fn protocols() -> Vec<Vec<u8>> {
-    vec![b"http/1.1".to_vec()]
-}
+const HTTP1: &[u8] = b"http/1.1";
+const HTTP2: &[u8] = b"h2";
+
 /// Combine usable native roots with every certificate in the explicitly configured bundle.
 fn upstream_roots(
     native: rustls_native_certs::CertificateResult,
@@ -133,7 +133,7 @@ impl Interceptor {
         let mut upstream = ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
-        upstream.alpn_protocols = protocols();
+        upstream.alpn_protocols = vec![HTTP2.to_vec(), HTTP1.to_vec()];
         // Check the origin's current certificate on every CONNECT.
         upstream.resumption = Resumption::disabled();
         Ok(Self {
@@ -174,6 +174,7 @@ impl Interceptor {
             .selected_destination(&target)
             .ok_or(ExchangeError::Unselected)?;
         let host = name.to_owned();
+        let tasks = http::OriginTasks::default();
         let (client, origin) = timeout(CONNECT_TIMEOUT, async {
             let hello = LazyConfigAcceptor::new(Acceptor::default(), client).await?;
             if !hello
@@ -191,6 +192,8 @@ impl Interceptor {
                 .connect(server_name, socket)
                 .await
                 .map_err(ExchangeError::OriginTls)?;
+            let h2 = origin.get_ref().1.alpn_protocol() == Some(HTTP2);
+            let origin = tasks.connect(origin, h2).await?;
             let client = hello
                 .into_stream(self.leaf_at(&host, OffsetDateTime::now_utc())?)
                 .await?;
@@ -237,7 +240,7 @@ impl Interceptor {
                 vec![cert.der().clone()],
                 PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
             )?;
-        config.alpn_protocols = protocols();
+        config.alpn_protocols = vec![HTTP1.to_vec()];
         let config = Arc::new(config);
         *slot = Some(Leaf {
             not_before: params.not_before,

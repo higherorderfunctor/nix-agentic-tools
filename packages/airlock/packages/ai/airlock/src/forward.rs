@@ -77,7 +77,7 @@ impl Forwarder {
             .send_request(request)
             .await
             .map_err(ForwardError::Request)?;
-        let response = prepare_response(response, &method)?;
+        let response = prepare_response(response, &method, false)?;
         self.current = Some(upstream);
         Ok(response)
     }

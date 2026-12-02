@@ -80,7 +80,9 @@ fn preserve_default_port_spelling_of_host_or_absolute_authority() {
             .body(())
             .unwrap();
         assert_eq!(
-            http::validated_forwarded_host(&request, "example.test", 443).unwrap(),
+            http::validated_authority(&request, "example.test", 443)
+                .unwrap()
+                .as_str(),
             expected
         );
     }
@@ -95,7 +97,7 @@ fn malformed_host_keeps_the_parse_cause() {
             .header(HOST, bytes)
             .body(())
             .unwrap();
-        http::validated_forwarded_host(&request, "example.test", 443).unwrap_err()
+        http::validated_authority(&request, "example.test", 443).unwrap_err()
     };
     assert!(matches!(reject(b"\xff"), InnerError::Header(_)));
     assert!(matches!(reject(b"["), InnerError::Authority(_)));

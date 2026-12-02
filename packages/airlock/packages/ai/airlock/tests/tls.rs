@@ -487,114 +487,294 @@ async fn selected_tls_half_close_keeps_the_pending_response_alive() {
 
 #[tokio::test]
 async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstream() {
-    for transport in TRANSPORTS {
-        let Some(directory) = private_root::trusted_root() else {
-            return;
-        };
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let target = listener.local_addr().unwrap();
-        let (config, root) = fixture_certificate("localhost");
-        let upstream = tokio::spawn(async move {
-            let (socket, _) = listener.accept().await.unwrap();
-            let mut socket = TlsAcceptor::from(config).accept(socket).await.unwrap();
-            assert!(
-                headers(&mut socket)
+    for origin_transport in TRANSPORTS {
+        for transport in TRANSPORTS {
+            let row = &format!("outer {transport:?}, origin {origin_transport:?}");
+            let Some(directory) = private_root::trusted_root() else {
+                return;
+            };
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let target = listener.local_addr().unwrap();
+            let (config, root) = match origin_transport {
+                Transport::Http1 => fixture_certificate("localhost"),
+                Transport::Http2 => h2_origin_config(),
+            };
+            let (received, request_seen) = oneshot::channel();
+            let origin = async move {
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut socket = TlsAcceptor::from(config).accept(socket).await.unwrap();
+                match origin_transport {
+                    Transport::Http1 => {
+                        assert!(
+                            headers(&mut socket)
+                                .await
+                                .starts_with("GET /pending HTTP/1.1"),
+                            "{row}"
+                        );
+                        received.send(()).unwrap();
+                        let result = socket.read(&mut [0]).await;
+                        result.is_err() || matches!(result, Ok(0))
+                    }
+                    Transport::Http2 => {
+                        let mut connection = h2::server::handshake(socket).await.unwrap();
+                        let (request, _pending) = connection.accept().await.unwrap().unwrap();
+                        assert_eq!(request.uri().path(), "/pending", "{row}");
+                        received.send(()).unwrap();
+                        connection.accept().await.is_none_or(|r| r.is_err())
+                    }
+                }
+            };
+            tokio::pin!(origin);
+            let (_child, address) = proxy(&directory, target, Some(&root));
+            let authority = format!("localhost:{}", target.port());
+            let start = async {
+                let (socket, guards) = outer::resettable(address, &authority, transport).await;
+                let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
+                let request = format!(
+                    "GET /pending HTTP/1.1\r\nHost: localhost:{}\r\n\r\n",
+                    target.port()
+                );
+                client
+                    .write_all(request.repeat(2).as_bytes())
                     .await
-                    .starts_with("GET /pending HTTP/1.1"),
-                "{transport:?}"
-            );
-            socket
-        });
-        let (_child, address) = proxy(&directory, target, Some(&root));
-        let authority = format!("localhost:{}", target.port());
-        let (socket, mut guards) = outer::resettable(address, &authority, transport).await;
-        let mut client = tls_client(&directory, socket, "localhost").await.unwrap();
-        let request = format!(
-            "GET /pending HTTP/1.1\r\nHost: localhost:{}\r\n\r\n",
-            target.port()
-        );
-        client
-            .write_all(request.repeat(2).as_bytes())
-            .await
-            .unwrap();
-        let mut origin = timeout(LIMIT, upstream)
-            .await
-            .unwrap_or_else(|_| panic!("{transport:?}: origin did not receive pending request"))
-            .unwrap();
-        let mut byte = [0];
-        if transport == Transport::Http2 {
-            client.shutdown().await.unwrap();
-            guards.wait_for_end_stream().await;
+                    .unwrap();
+                (client, guards)
+            };
+            let (mut client, mut guards) = tokio::select! {
+                result = &mut origin => panic!("{row}: origin ended before reset: {result:?}"),
+                started = timeout(LIMIT, start) => started.unwrap_or_else(|_| panic!("{row}: setup or pipelined write timed out")),
+            };
             tokio::select! {
-                biased;
-                result = origin.read(&mut byte) => panic!("{transport:?}: origin must still be pending after END_STREAM: {result:?}"),
-                _ = std::future::ready(()) => {},
+                result = &mut origin => panic!("{row}: origin ended before reset: {result:?}"),
+                seen = timeout(LIMIT, request_seen) => seen.unwrap_or_else(|_| panic!("{row}: origin did not receive pending request")).unwrap(),
+            };
+            if transport == Transport::Http2 {
+                client.shutdown().await.unwrap();
+                guards.wait_for_end_stream().await;
+                tokio::select! {
+                    biased;
+                    result = &mut origin => panic!("{row}: origin must still be pending after END_STREAM: {result:?}"),
+                    _ = std::future::ready(()) => {},
+                }
+                guards
+                    .reset
+                    .as_ref()
+                    .unwrap()
+                    .lock()
+                    .await
+                    .send_reset(h2::Reason::CANCEL);
+            } else {
+                drop(client);
             }
-            guards
-                .reset
-                .as_ref()
-                .unwrap()
-                .lock()
+            let result = timeout(LIMIT, origin)
                 .await
-                .send_reset(h2::Reason::CANCEL);
-        } else {
-            drop(client);
+                .unwrap_or_else(|_| panic!("{row}: reset did not close pending origin"));
+            assert!(result, "{row}: expected origin closure after reset");
+            drop(guards);
+            let mut health = tokio::net::TcpStream::connect(address).await.unwrap();
+            assert!(
+                common::request(&mut health, "GET", "/health")
+                    .await
+                    .starts_with("HTTP/1.1 200"),
+                "{row}"
+            );
+            drop(health);
         }
-        let result = timeout(LIMIT, origin.read(&mut byte))
-            .await
-            .unwrap_or_else(|_| panic!("{transport:?}: reset did not close pending origin"));
-        assert!(
-            result.is_err() || result.unwrap() == 0,
-            "{transport:?}: expected origin closure after reset"
-        );
-        drop(guards);
-        let mut health = tokio::net::TcpStream::connect(address).await.unwrap();
-        assert!(
-            common::request(&mut health, "GET", "/health")
-                .await
-                .starts_with("HTTP/1.1 200"),
-            "{transport:?}"
-        );
-        drop(health);
     }
 }
 
 #[tokio::test]
-async fn reset_during_origin_tls_setup_closes_origin() {
+async fn reset_or_deadline_during_origin_tls_setup_closes_the_accepted_tunnel() {
+    for transport in TRANSPORTS {
+        stalled_setup(transport, SetupCase::ResetDuringTls).await;
+    }
+    // Exercise both timeout phases in one real deadline interval.
+    tokio::join!(
+        stalled_setup(Transport::Http2, SetupCase::TlsDeadline),
+        stalled_setup(Transport::Http2, SetupCase::SettingsDeadline)
+    );
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum SetupCase {
+    ResetDuringTls,
+    TlsDeadline,
+    SettingsDeadline,
+}
+
+/// Stall the origin at ClientHello or the H2 preface and observe closure after reset or timeout.
+async fn stalled_setup(transport: Transport, case: SetupCase) {
     let Some(directory) = private_root::trusted_root() else {
         return;
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let target = listener.local_addr().unwrap();
-    let (_child, address) = proxy(&directory, target, None);
-    for transport in TRANSPORTS {
-        let (socket, guards) =
-            outer::resettable(address, &format!("localhost:{}", target.port()), transport).await;
-        let exchange = tls_client(&directory, socket, "localhost");
-        let mut exchange = Box::pin(exchange);
-        let client_hello = async {
-            let (socket, _) = listener.accept().await.unwrap();
-            tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket)
+    let (config, root) = h2_origin_config();
+    let (_child, address) = proxy(&directory, target, Some(&root));
+    let (socket, guards) =
+        outer::resettable(address, &format!("localhost:{}", target.port()), transport).await;
+    let connector = TlsConnector::from(instance_client_config(&directory));
+    let exchange = connector.connect(ServerName::try_from("localhost").unwrap(), socket);
+    let mut exchange = Box::pin(exchange);
+    let client_hello = async {
+        let (socket, _) = listener.accept().await.unwrap();
+        tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket)
+            .await
+            .unwrap_or_else(|error| panic!("{transport:?}: invalid ClientHello: {error}"))
+    };
+    let hello = tokio::select! {
+        _ = &mut exchange => panic!("{transport:?}: client handshake ended before origin ClientHello"),
+        origin = timeout(LIMIT, client_hello) => origin.unwrap_or_else(|_| panic!("{transport:?}: no origin ClientHello")),
+    };
+    let mut origin: outer::BoxIo = if case == SetupCase::SettingsDeadline {
+        let mut tls = hello.into_stream(config).await.unwrap();
+        let mut preface = [0; 24];
+        timeout(LIMIT, tls.read_exact(&mut preface))
+            .await
+            .expect("Http2: no origin preface")
+            .unwrap();
+        assert_eq!(&preface, b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
+        Box::new(tls)
+    } else {
+        Box::new(hello.io)
+    };
+    if case != SetupCase::ResetDuringTls {
+        // The CLI’s crate-private CONNECT_TIMEOUT is not visible to integration tests.
+        const SETUP_DEADLINE: Duration = Duration::from_secs(10);
+        let milestone = std::time::Instant::now();
+        assert!(
+            timeout(SETUP_DEADLINE + LIMIT, exchange)
                 .await
-                .unwrap_or_else(|error| panic!("{transport:?}: invalid ClientHello: {error}"))
-                .io
-        };
-        let mut origin = tokio::select! {
-            _ = &mut exchange => panic!("{transport:?}: client handshake ended before origin ClientHello"),
-            origin = timeout(LIMIT, client_hello) => origin.unwrap_or_else(|_| panic!("{transport:?}: no origin ClientHello")),
-        };
-        if let Some(send) = &guards.reset {
-            send.lock().await.send_reset(h2::Reason::CANCEL);
-        } else {
-            drop(exchange);
-        }
+                .expect("Http2: setup deadline did not close the tunnel")
+                .is_err()
+        );
+        let elapsed = milestone.elapsed();
+        assert!(
+            // The production timer starts before the test sees its milestone, so leave
+            // room for slow setup; a halved deadline still fails.
+            elapsed >= SETUP_DEADLINE / 2,
+            "{case:?}: tunnel closed early after {elapsed:?}"
+        );
+    } else if let Some(send) = &guards.reset {
+        send.lock().await.send_reset(h2::Reason::CANCEL);
+    } else {
+        drop(exchange);
+    }
+    if case == SetupCase::SettingsDeadline {
+        // The client SETTINGS can follow its preface before the connection closes.
+        let _ = timeout(LIMIT, origin.read_to_end(&mut Vec::new()))
+            .await
+            .expect("Http2: SETTINGS deadline did not close origin");
+    } else {
         let closed = timeout(LIMIT, origin.read(&mut [0]))
             .await
-            .unwrap_or_else(|_| panic!("{transport:?}: reset did not close origin"));
+            .unwrap_or_else(|_| panic!("{transport:?}: reset or deadline did not close origin"));
         assert!(
             matches!(closed, Ok(0))
                 || closed.is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionReset),
             "{transport:?}: expected origin closure"
         );
     }
+}
+
+fn h2_origin_config() -> (Arc<rustls::ServerConfig>, String) {
+    let (mut config, root) = fixture_certificate("localhost");
+    Arc::get_mut(&mut config).unwrap().alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    (config, root)
+}
+
+#[tokio::test]
+async fn h1_upload_and_response_stream_with_trailers_on_one_h2_origin() {
+    use hyper::{HeaderMap, Response, body::Bytes};
+    let Some(directory) = private_root::trusted_root() else {
+        return;
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = listener.local_addr().unwrap();
+    let authority = format!("localhost:{}", target.port());
+    let expected = format!("https://{authority}/upload?q=1");
+    let (config, root) = h2_origin_config();
+    let (partial, seen) = oneshot::channel();
+    let (resume, resumed) = oneshot::channel();
+    let upstream = tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let tls = TlsAcceptor::from(config).accept(socket).await.unwrap();
+        assert_eq!(tls.get_ref().1.alpn_protocol(), Some(b"h2".as_slice()));
+        let mut origin = h2::server::handshake(tls).await.unwrap();
+        let (request, mut response) = origin.accept().await.unwrap().unwrap();
+        assert_eq!(request.uri().to_string(), expected);
+        assert_eq!(request.headers()["te"], "trailers");
+        for absent in ["connection", "host", "transfer-encoding", "x-hop"] {
+            assert!(!request.headers().contains_key(absent));
+        }
+        let exchange = async {
+            let mut body = request.into_body();
+            assert_eq!(body.data().await.unwrap().unwrap(), "one");
+            partial.send(()).unwrap();
+            assert_eq!(body.data().await.unwrap().unwrap(), "two");
+            assert!(body.data().await.is_none());
+            let trailers = body.trailers().await.unwrap().unwrap();
+            assert_eq!(trailers["x-end"], "upload");
+            assert!(!trailers.contains_key("x-hop"));
+            let head = Response::builder()
+                .header("trailer", "x-end")
+                .header("content-length", 6)
+                .body(())
+                .unwrap();
+            let mut body = response.send_response(head, false).unwrap();
+            body.send_data(Bytes::from_static(b"one"), false).unwrap();
+            resumed.await.unwrap();
+            body.send_data(Bytes::from_static(b"two"), false).unwrap();
+            let mut trailers = HeaderMap::new();
+            trailers.insert("x-end", "download".parse().unwrap());
+            body.send_trailers(trailers).unwrap();
+        };
+        tokio::select! { _ = exchange => {}, other = origin.accept() => panic!("premature second request: {other:?}") }
+        let (next, mut respond) = origin.accept().await.unwrap().unwrap();
+        assert_eq!(next.method(), hyper::Method::OPTIONS);
+        assert_eq!(next.uri().path(), "*");
+        respond.send_response(Response::new(()), true).unwrap();
+        // The test client closes the tunnel after reading the second response.
+        assert!(origin.accept().await.is_none_or(|r| r.is_err()));
+    });
+    let (_child, address) = proxy(&directory, target, Some(&root));
+    let mut client = tls_client(
+        &directory,
+        connect_tunnel(address, &authority).await,
+        "localhost",
+    )
+    .await
+    .unwrap();
+    client.write_all(format!("POST /upload?q=1 HTTP/1.1\r\nHost: {authority}\r\nTransfer-Encoding: chunked\r\nTE: trailers\r\nConnection: te, x-hop\r\nTrailer: x-end, x-hop\r\n\r\n3\r\none\r\n").as_bytes()).await.unwrap();
+    timeout(LIMIT, seen).await.unwrap().unwrap();
+    client
+        .write_all(b"3\r\ntwo\r\n0\r\nx-end: upload\r\nx-hop: remove\r\n\r\n")
+        .await
+        .unwrap();
+    let head = headers(&mut client).await;
+    assert!(
+        head.starts_with("HTTP/1.1 200") && head.contains("transfer-encoding: chunked"),
+        "{head}"
+    );
+    let mut first = [0; 8];
+    timeout(LIMIT, client.read_exact(&mut first))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&first, b"3\r\none\r\n");
+    resume.send(()).unwrap();
+    let end = b"3\r\ntwo\r\n0\r\nx-end: download\r\n\r\n";
+    let mut bytes = vec![0; end.len()];
+    timeout(LIMIT, client.read_exact(&mut bytes))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&bytes, end);
+    client
+        .write_all(format!("OPTIONS * HTTP/1.1\r\nHost: {authority}\r\n\r\n").as_bytes())
+        .await
+        .unwrap();
+    assert!(headers(&mut client).await.starts_with("HTTP/1.1 200"));
+    drop(client);
+    timeout(LIMIT, upstream).await.unwrap().unwrap();
 }
