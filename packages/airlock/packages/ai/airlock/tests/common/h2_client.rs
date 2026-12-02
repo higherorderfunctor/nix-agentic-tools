@@ -15,6 +15,8 @@ impl Drop for Client {
 }
 
 impl Client {
+    // The TLS tests use an observed driver instead of this direct TCP client.
+    #[allow(dead_code)]
     pub async fn connect(address: SocketAddr) -> Self {
         let socket = TcpStream::connect(address).await.unwrap();
         let (sender, connection) = h2::client::handshake(socket).await.unwrap();

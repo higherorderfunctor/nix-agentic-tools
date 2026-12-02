@@ -463,7 +463,10 @@ async fn selected_tls_half_close_keeps_the_pending_response_alive() {
             )
             .await
             .unwrap();
-        timeout(LIMIT, request_seen).await.unwrap().unwrap();
+        timeout(LIMIT, request_seen)
+            .await
+            .unwrap_or_else(|_| panic!("{transport:?}: origin did not receive final request"))
+            .unwrap();
         client.shutdown().await.unwrap();
         guards.wait_for_end_stream().await;
         reply.send(()).unwrap();
@@ -491,7 +494,6 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let target = listener.local_addr().unwrap();
         let (config, root) = fixture_certificate("localhost");
-        let (received, request_seen) = oneshot::channel();
         let upstream = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = TlsAcceptor::from(config).accept(socket).await.unwrap();
@@ -501,9 +503,7 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
                     .starts_with("GET /pending HTTP/1.1"),
                 "{transport:?}"
             );
-            received.send(()).unwrap();
-            let result = socket.read(&mut [0]).await;
-            assert!(result.is_err() || result.unwrap() == 0, "{transport:?}");
+            socket
         });
         let (_child, address) = proxy(&directory, target, Some(&root));
         let authority = format!("localhost:{}", target.port());
@@ -517,12 +517,19 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
             .write_all(request.repeat(2).as_bytes())
             .await
             .unwrap();
-        timeout(LIMIT, request_seen).await.unwrap().unwrap();
+        let mut origin = timeout(LIMIT, upstream)
+            .await
+            .unwrap_or_else(|_| panic!("{transport:?}: origin did not receive pending request"))
+            .unwrap();
+        let mut byte = [0];
         if transport == Transport::Http2 {
-            // END_STREAM is a half-close, not cancellation. The independent
-            // observer must still see the later reset during header wait.
             client.shutdown().await.unwrap();
             guards.wait_for_end_stream().await;
+            tokio::select! {
+                biased;
+                result = origin.read(&mut byte) => panic!("{transport:?}: origin must still be pending after END_STREAM: {result:?}"),
+                _ = std::future::ready(()) => {},
+            }
             guards
                 .reset
                 .as_ref()
@@ -530,12 +537,16 @@ async fn pipelined_h1_rst_and_h2_reset_after_end_stream_cancel_owned_tls_upstrea
                 .lock()
                 .await
                 .send_reset(h2::Reason::CANCEL);
-            timeout(LIMIT, upstream).await.unwrap().unwrap();
-            drop(client);
         } else {
             drop(client);
-            timeout(LIMIT, upstream).await.unwrap().unwrap();
         }
+        let result = timeout(LIMIT, origin.read(&mut byte))
+            .await
+            .unwrap_or_else(|_| panic!("{transport:?}: reset did not close pending origin"));
+        assert!(
+            result.is_err() || result.unwrap() == 0,
+            "{transport:?}: expected origin closure after reset"
+        );
         drop(guards);
         let mut health = tokio::net::TcpStream::connect(address).await.unwrap();
         assert!(
