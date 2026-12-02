@@ -11,7 +11,7 @@ in {
   ai.programs.delegate-routing = {
     runtimes.codex.techniques.platform-spend = {
       kind = "usage";
-      command = ''${lib.getExe reader} --admin-key-file /run/secrets/openai-admin --pool platform --limit 200 --reset-day 1'';
+      command = ''${lib.getExe reader} --admin-key-file /run/secrets/openai-admin --pool platform --organization org-example --limit 200 --reset-day 1'';
     };
     pools.platform.usage = {
       runtime = "codex";
@@ -22,18 +22,15 @@ in {
 ```
 
 Pass the **path** to a runtime file containing the admin key, not the key
-itself. Set `--pool` to the pool name. The Reader always reports organization
-spend in `accountedSpend`. Without `--limit`, it reports no allowance. Spend
-starts on day 1 of each month unless you specify `--reset-day` (1–28, UTC).
+itself. Set `--organization` to the organization ID associated with that key and
+the declared grant; the Reader sends it on every cost request and publishes it
+as the account name. The caller must ensure the key and grant belong to that
+organization; a mock endpoint cannot verify the vendor's authorization rules.
 
-An eligible Pro subscription does not automatically activate an API grant. Once
-the grant is active, set `--limit` to the amount actually granted to the linked
-organization: $100 or $200 for a full billing cycle. Set `--reset-day` to your
-billing day. The example assumes a $200 grant that resets on day 1. No API key
-can read the grant balance, so the window estimates what remains until the grant
-expires at the end of the cycle. At or above the limit, it shows 0% remaining;
-`accountedSpend` still reports the full cost.
-
-The first month's grant is prorated, so using the full limit overstates what
-remains. Organization spend that the grant does not cover has the opposite
-effect: the estimate subtracts it and understates what remains.
+The Reader reports measured organization spend in `accountedSpend`. A declared
+`--limit` is a USD cap in `spendLimit`, not a second estimated meter. It
+requires `--reset-day 1`, so the cost query covers the current UTC calendar
+month. Supply the actual grant amount for that month, including any
+partial-month adjustment. Without a limit, the reset day defaults to 1 and can
+be set to 1–28. Organization spend can include costs that a grant does not
+cover.

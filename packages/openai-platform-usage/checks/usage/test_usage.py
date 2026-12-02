@@ -24,7 +24,13 @@ from usage import cli, reader
 
 
 def fixture(name):
-    return json.loads(Path(__file__).with_name(name).read_text())
+    data = json.loads(Path(__file__).with_name(name).read_text())
+    if name == "cost-pages.json":
+        for page in data:
+            for bucket in page["data"]:
+                bucket["start_time"] += 2678400
+                bucket["end_time"] += 2678400
+    return data
 
 
 class Projection(unittest.TestCase):
@@ -32,27 +38,31 @@ class Projection(unittest.TestCase):
         self.pages = fixture("cost-pages.json")
         self.http = Mock(spec=DirectHttp)
 
-    def read(self, day=2, hour=0, bodies=None, limit=None):
+    def read(self, day=17, hour=0, bodies=None, limit=None):
         if bodies is None:
             bodies = map(json.dumps, self.pages)
         self.http.request.side_effect = [HttpResponse(status_code=200, body=body) for body in bodies]
-        return reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2026, 1, day, hour, tzinfo=UTC), 15, "platform", limit)
+        return reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2026, 1, day, hour, tzinfo=UTC), 1, "platform", "org-test", limit)
 
     def test_complete_december_window_without_an_allowance(self) -> None:
         self.assertEqual(Path(reader.__file__).resolve(), SOURCE / "reader.py")
         result = self.read()
         first, second = [dict(call.args[0].url.query_params()) for call in self.http.request.call_args_list]
-        self.assertEqual(first, {"start_time": "1765756800", "end_time": "1767312000"})
+        self.assertEqual(first, {"start_time": "1767225600", "end_time": "1768608000"})
         self.assertEqual(second, {**first, "page": "page+/="})
         self.assertEqual(result.accountedSpend.cost, 0.3)
+        self.assertEqual(result.account.name, "org-test")
+        self.assertEqual(self.http.request.call_args_list[0].args[0].headers["OpenAI-Organization"], "org-test")
         self.assertEqual(result.windows["monthly"].state, "missing")
 
     def test_reset_midnight_has_zero_spend_without_a_request(self) -> None:
-        result = reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2024, 2, 15, tzinfo=UTC), 15, "platform", 200)
+        result = reader.read_costs(self.http, reader.COSTS_ENDPOINT, datetime(2024, 2, 1, tzinfo=UTC), 1, "platform", "org-test", 2)
         spend = result.accountedSpend
         self.http.request.assert_not_called()
         self.assertEqual((spend.cost, spend.currency), (0, "USD"))
-        self.assertEqual(result.windows["monthly"].windowSeconds, 29 * 86400)
+        self.assertEqual(result.windows["monthly"].state, "missing")
+        self.assertEqual(result.spendLimit.amount, 2)
+        self.assertEqual(result.spendLimit.resetsAt, datetime(2024, 3, 1, tzinfo=UTC))
 
     def test_non_usd_spend_cannot_measure_a_usd_grant(self) -> None:
         for page in self.pages:
@@ -102,13 +112,13 @@ class Projection(unittest.TestCase):
     def test_bucket_bounds_match_queried_days(self) -> None:
         bucket = self.pages[1]["data"][0]
         for start, end, failure in (
-            (1767312000, 1767398400, None),  # A full-day label for a query within one day.
-            (1767312000, 1767315600, None),  # Same day, clipped to the exclusive query end.
-            ("1767312000", 1767398400, "page"),
-            (1765670400, 1765756800, "bucket"),
-            (1767398400, 1767484800, "bucket"),
-            (1767312000, 1767312000, "bucket"),
-            (1767312000, 1767484800, "bucket"),
+            (1768608000, 1768694400, None),  # A full-day label for a query within one day.
+            (1768608000, 1768611600, None),  # Same day, clipped to the exclusive query end.
+            ("1768608000", 1768694400, "page"),
+            (1767139200, 1767225600, "bucket"),
+            (1768694400, 1768780800, "bucket"),
+            (1768608000, 1768608000, "bucket"),
+            (1768608000, 1768780800, "bucket"),
         ):
             with self.subTest(start=start, end=end):
                 bucket.update(start_time=start, end_time=end)
@@ -132,15 +142,16 @@ class CheckoutCli(unittest.TestCase):
             (["--limit", "2"], "--limit requires --reset-day"),
             (["--limit", "0", "--reset-day", "1"], "finite positive USD amount"),
             (["--limit", "inf", "--reset-day", "1"], "finite positive USD amount"),
+            (["--limit", "2", "--reset-day", "15"], "calendar month"),
         ):
             with self.subTest(flags=flags), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
-                cli.main(["--pool", "platform", "--admin-key-file", "absent", *flags], {}, lambda: datetime.now(UTC))
+                cli.main(["--pool", "platform", "--organization", "org-test", "--admin-key-file", "absent", *flags], {}, lambda: datetime.now(UTC))
             self.assertEqual(failure.exception.code, 2)
             self.assertIn(reason, err.getvalue())
 
     def test_blank_pool_is_an_argument_error_before_key_access(self):
         with TemporaryDirectory() as directory, redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as failure:
-            cli.main(["--pool", " \t", "--reset-day", "15", "--admin-key-file", str(Path(directory) / "absent")], {}, lambda: datetime.now(UTC))
+            cli.main(["--pool", " \t", "--organization", "org-test", "--reset-day", "15", "--admin-key-file", str(Path(directory) / "absent")], {}, lambda: datetime.now(UTC))
         self.assertEqual(failure.exception.code, 2)
         self.assertIn("argument --pool: expected a nonblank name", err.getvalue())
 
@@ -157,7 +168,8 @@ class CheckoutCli(unittest.TestCase):
                 url = urlsplit(self.path)
                 records.append({"method": self.command, "path": url.path,
                                 "query": sorted(map(list, parse_qsl(url.query, keep_blank_values=True))),
-                                "authenticated": self.headers.get_all("Authorization") == ["Bearer " + key]})
+                                "authenticated": self.headers.get_all("Authorization") == ["Bearer " + key],
+                                "organization": self.headers.get("OpenAI-Organization")})
                 self.send_response(status)
                 self.end_headers()
                 body = json.dumps(pages.pop(0)) if status == 200 else key
@@ -175,7 +187,7 @@ class CheckoutCli(unittest.TestCase):
             try:
                 key_file = Path(directory) / "admin-key"
                 key_file.write_text(key + "\n")
-                argv = ["--admin-key-file", str(key_file), "--pool", "platform", "--reset-day", "15"]
+                argv = ["--admin-key-file", str(key_file), "--pool", "platform", "--organization", "org-test", "--reset-day", "1"]
                 endpoint = reader.COSTS_ENDPOINT.build(scheme="http", host="127.0.0.1", port=port,
                                                        path=reader.COSTS_ENDPOINT.path.lstrip("/"))
                 for case, flags, status, timeout in (
@@ -191,14 +203,22 @@ class CheckoutCli(unittest.TestCase):
                     with self.subTest(case=case), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
                         env = {} if timeout is None else {DEADLINE_VARIABLE: timeout}
                         with patch.object(cli, "DirectHttp", partial(DirectHttp, policy=HttpPolicy(timeout=0.4))) if timeout is None else nullcontext():
-                            code = cli.main(argv + flags, env, lambda: datetime(2026, 1, 2, microsecond=500000, tzinfo=UTC), endpoint)
+                            code = cli.main(argv + flags, env, lambda: datetime(2026, 1, 17, microsecond=500000, tzinfo=UTC), endpoint)
                         self.assertFalse(key in out.getvalue() or key in err.getvalue(), "credential appeared in CLI output")
                         if case in ("expired", "standalone-drip"):
                             self.assertEqual((code, out.getvalue(), err.getvalue()), (1, "", "usage: HTTP request deadline passed\n"))
                             self.assertEqual(len(records), 0 if case == "expired" else 1)
                         elif status == 200:
                             self.assertEqual((code, err.getvalue()), (0, ""))
-                            self.assertEqual(records, fixture("expected-requests.json"))
+                            self.assertEqual([record.pop("organization") for record in records], ["org-test", "org-test"])
+                            expected_requests = fixture("expected-requests.json")
+                            for request in expected_requests:
+                                for query in request["query"]:
+                                    if query[0] == "start_time":
+                                        query[1] = "1767225600"
+                                    elif query[0] == "end_time":
+                                        query[1] = "1768608000"
+                            self.assertEqual(records, expected_requests)
                             expected = fixture("expected-output.json")[case]
                             expected["binding"]["endpoint"] = expected["binding"]["endpoint"].format(port=port)
                             self.assertEqual(json.loads(out.getvalue()), expected)
