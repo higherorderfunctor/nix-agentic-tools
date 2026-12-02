@@ -164,6 +164,8 @@ class WhamUsage(FrozenModel):
 
 def reset_lots(summary: ResetSummary | None, details: str | None, now: datetime, restored: float | None) -> list[AnonymousResetLot] | SlotReason:
     """Count eligible resets in expiry order; expiry alone says nothing about restoration."""
+    if summary is not None and summary.applicable_available_count == 0:
+        return []  # A measured zero needs no lot details.
     rows = summary.credits if summary else None
     if details is not None:
         try:
@@ -176,8 +178,6 @@ def reset_lots(summary: ResetSummary | None, details: str | None, now: datetime,
         return "reset-details-unavailable"
     if summary is None or (count := summary.applicable_available_count) is None:
         return "reset-applicability-unknown"
-    if count == 0:
-        return []
     if any(row.status is None or (row.status == "available" and row.is_supported_by_plan is None) for row in rows):
         return "reset-eligibility-unknown"
     eligible = sorted(row.expiry for row in rows if row.status == "available" and row.is_supported_by_plan and row.expiry > (now, ""))

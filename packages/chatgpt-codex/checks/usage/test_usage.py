@@ -104,7 +104,7 @@ class Projection(unittest.TestCase):
             (1.5, {}, 'applicability-unknown'), (1, {'expires_at': 1.5}, 'details-unavailable'),
             (1, {'expires_at': '3786912000'}, 'details-unavailable'), (0, {'status': 1}, None),
             (1, {'status': None}, 'eligibility-unknown'), (1, {'is_supported_by_plan': 'yes'}, 'eligibility-unknown'),
-            (0, {'expires_at': '2090-02-30T00:00:00Z'}, 'details-unavailable'), (0, {}, None),
+            (0, {'expires_at': '2090-02-30T00:00:00Z'}, None), (0, {}, None),
         ]:
             with self.subTest(count=count, row_patch=row_patch):
                 self.inputs['wham']['rate_limit_reset_credits']['applicable_available_count'] = count
