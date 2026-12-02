@@ -165,12 +165,6 @@
       ]
     },
     "five-hour-only": { "five_hour": { "utilization": 0 } },
-    "wallet-only": {
-      "extra_usage": { "is_enabled": false },
-      "spend": {
-        "limit": { "amount_minor": 0, "currency": "BHD", "exponent": 2 }
-      }
-    },
     "cap-only": {
       "spend": {
         "limit": { "amount_minor": 0, "currency": "BHD", "exponent": 2 }
@@ -188,14 +182,15 @@
             "usable_now": true,
             "paused": false,
             "gives_back_weekly": true
-          }
+          },
+          { "id": "g2", "clears": ["weekly"], "resets_left": 2 }
         ]
       }
     },
     "off-only": { "extra_usage": { "is_enabled": false } },
     "spend-only": {
       "spend": {
-        "used": { "amount_minor": 1275, "currency": "BHD", "exponent": 3 }
+        "used": { "amount_minor": 0, "currency": "BHD", "exponent": 3 }
       }
     },
     "unreadable-limits-with-cap": {

@@ -22,7 +22,7 @@ VENDOR = HttpUrl("https://api.anthropic.com")
 PROFILE_URL = HttpUrl("https://api.anthropic.com/api/oauth/profile")
 USAGE_URL = HttpUrl("https://api.anthropic.com/api/oauth/usage?cedar_ember=1")
 ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
-FIVE_HOUR_ID = "5h"
+FIVE_HOUR_SECONDS = 5 * 3600
 WEEK_SECONDS = 604800
 
 
@@ -212,15 +212,13 @@ class Usage(VendorResponse):
         return None
 
     def meter_readings(self) -> dict[str, Window]:
-        """Project primary meters for recognition, including the five-hour meter omitted from the envelope."""
+        """Project the weekly meters published in the envelope."""
         limits = self.limits or []
         weekly_status = next((limit.severity for limit in limits if limit.kind == "weekly_all"), None)
         rows: dict[str, Window] = {
             "7d": self.seven_day.window(WEEK_SECONDS, weekly_status)
             if self.seven_day else MissingWindow(state="missing", reason="meter-unreported"),
         }
-        if self.five_hour is not None:
-            rows[FIVE_HOUR_ID] = self.five_hour.window(5 * 3600, None)
         fables = [
             limit for limit in limits
             if limit.kind == "weekly_scoped" and limit.display_name and limit.display_name.translate(ASCII_LOWER) == "fable"
@@ -241,9 +239,15 @@ class AccountFacts(NamedTuple):
     credits_usable: bool | None
     inventory: GrantInventory | None
 
-    def has_evidence(self) -> bool:
-        """False usability, zero cap and a reported empty inventory are evidence too."""
-        return any(value is not None and value is not MISSING for value in self)
+
+def recognizes_usage(windows: dict[str, Window], five_hour: Meter | None, facts: AccountFacts) -> bool:
+    """A measured share (including the unpublished five-hour meter) or any validated account fact identifies usage."""
+    if any(value is not None and value is not MISSING for value in facts):
+        return True
+    readings = list(windows.values())
+    if five_hour is not None:
+        readings.append(five_hour.window(FIVE_HOUR_SECONDS, None))
+    return any(not isinstance(window, MissingWindow) and window.remainingPercent is not MISSING for window in readings)
 
 
 class Profile(VendorResponse):
@@ -296,7 +300,7 @@ def read_credits(get_body: Callable[[HttpUrl], str], usable: bool | None) -> tup
 def read_usage(
     transport: Transport, binding: Binding, account: Account, agent: str, clock: Callable[[], datetime],
 ) -> Envelope:
-    """Read allowance first, then collect optional inventories and stamp the completed observation."""
+    """Require a measured share or validated account fact before fetching optional inventories."""
     headers = {"anthropic-beta": "oauth-2025-04-20", "User-Agent": agent}
     if binding.transport == "cpa":
         headers["Content-Type"] = "application/json"
@@ -313,12 +317,8 @@ def read_usage(
     windows = usage.meter_readings()
     spend, cap, spend_state = (usage.spend or Spend()).project()
     facts = AccountFacts(spend, cap, usage.credit_usable(), usage.cedar_ember)
-    has_measured_share = any(
-        not isinstance(window, MissingWindow) and window.remainingPercent is not MISSING for window in windows.values()
-    )
-    if not (facts.has_evidence() or has_measured_share):
+    if not recognizes_usage(windows, usage.five_hour, facts):
         raise RequestFailure("invalid claude usage response")
-    windows.pop(FIVE_HOUR_ID, None)
     balances, credits = read_credits(get_body, facts.credits_usable)
     inventory = facts.inventory
     unsupported = Unsupported(state="unsupported")

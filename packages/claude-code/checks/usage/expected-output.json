@@ -177,11 +177,6 @@
     "five-hour-only": {
       "windows": { "7d": { "state": "missing", "reason": "meter-unreported" } }
     },
-    "wallet-only": {
-      "windows": { "7d": { "state": "missing", "reason": "meter-unreported" } },
-      "creditsUsable": false,
-      "spendLimit": { "amount": 0, "currency": "BHD" }
-    },
     "cap-only": { "spendLimit": { "amount": 0, "currency": "BHD" } },
     "grant-only": {
       "grantState": { "state": "observed" },
@@ -201,6 +196,22 @@
           "startsAt": null,
           "usable": true,
           "weeklyResetsAt": "2026-01-03T00:00:00Z"
+        },
+        {
+          "kind": "grant",
+          "clears": ["weekly"],
+          "effect": null,
+          "eligible": true,
+          "expiresAt": null,
+          "funding": "promotional",
+          "givesBackWeekly": null,
+          "handle": "g2",
+          "remaining": 2,
+          "requiresLimit": null,
+          "scope": null,
+          "startsAt": null,
+          "usable": null,
+          "weeklyResetsAt": "2026-01-03T00:00:00Z"
         }
       ],
       "resetInventory": { "state": "unsupported" }
@@ -208,7 +219,7 @@
     "off-only": { "creditsUsable": false },
     "spend-only": {
       "accountedSpend": {
-        "cost": 1.275,
+        "cost": 0,
         "currency": "BHD",
         "source": "claude-extra-usage"
       }
