@@ -13,10 +13,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, HttpUrl, StringConstraints, TypeAdapter, ValidationError
 
-from credential_usage.envelope import Account, Binding, Envelope, Name, Observed, ObservedWindow, SlotStates, Unsupported
+from credential_usage.envelope import Account, Binding, Envelope, Name, Observed, ObservedWindow, SlotStates, SpendLimit, Unsupported
 from credential_usage.transport import FrozenModel, HttpPolicy, RequestFailure, reader_deadline
-from .accounting import AccountingQuery, CredentialFilter, RunningCollector, UnpricedModels, read_accounted_spend
-from cliproxyapi.usage.transport import ConfiguredKey, CpaBinding, CpaInstance
+
+from .accounting import CURRENCY, AccountingQuery, CredentialFilter, RunningCollector, UnpricedModels, read_accounted_spend
+from .transport import ConfiguredKey, CpaBinding, CpaInstance
 
 
 class Options(FrozenModel):
@@ -107,8 +108,9 @@ def read_budget(instance: CpaInstance, args: Options) -> Envelope:
     filters = credential_filter(instance, args)
     query = AccountingQuery(from_ms=round(start.timestamp() * 1000), to_ms=round(now.timestamp() * 1000),
                             time_zone=args.time_zone, filters=filters)
-    spend = read_accounted_spend(collector, query, args.limit)
-    percent = spend.cost / args.limit * 100
+    limit = SpendLimit(amount=args.limit, currency=CURRENCY, resetsAt=reset)
+    spend = read_accounted_spend(collector, query)
+    percent = spend.cost / limit.amount * 100
     if not isfinite(percent):
         raise RequestFailure("used percent is not finite")
     # Shares describe capacity, not debt. Accounted spend retains every dollar above the limit.
@@ -121,8 +123,10 @@ def read_budget(instance: CpaInstance, args: Options) -> Envelope:
     return Envelope(
         schemaVersion=1, pool=args.pool, observedAt=now.astimezone(UTC),
         account=Account(auth_index=filters.auth_indices[0] if len(filters.auth_indices) == 1 else None, name=args.account_name, plan=None),
-        binding=Binding(endpoint=instance.url, transport="cpa"), accountedSpend=spend, windows={"monthly": window}, balances=[], bonuses=[],
+        binding=Binding(endpoint=instance.url, transport="cpa"),
+        accountedSpend=spend, windows={"monthly": window}, balances=[], bonuses=[],
         slotStates=SlotStates(accountedSpend=Observed(state="observed"), credits=unsupported, grants=unsupported, resetInventory=unsupported),
+        spendLimit=limit,
     )
 
 

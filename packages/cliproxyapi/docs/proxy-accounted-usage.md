@@ -12,9 +12,10 @@ and its key file. The Reader loads the key in process.
   at that exact URL.
 - **Labels:** `--pool` and `--account-name` name the capture.
 
-`accountedSpend.cost` retains the full estimate, including spend above budget.
-The monthly window reports used and remaining capacity between 0% and 100%. This
-is not a vendor-enforced limit.
+`accountedSpend` reports the full USD estimate, even above budget, with the
+actual interval and every queried credential index. It does not cover spend
+outside CPA. `spendLimit` reports the declared cap and next reset separately.
+The monthly window reports capacity from 0% to 100%; it is not vendor-enforced.
 
 The Reader refuses stopped collection, missing model rows for billed calls, or
 coverage that cannot rule out deleted events or degraded totals. A model with

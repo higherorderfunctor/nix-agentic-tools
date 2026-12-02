@@ -320,12 +320,21 @@ class SpendLimit(ContractModel):
 
 
 class AccountedSpend(ContractModel):
-    """Attribute an observed cost to its source and currency."""
+    """Attribute an observed cost to its source and currency, and to the queried credentials when known."""
 
     cost: Amount
     currency: Name
     source: Name
+    authIndices: Annotated[tuple[Name, ...], Field(min_length=1)] | MISSING = MISSING
     interval: SpendInterval | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def distinct_auth_indices(self) -> Self:
+        """A credential set cannot contain the same index twice."""
+        indices = self.authIndices
+        if indices is not MISSING and len(indices) != len(set(indices)):
+            raise ValueError("spend credential indices must be distinct")
+        return self
 
 
 class Envelope(ContractModel):

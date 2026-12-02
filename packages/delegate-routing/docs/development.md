@@ -892,14 +892,11 @@ still reports their count.
 
 ### Proxy accounted usage
 
-`proxy-accounted-usage` reads a monthly budget that CPA Manager+ accounts for
-one upstream credential, such as an Anthropic API key spent through the proxy.
-Manager+ collects the proxy usage queue into SQLite and prices it at read time,
-so the reported cost is its priced estimate; the output is the shared usage
-schema with one `monthly` window carrying status `"estimated"` and a
-`windowSeconds` that is the real calendar length in the configured zone. The
-package ships no technique default and no pool for it: a consumer declares the
-technique with this command under
+`proxy-accounted-usage` reads a monthly budget for a selected set of upstream
+credentials, such as Anthropic API keys used through CPA. Manager+ prices the
+proxy's collected traffic at read time, so the `monthly` window is an estimate.
+The package ships no technique default or pool for it. Declare the technique
+with this command under
 `ai.programs.delegate-routing.runtimes.<runtime>.techniques` and a pool whose
 `usage` names it.
 

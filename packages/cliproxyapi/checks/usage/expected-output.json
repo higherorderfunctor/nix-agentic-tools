@@ -5,13 +5,13 @@
   "account": { "auth_index": null, "name": "fixture-account", "plan": null },
   "binding": { "transport": "cpa", "endpoint": "http://manager.invalid/" },
   "accountedSpend": {
+    "authIndices": ["fixture-new", "fixture-old"],
     "cost": 5,
     "currency": "USD",
     "interval": {
       "startsAt": "2026-11-01T06:00:00Z",
       "endsAt": "2026-11-03T12:00:00Z"
     },
-    "limit": { "amount": 4, "currency": "USD" },
     "source": "cpa-manager-plus"
   },
   "windows": {
@@ -32,5 +32,10 @@
     "credits": { "state": "unsupported" },
     "grants": { "state": "unsupported" },
     "resetInventory": { "state": "unsupported" }
+  },
+  "spendLimit": {
+    "amount": 4,
+    "currency": "USD",
+    "resetsAt": "2026-12-01T07:00:00Z"
   }
 }

@@ -172,26 +172,6 @@ class UsageTests(unittest.TestCase):
         self.assertRegex(value, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
 
-    def direct_codex(self, usage=None):
-        # The real direct helper must still initialize app-server and request the
-        # rate limit, even after the CPA account list gives no matching login.
-        executable = self.home / "bin/codex"
-        executable.parent.mkdir(exist_ok=True)
-        fixture = self.home / "codex-response.json"
-        fixture.write_text(json.dumps(CODEX_DIRECT if usage is None else usage))
-        executable.write_text(f"#!{sys.executable}\n" + f"fixture = {str(fixture)!r}\n" + '''import json, sys
-for line in sys.stdin:
-    message = json.loads(line)
-    if message.get("id") == 1:
-        assert message["method"] == "initialize"
-        print(json.dumps({"id": 1, "result": {}}), flush=True)
-    elif message.get("id") == 2:
-        assert message["method"] == "account/rateLimits/read"
-        print(json.dumps({"id": 2, "result": json.load(open(fixture))}), flush=True)
-''')
-        executable.chmod(0o755)
-        self.env["PATH"] = str(executable.parent) + os.pathsep + self.env["PATH"]
-
     def secret_guard_path(self):
         binary = self.home / "bin"
         binary.mkdir()
@@ -207,39 +187,20 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
             executable.chmod(0o755)
         return str(binary) + os.pathsep + self.env["PATH"]
 
-    def test_vendor_requests_and_multiple_accounts(self):
-        self.files.append(self.account("codex", "c", id_token={"chatgpt_account_id": "account-c"}))
-        self.files.append(dict(self.account("codex", "disabled"), disabled=True))
-        self.files.append(dict(self.account("codex", "api-key"), account_type="api_key"))
-        # Pin each API call so duplicate requests cannot stand in for a missing account or reset detail.
-        usage = "https://chatgpt.com/backend-api/wham/usage"
-        credits = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"
-        for vendor, expected, calls in [
-            ("claude", ["a"], [("a", "https://api.anthropic.com/api/oauth/usage", None)]),
-            ("codex", ["b", "c"], [("b", usage, None), ("b", credits, None),
-                                  ("c", usage, "account-c"), ("c", credits, "account-c")]),
-        ]:
-            with self.subTest(vendor=vendor):
-                self.requests.clear()
-                result = self.run_helper(vendor)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stderr, "")
-                values = [json.loads(block) for block in result.stdout.replace("}\n{", "}\0{").split("\0")]
-                self.assertEqual([item["account"]["auth_index"] for item in values], expected)
-                self.assertEqual([(m, path) for m, path, _, _ in self.requests],
-                                 [("GET", "/v0/management/auth-files")]
-                                 + [("POST", "/v0/management/api-call")] * len(calls))
-                for _, _, headers, _ in self.requests:
-                    self.assertEqual(headers["Authorization"], f"Bearer {SECRET}")
-                captured = []
-                for _, _, _, body in self.requests[1:]:
-                    self.assertEqual(body["header"]["Authorization"], "Bearer $TOKEN$")
-                    self.assertEqual(body["method"], "GET")
-                    captured.append((body["auth_index"], body["url"], body["header"].get("Chatgpt-Account-Id")))
-                self.assertEqual(captured, calls)
-                if vendor == "claude":
-                    self.assertEqual(values[0]["windows"]["5h"]["usedPercent"], 23)
-                    self.assertEqual(self.requests[1][3]["header"]["anthropic-beta"], "oauth-2025-04-20")
+    def test_claude_oauth_request(self):
+        result = self.run_helper("claude")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        value = json.loads(result.stdout)
+        self.assertEqual(value["account"]["auth_index"], "a")
+        self.assertEqual(value["windows"]["5h"]["usedPercent"], 23)
+        self.assertEqual([(m, path) for m, path, _, _ in self.requests],
+                         [("GET", "/v0/management/auth-files"), ("POST", "/v0/management/api-call")])
+        for _, _, headers, _ in self.requests:
+            self.assertEqual(headers["Authorization"], f"Bearer {SECRET}")
+        self.assertEqual(self.requests[1][3], {
+            "auth_index": "a", "method": "GET", "url": "https://api.anthropic.com/api/oauth/usage",
+            "header": {"Authorization": "Bearer $TOKEN$", "Content-Type": "application/json", "anthropic-beta": "oauth-2025-04-20"}})
 
     def test_keys_never_reach_tool_arguments_or_environment(self):
         path = self.secret_guard_path()

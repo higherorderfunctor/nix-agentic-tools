@@ -46,7 +46,7 @@ class Projection(unittest.TestCase):
         return HttpResponse(status_code=200, body=json.dumps(self.input[replies[request.method, request.url.path]]))
 
     def read(self):
-        return accounting.read_accounted_spend(accounting.RunningCollector(self.instance), self.query, 4)
+        return accounting.read_accounted_spend(accounting.RunningCollector(self.instance), self.query)
 
     def test_credential_and_interval_reach_manager(self):
         self.read()
@@ -288,12 +288,15 @@ class Binding(unittest.TestCase):
     def test_discovery_uses_distinct_indices_at_the_exact_base(self):
         base = "https://upstream.invalid/v1"
         route = "/v8/management/config/api-keys/fixture"
-        exact = {"base-url": base, "keys": [{"auth_index": "fixture-one"}] * 2}
+        exact = {"base-url": base, "keys": [{"api-key": "private-upstream-key", "auth_index": "fixture-one"}] * 2}
         self.replies[route] = [exact, {"base-url": base + "/child", "keys": [{"auth_index": "fixture-other"}]}]
         args = ("--provider", "fixture", "--base-url", base)
         status, output, error = self.capture(*args)
         self.assertEqual((status, error), (0, ""))
-        self.assertEqual(json.loads(output)["account"]["auth_index"], "fixture-one")
+        self.assertNotIn("private-upstream-key", output)
+        capture = json.loads(output)
+        self.assertEqual(capture["account"]["auth_index"], "fixture-one")
+        self.assertEqual(capture["accountedSpend"]["authIndices"], ["fixture-one"])
         self.assertEqual([(method, path) for method, path, _ in self.requests], [
             ("GET", "/status"), ("GET", route), ("POST", "/v0/management/monitoring/analytics"),
         ])
@@ -308,6 +311,16 @@ class Binding(unittest.TestCase):
                                                HTTPResponse(status=status, body=b"private-manager-response")]
                 self.assertEqual(self.capture("--provider", "fixture", "--base-url", "https://upstream.invalid"),
                                  (1, "", f"usage: proxy {reason}\n"))
+
+    def test_unverified_coverage_never_publishes_zero(self):
+        analytics = self.replies["/v0/management/monitoring/analytics"]
+        analytics.update(summary={"total_calls": 0, "total_cost": 0}, model_stats=[])
+        self.assertEqual(json.loads(self.capture("--auth-index", "fixture")[1])["accountedSpend"]["cost"], 0)
+        for coverage in ({"raw_deleted_event_count": 0}, None,
+                         {"raw_deleted_event_count": 0, "fidelity_limitations": ["core_metrics_require_raw_events"]}):
+            with self.subTest(coverage=coverage):
+                analytics["coverage"] = coverage
+                self.assertEqual(self.capture("--auth-index", "fixture"), (1, "", "usage: proxy cost coverage incomplete\n"))
 
     def test_unpriced_diagnostic(self):
         self.replies["/v0/management/monitoring/analytics"]["model_stats"][0]["cost"] = 0
