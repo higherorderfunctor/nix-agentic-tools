@@ -26,6 +26,11 @@ in {
     type = types.attrsOf (types.submodule {
       options = {
         inherit usage;
+        layers = mkOption {
+          type = types.listOf types.nonEmptyStr;
+          default = [];
+          description = "Layer names reachable through this credential, independently of measured allowance.";
+        };
         limits = mkOption {
           default = {};
           description = "Allowance limits supplied by this credential's Reader.";

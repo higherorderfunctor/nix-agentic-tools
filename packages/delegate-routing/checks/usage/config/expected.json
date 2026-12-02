@@ -28,47 +28,65 @@
         "pin": null,
         "readerPool": "discovered",
         "transport": { "retries": 0, "timeout": 75 }
+      },
+      "test/wide": {
+        "command": null,
+        "limits": {},
+        "pin": null,
+        "readerPool": "wide",
+        "transport": { "retries": 0, "timeout": 75 }
       }
     },
     "routes": [
       {
-        "credential": "first",
         "id": "test-alpha-1",
-        "instance": "test",
+        "layers": ["api", "subscription"],
         "maker": "alpha",
-        "model": "test-alpha-1",
+        "offers": [
+          { "credential": "second", "instance": "test", "model": "short" },
+          { "credential": "second", "instance": "test", "model": "solo" },
+          {
+            "credential": "first",
+            "instance": "test",
+            "model": "test-alpha-1"
+          },
+          { "credential": "wide", "instance": "test", "model": "test-alpha-1" }
+        ],
         "runtime": "claude"
       },
       {
-        "credential": "first",
-        "id": "test-unknown-1",
-        "instance": "test",
-        "maker": null,
-        "model": "test-unknown-1",
-        "runtime": "claude"
-      },
-      {
-        "credential": "second",
-        "id": "test-alpha-1",
-        "instance": "test",
+        "id": "test-alpha-2",
+        "layers": ["subscription"],
         "maker": "alpha",
-        "model": "test-alpha-1",
+        "offers": [
+          { "credential": "wide", "instance": "test", "model": "test-alpha-2" }
+        ],
         "runtime": "claude"
       },
       {
-        "credential": "second",
-        "id": "test-alpha-1",
-        "instance": "test",
-        "maker": "alpha",
-        "model": "test-alpha-1",
-        "runtime": "claude"
-      },
-      {
-        "credential": "filtered",
         "id": "test-beta-1",
-        "instance": "test",
+        "layers": [],
         "maker": "beta",
-        "model": "test-beta-1",
+        "offers": [
+          {
+            "credential": "filtered",
+            "instance": "test",
+            "model": "test-beta-1"
+          }
+        ],
+        "runtime": "claude"
+      },
+      {
+        "id": "test-unknown-1",
+        "layers": ["api"],
+        "maker": null,
+        "offers": [
+          {
+            "credential": "first",
+            "instance": "test",
+            "model": "test-unknown-1"
+          }
+        ],
         "runtime": "claude"
       }
     ]
@@ -85,11 +103,24 @@
     },
     "routes": [
       {
-        "credential": "first",
         "id": "test-beta-1",
-        "instance": "test",
+        "layers": ["api"],
         "maker": "beta",
-        "model": "test-beta-1",
+        "offers": [
+          { "credential": "first", "instance": "test", "model": "test-beta-1" }
+        ],
+        "runtime": "codex"
+      }
+    ]
+  },
+  "direct": {
+    "readers": {},
+    "routes": [
+      {
+        "id": "test-alpha-1",
+        "layers": [],
+        "maker": "alpha",
+        "offers": [{ "credential": null, "instance": null, "model": "solo" }],
         "runtime": "codex"
       }
     ]

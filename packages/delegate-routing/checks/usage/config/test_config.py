@@ -42,10 +42,12 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: di
 
         results = manifest.pacing.collect(read)
         # Overlapping offers must not trigger extra calls, mix pins, or lose transport settings.
-        assert calls == [("test", "first", "account-17", 3, 11), ("test", "second", None, 0, 75)], (name, calls)
-        routes = [result.route.model_dump() for result in results]
+        assert calls == [("test", "second", None, 0, 75), ("test", "first", "account-17", 3, 11)], (name, calls)
+        routes = [result.route.model_dump(mode="json") for result in results]
         assert routes == expected_routes, (name, routes)
-        first_capture, first_repeat, second_capture, second_repeat, missing = [result.outcome for result in results]
+        outcomes = [[capture.outcome for capture in result.captures] for result in results]
+        (second_capture, second_repeat, first_capture, wide), (wide_repeat,), (missing,), (first_repeat,) = outcomes
+        assert wide is wide_repeat is MissingReader.NO_COMMAND, (name, wide)
         assert first_repeat is first_capture and second_repeat is second_capture, (name, "offers did not share their capture")
         assert missing is MissingReader.NO_COMMAND, (name, missing)
         if first is None:
@@ -64,19 +66,15 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: di
 
 if __name__ == "__main__":
     expected = json.loads(Path(__file__).with_name("expected.json").read_text())
-    runtimes = []
-    claude_manifest = None
-    for skill in sys.argv[3:]:
+    cases = ["claude", "claude", "codex", "codex", "direct", "direct"] * 2
+    for case, skill in zip(cases, sys.argv[3:], strict=True):
         raw = packaged_manifest(Path(skill))
         shipped = json.loads(raw)
-        runtime = shipped["runtime"]
-        runtimes.append(runtime)
-        assert shipped["pacing"] == expected[runtime], skill
+        assert shipped["runtime"] == ("codex" if case == "direct" else case), skill
+        assert shipped["pacing"] == expected[case], (case, skill, shipped["pacing"])
         assert "synthetic-private-upstream-" not in raw and "/run/secrets/upstream" not in raw, skill
-        if runtime == "claude" and claude_manifest is None:
-            claude_manifest = raw
-    # Each backend supplies module then manual skills per runtime. Counting alone misses a swapped manifest.
-    assert runtimes == ["claude", "claude", "codex", "codex"] * 2, runtimes
-    # The collector reads only pacing; above, every Claude build proved it ships the same input.
-    check_collection(claude_manifest, expected["claude"]["routes"], json.loads(Path(sys.argv[2]).read_bytes()))
-    print(f"PASS {len(sys.argv) - 3} packaged credential manifests and capture retention")
+        if case == "claude":
+            pins = {technique["model"]["value"] for route in shipped["routes"] if route["target"] == "claude" for technique in route["techniques"]}
+            assert pins == {"solo"}, (skill, pins)
+            check_collection(raw, expected[case]["routes"], json.loads(Path(sys.argv[2]).read_bytes()))
+    print(f"PASS {len(cases)} packaged credential manifests and capture retention")

@@ -70,7 +70,7 @@
           vendor = "finite";
           account = redact.file "/run/secrets/finite";
         };
-        second = key ["test-alpha-1"];
+        second = (key ["short" "solo"]) // {vendor = "zhipuai";};
         wide.oauth = {
           vendor = "wide";
           account = redact.file "/run/secrets/wide";
@@ -201,17 +201,38 @@
     moduleText = builtins.readFile "${config.ai.claude.skills.delegate-routing}/SKILL.md";
     credentialUsage = builtins.fromJSON (builtins.readFile ./usage/config/input.json);
     registered = change {
-      ai.programs.delegate-routing = {inherit credentialUsage;};
-      ai.cliproxyapi.instances.test.clientKeys.one.routes = lib.mkAfter (map chat ["second" "second" "filtered"]);
+      ai.programs.delegate-routing = {
+        inherit credentialUsage;
+        families.fixture.alpha.example.claude = "solo";
+      };
+      ai.cliproxyapi.instances.test = {
+        credentials.second.apiKey.apis.anthropic.models = lib.mkForce ["solo"];
+        clientKeys.one.routes = lib.mkForce (map chat ["second" "first" "filtered"]
+          ++ [
+            {
+              credential = "second";
+              api = "anthropic";
+            }
+            {credential = "wide";}
+          ]);
+      };
     };
     # Read the actual skill from each builder; its wrapper points to the shipped manifest.
-    delivered = runtime: let
+    delivered = cfg: runtime: let
       skill = content.mkSkill (args
         // {
-          inherit credentialUsage runtime;
-          cpaRoutes = project registered;
+          inherit runtime;
+          inherit (cfg.ai.programs.delegate-routing) credentialUsage families;
+          cpaRoutes = project cfg;
         });
-    in ["${registered.ai.${runtime}.skills.delegate-routing}/SKILL.md" "${skill}/SKILL.md"];
+    in ["${cfg.ai.${runtime}.skills.delegate-routing}/SKILL.md" "${skill}/SKILL.md"];
+    direct = change {
+      ai.codex.settings.inference = {
+        instance = lib.mkForce null;
+        clientKey = lib.mkForce null;
+      };
+      ai.programs.delegate-routing.families.fixture.alpha.example.codex = "solo";
+    };
     # Compare prose independently of the manifest's store context.
     withoutHelper = value: lib.concatStringsSep "<helper>" (builtins.filter builtins.isString (builtins.split "/nix/store/[a-z0-9]+-delegate-routing-plan/bin/delegate-routing-plan" value));
     properties =
@@ -296,6 +317,6 @@
       };
   in
     assert checkRows "delegate-routing CPA routes" properties;
-      lib.concatMap delivered ["claude" "codex"];
+      lib.concatMap (delivered registered) ["claude" "codex"] ++ delivered direct "codex";
 in
   check true backends.hm ++ check false backends.devenv

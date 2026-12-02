@@ -148,6 +148,8 @@
       }).config.credentialUsage;
     pacing = import ../../lib/pacing.nix {
       inherit lib credentialUsage techniques;
+      inherit (args) catalog servedModels;
+      launchRoutes = view.routes;
       gptReaderCommand = rawDefaults.techniques.codex.usage.command;
       inherit (args) runtime;
       cpaRoutes = args.cpaRoutes or {};

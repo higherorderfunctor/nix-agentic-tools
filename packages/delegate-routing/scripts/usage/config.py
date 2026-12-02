@@ -1,6 +1,6 @@
-"""Collect the packaged manifest's CPA offers with a credential-bound Reader.
+"""Collect one manifest row per canonical model, including concrete direct pins.
 
-A vendor Reader receives the CPA identity, explicit pin and transport policy.
+Each row retains the layers registered on its CPA credentials and each offer's served spelling.
 All offers of that credential share its capture, including a binding failure.
 """
 
@@ -13,7 +13,7 @@ from credential_usage.runner import MissingReader, ReaderCapture, ReaderFailure,
 from credential_usage.transport import FrozenModel, HttpPolicy, RequestFailure
 from usage_normalize import CaptureEvidence, attributed_capture
 
-from .scope import Nonempty, Registration, Route
+from .scope import Nonempty, Registration
 
 
 class CredentialReader(Registration):
@@ -23,11 +23,21 @@ class CredentialReader(Registration):
     transport: HttpPolicy
 
 
-class Offer(Route):
-    """Carry CPA's launch identity alongside the runtime that can serve this model."""
+class Offer(FrozenModel, extra="forbid"):
+    """A served spelling and the CPA identity to bind, or null for a direct launch."""
 
     credential: Nonempty | None
     instance: Nonempty | None
+    model: Nonempty
+
+
+class ModelReach(FrozenModel, extra="forbid"):
+    """One canonical launch and the distinct layers its offers can draw from."""
+
+    id: Nonempty
+    layers: tuple[Nonempty, ...]
+    maker: Nonempty | None
+    offers: tuple[Offer, ...]
     runtime: Nonempty
 
 
@@ -55,34 +65,43 @@ def collect_credential(
 
 
 @dataclass(frozen=True)
-class RouteCapture:
+class OfferCapture:
     """A pacing caller receives every offer alongside its capture or failure."""
 
-    route: Offer
+    offer: Offer
     outcome: Outcome
+
+
+@dataclass(frozen=True)
+class ModelCapture:
+    """Keep each credential's evidence on its offer without repeating the model row."""
+
+    route: ModelReach
+    captures: tuple[OfferCapture, ...]
 
 
 class CredentialUsage(FrozenModel):
     """Join the manifest's CPA offers to the Reader registered for that instance and credential."""
 
     readers: dict[str, CredentialReader]
-    routes: tuple[Offer, ...]
+    routes: tuple[ModelReach, ...]
 
-    def collect(self, read: ReadCredential) -> list[RouteCapture]:
+    def collect(self, read: ReadCredential) -> list[ModelCapture]:
         """Run the bound Reader once per credential and retain offers when binding or reading fails."""
         captures: dict[tuple[str, str], Outcome] = {}
-        results: list[RouteCapture] = []
-        for route in self.routes:
-            instance, credential = route.instance, route.credential
-            reader = self.readers.get(f"{instance}/{credential}") if instance is not None and credential is not None else None
-            outcome: Outcome = MissingReader.NO_COMMAND
-            if reader is not None and reader.command is not None and instance is not None and credential is not None:
-                key = (instance, credential)
-                if key not in captures:
-                    captures[key] = collect_credential(read, instance, credential, reader)
-                outcome = captures[key]
-            results.append(RouteCapture(route, outcome))
-        return results
+
+        def capture(offer: Offer) -> OfferCapture:
+            instance, credential = offer.instance, offer.credential
+            if instance is None or credential is None:
+                return OfferCapture(offer, MissingReader.NO_COMMAND)
+            key = (instance, credential)
+            if key not in captures:
+                reader = self.readers.get(f"{instance}/{credential}")
+                captures[key] = (collect_credential(read, instance, credential, reader)
+                                 if reader is not None and reader.command is not None else MissingReader.NO_COMMAND)
+            return OfferCapture(offer, captures[key])
+
+        return [ModelCapture(route, tuple(map(capture, route.offers))) for route in self.routes]
 
 
 class UsageManifest(FrozenModel):

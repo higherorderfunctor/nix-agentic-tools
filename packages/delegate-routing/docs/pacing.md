@@ -10,18 +10,26 @@ layers.
 
 Set `ai.programs.delegate-routing.credentialUsage."<instance>/<credential>"` in
 Home Manager or devenv. Pass the same `credentialUsage` to `mkSkill`. The
-packaged manifest keeps every model the selected CPA client can serve, including
-offers without a Reader.
+packaged manifest has one row per canonical model. Each row keeps the served
+spellings and credentials offered by the selected client and API. Without a CPA
+client it keeps concrete local pins instead, never family patterns.
 
 ```nix
 credentialUsage."office/work" = {
   usage = { runtime = "claude"; technique = "usage"; };
+  layers = ["subscription" "wallet"];
   readerPool = "claude";
   pin = "account-17";
   limits.week = { capacity = 100; models = ["model-a"]; role = "pace"; window = "7d"; };
   transport = { retries = 1; timeout = 30; };
 };
 ```
+
+`layers` names the layers a launch can reach through this credential. A row
+lists each reachable layer once even if two credentials share it. Unregistered
+offers and direct pins add no credential layers. A missing or failed Reader
+changes the evidence, not the reach. The collector runs each Reader once and
+keeps its result with every matching offer.
 
 `pin` is CPA's auth index. Omit it to let the Reader discover a single eligible
 account. `readerPool` must match the envelope label. Each limit names its Reader
