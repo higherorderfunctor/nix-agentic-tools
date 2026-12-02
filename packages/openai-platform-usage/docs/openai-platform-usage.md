@@ -25,12 +25,12 @@ Pass the **path** to a runtime file containing the admin key, not the key
 itself. Set `--organization` to the organization ID associated with that key and
 the declared grant; the Reader sends it on every cost request and publishes it
 as the account name. The caller must ensure the key and grant belong to that
-organization; a mock endpoint cannot verify the vendor's authorization rules.
+organization. The Reader cannot confirm the key belongs to that organization.
 
 The Reader reports measured organization spend in `accountedSpend`. A declared
-`--limit` is a USD cap in `spendLimit`, not a second estimated meter. It
-requires `--reset-day 1`, so the cost query covers the current UTC calendar
-month. Supply the actual grant amount for that month, including any
-partial-month adjustment. Without a limit, the reset day defaults to 1 and can
-be set to 1–28. Organization spend can include costs that a grant does not
-cover.
+`--limit` is published as a USD cap in `spendLimit`. The API exposes no grant
+balance, so the grant must be declared. The limit requires `--reset-day 1`, so
+the cost query covers the current UTC calendar month. Supply the actual grant
+amount for that month, including any partial-month adjustment. Without a limit,
+the reset day defaults to 1 and can be set to 1–28. Organization spend can
+include costs that a grant does not cover.
