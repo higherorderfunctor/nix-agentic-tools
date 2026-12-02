@@ -1,0 +1,81 @@
+{
+  "pools": {
+    "claude": [0.005952380952, 1, {}],
+    "idle": [
+      null,
+      null,
+      {
+        "main": "meter-rate-unknown"
+      }
+    ],
+    "missing": [
+      null,
+      null,
+      {
+        "main": "meter-rate-unknown"
+      }
+    ],
+    "opencode-go": [0.000416666667, 0.31, {}],
+    "zero": [0, 0, {}],
+    "zhipuai": [
+      0.002976190476,
+      0.5,
+      {
+        "unread": "meter-rate-unknown"
+      }
+    ]
+  },
+  "ranked": [
+    [
+      "fable-fast",
+      "fable",
+      "claude",
+      ["held-resets", "subscription", "supplement"],
+      0.005952380952,
+      0.75,
+      "ready"
+    ],
+    [
+      "fable-limited",
+      "claude-fable",
+      "claude",
+      ["held-resets", "subscription"],
+      0.002976190476,
+      0.5,
+      "ready"
+    ],
+    [
+      "zz-standard",
+      "standard",
+      "claude",
+      ["held-resets", "subscription"],
+      0.002976190476,
+      0.5,
+      "ready"
+    ],
+    [
+      "aa-glm",
+      "aa-glm",
+      "zhipuai",
+      ["main", "unread"],
+      0.002976190476,
+      0.5,
+      "ready"
+    ],
+    ["glm", "glm", "zhipuai", ["main", "unread"], 0.002976190476, 0.5, "ready"],
+    [
+      "go",
+      "go-december",
+      "opencode-go",
+      ["main"],
+      0.000416666667,
+      0.31,
+      "ready"
+    ],
+    ["zero", "zero", "zero", ["main"], 0, 0, "out"],
+    ["idle", "idle", "idle", ["main"], null, null, "ready"],
+    ["zz-idle", "idle-alias", "idle", ["main"], null, null, "ready"],
+    ["aa-missing", "missing-alias", "missing", ["main"], null, null, "ready"],
+    ["missing", "missing", "missing", ["main"], null, null, "ready"]
+  ]
+}

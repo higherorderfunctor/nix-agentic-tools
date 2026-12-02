@@ -2156,17 +2156,21 @@ class Routing(unittest.TestCase):
                     self.assertIn("delegate-routing-plan: argv: argument --max-concurrency: invalid choice", proc.stderr)
                     self.assertEqual(json.loads(proc.stdout)["errors"][0]["path"], "argv")
                     self.assertFalse(log.exists())
-            command.extend(["--max-concurrency", "2"])
-            proc = subprocess.run(command, capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertEqual(json.loads(proc.stdout)["validation"]["status"], "valid")
-            self.assertEqual(log.read_text(), "outside\n")
+            # Wrong: an omitted cap sends None to wave validation.
+            explicit_cap = ["--max-concurrency", "2"]
+            for cap in ([], explicit_cap):
+                with self.subTest(cap=cap):
+                    proc = subprocess.run(command + cap, capture_output=True, text=True)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(json.loads(proc.stdout)["validation"]["status"], "valid")
+                    self.assertEqual(log.read_text(), "outside\n")
+                    log.unlink()
             (root / "writer.md").write_text("summary only")
-            proc = subprocess.run(command, capture_output=True, text=True)
+            proc = subprocess.run(command + explicit_cap, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 2)
             self.assertIn("full rubric verbatim", proc.stderr)
             self.assertEqual(proc.stdout, "")
-            self.assertEqual(log.read_text(), "outside\noutside\n")
+            self.assertEqual(log.read_text(), "outside\n")
 
     def test_real_cli_only_fake_reader_and_nonzero_loop(self):
         # Exact CLI path exercises shell collection; launch command is a sentinel.

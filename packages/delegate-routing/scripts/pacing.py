@@ -1,131 +1,154 @@
-"""Rank normalized credential allowances without collecting or selecting a route.
+"""Build pool cards and model rankings without I/O.
 
-Owner tests call rank() with normalize() output and a typed ranking policy.
-The result retains that snapshot and adds ordered entries; it never advances
-observations or infers a refill from elapsed time.
+Replay.envelope passes attributed captures and their evaluation time to build_envelope.
+The builder calls measure for each registered meter before assembling cards and rows.
 """
 
-from typing import Literal, NamedTuple
+from calendar import monthrange
+from datetime import datetime, timezone
+from re import fullmatch
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from credential_usage.envelope import ContractModel, Instant
 
-from usage.scope import Amount, Positive, Route
-from usage_normalize import Normalized, Observation
-
-
-class RankingPolicy(BaseModel, extra="forbid"):
-    """Parse pool preferences and the fallback pace for idle windows."""
-
-    idleBaseline: Positive = 1.0
-    weights: dict[str, Amount] = Field(default_factory=dict)
+from usage.config import CredentialUsage, LayerReach, MeterKey, ModelReach
+from usage.rates import SECONDS_PER_HOUR, Meter, measure, restrictive
+from usage_normalize import CaptureEvidence
 
 
-class Entry(Route):
-    """Expose readiness and weighted pace for one route and credential alternative."""
+class LayerCard(ContractModel):
+    """Show configured meters and a rate for the window work they jointly limit."""
 
-    pace: Amount | None
+    conversion: None = None
+    drainWithin: Literal["never"] | None
+    floor: None = None
+    meters: list[Meter]
+    name: str
+    rate: float | None
+    remainingCapacity: float | None
+
+
+class PoolCard(ContractModel):
+    """Show all layers, the baseline and reasons a window subtotal may be incomplete."""
+
+    asOf: Instant
+    layers: list[LayerCard]
+    normalRate: float | None
+    omittedLayers: dict[str, str]
+    pace: float | None
+    proposedResets: tuple[()] = ()
+    rate: float | None
+    unit: Literal["baseline-period/hour"] = "baseline-period/hour"
+
+
+class Row(ContractModel):
+    """Show the served model and the pace its reachable layers permit, without picking a credential."""
+
+    costMultiplier: None = None
+    id: str
+    layers: list[str]
+    model: str
+    pace: float | None
     pool: str | None
-    score: Amount
+    rate: float | None
+    resetProposed: Literal[False] = False
+    score: float | None
     state: Literal["out", "ready"]
 
 
-class PoolLimits(NamedTuple):
-    """The limits one pool applies to one route, and whether that pool's scope is resolved."""
+class PacingEnvelope(ContractModel):
+    """Return the same pool cards and ranked model rows to offline and live callers."""
 
-    pool: str | None
-    resolved: bool
-    limits: list[Observation]
-
-
-class Ranking(NamedTuple):
-    """Retain the trusted snapshot alongside computed entries without revalidation."""
-
-    snapshot: Normalized
-    entries: list[Entry]
+    pools: dict[str, PoolCard]
+    ranked: list[Row]
 
 
-def allowance(
-    limits: list[Observation], resolved: bool, now: int, idle_baseline: float
-) -> tuple[float | None, bool]:
-    """Return a route's pace in one pool (the lowest of its pace limits) and whether it is ready.
-
-    Any limit at zero blocks the route. A pace limit at zero also makes the pace
-    zero, even when other evidence is unknown; otherwise unknown evidence leaves
-    the pace unknown and the route out.
-    """
-    paces: list[float] = []
-    blocked, uncertain = False, not resolved
-    for limit in limits:
-        valid = limit.status == "valid" and limit.enforced is True
-        if limit.remaining == 0:
-            blocked = True
-            uncertain |= not valid
-            if limit.role == "pace":
-                paces.append(0.0)
-            continue
-        if not valid:
-            uncertain = True
-            continue
-        if limit.role != "pace":
-            continue
-        if limit.remaining == limit.capacity and (
-            limit.naturalResetAt is None or limit.naturalResetAt <= now
-        ):
-            paces.append(idle_baseline)
-        elif limit.remaining is None or limit.windowSeconds is None or limit.naturalResetAt is None:
-            uncertain = True
-        else:
-            paces.append(
-                limit.remaining / limit.capacity * limit.windowSeconds / (limit.naturalResetAt - now)
-            )
-    if 0 in paces:
-        pace = 0.0
-    elif uncertain or not paces:
-        pace = None
-    else:
-        pace = min(paces)
-    return pace, pace is not None and pace > 0 and not blocked and not uncertain
+def baseline_seconds(window: str, as_of: datetime) -> float | None:
+    """Resolve the registered fixed window or the UTC calendar month, without consulting captures."""
+    if window == "monthly":
+        utc = as_of.astimezone(timezone.utc)
+        return monthrange(utc.year, utc.month)[1] * 24 * SECONDS_PER_HOUR
+    duration = fullmatch(r"([1-9][0-9]*)([hd])", window)
+    if duration is None:
+        return None
+    return int(duration[1]) * (24 if duration[2] == "d" else 1) * SECONDS_PER_HOUR
 
 
-def rank(snapshot: Normalized, policy: RankingPolicy | None = None) -> Ranking:
-    """Keep every offer and applicable pool, sorting ready scores by preference."""
-    ranking_policy = policy or RankingPolicy()
-    if ranking_policy.weights.keys() - snapshot.pools.keys():
-        raise ValueError("unknown-policy-pool")
-    entries: list[Entry] = []
-    for offer in snapshot.routes:
-        applicable = [
-            PoolLimits(pool, evidence.scopeResolved, [limit for limit in evidence.limits if offer.id in limit.models])
-            for pool, evidence in sorted(snapshot.pools.items())
-        ]
-        # A route that no pool's limits cover still gets one entry, so callers see it as out.
-        applicable = [item for item in applicable if item.limits] or [PoolLimits(None, False, [])]
-        for pool, resolved, limits in applicable:
-            pace, ready = allowance(limits, resolved, snapshot.asOf, ranking_policy.idleBaseline)
-            score = 0.0
-            if ready and pace is not None and pool is not None:
-                score = pace * ranking_policy.weights.get(pool, 1)
-            # Entry's finite score constraint refuses overflow of otherwise finite factors.
-            entries.append(
-                Entry(
-                    id=offer.id,
-                    maker=offer.maker,
-                    model=offer.model,
-                    pace=pace,
-                    pool=pool,
-                    score=score,
-                    state="ready" if ready else "out",
-                )
-            )
-    entries.sort(
-        key=lambda entry: (
-            -entry.score,
-            entry.state != "ready",
-            entry.pool or "",
-            entry.model,
-            entry.id,
-            entry.maker is not None,
-            entry.maker or "",
+def layer_cards(reach: LayerReach, meters: dict[MeterKey, Meter], period: float | None) -> list[LayerCard]:
+    """Describe each distinct layer once, with its reachable meters in stable order."""
+    cards = []
+    for name, keys in sorted(reach.items()):
+        bound = [meters[key] for key in sorted(keys)]
+        parent = [meter for meter in bound if meter.scope is None]
+        rate = restrictive(meter.rate for meter in parent)
+        capacity = None
+        if rate is not None and period is not None and {meter.windowSeconds for meter in parent} == {period}:
+            capacity = restrictive(meter.remainingShare for meter in parent)
+        cards.append(LayerCard(drainWithin="never" if name == "held-resets" else None,
+                               meters=bound, name=name, rate=rate, remainingCapacity=capacity))
+    return cards
+
+
+def counts_toward_subtotal(card: LayerCard) -> bool:
+    """Count parent work, including unmeasured layers; nested-only meters constrain rows instead."""
+    return card.drainWithin is None and (not card.meters or any(meter.scope is None for meter in card.meters))
+
+
+def total_rate(cards: list[LayerCard]) -> float | None:
+    """Sum known contributions, leaving no known contribution distinct from zero."""
+    rates = [card.rate for card in cards if counts_toward_subtotal(card) and card.rate is not None]
+    return sum(rates) if rates else None
+
+
+def normalized_pace(rate: float | None, normal_rate: float | None) -> float | None:
+    """Express a rate relative to the baseline, preserving zero without a baseline."""
+    if rate == 0:
+        return 0.0
+    return rate / normal_rate if rate is not None and normal_rate is not None else None
+
+
+def model_row(route: ModelReach, cards: list[LayerCard], normal_rate: float | None) -> Row:
+    """Use a stable served spelling and a reachable parent rate; scope limits only pace."""
+    rate = total_rate(cards)
+    nested = [
+        normalized_pace(meter.rate, SECONDS_PER_HOUR / meter.windowSeconds if meter.windowSeconds else None)
+        for card in cards if card.drainWithin is None for meter in card.meters if meter.scope is not None
+    ]
+    pace = restrictive([normalized_pace(rate, normal_rate), *nested])
+    spellings = {offer.model for offer in route.offers}
+    model = route.id if route.id in spellings else min(spellings)
+    return Row(id=route.id, layers=[card.name for card in cards], model=model,
+               pace=pace, pool=route.maker, rate=rate, score=pace, state="out" if pace == 0 else "ready")
+
+
+def build_envelope(manifest: CredentialUsage, captures: dict[str, CaptureEvidence], as_of: datetime) -> PacingEnvelope:
+    """Measure each Reader/meter once and build cards and rows from their exact bindings."""
+    meters = {(name, key): measure(name, key, spec, captures[name], as_of)
+              for name, reader in manifest.readers.items() for key, spec in reader.meters.items()}
+    pool_layers: dict[str, LayerReach] = {}
+    rows: list[tuple[ModelReach, LayerReach]] = []
+    for route in manifest.routes:
+        reach = manifest.layer_readers(route)
+        rows.append((route, reach))
+        if route.maker is not None:
+            configured = pool_layers.setdefault(route.maker, {})
+            for layer, keys in reach.items():
+                configured.setdefault(layer, set()).update(keys)
+    pools: dict[str, PoolCard] = {}
+    periods: dict[str, float | None] = {}
+    for pool, reach in sorted(pool_layers.items()):
+        specs = (manifest.readers[name].meters[key] for keys in reach.values() for name, key in keys)
+        baseline = next((spec.window for spec in specs if spec.baseline), None)
+        period = periods[pool] = baseline_seconds(baseline, as_of) if baseline is not None else None
+        layers = layer_cards(reach, meters, period)
+        normal = SECONDS_PER_HOUR / period if period is not None else None
+        rate = total_rate(layers)
+        pools[pool] = PoolCard(
+            asOf=as_of, layers=layers, rate=rate, normalRate=normal, pace=normalized_pace(rate, normal),
+            omittedLayers={layer.name: "meter-rate-unknown" for layer in layers
+                           if layer.rate is None and counts_toward_subtotal(layer)},
         )
-    )
-    return Ranking(snapshot, entries)
+    ranked = [model_row(route, layer_cards(reach, meters, periods.get(route.maker) if route.maker else None),
+                        pools[route.maker].normalRate if route.maker else None) for route, reach in rows]
+    ranked.sort(key=lambda row: (row.score is None, -(row.score or 0), row.pool or "", row.id))
+    return PacingEnvelope(pools=pools, ranked=ranked)

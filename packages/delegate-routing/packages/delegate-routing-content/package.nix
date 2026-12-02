@@ -118,6 +118,13 @@
         ];
       }
     ).config;
+  mkPlanHelper = manifest:
+    (import ../../../../lib/strict-shell-application.nix pkgs) {
+      name = "delegate-routing-plan";
+      text = ''
+        exec ${usagePython}/bin/python3 ${../../scripts}/delegate-routing-plan.py "$@" --manifest ${manifest} --reader-shell ${pkgs.bash}/bin/bash
+      '';
+    };
   buildSkill = args: let
     opencodeGoCoverageFailures =
       (import ../../lib/opencode-go.nix {
@@ -164,13 +171,7 @@
           inherit (args) runtime sessionPool reviewPolicy;
         }
     ));
-    helper = (import ../../../../lib/strict-shell-application.nix pkgs) {
-      name = "delegate-routing-plan";
-      text = ''
-        exec ${usagePython}/bin/python3 ${../../scripts}/delegate-routing-plan.py "$@" --manifest ${manifest} --reader-shell ${pkgs.bash}/bin/bash
-      '';
-    };
-    helperCommand = lib.getExe helper;
+    helperCommand = lib.getExe (mkPlanHelper manifest);
     helperInstruction = "Runtime: ${args.runtime}; session pool: ${
       if args.sessionPool == null
       then "unknown (buffer cannot be certified)"
@@ -205,7 +206,7 @@ in
   pkgs.runCommand "delegate-routing-content" {
     passthru = {
       fragments = import ../../lib/fragments.nix {inherit fragmentsLib repoPath;};
-      inherit mkSkill mkUsageScript render skills usageScripts;
+      inherit mkPlanHelper mkSkill mkUsageScript render skills usageScripts;
       inherit (defaults) families models techniques routing skill workflows;
     };
   } ''
