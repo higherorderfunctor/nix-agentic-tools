@@ -19,7 +19,7 @@ The monthly window reports capacity from 0% to 100%; it is not vendor-enforced.
 
 The Reader refuses stopped collection, missing model rows for billed calls, or
 coverage that cannot rule out deleted events or degraded totals. A model with
-tokens but zero cost reports an `unpriced-models` count, never model names; the
-shared collector reads that count from the failed read. Calls with no tokens may
+tokens but zero cost makes the failed read emit one count-only JSON line with an
+`unpriced-models` reason, never model names. Calls with no tokens may
 legitimately cost nothing. A priced model row can hide unpriced traffic merged
 into the same display model; the result is an estimate.

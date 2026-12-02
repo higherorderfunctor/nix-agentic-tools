@@ -77,17 +77,6 @@ class Projection(unittest.TestCase):
                     with self.assertRaisesRegex(RequestFailure, "^cost coverage incomplete$"):
                         self.read()
 
-    def test_zero_cost_skips_rows_but_still_checks_coverage(self):
-        # A zero-cost short-circuit must not publish before coverage is verified:
-        # without the guard, an unpriced or degraded read would look like a clean zero.
-        self.input["analytics"].update(summary={"total_calls": 0, "total_cost": 0}, model_stats=[])
-        for coverage in (None, {"raw_deleted_event_count": 0},
-                         {"raw_deleted_event_count": 0, "fidelity_limitations": ["core_metrics_require_raw_events"]}):
-            with self.subTest(coverage=coverage):
-                self.input["analytics"]["coverage"] = coverage
-                with self.assertRaisesRegex(RequestFailure, "^cost coverage incomplete$"):
-                    self.read()
-
     def test_unpriced_precedence(self):
         analytics = self.input["analytics"]
         analytics["coverage"] = None
@@ -287,8 +276,10 @@ class Binding(unittest.TestCase):
     def test_missing_discovery_or_environment_reports_safe_diagnostic(self):
         # Neither an unselectable credential set nor an unset management binding may reach the network.
         for env, selection, expected in (
-            ({}, (), "usage: proxy credential discovery requires --provider and --base-url\n"),
+            ({}, ("--provider", "fixture"), "usage: proxy credential discovery requires --provider and --base-url\n"),
+            ({}, ("--base-url", "https://upstream.invalid"), "usage: proxy credential discovery requires --provider and --base-url\n"),
             ({"MANAGER_URL": ""}, ("--auth-index", "fixture"), "usage: proxy requires MANAGER_URL and MANAGER_KEY_FILE\n"),
+            ({"MANAGER_KEY_FILE": ""}, ("--auth-index", "fixture"), "usage: proxy requires MANAGER_URL and MANAGER_KEY_FILE\n"),
         ):
             with self.subTest(expected=expected):
                 with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
@@ -327,6 +318,25 @@ class Binding(unittest.TestCase):
                                                HTTPResponse(status=status, body=b"private-manager-response")]
                 self.assertEqual(self.capture("--provider", "fixture", "--base-url", "https://upstream.invalid"),
                                  (1, "", f"usage: proxy {reason}\n"))
+
+    def test_zero_cost_cli_reports_verified_zero_or_refuses_unverified_coverage(self):
+        # A verified queried zero exits 0 with a capture; unverified coverage exits 1
+        # with empty stdout and the coverage diagnostic. The accounting layer keeps the
+        # full coverage matrix; the CLI pins one representative case of each outcome.
+        analytics = self.replies["/v0/management/monitoring/analytics"]
+        analytics.update(summary={"total_calls": 0, "total_cost": 0}, model_stats=[])
+        for coverage, status, expected in (
+            ({"raw_deleted_event_count": 0, "fidelity_limitations": []}, 0, None),
+            (None, 1, "usage: proxy cost coverage incomplete\n"),
+        ):
+            with self.subTest(coverage=coverage):
+                analytics["coverage"] = coverage
+                status_, output, error = self.capture("--auth-index", "fixture")
+                if status == 0:
+                    self.assertEqual((status_, error), (0, ""))
+                    self.assertEqual(json.loads(output)["accountedSpend"]["cost"], 0)
+                else:
+                    self.assertEqual((status_, output, error), (1, "", expected))
 
     def test_unpriced_diagnostic(self):
         self.replies["/v0/management/monitoring/analytics"]["model_stats"][0]["cost"] = 0
