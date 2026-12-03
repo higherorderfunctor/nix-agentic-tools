@@ -117,6 +117,9 @@ The managed Claude launcher sets `NODE_EXTRA_CA_CERTS` before exec. It extends
 native `settings.env.NODE_EXTRA_CA_CERTS` if supplied, otherwise the ambient
 value. A managed native CA path is omitted from the generated settings so Claude
 cannot overwrite the composed value. Existing built-in roots remain in effect.
+The launcher receives only the published certificate. The Linux jail masks the
+signer directory; without the jail, a client running as the service user can
+read the signing key.
 
 ### Runtime delivery
 

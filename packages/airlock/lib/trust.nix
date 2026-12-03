@@ -1,5 +1,5 @@
-# Only the service needs the signer directory. Clients read a separately
-# published certificate, even when their jail hides the signer.
+# Clients receive only the published certificate. The jail hides the signer
+# directory; a client outside the jail, running as the service user, can read the key.
 {
   lib,
   pkgs,
@@ -24,8 +24,11 @@ in {
   helper = strictApplication pkgs {
     name = "airlock-${name}-trust";
     passthru.clearInherited = ''
-      if [[ -n "''${XDG_RUNTIME_DIR:-}" && "''${NODE_EXTRA_CA_CERTS:-}" == "$XDG_RUNTIME_DIR/${bundleDir}/"* ]]; then
-        unset NODE_EXTRA_CA_CERTS
+      if [[ -n "''${XDG_RUNTIME_DIR:-}" && -n "''${NODE_EXTRA_CA_CERTS:-}" ]]; then
+        inheritedDir="$(${bin}/dirname -- "$NODE_EXTRA_CA_CERTS")"
+        inheritedDir="$(${bin}/realpath -m -- "$inheritedDir")"
+        managedDir="$(${bin}/realpath -m -- "$XDG_RUNTIME_DIR/${bundleDir}")"
+        if [[ "$inheritedDir" == "$managedDir" ]]; then unset NODE_EXTRA_CA_CERTS; fi
       fi
     '';
     passthru.jailPermissions = c: [
@@ -69,6 +72,9 @@ in {
       digest="$(${bin}/sha256sum <"$bundle")"
       target="$directory/''${digest%% *}.pem"
       if [[ ! -f "$target" || -L "$target" || ! -O "$target" || "$(${bin}/stat -c %a -- "$target")" != 600 ]] || ! ${pkgs.diffutils}/bin/cmp -s -- "$bundle" "$target"; then
+        if [[ ! -L "$target" && -d "$target" ]]; then
+          ${bin}/rmdir -- "$target"
+        fi
         ${bin}/mv -fT -- "$bundle" "$target"
       fi
       printf '%s\n' "$target"

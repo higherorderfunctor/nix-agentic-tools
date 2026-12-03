@@ -170,7 +170,8 @@ no system or user trust store is changed. The CA is not name-constrained.
 A Linux launcher with `ai.jail` enabled masks the selected signer's directory
 before starting the client. This blocks direct access through that path; it does
 not isolate other same-user processes or remove previously inherited open file
-descriptors. Without a jail, the client has the user's normal file permissions.
+descriptors. Without a jail, a client running as the service user can read the
+signing key.
 
 ## Local CA
 

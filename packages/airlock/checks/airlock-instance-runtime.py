@@ -1,3 +1,4 @@
+# cspell:words pkeyopt paramgen
 """Check service wiring through each backend's generated outer launcher."""
 
 import hashlib
@@ -55,17 +56,19 @@ def assert_launcher_serves_config(backend, launcher, listen, expected_config):
             assert child.returncode == 0, (backend, child.returncode)
 
 
-def client_trust(runtime, ambient_client, native_client, certificate, overrides):
+def client_trust(runtime, ambient_client, native_client, certificate, native_ca, openssl, overrides):
+    """Check bundle contents, reuse, repair and cleanup through the installed launchers."""
     inherited = runtime / "ambient.pem"
-    inherited.write_bytes(b"ambient-root")
+    subprocess.run([openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                    "-nodes", "-subj", "/CN=Ambient Test Root", "-keyout", os.devnull, "-out", inherited], check=True)
     env = os.environ | {"XDG_RUNTIME_DIR": str(runtime), "NODE_EXTRA_CA_CERTS": str(inherited)}
     def command(launcher, arg):
         return [BASH, "-c", 'exec 9>&1; exec "$@"', "probe", launcher, arg]
 
-    for launcher, prefix, arg in [(ambient_client, b"ambient-root", "two words"), (native_client, b"native-root", "signal")]:
+    for launcher, prefix, arg in [(ambient_client, inherited.read_bytes(), "two words"), (native_client, Path(native_ca).read_bytes(), "signal")]:
         # Pass an inherited descriptor and compare the process identity across exec.
         # Bash opens fd 9 in the child; neither the wrapper nor the probe owns it.
-        for attempt in range(2):
+        for attempt in range(3):
             child = subprocess.Popen(command(launcher, arg), env=env, stdout=subprocess.PIPE, text=True)
             out, _ = child.communicate(timeout=10)
             assert child.returncode == (-signal.SIGTERM if arg == "signal" else 42), child.returncode
@@ -77,8 +80,12 @@ def client_trust(runtime, ambient_client, native_client, certificate, overrides)
             assert path.stat().st_mode & 0o777 == 0o600
             if attempt == 0:
                 path.chmod(0o644)  # matching bytes alone must not permit reuse
+            elif attempt == 1:
+                path.unlink()
+                path.mkdir()  # an empty directory must not block publication
+    outside = f"{path.parent}/../{inherited.name}"
     for launcher in overrides:
-        for source, expected_env in [(path, "unset"), (inherited, str(inherited))]:
+        for source, expected_env in [(f"{runtime}/./claude-airlock/{path.name}", "unset"), (outside, outside)]:
             result = subprocess.run([launcher, "env"], env=env | {"NODE_EXTRA_CA_CERTS": str(source)}, capture_output=True, text=True, check=True, timeout=10)
             assert result.stdout.splitlines() == [expected_env], result
     assert len(list((runtime / "claude-airlock").iterdir())) == 2
@@ -105,7 +112,7 @@ if __name__ == "__main__":
             sys.exit(0)
 
         assert mode == "intercepting", mode
-        ambient_client, native_client, jailed_client, bwrap, BASH, native_override, shared_override = clients
+        ambient_client, native_client, jailed_client, native_ca, openssl, BASH, native_override, shared_override = clients
         for missing in [True, False]:
             if not missing:
                 parent.mkdir()
@@ -128,14 +135,11 @@ if __name__ == "__main__":
         # The wrapper consumes only the publication, not even the source certificate.
         with tempfile.TemporaryDirectory() as runtime:
             env = os.environ | {"XDG_RUNTIME_DIR": runtime, "NODE_EXTRA_CA_CERTS": ""}
-            control = subprocess.run([bwrap, "--dev-bind", "/", "/", "--", BASH, "-c", "true"], capture_output=True, timeout=10)
-            if control.returncode == 0:
-                subprocess.run([jailed_client, "jail", str(ca / "ca.key")], env=env, check=True, timeout=10)
-            else:
-                print("Skipping live jail: bubblewrap control could not start", file=sys.stderr)
+            assert (ca / "ca.key").is_file(), "missing signer before jailed launch"
+            subprocess.run([jailed_client, "jail", str(ca / "ca.key")], env=env, check=True, timeout=10)
         ca.rename(home / "hidden-signer")
         with tempfile.TemporaryDirectory() as runtime:
-            client_trust(Path(runtime), ambient_client, native_client, published, [native_override, shared_override])
+            client_trust(Path(runtime), ambient_client, native_client, published, native_ca, openssl, [native_override, shared_override])
             denied = subprocess.run([jailed_client, "jail", str(ca / "ca.key")], env=os.environ | {"XDG_RUNTIME_DIR": runtime}, capture_output=True, timeout=10)
             assert denied.returncode != 0 and os.fsencode(ca) in denied.stderr, denied
         (home / "hidden-signer").rename(ca)

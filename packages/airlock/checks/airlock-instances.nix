@@ -294,7 +294,6 @@
       }
       extra));
   installed = evaluated: builtins.head (evaluated.config.home.packages or evaluated.config.packages);
-  nativeCa = pkgs.writeText "native-ca.pem" "native-root";
   overrides = [
     {
       ai.claude.native.settings.env = {
@@ -420,9 +419,10 @@ in {
           + lib.escapeShellArgs ([mode backend (parent intercepting) "127.0.0.1:18439" config (launcher backend intercepting)]
             ++ lib.optionals intercepting ([
                 (lib.getExe' (installed (client backend {})) "claude")
-                (lib.getExe' (installed (client backend {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = toString nativeCa;})) "claude")
+                (lib.getExe' (installed (client backend {ai.claude.native.settings.env.NODE_EXTRA_CA_CERTS = toString extraRoot;})) "claude")
                 (lib.getExe' (installed (client backend {ai.jail.enable = true;})) "claude")
-                (lib.getExe pkgs.bubblewrap)
+                extraRoot
+                (lib.getExe pkgs.openssl)
                 pkgs.runtimeShell
               ]
               ++ map (extra: lib.getExe' (installed (client backend extra)) "claude") overrides));

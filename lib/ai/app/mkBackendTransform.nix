@@ -598,8 +598,8 @@
   # `launcherEnvironment` is everything a launcher bakes into its runtime's
   # own process, merged in ONE order for every runtime: module defaults, then
   # `SHELL` from the resolved shell, then the consumer's pool LAST, so an
-  # explicit entry (`environmentVariables.SHELL` included) wins. Claude has
-  # no launcher and lowers the parts into `settings.env` instead.
+  # explicit entry (`environmentVariables.SHELL` included) wins. Claude uses
+  # `settings.env` for these values and its launcher for proxy trust.
   trustOrigins = appRecord.surfaceSupport.proxy.trust or null;
   deliversTrust = supportsPool "proxy" && trustOrigins != null;
   inherit
