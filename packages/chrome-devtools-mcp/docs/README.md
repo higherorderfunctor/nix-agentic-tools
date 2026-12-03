@@ -2,8 +2,8 @@
 
 The owner packages Google's `chrome-devtools-mcp` npm artifact as a pinned,
 prebuilt ESM bundle run by Node.js 22 over the MCP stdio transport. The current
-release has no runtime npm dependencies, so Nix installs only the shipped
-output; it does not run npm or download a browser while building.
+release has no required runtime npm dependencies, so Nix installs only the
+shipped output; it does not run npm or download a browser while building.
 
 The package deliberately does not wrap a browser into its closure, and the
 settings refuse to evaluate until one is chosen: `executablePath` to launch a

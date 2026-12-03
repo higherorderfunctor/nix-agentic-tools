@@ -5,6 +5,7 @@
   facts = import ../../../lib/extracted/facts.nix {inherit lib;};
   inherit (facts.load {dir = ../extracted;}) aggregate;
   conflicts = facts.get aggregate "cli.conflicts.mcp";
+  maxIdleTimeoutMs = facts.get aggregate "cli.duration.maxSetTimeoutMs";
   options = facts.children aggregate "cli.options.mcp.<name>";
 
   setting = name: flag: {inherit name flag;};
@@ -91,7 +92,9 @@
       type = "string";
       refine = {types, ...}:
         types.addCheck types.str (value: let
-          # Strip leading zeroes and bound the magnitude before converting.
+          # Mirrors upstream parseDurationMs (src/utils/duration.ts): nonzero whole s/m/h.
+          # The cap leaves at most seven significant digits. unitMs copies upstream's
+          # private UNIT_MS, which no extracted fact pins.
           parts = builtins.match "0*([1-9][0-9]{0,6})([smh])" value;
           unitMs = {
             s = 1000;
@@ -101,8 +104,8 @@
         in
           parts
           != null
-          && builtins.fromJSON (builtins.elemAt parts 0) * unitMs.${builtins.elemAt parts 1} <= 2147483647)
-        // {description = "positive integer followed by s, m or h, at most 2147483647 milliseconds";};
+          && builtins.fromJSON (builtins.elemAt parts 0) * unitMs.${builtins.elemAt parts 1} <= maxIdleTimeoutMs)
+        // {description = "positive integer followed by s, m or h, at most ${toString maxIdleTimeoutMs} milliseconds";};
     };
     maxNavigationSaved = {
       type = "number";

@@ -2,9 +2,9 @@
 #
 # The flat npm-tarball/sourceRoot shape follows aihubmix-mcp: npm publishes a
 # package/ tree rather than a GitHub archive, and the sidecar records the flat
-# tarball hash. Unlike that package, chrome-devtools-mcp@1.13.0 declares no
-# runtime dependencies, so there is no lockfile to fabricate and no npmDeps
-# derivation to fetch. The tarball already contains its bundled ESM output.
+# tarball hash. Unlike that package, chrome-devtools-mcp declares no required
+# runtime dependencies, so there is no lockfile or npmDeps derivation to fetch.
+# The tarball already contains its bundled ESM output.
 {
   pkgs,
   packageLib,

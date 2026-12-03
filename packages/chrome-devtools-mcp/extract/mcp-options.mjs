@@ -1,13 +1,13 @@
-// Evaluate the pinned server's own direct-option map. The module imports its
-// generated siblings, so this must run against the installed bundle, not a
-// single source file copied out of it.
+// Read the server's direct options and duration parser for the typed settings
+// checks. The options module imports generated siblings, so it must be loaded
+// from the installed bundle rather than copied out of it.
 //
 // Method (the repository ranks CodeQL > eval > AST > regex; see
 // dev/fragments/extracted/extraction-method.md): eval. The question is the
-// values of exported option and conflict tables, not a code path, so CodeQL
-// adds nothing. The
-// object is assembled from imports, spreads, helper calls and computed
-// defaults, so an AST or regex read would have to re-implement that evaluation.
+// values of exports, not a code path. Imports, spreads and computed defaults
+// make evaluating the bundle simpler than reconstructing it from source.
+import { pathToFileURL } from "node:url";
+
 const fail = (message) => {
   throw new Error(message);
 };
@@ -18,8 +18,8 @@ const isPlainObject = (value) =>
   !Array.isArray(value) &&
   Object.getPrototypeOf(value) === Object.prototype;
 
-// JSON values are copied; functions are the only non-JSON value yargs carries
-// here and keep both a stable name and their source.
+// JSON values are copied; functions (yargs coercions and the duration parser)
+// keep both a stable name and their source.
 const encode = (value, path) => {
   if (
     value === null ||
@@ -89,9 +89,16 @@ const extract = async (source) => {
       fail(`CONFLICTING_ARGS[${index}] repeats an option`);
   }
 
+  const { MAX_SET_TIMEOUT_MS, parseDurationMs } = await import(
+    new URL("../utils/duration.js", pathToFileURL(source))
+  );
   return {
     cli: {
       conflicts: { mcp: encode(CONFLICTING_ARGS, "CONFLICTING_ARGS") },
+      duration: {
+        maxSetTimeoutMs: encode(MAX_SET_TIMEOUT_MS, "MAX_SET_TIMEOUT_MS"),
+        parseDurationMs: encode(parseDurationMs, "parseDurationMs"),
+      },
       options: { mcp: options },
     },
   };

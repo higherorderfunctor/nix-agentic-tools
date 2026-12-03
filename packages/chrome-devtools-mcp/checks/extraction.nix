@@ -16,6 +16,10 @@
             export const mcpOptions = ${options};
             export const CONFLICTING_ARGS = ${groups};
           '';
+        duration = pkgs.writeText "duration.js" ''
+          export const MAX_SET_TIMEOUT_MS = 1000;
+          export const parseDurationMs = () => 1000;
+        '';
         options = ''
           {
             allowUnrestrictedPaths: {type: "boolean"},
@@ -61,8 +65,13 @@
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :
 
+          mkdir -p config utils
+          printf '%s\n' '{"type":"module"}' >package.json
+          cp ${duration} utils/duration.js
+
           extract() {
-            ${lib.getBin pkgs.nodejs_22}/bin/node ${../extract/mcp-options.mjs} "$1"
+            cat "$1" >config/mcp-options.mjs || return
+            ${lib.getBin pkgs.nodejs_22}/bin/node ${../extract/mcp-options.mjs} "$PWD/config/mcp-options.mjs"
           }
           refuse() {
             local name=$1 source=$2 expected=$3
@@ -94,6 +103,30 @@
           {
             key = "cli.conflicts.mcp";
             contains = ["userDataDir" "isolated"];
+          }
+          {
+            key = "cli.duration.maxSetTimeoutMs";
+            value = 2147483647;
+          }
+          {
+            key = "cli.duration.parseDurationMs";
+            value.function = {
+              name = "parseDurationMs";
+              source = lib.concatStringsSep "\n" [
+                "function parseDurationMs(name, value) {"
+                "    const match = typeof value === 'string' ? /^(\\d+)([smh])$/.exec(value) : null;"
+                "    const unitMs = match ? UNIT_MS.get(match[2]) : undefined;"
+                "    if (!match || unitMs === undefined || Number(match[1]) === 0) {"
+                "        throw new Error(`Invalid \${name} \${JSON.stringify(value)}. Expected a positive integer followed by s, m or h, for example 90s, 30m or 2h.`);"
+                "    }"
+                "    const ms = Number(match[1]) * unitMs;"
+                "    if (ms > MAX_SET_TIMEOUT_MS) {"
+                "        throw new Error(`Invalid \${name} \${JSON.stringify(value)}. Expected at most \${MAX_SET_TIMEOUT_MS} ms (about 596h).`);"
+                "    }"
+                "    return ms;"
+                "}"
+              ];
+            };
           }
         ]
         ++ lib.mapAttrsToList (key: value: {
