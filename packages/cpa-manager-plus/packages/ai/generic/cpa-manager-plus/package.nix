@@ -38,6 +38,12 @@
     inherit pkgs pname sourcesFile;
   };
   extraction = extractedLib {inherit pkgs;};
+  # The operations guide moved out of the release archive in 1.14.11.
+  # This docs commit matches the guide previously bundled with 1.14.10.
+  operationsGuide = pkgs.fetchurl {
+    url = "https://raw.githubusercontent.com/cpamp-hq/docs/c90e1d9116641b0e07ccc8d5433546d917740a8e/en/operations/manager-server.md";
+    hash = "sha256-hUsb+TH0P5IVoK4HgFbBYuajIiWopJ+DDwtrZ/Jirgc=";
+  };
   goUpdate = packageLib.mkGoUpdateExtract {
     attr = pname;
     inherit goModPath pkgs pname sourcesFile;
@@ -109,6 +115,7 @@
       inherit frontend goFloor goModPath;
       inherit (goUpdate) fixGoFloor fixVendorHash;
       extracted = extraction.goTestExtract {
+        env.NAT_OPERATIONS_GUIDE = toString operationsGuide;
         inherit package;
         packagePath = "internal/config";
         testFile = ../../../../extract/config_test.go;
