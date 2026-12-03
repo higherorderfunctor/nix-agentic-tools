@@ -451,17 +451,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1796197591,
-        "narHash": "sha256-KnBizAzCEBEmG9ocK8OfmMGn720MWXMk1MHsJd9RPTU=",
+        "lastModified": 1796278557,
+        "narHash": "sha256-SsuCzxU9d40Qge6o5mLAolFOlkod7ysIXApaKNMQf/4=",
         "owner": "Mic92",
         "repo": "nix-update",
-        "rev": "fbd4818050ac2e816fa68907f35c6cfdc047cc76",
+        "rev": "ddde563775348c8bd6a65dbab0fef752a2f9a406",
         "type": "github"
       },
       "original": {
         "owner": "Mic92",
         "repo": "nix-update",
-        "rev": "fbd4818050ac2e816fa68907f35c6cfdc047cc76",
+        "rev": "ddde563775348c8bd6a65dbab0fef752a2f9a406",
         "type": "github"
       }
     },
