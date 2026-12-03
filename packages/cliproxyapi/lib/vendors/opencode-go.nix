@@ -61,11 +61,17 @@
     placed =
       lib.mapAttrsToList (id: entry: let
         natives = builtins.attrNames entry.api;
+        recommended = entry.recommended_api or null;
         native =
           if lib.length natives == 1
           then lib.head natives
           else if id == "gemini-4-argon" && natives == ["generate-content" "interactions"]
           then "generate-content"
+          else if natives == ["chat-completions" "messages"]
+          then
+            if builtins.isString recommended && lib.elem recommended natives
+            then recommended
+            else throw "cliproxyapi opencode-go: catalog model `${id}` must recommend one of its native APIs ${builtins.toJSON natives}, got ${builtins.toJSON recommended}."
           else throw "cliproxyapi opencode-go: catalog model `${id}` has unsupported native APIs ${builtins.toJSON natives}.";
         invalidUrlApi = lib.findFirst (api: !(baseUrlType.check (entry.api.${api}.base_url or null))) null natives;
       in

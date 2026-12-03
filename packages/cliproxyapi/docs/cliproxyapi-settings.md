@@ -92,8 +92,11 @@ defaults select one transport per chat model from the `opencodeGo` fact
 `responses` model list. Gemini's `generate-content` uses the native chat models'
 base URL. When `gemini-4-argon` advertises both `generate-content` and
 `interactions`, the credential selects `generate-content` and keeps that chat
-route. CPA translates other protocols. Base URLs come from the catalog. The
-Anthropic base URL drops its trailing `/v1`, which CPA's claude executor
+route. A model advertising both `chat-completions` and `messages` uses its
+advertised `recommended_api` to select one route. Both entries must supply valid
+base URLs. The 2026-12-03 OpenCode Go catalog recommends `chat-completions` for
+`minimax-m4`. CPA translates other protocols. Base URLs come from the catalog.
+The Anthropic base URL drops its trailing `/v1`, which CPA's claude executor
 appends. The defaults serve all pinned chat models; to keep a model off Go,
 narrow the credential's models, and to refuse overlap with another credential,
 set `exclusive` (see `cliproxyapi-client-keys.md`). The Responses API keeps Grok
