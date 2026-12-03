@@ -48,7 +48,7 @@ inputs:
   nixpkgs-stable:
     url: github:NixOS/nixpkgs/8c5f4a7eea85fbc561588082cbc4da65305f3cda
   rust-overlay:
-    url: github:oxalica/rust-overlay/5543c39be2dcdd4e126736a764789e7ed7af4f74
+    url: github:oxalica/rust-overlay/65e6dc6424233dc80372f78d01e284978058c139
     inputs:
       nixpkgs:
         follows: nixpkgs
