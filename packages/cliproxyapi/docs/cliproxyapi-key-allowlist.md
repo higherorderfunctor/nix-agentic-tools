@@ -41,8 +41,8 @@ relative to `<stateDir>/auth`. Named upstream credentials require `oauth.vendor`
 and `oauth.account` (a redact reference), lowering to an `accounts` rule through
 the existing secret renderer. An account rule matches only OAuth with a nonempty
 native `AccountInfo()` email, compared case-sensitively after trimming both
-values. CPA v8.1.13's
-[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.13/sdk/cliproxy/auth/types.go#L965-L987)
+values. CPA v8.1.14's
+[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.14/sdk/cliproxy/auth/types.go#L965-L987)
 reads `Metadata.email`, with a service-account `client_email` fallback. An
 account with no matching login selects nothing; several matching logins remain
 eligible. `accounts` combined with `kind = "apikey"` matches nothing. A config
@@ -127,8 +127,8 @@ the alternative-target check (`Manager.HasAlternativeTargetForModel`), retry,
 Codex continuity retries, and cooldown waits. `SelectAuth` always uses the
 legacy loop; mixed `Execute` with a built-in selector exercises the scheduler
 fast path. Plugin schedulers receive only surviving candidates. Home dispatch is
-the one legacy path that bypasses the predicate, and it is refused. In CPA
-8.1.13, Antigravity credits fallback rejects refused credentials and keeps
+refused before CPA 8.1.14 can release a Home LCP binding or request another
+credential. Antigravity credits fallback rejects refused credentials and keeps
 ownership-locked requests on their sole attempted credential. Every candidate
 still passes the shared client-key eligibility predicate. Decisions routing and
 its Pi model-list capability flag use the same client-key restrictions. Plugin
