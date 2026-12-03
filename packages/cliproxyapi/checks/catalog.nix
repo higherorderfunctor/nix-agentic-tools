@@ -105,7 +105,7 @@
       readApis (shaped // {both = dual // {recommended_api = "messages";};})
       == expectedShape // {anthropic = expectedShape.anthropic // {models = ["anthropic" "both"];};};
     "dual offer accepts no recommendation" = refusesDual (removeAttrs dual ["recommended_api"]);
-    "dual offer accepts a nonstring recommendation" = refusesDual (dual // {recommended_api = ["messages"];});
+    "dual offer accepts a list as its recommendation" = refusesDual (dual // {recommended_api = ["messages"];});
     "dual offer accepts an unadvertised recommendation" = refusesDual (dual // {recommended_api = "responses";});
     "dual offer accepts an unsupported recommendation" = refusesDual (dual // {recommended_api = "interactions";});
     "dual offer accepts a malformed unused messages URL" = refusesDual (dual // {api = dual.api // {messages.base_url = "not a url";};});
