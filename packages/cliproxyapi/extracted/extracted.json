@@ -4273,6 +4273,53 @@
         "release_date": "2026-08-26",
         "type": "chat"
       },
+      "glm-5.4": {
+        "api": {
+          "chat-completions": {
+            "base_url": "https://opencode.ai/inference/go/openai/v1",
+            "capabilities": { "tools": { "choice": ["auto"], "updates": [] } },
+            "compatibility": { "reasoning_field": "reasoning_content" },
+            "sdk": {
+              "aisdk": "@ai-sdk/openai-compatible",
+              "opencodeai": "@opencode/ai/providers/openai-compatible"
+            }
+          }
+        },
+        "canonical_id": "zhipuai/glm-5.4",
+        "capabilities": {
+          "cache": { "implicit": true },
+          "effort_updates": false,
+          "reasoning": { "effort": ["low", "high", "max"], "supported": true },
+          "structured_output": true,
+          "system_updates": true,
+          "temperature": true,
+          "tools": { "supported": true },
+          "top_k": true,
+          "top_p": true
+        },
+        "cost": {
+          "text": {
+            "input": { "cache": { "read": 0.26 }, "price": 1.4 },
+            "output": { "price": 4.4 }
+          }
+        },
+        "description": "Multimodal GLM flagship model for coding, agents, and complex project delivery",
+        "family": "glm",
+        "id": "glm-5.4",
+        "last_updated": "2026-12-03",
+        "limit": { "context": 1000000, "output": 131072 },
+        "modalities": {
+          "input": ["text", "image/jpeg", "image/png", "application/pdf"],
+          "output": ["text"]
+        },
+        "name": "GLM-5.4",
+        "object": "model",
+        "open_weights": false,
+        "owned_by": "opencode",
+        "recommended_api": "chat-completions",
+        "release_date": "2026-12-03",
+        "type": "chat"
+      },
       "gpt-5.6-luna": {
         "api": {
           "responses": {
@@ -5815,6 +5862,7 @@
         "gemini-embedding-2": 10,
         "glm-5.3": 200,
         "glm-5.3-flash": 60,
+        "glm-5.4": 15,
         "gpt-5.6-luna": 15,
         "gpt-6-luna": 15,
         "gpt-6-luna-decision": 10,
@@ -5852,6 +5900,7 @@
         "gemini-embedding-2": 40,
         "glm-5.3": 400,
         "glm-5.3-flash": 180,
+        "glm-5.4": 60,
         "gpt-5.6-luna": 60,
         "gpt-6-luna": 60,
         "gpt-6-luna-decision": 40,
@@ -5889,6 +5938,7 @@
         "gemini-embedding-2": 15,
         "glm-5.3": 205,
         "glm-5.3-flash": 65,
+        "glm-5.4": 20,
         "gpt-5.6-luna": 20,
         "gpt-6-luna": 20,
         "gpt-6-luna-decision": 15,
