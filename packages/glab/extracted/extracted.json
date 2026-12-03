@@ -435,6 +435,28 @@
       "type": "string",
       "userSettable": true
     },
+    "minder_prompt_snoozed_at": {
+      "default": "",
+      "description": "When glab last prompted you to run 'glab minder setup', or you ran 'glab minder setup --uninstall', which puts off the next prompt for 7 days (automatically set).",
+      "envVars": ["MINDER_PROMPT_SNOOZED_AT"],
+      "fallback": false,
+      "keyring": false,
+      "name": "minder_prompt_snoozed_at",
+      "scope": "global",
+      "type": "string",
+      "userSettable": true
+    },
+    "no_minder_prompt": {
+      "default": "false",
+      "description": "In a project with AI Governance turned on, set to true to stop glab from prompting you to run 'glab minder setup' after a command, and from asking coding agents to have you run setup. Answering 'Never' to the prompt also sets it to true.",
+      "envVars": ["GLAB_NO_MINDER_PROMPT"],
+      "fallback": false,
+      "keyring": false,
+      "name": "no_minder_prompt",
+      "scope": "global",
+      "type": "bool",
+      "userSettable": true
+    },
     "no_prompt": {
       "default": "false",
       "description": "Set to true (1) to disable prompts, or false (0) to enable them.",
