@@ -1,16 +1,16 @@
 {
-  "version": "12.25.1",
-  "srcHash": "sha256-Eg/6R7HYDF3iiAxCAEpqxLS8fZ0iLFPfv/1cnGNH+BI=",
+  "version": "12.26.0",
+  "srcHash": "sha256-2tfLwn9otsByuIEozksOVV9f7jcPhIkVveMd6CfkQdc=",
   "builder": {
-    "version": "12.25.0",
+    "version": "12.25.1",
     "aarch64-darwin": {
-      "hash": "sha256-aUKUtcvwuBMr+wBslaR2MfIX60B8kMmn7AchIIbrgSM="
+      "hash": "sha256-QIWqxSnGWD0OaAUHmkgm+uxPHb98a1vOsXi633tY1Ik="
     },
     "x86_64-linux": {
-      "hash": "sha256-Itmgt7ywrov+EFRy3kCtZAD3GTpKzfdyTjkkLLWEezk="
+      "hash": "sha256-OQSV6Yrb7X/wDYwoKNaO45rQtb2VSQ4eG+dF5f27dyM="
     }
   },
   "rustToolchainChannel": "1.100.1",
-  "cargoHash": "sha256-7MtuBGb4FgUIj6nHViEqg9lwsDGH5zGNsbucblnLu3M=",
-  "pnpmDepsHash": "sha256-X6UUOoJ9EemKeUKblaYXoBs28eCNl205Zz5TaklmgxA="
+  "cargoHash": "sha256-VIwECY9es+86zTHN6nI+E8AakBn+1aB1+U0jbcV2H88=",
+  "pnpmDepsHash": "sha256-5qmK2o0bWfEWiOC6BTPQSP8wJVUIc1UqEDxcRBCopAM="
 }
