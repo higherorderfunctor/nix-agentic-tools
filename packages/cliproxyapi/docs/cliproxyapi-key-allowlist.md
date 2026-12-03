@@ -221,6 +221,20 @@ disabled settings and preserved escalation requests. Module checks cover
 defaults, overrides, omitted plain-provider settings and invalid aliases on Home
 Manager and devenv.
 
+### Kimi Responses stream boundaries
+
+[Upstream commit `021b7555f99dbbfed035298166a79487456f15d8`](https://github.com/router-for-me/CLIProxyAPI/commit/021b7555f99dbbfed035298166a79487456f15d8)
+changed how Kimi Responses handles EOF in 8.1.12. The apply-patch bridge emits
+complete SSE frames ending in a blank line, but Kimi's accumulator merged those
+frames and missed the terminal event
+(`upstream stream closed before terminal event`). The patch recognizes those
+frame boundaries without splitting client chunks. Truncated streams still return
+an error.
+
+`cliproxyapi-tool-shims` runs the `kimi` rows of
+`TestApplyPatchNamedLateIdentityActual{Transports,Failures,Interleaved}` in
+`internal/runtime/executor/apply_patch_identity_test.go`.
+
 ## Bumping CPA
 
 The package applies `patches/key-allowlist.patch`,

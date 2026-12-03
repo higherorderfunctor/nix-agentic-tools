@@ -4,6 +4,7 @@ Upstream 8.1.12 detects clean EOF without a complete terminal event.
 Recognize complete frames from the apply-patch bridge without splitting
 the payloads sent to clients. Retire when upstream handles these frames.
 Applied with --fuzz=0.
+Rationale: packages/cliproxyapi/docs/cliproxyapi-key-allowlist.md, "Kimi Responses stream boundaries".
 
 --- a/internal/runtime/executor/kimi_executor.go
 +++ b/internal/runtime/executor/kimi_executor.go
