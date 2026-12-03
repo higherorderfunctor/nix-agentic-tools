@@ -4,7 +4,7 @@ Keep validated grouped configuration, keyed synthesis, alias resolution and
 management indexes independent of chat compatibility. Add a raw client route,
 executor and internal-only model registration using native selection, cooldown
 and per-client usage reporting. Select configured response objects and usage
-locations. Upstream 8.1.12 uses validateStartupConfig for shared startup parsing;
+locations. Upstream 8.1.13 uses validateStartupConfig for shared startup parsing;
 the passthrough YAML precheck remains ahead of optional-loader fallback.
 Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
@@ -1854,34 +1854,28 @@ index 0000000..919cabd
 +	}
 +}
 diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_execution.go
-index 9442ceb..93d014f 100644
 --- a/sdk/api/handlers/handlers_execution.go
 +++ b/sdk/api/handlers/handlers_execution.go
-@@ -11,6 +11,7 @@ import (
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
+@@ -10,6 +10,7 @@
+ 	"github.com/MoeForge/moego/json"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
 +	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
  	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
  	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -69,7 +70,14 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
- 	if routeDecision.ExecutorPluginID != "" {
- 		return h.executeWithPluginExecutor(ctx, entryProtocol, responseProtocol, modelName, originalRequestedModel, rawJSON, alt, routeDecision.ExecutorPluginID, execOptions)
- 	}
--	providers, normalizedModel, errMsg := h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
-+	var providers []string
-+	var normalizedModel string
-+	var errMsg *interfaces.ErrorMessage
+@@ -69,7 +70,9 @@
+ 	var providers []string
+ 	var errMsg *interfaces.ErrorMessage
+ 	normalizedModel := modelName
+-	if decisions {
 +	if entryProtocol == coreexecutor.PassthroughProtocol {
-+		providers, normalizedModel = registry.GetGlobalRegistry().GetModelProviders(modelName), modelName
-+	} else {
-+		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
-+	}
- 	if errMsg != nil {
- 		return nil, nil, errMsg
- 	}
-@@ -114,7 +122,16 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
++		providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, registry.GetGlobalRegistry().GetModelProviders(modelName))
++	} else if decisions {
+ 		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
+ 	} else {
+ 		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
+@@ -118,7 +121,16 @@
  	opts.Metadata = reqMeta
  	ctx = enrichContextWithSessionHierarchy(ctx, opts.Headers, req.Payload, opts.Metadata)
  	var interceptErr *interfaces.ErrorMessage
@@ -1899,7 +1893,7 @@ index 9442ceb..93d014f 100644
  	if interceptErr != nil {
  		lifecycle.completeError(ctx, interceptErr)
  		return nil, nil, interceptErr
-@@ -146,7 +163,10 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+@@ -150,7 +162,10 @@
  	rawResponseHeaders := cloneHeader(resp.Headers)
  	passthroughHeaders := executionPassthroughHeaders(h.CurrentConfig(), execOptions.InternalSource)
  	responseHeaders := downstreamHeadersFromExecutor(rawResponseHeaders, passthroughHeaders)

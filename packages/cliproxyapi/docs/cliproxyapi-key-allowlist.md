@@ -41,8 +41,8 @@ relative to `<stateDir>/auth`. Named upstream credentials require `oauth.vendor`
 and `oauth.account` (a redact reference), lowering to an `accounts` rule through
 the existing secret renderer. An account rule matches only OAuth with a nonempty
 native `AccountInfo()` email, compared case-sensitively after trimming both
-values. CPA v8.1.12's
-[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.12/sdk/cliproxy/auth/types.go#L965-L987)
+values. CPA v8.1.13's
+[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.13/sdk/cliproxy/auth/types.go#L965-L987)
 reads `Metadata.email`, with a service-account `client_email` fallback. An
 account with no matching login selects nothing; several matching logins remain
 eligible. `accounts` combined with `kind = "apikey"` matches nothing. A config
@@ -128,9 +128,11 @@ Codex continuity retries, and cooldown waits. `SelectAuth` always uses the
 legacy loop; mixed `Execute` with a built-in selector exercises the scheduler
 fast path. Plugin schedulers receive only surviving candidates. Home dispatch is
 the one legacy path that bypasses the predicate, and it is refused. In CPA
-8.1.12, Antigravity credits fallback uses the shared predicate when selection
-fails because a client key has no Antigravity rule. Plugin executors and
-`host.auth.get` bypass eligibility; this is why enabling plugins must be
+8.1.13, Antigravity credits fallback rejects refused credentials and keeps
+ownership-locked requests on their sole attempted credential. Every candidate
+still passes the shared client-key eligibility predicate. Decisions routing and
+its Pi model-list capability flag use the same client-key restrictions. Plugin
+executors and `host.auth.get` bypass eligibility, so enabling plugins must be
 refused. `checks/key_allowlist_loops_test.go`, a go/types scan joined to the
 auth package, fails on a `range` over `Manager.auths` whose own body calls no
 allowlist predicate, unless the function is on its commented exemption list. It
@@ -227,9 +229,10 @@ Manager and devenv.
 changed how Kimi Responses handles EOF in 8.1.12. The apply-patch bridge emits
 complete SSE frames ending in a blank line, but Kimi's accumulator merged those
 frames and missed the terminal event
-(`upstream stream closed before terminal event`). The patch recognizes those
-frame boundaries without splitting client chunks. Truncated streams still return
-an error.
+(`upstream stream closed before terminal event`).
+[Upstream commit `e4188d4d80f4c696e4e7a38dafde0429fcb6c437`](https://github.com/router-for-me/CLIProxyAPI/commit/e4188d4d80f4c696e4e7a38dafde0429fcb6c437),
+included in 8.1.13, recognizes those frame boundaries without splitting client
+chunks. Truncated streams still return an error.
 
 `cliproxyapi-tool-shims` runs the `kimi` rows of
 `TestApplyPatchNamedLateIdentityActual{Transports,Failures,Interleaved}` in
@@ -238,9 +241,8 @@ an error.
 ## Bumping CPA
 
 The package applies `patches/key-allowlist.patch`,
-`patches/zhipuai-tool-shims.patch`, `patches/passthrough-provider.patch`, and
-`patches/kimi-responses-sse-boundaries.patch` in that order. Extraction and the
-Go checks read the same patched source.
+`patches/zhipuai-tool-shims.patch`, and `patches/passthrough-provider.patch` in
+that order. Extraction and the Go checks read the same patched source.
 
 Fetch the version from `sources.json` into scratch and verify its unpacked NAR
 hash. Check each patch with `patch --dry-run -p1 --fuzz=0`, then apply it before
