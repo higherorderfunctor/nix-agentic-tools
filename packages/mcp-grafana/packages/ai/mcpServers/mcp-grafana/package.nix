@@ -12,8 +12,10 @@
 # `goFloor` was seeded from the tagged go.mod; `checks/packaging/go-floor-drift.nix`
 # guards it.
 #
-# Caller: the flake's directory scan exposes this as `mcp-grafana`.
+# Caller: the flake's directory scan exposes this as `mcp-grafana`, and the
+# `mcp-grafana-extracted` drift check builds `passthru.extracted`.
 {
+  extractedLib,
   packageLib,
   pkgs,
   repoPath,
@@ -37,8 +39,10 @@
     attr = pname;
     inherit pkgs pname sourcesFile;
   };
-in
-  (toolchain.overridePackage pkgs.mcp-grafana).overrideAttrs (prev: {
+  extraction = extractedLib {inherit pkgs;};
+  # Named so its own `passthru` can hand the extractor the final package: the
+  # `prev` below predates the version, source and vendor hash set there.
+  package = (toolchain.overridePackage pkgs.mcp-grafana).overrideAttrs (prev: {
     inherit version;
 
     src = prev.src.override {
@@ -78,6 +82,11 @@ in
       // {
         inherit (goUpdate) fixGoFloor fixVendorHash;
         inherit goFloor;
+        extracted = extraction.goTestExtract {
+          inherit package;
+          packagePath = "cmd/mcp-grafana";
+          testFile = ../../../../extract/options_test.go;
+        };
         goUpdateExtract = goUpdate.extract;
         updateScript = vu.ghArchiveUpdateScript {
           extraExtract = "${goUpdate.extract}";
@@ -85,4 +94,6 @@ in
           repo = "grafana/mcp-grafana";
         };
       };
-  })
+  });
+in
+  package
