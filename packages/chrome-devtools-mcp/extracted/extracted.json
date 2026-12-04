@@ -13,6 +13,15 @@
         ["categoryPwa", "browserUrl", "wsEndpoint"]
       ]
     },
+    "duration": {
+      "maxSetTimeoutMs": 2147483647,
+      "parseDurationMs": {
+        "function": {
+          "name": "parseDurationMs",
+          "source": "function parseDurationMs(name, value) {\n    const match = typeof value === 'string' ? /^(\\d+)([smh])$/.exec(value) : null;\n    const unitMs = match ? UNIT_MS.get(match[2]) : undefined;\n    if (!match || unitMs === undefined || Number(match[1]) === 0) {\n        throw new Error(`Invalid ${name} ${JSON.stringify(value)}. Expected a positive integer followed by s, m or h, for example 90s, 30m or 2h.`);\n    }\n    const ms = Number(match[1]) * unitMs;\n    if (ms > MAX_SET_TIMEOUT_MS) {\n        throw new Error(`Invalid ${name} ${JSON.stringify(value)}. Expected at most ${MAX_SET_TIMEOUT_MS} ms (about 596h).`);\n    }\n    return ms;\n}"
+        }
+      }
+    },
     "options": {
       "mcp": {
         "acceptInsecureCerts": {
@@ -275,6 +284,16 @@
           "default": false,
           "description": "Whether to run in headless (no UI) mode.",
           "type": "boolean"
+        },
+        "idleTimeout": {
+          "coerce": {
+            "function": {
+              "name": "coerce",
+              "source": "(value) => {\n            if (value === undefined) {\n                return;\n            }\n            parseDurationMs('idleTimeout', value);\n            return value;\n        }"
+            }
+          },
+          "describe": "Close or disconnect an idle browser after this duration without a tool call, as an integer followed by s, m or h, for example `90s`, `30m` or `2h` (at most 596h). Closes a launched browser (closing all open pages), or disconnects when using `--browserUrl`, `--wsEndpoint` or `--autoConnect` while leaving that browser open; the next tool call relaunches or reconnects automatically. In the `chrome-devtools` CLI, the background daemon also exits shortly afterwards. Disabled by default.",
+          "type": "string"
         },
         "ignoreDefaultChromeArg": {
           "describe": "Explicitly disable default arguments for Chrome. Only applies when Chrome is launched by chrome-devtools-mcp.",

@@ -17,6 +17,7 @@
   settings = {
     backgroundNewPages = true;
     executablePath = "/run/examples/chrome";
+    idleTimeout = "30m";
     performanceCrux = false;
     redactNetworkHeaders = true;
     screenshotFormat = "jpeg";
@@ -28,6 +29,7 @@
   expectedArgs = [
     "--backgroundNewPages=true"
     "--executablePath=/run/examples/chrome"
+    "--idleTimeout=30m"
     "--performanceCrux=false"
     "--redactNetworkHeaders=true"
     "--screenshotFormat=jpeg"
@@ -184,22 +186,39 @@ in {
             invalid.${option} = invalid;
             expected = valid;
           };
+        acceptsIdleTimeout = value:
+          lib.nameValuePair "idleTimeout accepts and preserves ${builtins.toJSON value}" (
+            argsFor {
+              inherit (settings) executablePath;
+              idleTimeout = value;
+            }
+            == ["--executablePath=/run/examples/chrome" "--idleTimeout=${value}"]
+          );
+        rejectsIdleTimeout = value:
+          lib.nameValuePair "idleTimeout rejects ${builtins.toJSON value}" (rejectsValue "idleTimeout" settings.idleTimeout value);
+        idleTimeoutRows = builtins.listToAttrs (
+          map acceptsIdleTimeout ["0002147483s" "35791m" "596h"]
+          ++ map rejectsIdleTimeout [" 30m" "" "-1m" "0s" "1.5h" "2147484s" "30" "30M" "30d" "30ms" "35792m" "597h" 30]
+        );
       in
-        checkRows "typed settings" {
-          "browserUrl rejects an empty URL" = rejectsValue "browserUrl" samples.browserUrl "";
-          "executablePath rejects an empty path" = rejectsValue "executablePath" settings.executablePath "";
-          # The image format does not affect browser choice or conflicts, so
-          # this catches a factory that renders settings without validating them.
-          "factory entry refuses a value only the typed merge rejects" = rejectsChange argsFor {
-            valid = settings;
-            invalid = settings // {screenshotFormat = "avif";};
-            expected = expectedArgs;
-          };
-          "screenshotMaxWidth rejects zero" = rejectsValue "screenshotMaxWidth" 1280 0;
-          "workspace rejects a list with a null member" = rejectsValue "workspace" settings.workspace [null];
-          "workspace rejects an empty list that would render no flag" = rejectsValue "workspace" settings.workspace [];
-          "wsEndpoint rejects a non-WebSocket URL" = rejectsValue "wsEndpoint" samples.wsEndpoint "http://127.0.0.1:9222";
-        }
+        checkRows "typed settings" ({
+            "browserUrl rejects an empty URL" = rejectsValue "browserUrl" samples.browserUrl "";
+            "executablePath rejects an empty path" = rejectsValue "executablePath" settings.executablePath "";
+            # The image format does not affect browser choice or conflicts, so
+            # this catches a factory that renders settings without validating them.
+            "factory entry refuses a value only the typed merge rejects" = rejectsChange argsFor {
+              valid = settings;
+              invalid = settings // {screenshotFormat = "avif";};
+              expected = expectedArgs;
+            };
+          }
+          // idleTimeoutRows
+          // {
+            "screenshotMaxWidth rejects zero" = rejectsValue "screenshotMaxWidth" 1280 0;
+            "workspace rejects a list with a null member" = rejectsValue "workspace" settings.workspace [null];
+            "workspace rejects an empty list that would render no flag" = rejectsValue "workspace" settings.workspace [];
+            "wsEndpoint rejects a non-WebSocket URL" = rejectsValue "wsEndpoint" samples.wsEndpoint "http://127.0.0.1:9222";
+          })
     );
 
     factory-chrome-devtools-mcp-required-argv = mkTest "chrome-devtools-mcp-required-argv" (

@@ -4,6 +4,16 @@
     "systems": ["x86_64-linux"],
     "type": "list"
   },
+  "cli.duration.maxSetTimeoutMs": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "count"
+  },
+  "cli.duration.parseDurationMs": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "object"
+  },
   "cli.options.mcp.<name>": {
     "source": "static",
     "systems": ["x86_64-linux"],
@@ -43,6 +53,11 @@
     "source": "static",
     "systems": ["x86_64-linux"],
     "type": "string"
+  },
+  "cli.options.mcp.idleTimeout.coerce": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "object"
   },
   "cli.options.mcp.performanceCrux.default": {
     "source": "static",

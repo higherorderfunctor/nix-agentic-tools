@@ -2,8 +2,8 @@
 
 The owner packages Google's `chrome-devtools-mcp` npm artifact as a pinned,
 prebuilt ESM bundle run by Node.js 22 over the MCP stdio transport. The current
-release has no runtime npm dependencies, so Nix installs only the shipped
-output; it does not run npm or download a browser while building.
+release has no required runtime npm dependencies, so Nix installs only the
+shipped output; it does not run npm or download a browser while building.
 
 The package deliberately does not wrap a browser into its closure, and the
 settings refuse to evaluate until one is chosen: `executablePath` to launch a
@@ -52,6 +52,12 @@ options are also refused before argv is rendered, using upstream's extracted
 conflict groups: for example, `userDataDir` with `isolated = true`, or
 `autoConnect = true` with `executablePath`. The error names the conflicting
 settings. Null is unset, and a boolean participates only when true.
+
+Set `settings.idleTimeout` to close a launched browser or disconnect from an
+existing browser after a period without a tool call. Use a positive integer
+followed by `s`, `m` or `h`, such as `"30m"`, up to 2,147,483,647 milliseconds.
+The next tool call relaunches or reconnects the browser. Leave the setting unset
+to keep the timeout disabled.
 
 Leave `screenshotFormat` unset to keep upstream's lossless PNG. Image tokens
 scale with pixel dimensions, not encoded bytes, so `screenshotMaxWidth` and
