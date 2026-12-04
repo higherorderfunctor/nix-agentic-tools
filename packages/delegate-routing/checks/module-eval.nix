@@ -853,11 +853,7 @@
           "fresh separate agents with neutral briefs"
           "when the failure makes the family unusable, add it to `exclude` and rerun the helper"
         ]
-        && lib.all (launch: hasProse launch text || throw "missing ${runtime} review fallback: ${launch}") [
-          "Run all three checks in a native workflow"
-          "dispatch each role as a native subagent if no workflow is available"
-          "avoid the writer's family"
-        ])
+        && (hasProse "avoid the writer's family" text || throw "missing ${runtime} review routing: writer-family avoidance"))
       runtimes
     );
     # Fails if automatic routes admit a disabled technique, unresolved agent,
@@ -2282,10 +2278,9 @@
         && lib.hasInfix "PORTABLE FIRST STEP" codexRule
         && !(lib.hasInfix "CLAUDE MIDDLE STEP" codexRule)
     );
-    # Rejects a shipped skill that still carries a full family, pool or
-    # technique table, sizing and availability essays, or a
-    # capability path (subagents, static workflow, dynamic workflow) that is
-    # missing or tied to one runtime. `shipped` is the unmodified default.
+    # Checks that the shipped skill stays compact, describes every launch path
+    # without runtime-specific branches, and lists external techniques according
+    # to their automatic or manual-only configuration.
     "module-delegate-routing-${name}-capability-skill" = mkTest "delegate-routing-${name}-capability-skill" (
       let
         defaults = evaluate shipped;
@@ -2297,13 +2292,12 @@
           "Use a technique only if it appears in your tool list"
           "### frontier"
           "### claude techniques"
+          "not automatic fallback routes"
         ];
         capability = [
           "**Native subagents only:** you invoke the helper, then bind the returned fixed technique, model and effort in each subagent call."
           "a planner delegate returns the plan and the caller that launches the workflow builds it from that plan with fixed values."
           "the planner reruns the helper between steps and fixes every dispatch's values from that fresh result."
-          "use a technique only when it is in your tool list or its command is on PATH"
-          "Rerun the helper before every launch (each subagent call or new workflow)"
           "A static workflow's picks stay fixed for that run and the next launch reruns the helper."
           "A saved plan is not permission to skip the helper"
           "An unknown non-null proposer is refused; missing or null proposer identity skips the picker."
@@ -2333,11 +2327,43 @@
           && lib.all (needle: hasProse needle text || throw "missing ${runtime} capability text: ${needle}") capability
           && lib.all (needle: hasProse needle text || throw "missing ${runtime} technique note: ${needle}") techniqueFacts.${runtime};
         # The same text for every runtime: a runtime-named branch would differ.
-        capabilitySection = runtime: builtins.head (lib.splitString "External CLIs such as" (builtins.elemAt (lib.splitString "Offer the helper every native technique" (readSkill defaults runtime)) 1));
+        capabilitySection = runtime: builtins.head (lib.splitString "\n### Tune these rules\n" (builtins.elemAt (lib.splitString "\n### Choose execution\n" (readSkill defaults runtime)) 1));
+        inChooseExecution = needle: hasProse needle (capabilitySection "claude");
+        manualCodex = changeOn shipped {
+          ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates = shipped.ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates ++ ["codex"];
+        };
+        codexNotes = "codex technique notes";
+        # Read the shipped heading structure so a row under another runtime cannot count as Codex.
+        codexExecListedIn = text: let
+          sections = marker: body: lib.tail (lib.splitString "\n${marker} " body);
+          hasTitle = title: lib.hasPrefix "${title}\n";
+          subsections = title: sections "###" (lib.findFirst (hasTitle title) "" (sections "##" text));
+          automatic = subsections "Technique notes";
+          manual = subsections "manual-only external delegates";
+          manualCodexIndex = lib.lists.findFirstIndex (hasTitle "codex") null manual;
+          # The renderer places the notes immediately after the manual runtime heading.
+          manualNotes = lib.take 1 (lib.drop (manualCodexIndex + 1) manual);
+          hasCodexExec = section: hasTitle codexNotes section && lib.hasInfix "\n- `codex exec` (external;" section;
+        in
+          lib.optional (lib.any hasCodexExec automatic) "automatic"
+          ++ lib.optional (manualCodexIndex != null && lib.any hasCodexExec manualNotes) "manual";
+        underWrongRuntime = lib.replaceStrings ["\n### ${codexNotes}\n"] ["\n### ${codexNotes}\n\n### other technique notes\n"];
+        automaticSkill = readSkill defaults "claude";
+        manualSkill = readSkill manualCodex "claude";
       in
         passes defaults
         && lib.all sound runtimes
         && lib.all (runtime: capabilitySection runtime == capabilitySection "claude") nonClaudeRuntimes
+        && checkRows "delegate-routing ${name} external dispatch guidance" {
+          "automatic dispatch permits only an observed configured route selected by the helper" = inChooseExecution "For automatic dispatch, use an observed, configured external route only when the helper picks it.";
+          "manual designation overrides automatic reach" = inChooseExecution "Manual-only designation wins even if the same target is configured for automatic reach.";
+          "only the interactive launching session may dispatch an external child" = inChooseExecution "**External dispatch:** Only the interactive launching session may start an external child.";
+        }
+        && checkRows "delegate-routing ${name} shipped Codex technique sections" {
+          "configured Codex appears only in automatic technique notes" = codexExecListedIn automaticSkill == ["automatic"];
+          "manual overlap moves the same Codex technique out of automatic notes" = codexExecListedIn manualSkill == ["manual"];
+          "a Codex row under another runtime does not count in either section" = lib.all (text: codexExecListedIn (underWrongRuntime text) == []) [automaticSkill manualSkill];
+        }
     );
     "module-delegate-routing-${name}-skill-entry-override" = mkTest "delegate-routing-${name}-skill-entry-override" (
       let
