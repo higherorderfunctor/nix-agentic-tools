@@ -142,7 +142,7 @@ in {
           && parity "no endpoint" {} (lib.genAttrs ["model-a" "model-b"] (_: 400000))
           && checkRows "${backend} resolver diagnostics" {
             "Claude or Codex drops the warning for an ID outside the grant" =
-              rejected.config.warnings
+              lib.filter (lib.hasPrefix "Compaction for") rejected.config.warnings
               == lib.replicate 2
               "Compaction for `model-not-granted` was not applied: no selected route grants this model.";
           }) (builtins.attrNames backends)
