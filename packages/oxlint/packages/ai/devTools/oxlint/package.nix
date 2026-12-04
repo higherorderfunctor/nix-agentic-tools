@@ -22,12 +22,12 @@
   vu = packageLib;
   tsgolint = import ../../../../../tsgolint/packages/ai/devTools/tsgolint/package.nix {inherit inputs packageLib pkgs repoPath;};
 
-  rev = "3f118f6c77e5be851e05b5503616aa1817f7ebda";
+  rev = "7be0e49f743aab041c1519efb6aa2a3b63e8b7f9";
   unpatchedSrc = pkgs.fetchFromGitHub {
     owner = "oxc-project";
     repo = "oxc";
     inherit rev;
-    hash = "sha256-m87msQDUhk7HoBe77I68fDVjOYbrfxWy13ws0HCL5X0=";
+    hash = "sha256-YCAhV3074K5KbZ1WzJ1ydLVBLQ+0TBW+WWNSi1apSsc=";
   };
   # Keep pnpm responsible for patching every peer variant. A name-only key
   # follows upstream versions; context application and the behavioral probe
@@ -70,7 +70,7 @@ in
     passthru = (prev.passthru or {}) // rustPlatform.passthru;
     cargoDeps = rustPlatform.fetchCargoVendor {
       inherit (finalAttrs) pname version src;
-      hash = "sha256-zbdd84ROLl311LWrQyi7gLqvht3LYyCr+F4AZhAxJP0=";
+      hash = "sha256-yavmNqiXgClF9q/jOCCrNL+HrDFz6tzb7eGB1DVY86o=";
     };
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version src;
