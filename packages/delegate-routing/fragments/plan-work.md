@@ -43,9 +43,13 @@ plan; writer file ownership is repository-relative):
 - `units`: records with unique `id`, `goal`, `audience` (one reader), `files`
   (all writer-owned paths, including associated docs/tests), `dependencies`
   (unit ids), `docs` and `checks` path lists, `size` (per-kind `added`/`removed`
-  nonnegative line counts), `fileTargets` (writer-owned paths mapped to their
-  target final line counts), and `verification` with one `command` and the
-  `wrongImplementation` it rejects.
+  nonnegative line counts), `fileTargets` (one final line count per normalized
+  writer-owned path, no extra paths or duplicate aliases), and `verification`
+  with one `command` and the `wrongImplementation` it rejects. Each target is a
+  nonnegative integer: zero is valid, booleans are not.
+  `planCheck.requireSize = false` permits omitting `size` and `fileTargets`, but
+  supplied targets must still be valid. Use omission, not `null`, when opting
+  out.
 - Each unit's `launches` contains one worker role (`writer`, `investigator` or
   `mechanical`) and its proposed reviewer roles, including `first-check`. Each
   record contains `role`, launching `runtime`, `candidate` (the selected helper

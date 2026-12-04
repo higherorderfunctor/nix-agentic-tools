@@ -973,7 +973,7 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
     units = artifact["units"]
     if not isinstance(units, list) or not units:
         raise ValueError("plan requires units")
-    indexed = {}
+    indexed, owned_files = {}, {}
     for unit in units:
         identity = unit["id"]
         if not isinstance(identity, str) or not identity.strip() or identity in indexed:
@@ -992,9 +992,20 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
             raise ValueError(f"{identity}: file ownership and per-kind size required")
         if not set(unit["docs"] + unit["checks"]) <= set(unit["files"]):
             raise ValueError(f"{identity}: associated docs/checks need writer ownership")
-        for path in unit["files"]:
-            if path.startswith("/") or posixpath.normpath(path) in (".", "..") or posixpath.normpath(path).startswith("../"):
-                raise ValueError(f"{identity}: writer files must be repository-relative")
+        files = {posixpath.normpath(path) for path in unit["files"]}
+        if any(path.startswith(("/", "../")) or path in (".", "..") for path in files):
+            raise ValueError(f"{identity}: writer files must be repository-relative")
+        owned_files[identity] = files
+        if "fileTargets" in unit:
+            targets = unit["fileTargets"]
+            if not isinstance(targets, dict) or not all(isinstance(path, str) for path in targets):
+                raise ValueError(f"{identity}: fileTargets must be a map keyed by repository-relative paths")
+            if len(targets) != len(files) or {posixpath.normpath(path) for path in targets} != files:
+                raise ValueError(f"{identity}: fileTargets need exactly one target per writer file")
+            if any(type(count) is not int or count < 0 for count in targets.values()):
+                raise ValueError(f"{identity}: fileTargets need nonnegative integer line counts")
+        elif policy.requireSize:
+            raise ValueError(f"{identity}: fileTargets required")
         for counts in unit.get("size", {}).values():
             if not isinstance(counts, dict) or set(counts) != {"added", "removed"} or any(type(value) is not int or value < 0 for value in counts.values()):
                 raise ValueError(f"{identity}: size needs nonnegative added/removed counts per kind")
@@ -1048,7 +1059,7 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
             unit = indexed[identity]
             if not set(unit["dependencies"]) <= seen:
                 raise ValueError(f"{identity}: dependencies require an earlier reviewed/committed wave")
-            files = {posixpath.normpath(path) for path in unit["files"]}
+            files = owned_files[identity]
             if owners & files:
                 raise ValueError(f"{identity}: overlapping same-wave writer files")
             owners.update(files)

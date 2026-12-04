@@ -235,8 +235,8 @@ disable its helper check.
 - `planCheck.requireRubric` defaults to `true`: require a saved, non-empty
   rubric and its full bytes in every launch brief. Set it to `false` to omit the
   rubric.
-- `planCheck.requireSize` defaults to `true`: require per-kind size records. Set
-  it to `false` to omit them; supplied records still need valid counts.
+- `planCheck.requireSize` defaults to `true`: require `size` and `fileTargets`.
+  Set it to `false` to omit either; supplied records are still checked.
 - `planCheck.requiredReviewRoles` defaults to `["first-check"]`. Set it to `[]`
   for units without a required reviewer.
 - `planCheck.workerRoles` defaults to `["investigator" "mechanical" "writer"]`.
@@ -1034,6 +1034,10 @@ launch, including second-check and judge, before returning the plan. The
 orchestrator adds earlier-check inputs after those checks return, using the
 neutral, role-specific input rules in the shared Review step. Check-plan
 therefore validates existing base briefs, not future artifacts.
+
+The helper checks one nonnegative integer `fileTargets` count per normalized
+writer-owned path, with no extras or duplicate aliases. The workflow measures
+the final formatted files.
 
 Invoke the same rendered executable with
 `--check-plan <plan.json> --launch-context <current-context.json>` and repeat

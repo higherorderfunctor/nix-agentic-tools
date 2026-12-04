@@ -87,9 +87,10 @@ otherwise in its step list or in the launching orchestrator.
 - **Ceiling:** a token limit it can enforce, or a maximum number of agent calls
   if it cannot meter tokens. Check it before each dispatch; a turn budget alone
   is not enough.
-- **Size:** after each unit, check the Size row's running total and compare each
-  changed file's resulting size with its planned target. Measure final lengths
-  against those targets, not preexisting lines or net shrinkage.
+- **Size:** after each unit, check the Size row's running total and, when
+  `fileTargets` is supplied, compare the final formatted file lengths with those
+  targets. The helper checks only the declaration. Measure final lengths, not
+  preexisting lines or net shrinkage.
 - **Scope judge:** at the first unit and periodically after it, a fresh agent
   that did not write the work judges scope and size against the approved plan
   and agreed design.
