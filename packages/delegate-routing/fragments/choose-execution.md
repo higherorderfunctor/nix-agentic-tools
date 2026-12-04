@@ -26,13 +26,13 @@ reword it to get past the filter. Check whether a model answers only with a
 tool-less probe agent or a direct API call, never with an ordinary workflow
 agent.
 
-When a launch hits a temporary rate limit, rerun the helper now. Withhold only
-that route's launch evidence until the stated reset or the end of the cooldown,
-or during backoff if neither is stated. Keep other observed evidence, including
-same-family routes, and bind an eligible pick. Don't add the family to `exclude`
-for this refusal. If no eligible route remains, wait rather than retry early.
-For measured exhaustion, keep the evidence, refresh Readers and let the pool and
-scoped gates refuse affected routes until reset.
+When a launch hits a temporary rate limit, rerun the helper now. If the Reader
+does not yet show the limit, omit only that route's entry from `techniques`
+until the stated reset or cooldown ends, or during backoff if neither is stated.
+If the Reader shows exhaustion, keep the entry and let the helper's pool and
+per-model window checks refuse affected routes until reset. Keep entries for
+other routes, including those in the same family. Don't add the family to
+`exclude` for this refusal. Bind an eligible pick, or wait if none remains.
 
 When local validation cannot run, such as a held shared lock or an unreachable
 cache, push the reviewed unit or branch and let CI run its checks instead of
