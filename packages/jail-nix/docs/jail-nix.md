@@ -123,7 +123,9 @@ one submodule, every field `null` by default: `enable`, `exclude.paths`
 from the combinator set to a list). A non-null runtime field replaces the root
 field, lists included; `ai.<runtime>.normalized.jail` holds the fold, null
 unless it enables the jail. Nothing is jailed and nothing is excluded unless the
-consumer sets it.
+consumer enables the jail. A selected intercepting proxy also masks the private
+signer directory; a missing signer stops the launch. Its separately published
+public certificate remains available.
 
 The install seam in `lib/ai/app/mkBackendTransform.nix` wraps the finished
 launcher, outermost and in place: one jail per entry point in `executables`,

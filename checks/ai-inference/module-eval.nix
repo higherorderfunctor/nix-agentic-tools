@@ -245,7 +245,7 @@ in {
         };
         # Read the settings file passed to Claude by the generated devenv launcher.
         launcherSettings = evaluation: let
-          launcher = lib.findFirst (package: package.name or "" == "claude-code-inference") null evaluation.config.packages;
+          launcher = lib.findFirst (package: package.name or "" == "claude-launcher") null evaluation.config.packages;
           matches = builtins.split "--settings ([^ ']+)" (launcher.buildCommand or "");
           path = lib.findFirst lib.isList [] matches;
         in

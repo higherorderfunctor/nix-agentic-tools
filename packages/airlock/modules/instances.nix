@@ -7,9 +7,11 @@
 backend: {
   config,
   lib,
+  pkgs,
   ...
 }: let
   inherit (import ../../../lib/ai/types.nix {inherit lib;}) trackedPath;
+  trust = import ../lib/trust.nix {inherit lib pkgs;};
   derivedString = lib.mkOption {
     internal = true;
     readOnly = true;
@@ -57,7 +59,8 @@ in {
         then null
         else ''
           export AIRLOCK_HOME=${lib.escapeShellArg interception.base}
-          ${lib.getExe instance.package} ca init --instance ${lib.escapeShellArg interception.instance} --create-home-under ${lib.escapeShellArg parent}
+          certificate="$(${lib.getExe instance.package} ca init --instance ${lib.escapeShellArg interception.instance} --create-home-under ${lib.escapeShellArg parent})"
+          ${(trust instance).publish}
         '';
       render = settings: {
         content =
@@ -112,6 +115,10 @@ in {
         inherit (instance) enable;
         http = instances.origin instance;
         https = instances.origin instance;
+        trust =
+          if instance.settings.interception.destinations == null
+          then null
+          else (trust instance).helper;
       })
       config.ai.airlock.instances;
   };

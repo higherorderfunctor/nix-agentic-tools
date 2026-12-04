@@ -1,6 +1,6 @@
 # `ai.jail`: run each harness launcher inside an exclusion-only bubblewrap
 # jail (jail.nix, `lib.ai.jail`). The jail starts from the full host view and
-# the full environment, and takes away only what the consumer lists.
+# the full environment, and masks the configured exclusions and the selected proxy signer.
 #
 # One library for every place that touches the surface:
 #   * option declarations: root `ai.jail` (sharedOptions.nix) and per-runtime
@@ -122,6 +122,7 @@
     package,
     pkgs,
     profile,
+    trustPermissions ? _: [],
   }: let
     jailed = jail.extend {
       inherit basePermissions pkgs;
@@ -130,6 +131,7 @@
     permissions = c:
       map c.mask-path (lib.defaultTo [] profile.exclude.paths)
       ++ map c.unset-env (lib.defaultTo [] profile.exclude.environment)
+      ++ trustPermissions c
       ++ lib.optionals (profile.permissions != null) (profile.permissions c);
   in
     pkgs.symlinkJoin {
@@ -156,11 +158,11 @@
     description = ''
       Run each AI harness launcher inside a bubblewrap jail built with
       jail.nix. Nothing is jailed until `enable = true`, here or on
-      `ai.<runtime>.jail`; no path or variable is excluded by default.
+      `ai.<runtime>.jail`; a selected intercepting proxy also masks its private CA directory.
 
       The jail is exclusion-only: the harness sees the whole host
       filesystem with the user's own permissions, keeps its environment
-      and the host network, and loses only what is listed. Each
+      and the host network, and loses the listed paths, variables, and proxy signer. Each
       `exclude.paths` entry is resolved through `realpath` at launch and
       masked there: a directory by an empty tmpfs, a file by an empty
       read-only file; a missing path is skipped. Each `exclude.environment`
