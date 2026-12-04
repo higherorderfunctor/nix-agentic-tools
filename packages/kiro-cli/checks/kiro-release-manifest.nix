@@ -31,8 +31,8 @@ in {
     # negative manifests are the fixture with one transformation each.
     expect_refusal() {
       local name="$1" filter="$2" system="$3" reason="$4" status=0
-      "$jq" --arg darwin "$darwin_download" --arg linux "$linux_download" \
-        --arg olderDarwin "$older_version/kirocli-universal-darwin.tar.gz" \
+      "$jq" --arg darwinDownload "$darwin_download" --arg linuxDownload "$linux_download" \
+        --arg olderDarwinDownload "$older_version/kirocli-universal-darwin.tar.gz" \
         "$filter" "$manifest" > "$name.json"
       ${select} "$name.json" > /dev/null 2> err.txt || status=$?
       [ "$status" != 0 ]
@@ -42,15 +42,15 @@ in {
     }
     # Wanted entry missing.
     expect_refusal missing-entry \
-      '.packages |= map(select(.download != $linux))' \
+      '.packages |= map(select(.download != $linuxDownload))' \
       x86_64-linux '0 manifest entries match'
     # Wanted entry listed twice.
     expect_refusal duplicate-entry \
-      '.packages += [.packages[] | select(.download == $linux)]' \
+      '.packages += [.packages[] | select(.download == $linuxDownload)]' \
       x86_64-linux '2 manifest entries match'
     # Selected download from another version than the manifest's.
     expect_refusal stale-download \
-      '(.packages[] | select(.download == $darwin) | .download) = $olderDarwin' \
+      '(.packages[] | select(.download == $darwinDownload) | .download) = $olderDarwinDownload' \
       aarch64-darwin "is not under manifest version $version"
 
     # Update decision, against sources.json pins written by hand. The pin
