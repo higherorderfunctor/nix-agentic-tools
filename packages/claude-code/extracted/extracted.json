@@ -63,6 +63,7 @@
   "settings": {
     "internalKeys": [
       "additionalDirectoryConfigRoots",
+      "allowedAdminConsoleOrgUUIDs",
       "autoCompactOfferAnswer",
       "autoCompactRaisedForLoad",
       "awaySummaryEnabled",
@@ -293,6 +294,10 @@
       "allowManagedMcpServersOnly": { "type": "boolean" },
       "allowManagedPermissionRulesOnly": { "type": "boolean" },
       "allowNestedModelAccessUnderForceLogin": { "type": "boolean" },
+      "allowedAdminConsoleOrgUUIDs": { "type": "anyOf" },
+      "allowedAdminConsoleOrgUUIDs|0": { "type": "string" },
+      "allowedAdminConsoleOrgUUIDs|1": { "type": "array" },
+      "allowedAdminConsoleOrgUUIDs|1[]": { "type": "string" },
       "allowedChannelPlugins": { "type": "array" },
       "allowedChannelPlugins[]": { "type": "object" },
       "allowedChannelPlugins[].marketplace": { "type": "string" },
@@ -1312,6 +1317,7 @@
       "responseComparisonEnabled": { "type": "boolean" },
       "sandbox": { "type": "object" },
       "sandbox.allowAppleEvents": { "type": "boolean" },
+      "sandbox.allowManagedExcludedCommandsOnly": { "type": "boolean" },
       "sandbox.allowNestedUserNamespaces": { "type": "boolean" },
       "sandbox.allowUnsandboxedCommands": { "type": "boolean" },
       "sandbox.autoAllowBashIfSandboxed": { "type": "boolean" },
