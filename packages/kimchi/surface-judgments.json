@@ -1520,10 +1520,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
       },
-      "evidenceHash": "sha256:6478c88ba69bc600f9a103240c3dd52c18812771edce40bda91e96ce849ef974",
+      "evidenceHash": "sha256:e63b1b6722bb870bed2d747b24c32133565096c9469f2fbc1c58cd8996fd7046",
       "id": "request-sandbox-cloud-http-fetch-with-timeout-0",
       "missingEvidence": "Still unreviewed: sandbox-cloud invocation defaults, effective cloud endpoint and credential overrides, complete abort/disable precedence, and setup-dialog, template-listing, key-verification and adopted-subagent queue prerequisites beyond stored and depth boundaries.",
-      "rationale": "Reviewed Kimchi 1.36.0 caller evidence: three depth boundaries were added and no row was removed. The subagent handoff added AgentManager.adoptRecords (src/extensions/agents/manager/agent-manager.ts:1416) and settleAdopted (:1474), which call the existing drainQueue (:785) at :1447, :1463 and :1478; each call is a new depth boundary at distance 4. Request call and statement bytes are unchanged, and src/sandbox/cloud/http.ts is byte-identical to 1.35.2. These measured changes do not settle the four runtime claim parts; the verdict remains unknown.",
+      "rationale": "In Kimchi 1.45.0, the unresolved teleport factory reference moved from cliMain to its nested extensionFactories function. Its distance and boundary reason are unchanged. The request call and statement are unchanged. This move does not resolve invocation defaults, override precedence or cloud endpoints.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1606,6 +1606,7 @@
           "sha256:78f01e607b59c24b8b35ed871fe0ecf9e16e18b67d1510ebf0d19f98327da811",
           "sha256:7a5bee5d2d32d2285f3cfadd1e4a032d132b15a8a69ab3ee72399e8503603e13",
           "sha256:7a6071b340139f4c6decaaae9e6136b8f4cbc86dfdeb590086f54b107ef28149",
+          "sha256:7afa89fbc4c62e3c17d6ab07d2d3bd290dfe020f622e8397058e1f3a3b9eff9b",
           "sha256:7c40e17989afb54ac5f0c07626fec1e2feff8597f83068f7335a898dafa616ef",
           "sha256:7e23ec4c4c4f4ecb79db7d9212ecce61479a985cf8287d55abb6ed840ecb0dc7",
           "sha256:7f61a3ad4fa6a808a3c38e989f70324e848bbecda8a2a9e01d5da596875cf92a",
@@ -1631,7 +1632,6 @@
           "sha256:ab526de81be8d06be738a15367de2b252f23127546039de2d7ea9160ff864e64",
           "sha256:ad929cd00b571d269c2f1d6294aa5991ff5466bc1344fa0be055a666fbf13af3",
           "sha256:b514567e92773c6bfb2d66bd5a5cf174f8f5eacd8ea402dfc7d7bf3ed933db69",
-          "sha256:b626d7c0c8efe0b45de74ad03c4fd432337c623bbdcdc1e2c69fb3c86123e46d",
           "sha256:b7eb2b58204e9675007e4c1f939cccc3b35d75e88a7753119c6ccc5c1c1d73d3",
           "sha256:c2b3a61c83db7c5d31bed23cb7d85a867c80e9b45a9d68003f3f78369242040c",
           "sha256:c3632da876acf141fae79cac0b5de6acf859b0f16d4163079e8faa5c1310c7ad",
@@ -1669,10 +1669,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
       },
-      "evidenceHash": "sha256:06226a870d212d24d67a0417114654df1046f06c404f6d23748a7edc10249fbe",
+      "evidenceHash": "sha256:ca8dc47dd1b0953592f67946a763d798455252ed7031a7436a5d39a011ac6661",
       "id": "request-sandbox-cloud-readiness-probe-ready-once-0",
       "missingEvidence": "default: reviewed default-configuration and initialization spans; destination: reviewed URL construction, routing and override spans; disable: reviewed disabling controls and their precedence spans; trigger: reviewed registration, lifecycle and invocation spans beyond the bounded caller evidence.",
-      "rationale": "This record classifies the request occurrence as unknown. Its statement and bounded reachability rows have been captured; no conclusion about default execution, trigger, disabling controls or effective destination has been reviewed.",
+      "rationale": "In Kimchi 1.45.0, the unresolved teleport factory reference moved from cliMain to its nested extensionFactories function. Its distance and boundary reason are unchanged. The request call and statement are unchanged. This move does not resolve invocation defaults, override precedence or cloud endpoints.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1707,11 +1707,11 @@
           "sha256:57cb5a36c19fc54a8fa8749cd81060f9af5c5be8c44044f2a2b2ef0297d85922",
           "sha256:66f4ace41f39a16925394febb2aba05c09d90bc0efe68712ae283d48f772453e",
           "sha256:72679ba71edbdd81715029a3fabbe6e2875e4e275247f3b224ff2d0acf69955c",
+          "sha256:7afa89fbc4c62e3c17d6ab07d2d3bd290dfe020f622e8397058e1f3a3b9eff9b",
           "sha256:80cece88b1ec5a8768c256af9d4db6da99dc6892044ec745ec93e3cf6967fb82",
           "sha256:a040f405b54f5f1dccea745a625edb535683305b251ba65dcec623f092bdd7da",
           "sha256:a4e6416e11dbf34f121981efebc86530e3839ba24b0bba10fe4c20d21771a79b",
           "sha256:b02a4f07ff78808c528ef3db1ff790d01993fc524ad1903736f5db7091ed6a45",
-          "sha256:b626d7c0c8efe0b45de74ad03c4fd432337c623bbdcdc1e2c69fb3c86123e46d",
           "sha256:bb15df4c7346a3484dec2265f3121bc1f745247dcaa3dee9ff98ddc4744acedb",
           "sha256:bf976825a9aca93d4009db982201c45a2aa441be4d5d9a3a36a9c9a54507bcdd",
           "sha256:c9637b8b1753c1726ae45771b73a22dc673c41e39a65ac809396c9e3d6792125",
@@ -1902,11 +1902,11 @@
         "disable": "The helper replaces init.signal with its per-attempt timeout signal combined with options.signal when supplied. An aborted options.signal stops retries after failure or during backoff. Setting maxRetries to zero still allows the first attempt.",
         "trigger": "A caller invokes fetchWithRetry. Later attempts require a retryable status or a failure, remaining attempts and completion of the retry delay. Caller-specific prerequisites extend beyond the measured rows."
       },
-      "evidenceHash": "sha256:56c90f240f8d8b8106d956d1e8e83bcdcfaeed21e11a66b35f29abf217b45090",
+      "evidenceHash": "sha256:91e904b8d192359704309794f0316f8bb80b562cc5370bee978459b159a39246",
       "id": "request-utils-http-fetch-with-retry-0",
       "missingEvidence": "The full runtime defaults, effective URL overrides, disabling controls and triggering prerequisites for every caller, including paths beyond the measured stored and depth boundaries.",
-      "rationale": "The request call and statement are unchanged. The 24 added and 27 removed caller rows reflect memory changes, including concurrent decision batches, recall deadlines, capture worker extraction and supersede calls, and worker telemetry. The utility still delegates the URL and initiating event to its callers.",
-      "scope": "The shared fetchWithRetry invocation in 1.37.5, its local retry contract and its bounded measured callers.",
+      "rationale": "In Kimchi 1.45.0, native web_fetch uses the new guarded HTTP client; its five measured callers and boundaries no longer reach this helper. The status factory reference moved into cliMain's nested extensionFactories function. The fetchWithRetry call and statement are unchanged, and the helper still delegates endpoint and initiation to its callers.",
+      "scope": "The shared fetchWithRetry invocation in 1.45.0, its local retry contract and its bounded measured callers.",
       "verdict": "unknown",
       "selector": {
         "fact": {
@@ -1968,7 +1968,6 @@
           "sha256:1387ec83a1d340e7175d3592380891a56ed6706929b9a7b20f997aa12c45822b",
           "sha256:14db8d7bc99dc10e5db3471a05b27c09db0eabcbdd441a3a9b8f4dc24a0526b6",
           "sha256:165fc3bcf8256a8dd924bbd4298e462a93b57b60b596a30b838550eed7ff8ad5",
-          "sha256:1911bc1ec61b96421a9a643c72860e4f14573d469fe9c7cde15dcbcae0522c30",
           "sha256:19260252d0ab50fa0f3c0c4885215c177db212886e4d284671948d7c6dce3b7f",
           "sha256:1932e766e668ef2931ebcd9a963710826224ffc8b6f58b61f258b5d75c8a3b93",
           "sha256:1c49be9b47723317c00df36680007e39a472ca0e9a33aadd6197d61a165808b1",
@@ -1980,7 +1979,6 @@
           "sha256:24685727fbb2fe54bf5431a84edaef024487f32b9feb12463febcbcb20fee47f",
           "sha256:28239f04f51481d98dd0945468a04ce7ea50a9c24609a0295673cd86e551bc70",
           "sha256:2a1af85e83665dc1bcfefa0549abfbe60aa8ab03a9f517ff578078ecf1248c6b",
-          "sha256:2a70e1b9bb9f2e58049c4f601aa0c3be8c8945d52ef3dc844bfb122b0753fe46",
           "sha256:2dc20f4ce0e2e168fbaa81355a630344d0699d65d6e32a45a314e2406afd3c5a",
           "sha256:315b23a1721420f10a23cfa8d32a5841bec487edf84ef20529f78acd976301e2",
           "sha256:32f49f48b7db65e7819ce8639eeb8ee181489a3c63c6b81cc5103dac6a327ad5",
@@ -2024,7 +2022,6 @@
           "sha256:75ae9bb5ee3b6c71bc51b65e3041166e9db294d6c5a4f848e614cae9fb140930",
           "sha256:75e16b6259aa22c295c2cb41b89b49f5e9563b2a46eb5c3b6e364aebe2713545",
           "sha256:7994f3dd6b2460c52006ce57f08c5cfd7783be551d1cfcecbafc9d29d838031e",
-          "sha256:7be35b15c887b9153bc916174ec5920a0ada90a061683721daeb5a5abaec5c5c",
           "sha256:7cda199dd696fbfd48365ca92c63b8f541a2dd7cfe36df8809f6a4bfe3c7d1b1",
           "sha256:7e928746c0f1430faff71ef98dd0fcdf17118faa6b1c1b0e470cfb68860b09bc",
           "sha256:804ce4a68af18e22a865c0c034d83141c5083eab81ca2cad677463c700084db9",
@@ -2040,10 +2037,8 @@
           "sha256:9323fb4431675c59b73cf387b9e8d04df2e65faed0f0c82a35cadcbd23c17c97",
           "sha256:953521a41523aeca5afa86a8a306a6785c425c15f3394d2e4aae17a0b02b5a13",
           "sha256:958eaebf6d91353a2f1320da4614c8c1ba1e104d38fa569c9b520cdf6a513e9b",
-          "sha256:97c8f5193bd879768ab29a634ae0067ab960d279c3b039d3750bc65dc30774cf",
           "sha256:97f2140f218ed5c7c1ad24ded273b58189fa8f00baac5162923e10384d0efd6d",
           "sha256:997980e5a2762b839fc79723cb08af1c3aac9c91009c7eb03e8a69c0d725da8a",
-          "sha256:9a1e705277299598adf03df143b052f0aa04597939ac6c7220a58501a615acbd",
           "sha256:9a3cfd27a8237292917b1c1c4742c111b9cb0ab81ba38d01146c543a09792eaa",
           "sha256:9dea7b1e43cb560c85cf565e8216314aa95742a836f9399c3a2407c5b56e2d9a",
           "sha256:a2bc890e6df9be2fc6141a7a3d01b62031b347c2dc56419744f31cfa96a17c5f",
@@ -2090,11 +2085,11 @@
           "sha256:cd06856dc27ee6687d37ea0802a0b997fa5f3e6bdc6dad984c5c6fef1826f904",
           "sha256:cd731d50555e1c32867d4e913b1be96123f16c480aa6fab2fe66c987c4975da1",
           "sha256:cf70bae48c5a0b4c653a4ae601ba58ccd0668e25e5f72a102f28281b7b3f7ed4",
-          "sha256:d09822e3955f0051df8817e29e10870cb2078034e9822eee69920754df00c066",
           "sha256:d1a02d437e2db3356914d4aeda4937d24410b5f61ac13bef1da4c61dca1fbbb5",
           "sha256:d418af0270e9149f0419dc8af55484735af288f5b8c93d903c299f7ac00f3606",
           "sha256:d4b08741bb4d846bd9b8625f5d19b51b5c00b1f513f7599a6c8860b172199a57",
           "sha256:d5dd6d2b09ad6a37016198487728278d06c35a242a3eac4961e1f51f35cce570",
+          "sha256:d81390104e349e13777cbc027f449d20273ff83027abcb4a2e1eda1b60774dd7",
           "sha256:d881edf94c4176306aac8e033223d6c4abda91f2b33eaa0edcede68484ddc6c7",
           "sha256:d8cb6a06d9cd426d2ed72de8974119b5e0bb70949a4ac4122d2c1218c5ad3088",
           "sha256:d9e33a81c61d415e401ff71c6adbc2deb546e7b9dfcc5696ce8f89764db0c504",
@@ -2191,6 +2186,146 @@
       "rationale": "The selected declaration supplies https://llm.kimchi.dev. The complete searchUrl body returns that argument property followed by /v1/search.",
       "scope": "Direct evaluation of searchUrl with the selected declared value; excludes effective configuration, overrides, callers, execution and server availability.",
       "verdict": "supported"
+    },
+    {
+      "claim": {
+        "default": "This request helper schedules no work on its own. Whether each installation exposes the calling web_fetch tool by default is unresolved.",
+        "destination": "An HTTP GET uses the caller URL and the socket selected by the egress dialer. The effective upstream host depends on that URL and proxy configuration.",
+        "disable": "A rejected dial or a failed TLS handshake prevents this request from being made. The request receives the caller abort signal.",
+        "trigger": "The native web_fetch HTTP client calls requestOnce for an individual hop after selecting a URL."
+      },
+      "evidenceHash": "sha256:911c4408340ddb83ebe9c4eb8a391f149e88dbc0d37bdc165996dacb6b9de197",
+      "id": "request-web-fetch-egress-http-client-request-once-0",
+      "missingEvidence": "A full review of tool availability, caller-selected dial options, and proxy precedence across CLI and other hosts.",
+      "rationale": "The measured call supplies a GET, a pinned agent and the caller signal. requestOnce dials before creating the request and wraps HTTPS on that socket. Static evidence does not establish the effective settings of every caller.",
+      "scope": "One Kimchi-owned request occurrence in the original 1.45.0 client source. Static call and bounded caller evidence.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:http.request",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:requestOnce", 0]]
+              },
+              "path": "src/extensions/web-fetch/egress/http-client.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:d22a8a1510a2965ca2400fc52659db754fce16605348b77d8770aa04a8f48351",
+        "root": "sha256:f126690eaa2ab4221bc101b9e1d1ce649146a6e7f5172b5f93080b99f71c099c",
+        "rows": [
+          "sha256:1aed3a0d979e7d7226c3dd2c4cceb8480f3dcc254768b431fbe59cf3b0230b71",
+          "sha256:65eb22023dedfe1175d044a7ce75e7cabe55e04b538aac0cabe9921e43efd85a",
+          "sha256:bffc3725224ed0ed0295718edcf6a91baa7bb06a52a6c11247a1146342bf1793"
+        ],
+        "statement": "sha256:aa64998cd56aaf5e806bfa5149dd00e5e23dd0382cff4ab1661cec05c272226a"
+      }
+    },
+    {
+      "claim": {
+        "default": "The handler sends nothing without an incoming request to the browser egress proxy. Default browser use across hosts is unresolved.",
+        "destination": "The incoming absolute HTTP URL supplies the host and port. The egress dialer chooses the socket, which the forwarding request uses via a pinned agent.",
+        "disable": "Missing authorization, an invalid or non-HTTP URL, a failed dial, or a released registration prevents forwarding.",
+        "trigger": "An authenticated absolute-form HTTP request arrives at a running proxy for a live browser registration and passes the egress dial."
+      },
+      "evidenceHash": "sha256:213e135a0fb59d99b64ae53a54033035ee86e85ac56a4c00ce4fa3b282a0c40a",
+      "id": "request-web-fetch-egress-proxy-handle-absolute-request-0",
+      "missingEvidence": "A full review of browser fallback and startup defaults, registration lifetime across hosts, and effective upstream proxy precedence.",
+      "rationale": "The handler authenticates before dialing and checks registration and downstream connection state before constructing the forwarding request. This judgment covers the absolute-form HTTP handler; browser use and proxy precedence remain unresolved.",
+      "scope": "One Kimchi-owned request occurrence in the original 1.45.0 client source. Static call and bounded caller evidence.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:http.request",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:startEgressProxy", 0],
+                  ["function:handleAbsoluteRequest", 0]
+                ]
+              },
+              "path": "src/extensions/web-fetch/egress/proxy.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:f9c52905b96885c96bb3f7a88e75b35de1e5d69760c416f72c58b1e925f08697",
+        "root": "sha256:06590cb76b24110d76e4c8a06baf10bdd83536a372c7db416923338dc606e1e2",
+        "rows": [
+          "sha256:054400c242a39a38d9577ced0dd93df09bc3c778847d1c1a85afe0d3461426fd",
+          "sha256:5ff92c6178c0b3eb3f0f7857d58e7650a707b22c442dab9774b6188da615ff9d",
+          "sha256:75819ad324cf5281c2699fb4d7cc38b7c07d992035ce369c8bf6e9f7faff1163",
+          "sha256:cbec9ad298fe90be691821c1c038149813a570d827acefdd0d10ae152d1368ae"
+        ],
+        "statement": "sha256:c6c09897c86b5dc62d3a6e548ac127884538bdcd85c9c5947cbd103efa6e74f5"
+      }
+    },
+    {
+      "id": "request-extensions-review-targets-provider-public-json-0",
+      "verdict": "unknown",
+      "scope": "The public metadata fallback fetch in the original 1.46.0 review target resolver.",
+      "claim": {
+        "default": "The resolver tries the provider CLI first after a provider review target is requested. The fallback depends on the installed CLI and its authentication status.",
+        "trigger": "The GitHub or GitLab review target needs metadata and the provider CLI is missing or reports unusable authentication.",
+        "disable": "A successful CLI request or a CLI error outside those fallback cases prevents this fetch. The caller signal and a 30-second deadline can abort it.",
+        "destination": "GitHub uses api.github.com for pull-request metadata. GitLab uses the parsed request host for merge-request metadata. A redirect must pass provider URL sanitization and retain the origin."
+      },
+      "rationale": "publicJson sends an Accept header without provider CLI credentials, checks redirects itself, and combines the deadline with any caller signal. The authenticated git object fetch is a separate operation.",
+      "missingEvidence": "Runtime evidence of provider CLI availability and authentication in deployed environments, and the effective GitLab host for a particular review request.",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:publicJson", 0]]
+              },
+              "path": "src/extensions/review-targets/provider.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:568b679e06286aad5ff5e4ccd67144bd19432979b2555e775225112ecbccbf84",
+        "root": "sha256:29a7bb5e65e078d5331a37a10ed4e5ec6eaf0936f397ff3603c61655298dc753",
+        "rows": [
+          "sha256:116d119207671c39cd07fac4a0d9a8948553577a426cd7526520f379dec3d0a5",
+          "sha256:2284b8eb7c9b7a389c18f2ba48c3e8be615b5786858309d236e115ff11f7ed8b",
+          "sha256:2b5e3ec686f101d30d769297d92e8da1f7025e8e9b3dd929ca31ca161415275f",
+          "sha256:2f864e6cf34fad0652c5749187e31dd038edc09cfe6dcff972d0840231f1dd86",
+          "sha256:44b8e7c852c161dfca259ad499da9ae07547ba64310e29e8b3c834a1297f2e9e",
+          "sha256:5746f0b98da5c4272ec7c3ce921718f34b6721f4c4d1db60632b783034194f70",
+          "sha256:b756258edf6d1381072e956169eb00e611210df8145f96c3a13104aee4539a45",
+          "sha256:c53860ade20129c809ae195bb2023bcff1da389d0cc843b78fe5ac05d2fe85d8",
+          "sha256:d44d1e63f03c885f45241cbba993c35d24790ea695765fb144f5058afbb68c8f",
+          "sha256:de7713f0a50a5bcc55c61a4c4f7c1e6ac72c85090f7d772e7e18d47892b04de8"
+        ],
+        "statement": "sha256:8612473c345dcb8706878dd7d4875289dedce255b0fe472aa13b80263a67ba09"
+      },
+      "evidenceHash": "sha256:dfcb83d2bbabcdc6e4664146ffdba2071aebbe3979d4372f129b636c660daf61"
     }
   ],
   "schemaVersion": 1,

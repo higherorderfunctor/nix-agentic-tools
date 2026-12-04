@@ -213,14 +213,35 @@ string constValue(Expr e) { result = E::constValue(e) }
 /** A for-of loop binding the value read by `v`. */
 ForOfStmt iterationOf(VarAccess v) { result.getAnIterationVariable() = v.getVariable() }
 
+/** Literal array arguments to a local helper that never escapes direct calls. */
+ArrayExpr literalArrayArgument(VarAccess use) {
+  exists(FunctionDeclStmt helper, SimpleParameter parameter, int index, CallExpr call |
+    parameter = helper.getParameter(index) and parameter.getAVariable() = use.getVariable() and
+    not parameter.isRestParameter() and helper.getVariable().isLocal() and
+    not helper.getTopLevel().(Module).getAnExportedValue(_).getAFunctionValue().getFunction() =
+      helper and
+    result = call.getArgument(index) and
+    call.getCallee().(VarAccess).getVariable() = helper.getVariable() and
+    forall(VarAccess reference | reference = helper.getVariable().getAnAccess() |
+      exists(CallExpr invocation, ArrayExpr array |
+        invocation.getCallee() = reference and array = invocation.getArgument(index) and
+        fixedArray(array) and not exists(invocation.getAnArgument().(SpreadElement))
+      )
+    )
+  )
+}
+
 /** Values of literal arrays, aliases, and their for-of bindings, including tuple columns. */
 Expr iterationValue(Expr e) {
   not e instanceof VarAccess and not e instanceof SeqExpr and not e instanceof ParExpr and result = e
   or
   result = iterationValue(declaratorOf(e).getInit())
   or
+  result = literalArrayArgument(e)
+  or
   e instanceof VarAccess and
-  not exists(declaratorOf(e).getInit()) and not exists(iterationOf(e)) and result = e
+  not exists(declaratorOf(e).getInit()) and not exists(iterationOf(e)) and
+  not exists(literalArrayArgument(e)) and result = e
   or
   exists(ForOfStmt loop, ArrayExpr array, Expr item |
     loop = iterationOf(e) and array = iterationValue(loop.getIterationDomain()) and
@@ -245,6 +266,8 @@ Expr iterationValue(Expr e) {
 /** Expressions whose definitions determine a literal iteration's values. */
 Expr iterationDependency(Expr e) {
   result = declaratorOf(e).getInit()
+  or
+  result = literalArrayArgument(e)
   or
   result = iterationOf(e).getIterationDomain()
   or

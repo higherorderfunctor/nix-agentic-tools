@@ -12,11 +12,9 @@ keeps the extension inert under ACP, and the ACP server neither advertises
 `prMonitoring` nor intercepts `/pr-watch` prompts or lists the command while
 it is off.
 
-diff --git i/src/cli.ts w/src/cli.ts
-index 6cda992..84de15f 100644
---- i/src/cli.ts
-+++ w/src/cli.ts
-@@ -152,6 +152,7 @@ import pluginPackageHooksAdapter from "./extensions/plugin-package-hook-adapter/
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -162,6 +162,7 @@
  import powershellGateExtension from "./extensions/powershell-gate.js"
  import prCostReportingExtension from "./extensions/pr-cost-reporting/index.js"
  import prWatchExtension from "./extensions/pr-watch/index.js"
@@ -24,33 +22,26 @@ index 6cda992..84de15f 100644
  import { setPrintGate } from "./extensions/print-mode.js"
  import promptEnrichmentExtension from "./extensions/prompt-construction/prompt-enrichment.js"
  import promptSummaryExtension from "./extensions/prompt-summary.js"
-@@ -1064,9 +1065,11 @@ async function cliMain(): Promise<void> {
+@@ -1147,10 +1148,10 @@
  				inputHistoryExtension,
  				bugReportDestinationExtension,
  				tagsExtension,
 -				teleportExtension,
--				remoteRunExtension,
--				prWatchExtension,
-+				...enabledExtensionFactories([
+ 				...enabledExtensionFactories([
 +					{ id: PR_WATCH_RESOURCE_ID, factory: prWatchExtension },
-+					{ id: "extensions.remote-run", factory: remoteRunExtension },
+ 					{ id: "extensions.remote-run", factory: remoteRunExtension },
+-					{ id: "extensions.pr-watch", factory: prWatchExtension },
 +					{ id: "extensions.teleport", factory: teleportExtension },
-+				] satisfies ManagedExtensionFactory[]),
+ 				] satisfies ManagedExtensionFactory[]),
  				telemetryExtension(telemetryConfig),
  				sessionMetadataExtension(),
- 				surveysExtension(),
-diff --git i/src/extensions/pr-watch/resource.ts w/src/extensions/pr-watch/resource.ts
-new file mode 100644
-index 0000000..b60c29d
 --- /dev/null
-+++ w/src/extensions/pr-watch/resource.ts
++++ b/src/extensions/pr-watch/resource.ts
 @@ -0,0 +1,2 @@
 +/** The /resources id for pr-watch: off leaves no pr_watch tool, auto-watch or ACP PR monitoring. */
 +export const PR_WATCH_RESOURCE_ID = "extensions.pr-watch"
-diff --git i/src/extensions/pr-watch/session-policy.ts w/src/extensions/pr-watch/session-policy.ts
-index a9da721..42471a5 100644
---- i/src/extensions/pr-watch/session-policy.ts
-+++ w/src/extensions/pr-watch/session-policy.ts
+--- a/src/extensions/pr-watch/session-policy.ts
++++ b/src/extensions/pr-watch/session-policy.ts
 @@ -1,4 +1,6 @@
  import { isAcpSessionHost } from "../../modes/acp/state.js"
 +import { isResourceEnabled } from "../../resources/store.js"
@@ -58,7 +49,7 @@ index a9da721..42471a5 100644
  
  let prMonitoringPermitted = false
  
-@@ -8,5 +10,10 @@ export function setPRMonitoringPermitted(permitted: boolean): void {
+@@ -8,5 +10,10 @@
  }
  
  export function isPRMonitoringPermitted(): boolean {
@@ -70,10 +61,8 @@ index a9da721..42471a5 100644
 +export function isPRWatchResourceEnabled(): boolean {
 +	return isResourceEnabled(PR_WATCH_RESOURCE_ID)
  }
-diff --git i/src/extensions/remote-run/runner.ts w/src/extensions/remote-run/runner.ts
-index d8ebe4e..d569dc1 100644
---- i/src/extensions/remote-run/runner.ts
-+++ w/src/extensions/remote-run/runner.ts
+--- a/src/extensions/remote-run/runner.ts
++++ b/src/extensions/remote-run/runner.ts
 @@ -7,6 +7,7 @@
   */
  
@@ -82,7 +71,7 @@ index d8ebe4e..d569dc1 100644
  import { isWindows } from "../../utils/os-metadata.js"
  import { isInSandboxCluster } from "../../utils/sandbox.js"
  import {
-@@ -36,7 +37,7 @@ const DISABLE_VALUES = new Set(["0", "false"])
+@@ -36,7 +37,7 @@
   *   it enabled (legacy opt-in values are harmless no-ops).
   */
  export function isRemoteRunEnabled(): boolean {
@@ -91,11 +80,9 @@ index d8ebe4e..d569dc1 100644
  	const value = process.env.KIMCHI_REMOTE_RUN?.trim().toLowerCase()
  	if (value === undefined || value === "") return true
  	return !DISABLE_VALUES.has(value)
-diff --git i/src/modes/acp/server.ts w/src/modes/acp/server.ts
-index 0a8ad85..7363176 100644
---- i/src/modes/acp/server.ts
-+++ w/src/modes/acp/server.ts
-@@ -165,7 +165,7 @@ import {
+--- a/src/modes/acp/server.ts
++++ b/src/modes/acp/server.ts
+@@ -164,7 +164,7 @@
  import { prWatchCommandArgs, runPRWatchCommand } from "../../extensions/pr-watch/command.js"
  import { getPRWatcher } from "../../extensions/pr-watch/index.js"
  import { formatPRWatchStatus } from "../../extensions/pr-watch/presentation.js"
@@ -104,7 +91,7 @@ index 0a8ad85..7363176 100644
  import { isRefusal, refusalText } from "../../extensions/refused-turns.js"
  import { cancelActiveReview } from "../../extensions/review-command/active-runs.js"
  import { setSessionMessagesPermitted } from "../../extensions/session-messages/session-policy.js"
-@@ -732,7 +732,7 @@ export class KimchiAcpAgent {
+@@ -749,7 +749,7 @@
  					// clients feature-detect the gate; emission is opt-in gated.
  					[BACKGROUND_RUNS_CAPABILITY]: true,
  					[MCP_OAUTH_TURN_CAPABILITY]: true,
@@ -113,7 +100,7 @@ index 0a8ad85..7363176 100644
  					[SESSION_MESSAGES_CAPABILITY]: true,
  					[MODEL_THINKING_CAPABILITY]: MODEL_THINKING_VERSION,
  					// Cast AI SSO login via the stepwise `_kimchi.dev/sso_*` ext
-@@ -1617,7 +1617,7 @@ export class KimchiAcpAgent {
+@@ -1846,7 +1846,7 @@
  			return { stopReason: "end_turn" }
  		}
  		const prWatchArgs =
@@ -122,7 +109,7 @@ index 0a8ad85..7363176 100644
  				? prWatchCommandArgs(text)
  				: undefined
  		if (prWatchArgs !== undefined) {
-@@ -3783,7 +3783,7 @@ export class KimchiAcpAgent {
+@@ -3792,7 +3792,7 @@
  					sessionUpdate: "available_commands_update",
  					availableCommands: composeAvailableCommands(
  						record.skillCommands,
@@ -131,11 +118,9 @@ index 0a8ad85..7363176 100644
  						getClientOptedIntoSessionMessages(this.clientCapabilities),
  					),
  				},
-diff --git i/src/resources/definitions.ts w/src/resources/definitions.ts
-index 8e4b08b..cac118c 100644
---- i/src/resources/definitions.ts
-+++ w/src/resources/definitions.ts
-@@ -4,6 +4,7 @@ import { KIMCHI_MCP_GATEWAY_RESOURCE_ID } from "../extensions/mcp/gateway.js"
+--- a/src/resources/definitions.ts
++++ b/src/resources/definitions.ts
+@@ -4,6 +4,7 @@
  import { MEMORY_RESOURCE_ID } from "../extensions/memory/config.js"
  import { PI_PACKAGE_LOOKUP_RESOURCE_ID } from "../extensions/pi-package-lookup/index.js"
  import { PII_REDACTION_RESOURCE_ID } from "../extensions/pii-redaction/resource.js"
@@ -143,27 +128,31 @@ index 8e4b08b..cac118c 100644
  import { CLAUDE_CODE_INSTRUCTIONS_RESOURCE_ID } from "../extensions/prompt-construction/claude-code-instructions-resource.js"
  import { SIDE_CHAT_PILL_RESOURCE_ID } from "../extensions/side-chat/resource.js"
  import { COST_PER_PR_RESOURCE_ID } from "../extensions/work-attribution/resource.js"
-@@ -185,6 +186,30 @@ export const STATIC_RESOURCE_DEFINITIONS: readonly ResourceDefinition[] = [
- 		defaultEnabled: false,
+@@ -236,16 +237,16 @@
+ 		id: "extensions.remote-run",
+ 		kind: "extensions",
+ 		label: "Remote run",
+-		description: "Allow the dispatch_to_cloud_agent tool for running work in a cloud sandbox.",
++		description: "Enable /remote-run, cloud dispatch, and run-in-cloud options.",
+ 		defaultEnabled: true,
  		restartRequired: true,
  	},
-+	{
+ 	{
+-		id: "extensions.pr-watch",
 +		id: PR_WATCH_RESOURCE_ID,
-+		kind: "extensions",
-+		label: "PR watch",
+ 		kind: "extensions",
+ 		label: "PR watch",
+-		description: "Watch this session's pull request and allow the pr_watch tool.",
+-		defaultEnabled: true,
 +		description: "Enable /pr-watch and the pr_watch tool, which can edit, commit and push fixes to watched PRs.",
 +		defaultEnabled: false,
-+		restartRequired: true,
-+	},
-+	{
-+		id: "extensions.remote-run",
-+		kind: "extensions",
-+		label: "Remote run",
-+		description: "Enable /remote-run, cloud dispatch, and run-in-cloud options.",
-+		defaultEnabled: true,
-+		restartRequired: true,
-+	},
-+	{
+ 		restartRequired: true,
+ 	},
+ 	{
+@@ -274,6 +275,14 @@
+ 		restartRequired: true,
+ 	},
+ 	{
 +		id: "extensions.teleport",
 +		kind: "extensions",
 +		label: "Teleport",
@@ -171,6 +160,7 @@ index 8e4b08b..cac118c 100644
 +		defaultEnabled: true,
 +		restartRequired: true,
 +	},
- 	{
++	{
  		id: "plugins.mcp-apps",
  		kind: "plugins",
+ 		label: "MCP apps",
