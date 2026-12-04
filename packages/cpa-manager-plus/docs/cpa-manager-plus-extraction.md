@@ -41,9 +41,11 @@ extraction. Each node has:
 - `description`: the row in the operations guide's environment table
   (`en/operations/manager-server.md` in `cpamp-hq/docs`). The Nix recipe fetches
   the guide at a pinned commit and passes its store path as
-  `NAT_OPERATIONS_GUIDE`. Extraction fails if a row names a variable the code
-  never reads. The `CPAMP_UPDATE_CHECK_ENABLED` read has no corresponding row
-  and has no description.
+  `NAT_OPERATIONS_GUIDE`. The package updater regenerates
+  `operations-guide-sources.json` for that commit even when the application
+  version is current. Extraction fails if a row names a variable the code never
+  reads. The `CPAMP_UPDATE_CHECK_ENABLED` read has no corresponding row and has
+  no description.
 
 Not measured: value ranges and defaults (`collectorMode` values,
 `usageArchiveRetentionDays` bounds), the derived paths Manager Plus computes
