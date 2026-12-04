@@ -52,9 +52,10 @@ evaluation fails.
 ### Model context capacity on API keys
 
 OpenCode Go advertises the upstream total context limit on each model's native
-CPA route. This is neither the input-only limit nor a client compaction target.
-When no API-key route for a model has a known total, its rows omit
-`max-context-length`.
+CPA route. Z.ai uses the total from its documented model tables on both the
+Anthropic-compatible and OpenAI chat-compatible routes. This is neither an
+input-only limit nor a client compaction target. When no API-key route for a
+model has a known total, its rows omit `max-context-length`.
 
 Set `apiKey.apis.<api>.modelContextLengths` on `anthropic`, `chat` or
 `responses` to override individual models without changing the other limits. Use

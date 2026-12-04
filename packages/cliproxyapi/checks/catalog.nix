@@ -428,7 +428,8 @@
         }
       ];
       constructed = import ../lib/providers.nix {inherit lib catalog;};
-      expectedZhipuai = lib.genAttrs (builtins.attrNames zhipuai.apis) (_: sorted zhipuai.models);
+      zaiApis = builtins.attrNames zhipuai.apis;
+      expectedZhipuai = lib.genAttrs zaiApis (_: sorted zhipuai.models);
       unmeasuredGoAlias = render (evaluate [
         fixture
         {
@@ -436,12 +437,13 @@
           ai.cliproxyapi.servedModels.opencode-go.${chosen} = ["fixture-unmeasured"];
         }
       ]);
+      customZhipuaiId = "fixture-zhipuai-custom";
       customZhipuai = render (evaluate [
         fixture
         {
           ai.catalog = {
-            models.fixture-zhipuai-custom.source = ["configured custom Zhipuai model"];
-            vendors.zhipuai.models = ["fixture-zhipuai-custom"];
+            models.${customZhipuaiId}.source = ["configured custom Zhipuai model"];
+            vendors.zhipuai.models = [customZhipuaiId];
           };
         }
       ]);
@@ -463,11 +465,18 @@
       allShared = limit: lib.genAttrs ["goChat" "zaiAnthropic" "zaiChat"] (_: capacityRow shared limit);
       withZaiLimit = limit:
         withoutExclusions {
-          zhipuai.apiKey.apis.anthropic = {
-            inherit (zhipuai.apis.anthropic) base-url;
-            modelContextLengths.${shared} = limit;
-          };
+          zhipuai.apiKey.apis = lib.mapAttrs (api: _: zaiOverride api shared limit) zhipuai.apis;
         };
+      zaiOverride = api: id: limit: {
+        inherit (zhipuai.apis.${api}) base-url;
+        modelContextLengths.${id} = limit;
+      };
+      # The other Z.ai route must not supply a limit and hide a missing default.
+      singleZaiRoute = api: overrides:
+        render (evaluate [
+          fixture
+          {ai.cliproxyapi.instances.main.credentials.zhipuai.apiKey.apis = lib.genAttrs (lib.remove api zaiApis) (_: null) // overrides;}
+        ]);
       inputCappedApi = expectedPlacement inputCapped;
       unknownGo = "fixture-unknown";
       explicitGoCapacity = modelContextLengths:
@@ -487,7 +496,8 @@
         };
         "configured finite lists ignored" = offers narrowed "opencode-go" == expectedNarrowGo && offers narrowed "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: [chosenZhipuai]);
         "configured vendor-scoped served spellings ignored" = offers renamed "opencode-go" == expectedNarrowGo && offers renamed "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: [chosenZhipuai]);
-        "custom Zhipuai identity loses id fallback" = offers customZhipuai "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: ["fixture-zhipuai-custom"]);
+        "custom Zhipuai identity loses id fallback or gains an unmeasured limit" =
+          lib.all (api: credentialRows customZhipuai api "zhipuai" == [{name = customZhipuaiId;}]) zaiApis;
         "declared unmatched Go identity reaches vendor transport defaults" = harness.rejectsChange (spelling: (vendorCredential "opencode-go" (customGo spelling)).apiKey.apis.${expectedPlacement chosen}.models) {
           expected = [chosen];
           invalid = "fixture-go-unmeasured";
@@ -519,9 +529,9 @@
               provider = "openai-compatible-filtered";
             }
           ];
-        # Only Go supplies known defaults, so a shared default still equals its Go fact.
         "Go defaults lose extracted total context on native API rows" = lib.all (api: let
-          rows = credentialRows allGo api "opencode-go";
+          # Shared rows are checked separately because they can take the Z.ai limit.
+          rows = lib.filter (model: !(lib.elem model.name zhipuai.models)) (credentialRows allGo api "opencode-go");
         in
           lib.any (model: model ? max-context-length) rows
           && lib.all (model: (model.max-context-length or null) == (go.${model.name}.limit.context or null)) rows)
@@ -559,11 +569,11 @@
         "repeated owner offers fail or render duplicate models" = let
           rendered = repeated "zhipuai" chosenZhipuai;
         in
-          lib.all (api: (block rendered families.${api} "zhipuai").models == [{name = chosenZhipuai;}]) (builtins.attrNames zhipuai.apis);
+          lib.all (api: map (model: model.name) (credentialRows rendered api "zhipuai") == [chosenZhipuai]) zaiApis;
         "session header missing from API block" = lib.all (api: (block result.config.ai.cliproxyapi.instances.main.settings families.${api} "opencode-go").headers.x-opencode-session == manual.literalHeader pkgs "$CPA-SESSION-ID") (builtins.attrNames expectedGo);
         "shared rows keep the higher Go limit" = sharedRows (withZaiLimit (sharedLimit - 1)) == allShared (sharedLimit - 1);
         "shared rows keep the higher Z.ai limit" = sharedRows (withZaiLimit (sharedLimit + 1)) == allShared sharedLimit;
-        "shared rows leave the Z.ai limit unset without exclusions" = sharedRows allGo == allShared sharedLimit;
+        "shared rows ignore the lower measured default" = sharedRows allGo == allShared (lib.min sharedLimit zhipuai.modelDetails.${shared}.limit.context);
         "standalone constructor diverges from module defaults" = manual.vendors == constructed.vendors;
         "unknown maker exclusion accepted before rendering" = harness.rejectsChange readExclusions {
           expected = ["anthropic"];
@@ -572,13 +582,6 @@
         };
         "unknown Zhipuai identity reaches vendor transport defaults" = refusesUnknownIdentity "zhipuai" (apiKey: apiKey.models) chosenZhipuai;
         "unmeasured Go alias drops canonical id fallback" = offers unmeasuredGoAlias "opencode-go" == expectedNarrowGo;
-        "unshared Z.ai rows gain a limit despite Go maker exclusions" =
-          sharedRows settings
-          == {
-            goChat = [];
-            zaiAnthropic = [{name = shared;}];
-            zaiChat = [{name = shared;}];
-          };
         "vendor tool defaults lost" = (block settings "claude" "zhipuai").tool-aliases == {ToolSearch = "ToolSearch_";} && (block settings "openai-compatibility" "zhipuai").codex-shell-arg-cleanup && lib.all (api: let value = block settings families.${api} "opencode-go"; in !(value ? tool-aliases) && !(value ? codex-shell-arg-cleanup)) (builtins.attrNames expectedGo);
         "z.ai Coding Plan identities missing or offered by default" =
           lib.all (id: catalog.models.${id}.maker == "zhipuai" && !(lib.elem id catalog.vendors.zhipuai.models)) zhipuai.codingPlanOnly;
@@ -586,6 +589,23 @@
           (offers codingPlan "zhipuai").chat
           == ["glm-5.4"]
           && (block codingPlan "openai-compatibility" "zhipuai").base-url == codingPlanUrl;
+        "z.ai defaults lose per-model context on an isolated route" = lib.all (api: let
+          rendered = singleZaiRoute api {};
+          expected = {
+            "glm-4.7" = 200000;
+            "glm-5.3" = 1000000;
+          };
+        in
+          lib.all (id:
+            lib.all (goApi: modelRows rendered goApi "opencode-go" id == []) (builtins.attrNames families)
+            && modelRows rendered api "zhipuai" id == capacityRow id expected.${id}) (builtins.attrNames expected))
+        zaiApis;
+        "z.ai explicit context loses to the vendor default" = let
+          id = "glm-4.7";
+          override = 200001;
+          rendered = singleZaiRoute "chat" {chat = zaiOverride "chat" id override;};
+        in
+          modelRows rendered "chat" "zhipuai" id == capacityRow id override;
         "z.ai explicit model or API overrides ignored" = offers zhipuaiCustomModels "zhipuai" == {chat = ["fixture-zhipuai-model"];} && (block zhipuaiCustomModels "openai-compatibility" "zhipuai").base-url == "https://zhipuai-override.example/v1";
         "z.ai explicit tool overrides ignored" = (block customized "claude" "zhipuai").tool-aliases == {ToolSearch = "SearchProxy";} && !((block disabled "claude" "zhipuai") ? tool-aliases) && !((block disabled "openai-compatibility" "zhipuai") ? codex-shell-arg-cleanup);
         "z.ai extracted API URL ignored" = lib.all (api: (block settings families.${api} "zhipuai").base-url == zhipuai.apis.${api}.base-url) (builtins.attrNames zhipuai.apis);

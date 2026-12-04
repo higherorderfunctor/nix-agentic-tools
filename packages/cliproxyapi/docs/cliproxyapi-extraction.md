@@ -1,7 +1,7 @@
 # CLIProxyAPI extraction: the v8 configuration shape
 
-> **Last verified:** 2026-11-23 — Z.ai extraction distinguishes Coding Plan
-> identities from ordinary Model API offers.
+> **Last verified:** 2026-12-03 — Z.ai extraction records total context for
+> ordinary Model API and Coding Plan-only models.
 
 ## Why reflection also needs the v8 tables
 
@@ -18,11 +18,14 @@ Models table, require a known chat reference for ordinary Model API offers. A
 model with an explicit Coding Plan availability and pending Model API notice
 must have one row linking only to its matching official guide. Its identity is
 recorded in `codingPlanOnly`. Links can be relative or absolute on
-`https://docs.z.ai`. Image, tool and agent sections are excluded. Unknown
-sections or references, a model listed twice within or across chat tables,
-missing tables, ambiguous URLs, malformed tier bullets, or a tier pointing
-outside the catalog fail extraction. The fixtures exclude prose-only model
-mentions and image models.
+`https://docs.z.ai`. Image, tool and agent sections are excluded. The pinned
+overview's `Context` column supplies `zhipuai.modelDetails.<id>.limit.context`
+in tokens. `K` means 1,000 and `M` means 1,000,000. The column gives no separate
+input or output limit. Extraction refuses missing or repeated `Context` headers,
+zero, negative or malformed counts, and truncated inventories. Unknown sections
+or references, duplicate model rows, ambiguous URLs, malformed tier bullets, or
+a tier pointing outside the catalog also fail extraction. The fixtures exclude
+prose-only model mentions and image models.
 
 The Claude Code page's explicitly labeled default tier bullets are parsed as
 prose (the regex tier: no executable mapping or structured source exists). Later

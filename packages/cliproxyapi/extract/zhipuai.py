@@ -1,4 +1,4 @@
-"""Extract z.ai's Model API catalog, Coding Plan identities and Claude defaults.
+"""Extract z.ai's model offers, total context limits and Claude defaults.
 
 The snapshot validator and owner facts build read these three documentation pages.
 Markdown tables and code fences are parsed before reading their values. Tier
@@ -15,6 +15,7 @@ from markdown_it import MarkdownIt
 
 
 def extract(claude, overview, quick_start):
+    """Return vendor facts from the three pinned Markdown pages."""
     parser = MarkdownIt("default")
     overview_tokens = parser.parse(overview)
     # A guide alone establishes neither a Coding Plan offer nor a Model API offer.
@@ -28,6 +29,7 @@ def extract(claude, overview, quick_start):
         if token.type == "inline" and (match := notice.fullmatch(" ".join(token.content.split())))
     }
     coding_plan_only = []
+    model_details = {}
     models = []
     # Catalog sections classify the tables before their rows are validated:
     # one changed chat reference must not silently remove a non-tier model.
@@ -57,6 +59,9 @@ def extract(claude, overview, quick_start):
             if header:
                 if row[0] != "Model" or "Resource" not in row:
                     raise ValueError("z.ai chat model table header changed shape")
+                if row.count("Context") != 1:
+                    raise ValueError(f"z.ai {section} table needs exactly one Context header")
+                context_column = row.index("Context")
                 header = False
             else:
                 model = row[0].lower()
@@ -68,6 +73,13 @@ def extract(claude, overview, quick_start):
                     models.append(model)
                 else:
                     raise ValueError(f"unclassified z.ai chat model reference: {row[0]}")
+                # The Markdown cell is text; require a whole decimal token count in K or M.
+                context = row[context_column]
+                match = re.fullmatch(r"([1-9][0-9]*)([KM])", context)
+                if match is None:
+                    raise ValueError(f"invalid z.ai context for {model}: {context!r}")
+                scale = {"K": 1_000, "M": 1_000_000}[match[2]]
+                model_details[model] = {"limit": {"context": int(match[1]) * scale}}
         elif table and token.type == "inline":
             row.append(token.content)
             references.extend(
@@ -82,6 +94,11 @@ def extract(claude, overview, quick_start):
         not re.fullmatch(r"glm-[a-z0-9.-]+", model) for model in models
     ):
         raise ValueError("z.ai chat model table missing, duplicated or malformed")
+
+    if len(model_details) < 8:
+        raise ValueError("z.ai chat catalog has fewer than eight models")
+    if missing := {"glm-4.7", "glm-5.3"} - model_details.keys():
+        raise ValueError(f"z.ai chat catalog missing known models: {', '.join(sorted(missing))}")
 
     tokens = parser.parse(claude)
     defaults = {}
@@ -144,6 +161,7 @@ def extract(claude, overview, quick_start):
         },
         "claudeModels": dict(sorted(mapping.items())),
         "codingPlanOnly": sorted(coding_plan_only),
+        "modelDetails": model_details,
         "models": sorted(models),
     }
 

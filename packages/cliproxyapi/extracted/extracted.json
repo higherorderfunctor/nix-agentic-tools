@@ -5980,6 +5980,18 @@
       "sonnet": "glm-5.3-flash"
     },
     "codingPlanOnly": [],
+    "modelDetails": {
+      "glm-4.6": { "limit": { "context": 200000 } },
+      "glm-4.7": { "limit": { "context": 200000 } },
+      "glm-5": { "limit": { "context": 200000 } },
+      "glm-5.1": { "limit": { "context": 200000 } },
+      "glm-5.2": { "limit": { "context": 1000000 } },
+      "glm-5.3": { "limit": { "context": 1000000 } },
+      "glm-5.3-flash": { "limit": { "context": 1000000 } },
+      "glm-5.3-flashx": { "limit": { "context": 1000000 } },
+      "glm-5.3-flashx-legal": { "limit": { "context": 1000000 } },
+      "glm-5.4": { "limit": { "context": 1000000 } }
+    },
     "models": [
       "glm-4.6",
       "glm-4.7",
