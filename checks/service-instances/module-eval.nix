@@ -85,7 +85,7 @@
 
   # Read the merged fields for type and merge errors, and force the real
   # service render for assertion cases that still produce a file.
-  proxySettings = backend: let
+  proxySettings = lib.genAttrs ["devenv" "hm"] (backend: let
     evaluateSettings = settings: evaluate backend (withInstances {cliproxyapi.instances.main = {inherit settings;};});
     merged = settings: (evaluateSettings settings).config.ai.cliproxyapi.instances.main.settings;
     observes = settings: matchesRender: expectedFailures: let
@@ -134,8 +134,42 @@
       refuses {access.key-allowlist = entries;} "settings.access.key-allowlist has a null entry, which the renderer drops: a list of only nulls renders as [] and switches enforcement off for every key. Remove the null entry, or set the list to [] to switch the allowlist off.";
     oauth.kind = "oauth";
     urls = ["https://api.z.ai/api/anthropic"];
-  in
-    checkRows "${backend}: CLIProxyAPI settings" {
+  in {
+    antigravityDurations = let
+      durationRow = path: let
+        field = ["oauth" "providers" "antigravity"] ++ path;
+        expected = "30s";
+      in {
+        name = "${lib.concatStringsSep "." path} requires a Go duration";
+        value = rejectsChange (settings: lib.getAttrFromPath field (merged settings)) {
+          inherit expected;
+          invalid = lib.setAttrByPath field "not-a-duration";
+          valid = lib.setAttrByPath field expected;
+        };
+      };
+    in
+      checkRows "${backend}: CLIProxyAPI Antigravity durations" (builtins.listToAttrs (map durationRow [
+        ["connection-pool" "idle-conn-timeout"]
+        ["refresh-lead"]
+      ]));
+    antigravityRefreshMode = let
+      allowlist = allowing (oauth // {provider = "antigravity";});
+      refreshMode = mode: {oauth.providers.antigravity.refresh-mode = mode;};
+      modeOf = config: config.oauth.providers.antigravity.refresh-mode;
+      lazy = refreshMode "lazy";
+    in
+      checkRows "${backend}: CLIProxyAPI Antigravity refresh mode" {
+        "lazy refresh is allowed with an empty allowlist" = observes (lazy // {access.key-allowlist = [];}) (config: modeOf config == "lazy" && config.access.key-allowlist == []) [];
+        "lazy refresh is allowed with an unset allowlist" = observes lazy (config: modeOf config == "lazy" && !(config.access ? key-allowlist)) [];
+        "lazy refresh is refused with a nonempty allowlist" = refuses (allowlist // lazy) ''settings.oauth.providers.antigravity.refresh-mode = "lazy" is incompatible with settings.access.key-allowlist: on-demand discovery searches the whole Antigravity credential pool and can refresh or probe credentials outside the client key's allowlist. Use "proactive" or leave refresh-mode unset.'';
+        "proactive refresh is allowed with a nonempty allowlist" = observes (allowlist // refreshMode "proactive") (config: modeOf config == "proactive" && config.access.key-allowlist != []) [];
+        "refresh mode outside lazy and proactive is refused" = rejectsChange (settings: modeOf (merged settings)) {
+          expected = "proactive";
+          invalid = refreshMode "Lazy";
+          valid = refreshMode "proactive";
+        };
+      };
+    settings = checkRows "${backend}: CLIProxyAPI settings" {
       # Valid merges and rendered members.
       "default loopback host can be overridden" = accepts {server.host = "192.0.2.1";} (config: config.server.host) "192.0.2.1";
       "explicitly empty allowlist switches enforcement off and permits plugins" = observes {
@@ -191,6 +225,7 @@
         valid.access.api-keys = [clientKey];
       };
     };
+  });
 
   managerRestrictions = backend: let
     observe = ai: failures (evaluate backend (withInstances ai));
@@ -514,8 +549,13 @@ in {
       module-service-instances = mkTest "service-instances" (
         secretFiles
         && checkRows "service-instances backends" {
-          devenv = entries "devenv" && proxySettings "devenv" && managerRestrictions "devenv";
-          hm = entries "hm";
+          devenv =
+            entries "devenv"
+            && proxySettings.devenv.antigravityDurations
+            && proxySettings.devenv.antigravityRefreshMode
+            && proxySettings.devenv.settings
+            && managerRestrictions "devenv";
+          hm = entries "hm" && proxySettings.hm.antigravityRefreshMode;
         }
         && checkRows "disabled CLIProxyAPI instance" {
           "disabled instance still reserves its port" = disabled.ai.claims.port."8400" == ["cliproxyapi:cliproxyapi-main.ports.main"];

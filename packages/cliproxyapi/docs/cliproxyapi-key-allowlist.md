@@ -1,7 +1,8 @@
 # CLIProxyAPI client-key allowlist
 
-> **Last verified:** 2026-11-23 — loading rejects duplicate client keys and
-> startup exits 1 on refusal. Hot reload can briefly serve a retired config
+> **Last verified:** 2026-12-03 — re-checked on CPA 8.1.14; lazy Antigravity
+> refresh is refused beside an allowlist. Loading rejects duplicate client keys
+> and startup exits 1 on refusal. Hot reload can briefly serve a retired config
 > credential under newly widened rules, so rotation that also widens access
 > requires a restart or an `ids` rule. Named instance client routes derive
 > secret OAuth account rules or API base-URL rules. Model catalogs use
@@ -12,10 +13,13 @@
 One CPA instance must bind an authenticated client key to eligible upstream
 credentials. A plugin cannot enforce this: if its scheduler fails, unloads, or
 returns unhandled, native selection resumes over the full pool. Home mode never
-invokes the plugin scheduler. The instance module therefore refuses
-`plugins.enabled` with a nonempty allowlist, and CPA refuses Home dispatch while
-the allowlist is set. Separate instances were rejected by the operator on
-2026-10-21.
+invokes the plugin scheduler. With a nonempty allowlist, the instance module
+refuses `plugins.enabled = true` and
+`oauth.providers.antigravity.refresh-mode = "lazy"`. Lazy discovery searches the
+whole Antigravity credential pool and can refresh or probe credentials outside
+the client key's allowlist. Use `"proactive"` or leave `refresh-mode` unset. CPA
+also refuses Home dispatch while the allowlist is set. Separate instances were
+rejected by the operator on 2026-10-21.
 
 CPA's access middleware records the authenticated key for headers, `?key=`, and
 `?auth_token=`. The patch uses that recorded principal in candidate selection.
@@ -41,8 +45,8 @@ relative to `<stateDir>/auth`. Named upstream credentials require `oauth.vendor`
 and `oauth.account` (a redact reference), lowering to an `accounts` rule through
 the existing secret renderer. An account rule matches only OAuth with a nonempty
 native `AccountInfo()` email, compared case-sensitively after trimming both
-values. CPA v8.1.11's
-[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.11/sdk/cliproxy/auth/types.go#L965-L987)
+values. CPA v8.1.14's
+[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.14/sdk/cliproxy/auth/types.go#L965-L987)
 reads `Metadata.email`, with a service-account `client_email` fallback. An
 account with no matching login selects nothing; several matching logins remain
 eligible. `accounts` combined with `kind = "apikey"` matches nothing. A config
@@ -126,13 +130,16 @@ The eligibility predicate covers the legacy candidate loop, scheduler fast path,
 the alternative-target check (`Manager.HasAlternativeTargetForModel`), retry,
 Codex continuity retries, and cooldown waits. `SelectAuth` always uses the
 legacy loop; mixed `Execute` with a built-in selector exercises the scheduler
-fast path. Plugin schedulers receive only surviving candidates. Home dispatch is
-the one legacy path that bypasses the predicate, and it is refused. In CPA
-8.1.11, Antigravity credits fallback uses the shared predicate when selection
-fails because a client key has no Antigravity rule. Plugin executors and
-`host.auth.get` bypass eligibility; this is why enabling plugins must be
-refused. `checks/key_allowlist_loops_test.go`, a go/types scan joined to the
-auth package, fails on a `range` over `Manager.auths` whose own body calls no
+fast path. Plugin schedulers receive only surviving candidates. Home dispatch
+chooses credentials outside the predicate, so it is refused before CPA can
+release a Home LCP binding or request another credential. Antigravity credits
+fallback rejects refused credentials and keeps ownership-locked requests on
+their sole attempted credential. Every candidate still passes the shared
+client-key eligibility predicate. Decisions routing and its Pi model-list
+capability flag use the same client-key restrictions. Plugin executors and
+`host.auth.get` bypass eligibility, so enabling plugins must be refused.
+`checks/key_allowlist_loops_test.go`, a go/types scan joined to the auth
+package, fails on a `range` over `Manager.auths` whose own body calls no
 allowlist predicate, unless the function is on its commented exemption list. It
 does not see an indexed lookup (`m.auths[id]`), an alias of the map, the map
 passed to a helper, or a loop over a copy (`snapshotAuths`, `List`), so a bump

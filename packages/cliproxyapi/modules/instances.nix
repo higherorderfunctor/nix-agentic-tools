@@ -167,6 +167,9 @@ in {
     # Plugin executors choose credentials outside access.key-allowlist, and the
     # plugin host hands any plugin every auth file through host.auth.get, so
     # enabling plugins voids the allowlist (docs/cliproxyapi-key-allowlist.md).
+    # Lazy Antigravity refresh (ensureLazyAntigravityCatalog in
+    # sdk/cliproxy/antigravity_model_probes.go) refreshes and probes every
+    # Antigravity credential without the allowlist check, so it is refused too.
     # A rule with kind = "oauth" and base-urls can never match: base-urls compare
     # an API-key credential's base_url and an OAuth login is never matched by one.
     # The ids and base-urls types check definitions, so a list whose elements all
@@ -182,6 +185,7 @@ in {
         setting = path: lib.attrByPath path null instance.settings;
         present = lib.filter (item: item != null);
         allowlist = lib.defaultTo [] (setting ["access" "key-allowlist"]);
+        allowlistEnabled = allowlist != [];
         entries = present allowlist;
         credentialsOf = entry: present (lib.defaultTo [] entry.credentials);
         rules = lib.concatMap credentialsOf entries;
@@ -206,7 +210,11 @@ in {
               message = "ai.cliproxyapi.instances.${name}.settings.api-keys.claude[].tool-aliases requires 1-64 letters, digits, underscores or hyphens per name, unique upstream names, and no upstream name that is another alias source. Collisions with caller-declared tools are refused at request time.";
             }
             {
-              assertion = setting ["plugins" "enabled"] != true || lib.elem (setting ["access" "key-allowlist"]) [null []];
+              assertion = !allowlistEnabled || setting ["oauth" "providers" "antigravity" "refresh-mode"] != "lazy";
+              message = ''ai.cliproxyapi.instances.${name}: settings.oauth.providers.antigravity.refresh-mode = "lazy" is incompatible with settings.access.key-allowlist: on-demand discovery searches the whole Antigravity credential pool and can refresh or probe credentials outside the client key's allowlist. Use "proactive" or leave refresh-mode unset.'';
+            }
+            {
+              assertion = !allowlistEnabled || setting ["plugins" "enabled"] != true;
               message = "ai.cliproxyapi.instances.${name}: settings.plugins.enabled = true voids settings.access.key-allowlist: plugin executors choose credentials outside it and can read every credential through host.auth.get. Disable plugins or drop the allowlist.";
             }
             {

@@ -76,9 +76,9 @@
   # no-op, so identity checks see the name CPA serves. The interior is free.
   modelType = types.strMatching "[!-~](.*[!-~])?" // {description = "model name whose first and last characters are printable ASCII other than space";};
 
-  # CPA 8.1.11 cloak modes (internal/config/config_types.go:838-844). CPA
+  # CPA 8.1.14 cloak modes (internal/config/config_types.go:852-858). CPA
   # lowercases and trims the value, then treats any other value as "auto" with
-  # cloaking configured (claude_executor_cloaking.go:2729-2754), so a typo would
+  # cloaking configured (claude_executor_cloaking.go:3139-3167), so a typo would
   # turn cloaking on. Shared with the settings refinement in ./default.nix.
   cloakModeType = types.enum ["always" "auto" "never" "uncloak"];
 

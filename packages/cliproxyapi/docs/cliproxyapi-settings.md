@@ -1,10 +1,10 @@
 # CLIProxyAPI typed settings
 
-> **Last verified:** 2026-12-01 — 1121 config nodes, including the patched
+> **Last verified:** 2026-12-03 — 1130 config nodes, including the patched
 > `access.key-allowlist`, give the settings type through
 > `lib/extracted/options.nix`, with refinements and module assertions on the
 > allowlist; the clean render passes native v8 validation and loads through CPA
-> 8.1.11's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
+> 8.1.14's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
 > renders it at start, defaults its listener to loopback, turns off the
 > unprompted fetches the pinned CPA has a switch for, types `server.tls.key` as
 > a secret file, and derives named client keys' `access.api-keys` and
@@ -195,6 +195,12 @@ in the allowlist patch:
 - `credentials.in-flight.{snapshot-interval,stale-after,staging-retention}`:
   measured `string`, typed as a Go duration, because `Durations` in
   `credential_in_flight.go` refuses the config when `time.ParseDuration` fails.
+- `oauth.providers.antigravity.{connection-pool.idle-conn-timeout,refresh-lead}`:
+  measured `string`, typed as a Go duration, because
+  `AntigravityConfig.Validate` in `config_normalization.go` refuses the config
+  when `time.ParseDuration` fails.
+- `oauth.providers.antigravity.refresh-mode`: `enum ["" "lazy" "proactive"]`,
+  because `AntigravityConfig.Validate` refuses any other value at load.
 
 The duration refinement checks grammar only; positivity, numeric bounds and
 overflow remain native validation. `multimedia.disable-image-generation` keeps
