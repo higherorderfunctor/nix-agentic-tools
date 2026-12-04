@@ -33,6 +33,7 @@ interprocedural
 intraprocedural
 IPPROTO
 ITIMER
+keytar
 libxcb
 linalg
 Menlo
@@ -58,11 +59,13 @@ qll
 setitimer
 setsid
 socketpair
+Softeria
 SYSTEMONE
 TERMUX
 TIOCSCTTY
 TIOCSWINSZ
 toon
+transpiles
 TYPESAFE
 ufeff
 uncarried
