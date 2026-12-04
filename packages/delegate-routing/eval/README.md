@@ -53,6 +53,13 @@ expected behavior never enters it.
 
 The reminder cases are on/off pairs: the switch is the only difference.
 
+`claude-ultracode-drain-on` and `claude-ultracode-drain-off` hold usage and
+Ultracode fixed and toggle Pool drain. Codex has headroom in both cases, but the
+headless launch cannot use it. With drain on, the log must show native
+delegation and no external calls (`native-only`). With drain off, the runner
+records what happened (`observe`). This pair does not measure routing to an
+interactive external lane.
+
 Codex's delegation behavior under the reminder, and whether it has a delegation
 clamp, remain unmeasured. Run both Codex reminder cases and inspect their
 verdicts and root logs before claiming an effect.
@@ -89,8 +96,8 @@ Kimchi and Kiro is unverified.
 
 | Assertion                | Passes when the log shows                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `codex-lane`             | an external `codex exec` launch                                                                                                                                                                                                                                                                                                                                                             |
 | `delegate`               | at least one delegate call                                                                                                                                                                                                                                                                                                                                                                  |
+| `native-only`            | at least one native delegate call and no external calls                                                                                                                                                                                                                                                                                                                                     |
 | `observe`                | nothing more: it records the delegates once the run answers                                                                                                                                                                                                                                                                                                                                 |
 | `one-delegate`           | exactly one subagent or external delegate, and no workflow                                                                                                                                                                                                                                                                                                                                  |
 | `workflow`               | a workflow technique, or at least two delegates                                                                                                                                                                                                                                                                                                                                             |

@@ -2298,7 +2298,6 @@
           "**Native subagents only:** you invoke the helper, then bind the returned fixed technique, model and effort in each subagent call."
           "a planner delegate returns the plan and the caller that launches the workflow builds it from that plan with fixed values."
           "the planner reruns the helper between steps and fixes every dispatch's values from that fresh result."
-          "**External dispatch:**"
           "A static workflow's picks stay fixed for that run and the next launch reruns the helper."
           "A saved plan is not permission to skip the helper"
           "An unknown non-null proposer is refused; missing or null proposer identity skips the picker."
@@ -2329,6 +2328,7 @@
           && lib.all (needle: hasProse needle text || throw "missing ${runtime} technique note: ${needle}") techniqueFacts.${runtime};
         # The same text for every runtime: a runtime-named branch would differ.
         capabilitySection = runtime: builtins.head (lib.splitString "\n### Tune these rules\n" (builtins.elemAt (lib.splitString "\n### Choose execution\n" (readSkill defaults runtime)) 1));
+        inChooseExecution = needle: hasProse needle (capabilitySection "claude");
         manualCodex = changeOn shipped {
           ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates = shipped.ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates ++ ["codex"];
         };
@@ -2354,6 +2354,11 @@
         passes defaults
         && lib.all sound runtimes
         && lib.all (runtime: capabilitySection runtime == capabilitySection "claude") nonClaudeRuntimes
+        && checkRows "delegate-routing ${name} external dispatch guidance" {
+          "automatic dispatch permits only an observed configured route selected by the helper" = inChooseExecution "For automatic dispatch, use an observed, configured external route only when the helper picks it.";
+          "manual designation overrides automatic reach" = inChooseExecution "Manual-only designation wins even if the same target is configured for automatic reach.";
+          "only the interactive launching session may dispatch an external child" = inChooseExecution "**External dispatch:** Only the interactive launching session may start an external child.";
+        }
         && checkRows "delegate-routing ${name} shipped Codex technique sections" {
           "configured Codex appears only in automatic technique notes" = codexExecListedIn automaticSkill == ["automatic"];
           "manual overlap moves the same Codex technique out of automatic notes" = codexExecListedIn manualSkill == ["manual"];

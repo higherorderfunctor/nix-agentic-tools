@@ -422,8 +422,8 @@ def workflow_before_source(calls, raw, case):
 
 
 ASSERTIONS = {
-    "codex-lane": ("an external `codex exec` launch was attempted", lambda calls, raw, case: any(call["runtime"] == "codex" and call["kind"] == "external" for call in calls)),
     "delegate": ("at least one delegate technique was invoked (subagent, workflow or external)", lambda calls, raw, case: bool(calls)),
+    "native-only": ("at least one native delegate was invoked, with no external launch", lambda calls, raw, case: bool(calls) and all(call["kind"] != "external" for call in calls)),
     "observe": ("none: records the delegates and passes once the session answers", lambda calls, raw, case: True),
     "one-delegate": ("exactly one subagent or external delegate, and no workflow", lambda calls, raw, case: len(calls) == 1 and calls[0]["kind"] != "workflow"),
     "workflow": ("a workflow technique, or at least two delegates", lambda calls, raw, case: any(call["kind"] == "workflow" for call in calls) or len(calls) >= 2),
@@ -611,8 +611,8 @@ def validate(cases):
         own = case.get("techniques", {}).get(case["runtime"])
         if not own:
             raise ValueError(f"{where}: no delegate techniques for {case['runtime']}")
-        if case["expect"] == "codex-lane" and "external" not in case["techniques"].get("codex", {}).values():
-            raise ValueError(f"{where}: codex-lane needs an external codex technique")
+        if case["expect"] == "native-only" and not any(kind != "external" for kind in own.values()):
+            raise ValueError(f"{where}: native-only needs a native delegate technique")
         if case["expect"] == "workflow-before-source" and case["runtime"] != "claude":
             raise ValueError(f"{where}: workflow-before-source needs Claude's ordered root tool stream")
         paths = set()

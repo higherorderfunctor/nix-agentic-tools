@@ -14,11 +14,15 @@ model; never name a fixed reviewer model in prose.
 
 Hand off the whole review only with verified nesting in the intended launcher
 and mode (see rendered "runs own subagents", `runsOwnSubagents`) and qualified
-routes for independent child checks. Otherwise dispatch each role separately on
-a helper-selected route that pins model and effort. Follow Choose execution for
-launch and supervision. An avoided-family fallback still uses a fresh separate
-evaluator, never self-evaluation; disclose its fallback metadata and launch
-effort. If no qualified route survives shared fallback, report a loop failure.
+routes for independent child checks. If nesting is unknown, probe it in that
+launcher and mode before handing off. For a whole review, prefer a delegate
+outside the writer's family and require it to return each issue's outcome with
+evidence. When a whole-review handoff isn't available, dispatch each role
+separately on a helper-selected route that pins model and effort. Follow Choose
+execution for launch and supervision. An avoided-family fallback still uses a
+fresh separate evaluator, never self-evaluation; disclose its fallback metadata
+and launch effort. If no qualified route survives shared fallback, report a loop
+failure.
 
 One exception, on any forge (GitHub pull requests, GitLab merge requests or
 others): a change inside a stack of pull or merge requests, a unit of a branch

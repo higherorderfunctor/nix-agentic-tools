@@ -72,9 +72,10 @@ delegated work only if the user explicitly requests it. If no qualified route
 remains, report the gap instead of improvising a command.
 
 Launch in the intended working directory, including for manual probes. Give each
-child a full non-interactive brief and a fresh output path. Use the harness's
-background handling if needed. Wait for terminal success, check child events for
-failures, and verify the result before relying on it.
+child a full brief and a fresh output path. Tell the child in the brief that it
+is non-interactive and reports to an orchestrator, not a person. Use the
+harness's background handling if needed. Wait for terminal success, check child
+events for failures, and verify the result before relying on it.
 
 Every work workflow carries its own guards: in its script if the tool has one,
 otherwise in its step list or in the launching orchestrator.
