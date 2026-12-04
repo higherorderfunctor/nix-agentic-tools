@@ -851,9 +851,9 @@
           "WARNING: <role>: no non-avoided candidate; using fallback <family> at effort <x>. Report this to the user."
           "Failed Readers and dropped windows print warnings ending \"Report this failure to the user.\""
           "fresh separate agents with neutral briefs"
-          "avoid the writer's family"
           "when the failure makes the family unusable, add it to `exclude` and rerun the helper"
-        ])
+        ]
+        && (hasProse "avoid the writer's family" text || throw "missing ${runtime} review routing: writer-family avoidance"))
       runtimes
     );
     # Fails if automatic routes admit a disabled technique, unresolved agent,
