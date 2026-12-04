@@ -195,6 +195,12 @@ in the allowlist patch:
 - `credentials.in-flight.{snapshot-interval,stale-after,staging-retention}`:
   measured `string`, typed as a Go duration, because `Durations` in
   `credential_in_flight.go` refuses the config when `time.ParseDuration` fails.
+- `oauth.providers.antigravity.{connection-pool.idle-conn-timeout,refresh-lead}`:
+  measured `string`, typed as a Go duration, because
+  `AntigravityConfig.Validate` in `config_normalization.go` refuses the config
+  when `time.ParseDuration` fails.
+- `oauth.providers.antigravity.refresh-mode`: `enum ["" "lazy" "proactive"]`,
+  because `AntigravityConfig.Validate` refuses any other value at load.
 
 The duration refinement checks grammar only; positivity, numeric bounds and
 overflow remain native validation. `multimedia.disable-image-generation` keeps

@@ -35,36 +35,50 @@
         types.nonEmptyListOf elementType
         // {description = "non-empty list of strings (an empty list would lift the restriction)";};
     };
-  in {
-    "access.key-allowlist[].credentials[].base-urls" = narrowing;
-    "access.key-allowlist[].credentials[].ids" = narrowing;
-    # The allowlist patch matches a rule only when its kind normalizes to a
-    # credential kind (sdk/cliproxy/auth/key_allowlist.go, through
-    # normalizeAuthKind in classification.go); any other value allows nothing.
-    "access.key-allowlist[].credentials[].kind" = {
-      type = "string";
-      refine = {types, ...}: types.enum ["apikey" "oauth"];
+  in
+    {
+      "access.key-allowlist[].credentials[].base-urls" = narrowing;
+      "access.key-allowlist[].credentials[].ids" = narrowing;
+      # The allowlist patch matches a rule only when its kind normalizes to a
+      # credential kind (sdk/cliproxy/auth/key_allowlist.go, through
+      # normalizeAuthKind in classification.go); any other value allows nothing.
+      "access.key-allowlist[].credentials[].kind" = {
+        type = "string";
+        refine = {types, ...}: types.enum ["apikey" "oauth"];
+      };
+      # A mode CPA does not know turns cloaking on (lib/providers.nix, cloakModeType).
+      "api-keys.claude[].keys[].cloak.mode" = {
+        type = "string";
+        refine = _: providers.cloakModeType;
+      };
+      "api-keys.passthrough[].path" = {
+        type = "string";
+        refine = {types, ...}: redact.types.maybeRedacted types.nonEmptyStr;
+      };
+      "client.codex.web-search-result-cache.ttl" = duration;
+      # The v8 loader refuses any other value (internal/config/config_v8.go,
+      # flattenV8: "unsupported config-version (expected 8)").
+      config-version = {
+        type = "int";
+        refine = {types, ...}: types.enum [8];
+      };
+      "credentials.in-flight.snapshot-interval" = duration;
+      "credentials.in-flight.stale-after" = duration;
+      "credentials.in-flight.staging-retention" = duration;
+    }
+    # AntigravityConfig.Validate in internal/config/config_normalization.go
+    # parses both durations and refuses an unknown refresh mode at load. The TOS
+    # pause window also accepts disable values.
+    // lib.genAttrs [
+      "oauth.providers.antigravity.connection-pool.idle-conn-timeout"
+      "oauth.providers.antigravity.refresh-lead"
+    ] (_: duration)
+    // {
+      "oauth.providers.antigravity.refresh-mode" = {
+        type = "string";
+        refine = {types, ...}: types.enum ["" "lazy" "proactive"];
+      };
     };
-    # A mode CPA does not know turns cloaking on (lib/providers.nix, cloakModeType).
-    "api-keys.claude[].keys[].cloak.mode" = {
-      type = "string";
-      refine = _: providers.cloakModeType;
-    };
-    "api-keys.passthrough[].path" = {
-      type = "string";
-      refine = {types, ...}: redact.types.maybeRedacted types.nonEmptyStr;
-    };
-    "client.codex.web-search-result-cache.ttl" = duration;
-    # The v8 loader refuses any other value (internal/config/config_v8.go,
-    # flattenV8: "unsupported config-version (expected 8)").
-    config-version = {
-      type = "int";
-      refine = {types, ...}: types.enum [8];
-    };
-    "credentials.in-flight.snapshot-interval" = duration;
-    "credentials.in-flight.stale-after" = duration;
-    "credentials.in-flight.staging-retention" = duration;
-  };
   generated = import ../../../lib/extracted/options.nix {inherit lib;} {
     inherit refinements;
     nodes = (import ../extract/rules.nix {inherit lib;}).config.entries;
