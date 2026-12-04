@@ -450,10 +450,12 @@ disabled techniques are not listed or refused. The exception is
 Claude's plain `Agent` call without a generated file, is neither listed nor
 refused. From another harness only an external technique can launch, so external
 reaches name external techniques only. Modes describe usual availability, not
-session-mode detection; use only tools present in the current session and
-external commands on PATH. Introspection and usage nodes describe how to obtain
-live evidence. Usage commands remain part of the existing technique catalog.
-Each package field uses `mkDefault`; consumers can override fields, add nodes or
+session-mode detection. Technique notes list what to check, not what you can
+launch. Use a technique only through a configured route the helper picks or a
+manual-only route the user explicitly names. A command on PATH or a family name
+alone is not enough. Introspection and usage nodes describe how to obtain live
+evidence. Usage commands remain part of the existing technique catalog. Each
+package field uses `mkDefault`; consumers can override fields, add nodes or
 disable a node.
 
 The private `lib/routing-view.nix` owns automatic and manual reach selection,

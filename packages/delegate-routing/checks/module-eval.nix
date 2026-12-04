@@ -2292,13 +2292,13 @@
           "Use a technique only if it appears in your tool list"
           "### frontier"
           "### claude techniques"
+          "not automatic fallback routes"
         ];
         capability = [
           "**Native subagents only:** you invoke the helper, then bind the returned fixed technique, model and effort in each subagent call."
           "a planner delegate returns the plan and the caller that launches the workflow builds it from that plan with fixed values."
           "the planner reruns the helper between steps and fixes every dispatch's values from that fresh result."
           "**External dispatch:**"
-          "Rerun the helper before every launch (each subagent call, external dispatch or new workflow)"
           "A static workflow's picks stay fixed for that run and the next launch reruns the helper."
           "A saved plan is not permission to skip the helper"
           "An unknown non-null proposer is refused; missing or null proposer identity skips the picker."
@@ -2340,7 +2340,7 @@
           subsections = title: sections "###" (lib.findFirst (hasTitle title) "" (sections "##" text));
           automatic = subsections "Technique notes";
           manual = subsections "manual-only external delegates";
-          manualCodexIndex = lib.findFirstIndex (hasTitle "codex") null manual;
+          manualCodexIndex = lib.lists.findFirstIndex (hasTitle "codex") null manual;
           # The renderer places the notes immediately after the manual runtime heading.
           manualNotes = lib.take 1 (lib.drop (manualCodexIndex + 1) manual);
           hasCodexExec = section: hasTitle codexNotes section && lib.hasInfix "\n- `codex exec` (external;" section;
