@@ -1834,7 +1834,7 @@ class Routing(unittest.TestCase):
                     helper.check_plan(artifact, current, root, policy=policy)
 
     def test_plan_file_targets_match_writer_ownership(self):
-        """Reject unmeasurable targets even when size tracking is optional."""
+        """Check when targets are required and whether they match writer files and have valid counts."""
         with tempfile.TemporaryDirectory(prefix="routing-targets-") as directory:
             root = Path(directory)
             artifact = self.prepared_plan(root, 1)
@@ -2092,8 +2092,8 @@ class Routing(unittest.TestCase):
             # The default policy must still require a reviewer without an explicit policy.
             changed["units"][0]["launches"] = changed["units"][0]["launches"][:1]
             cases.append((changed, "review barrier"))
-            for changed, reason in cases:
-                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+            for index, (changed, reason) in enumerate(cases):
+                with self.subTest(case=index, reason=reason), self.assertRaisesRegex(ValueError, reason):
                     helper.check_plan(changed, current, root)
             artifact["units"][1]["dependencies"] = ["0"]
             artifact["waves"] = [["0"], ["1"]]
