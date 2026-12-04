@@ -1796,7 +1796,10 @@ class Routing(unittest.TestCase):
             brief = f"{role}.md"
             (root / brief).write_bytes(b"Hard rules and task.\n" + rubric + b"Report evidence.\n")
             launches.append({"brief": brief, "candidate": {"agent": None, "effort": "high", "family": "sol", "guidance": {"command": "MUST NEVER EXECUTE THIS LAUNCH", "modelArg": "slug", "notes": "caller binds task/output paths"}, "model": "gpt-6.1-sol", "runtime": "codex", "technique": "spawn_agent"}, "line": f"role={role} runtime=codex family=sol technique=spawn_agent model=gpt-6.1-sol effort=high", "role": role, "runtime": "codex"})
-        units = [{"audience": "routing maintainer", "checks": [f"checks/{index}.py"], "dependencies": [], "docs": [f"docs/{index}.md"], "files": [f"src/{index}.py", f"checks/{index}.py", f"docs/{index}.md"], "goal": "replace not validated launch choices", "id": str(index), "launches": deepcopy(launches), "size": {"code": {"added": 20, "removed": 5}, "docs": {"added": 5, "removed": 0}, "tests": {"added": 30, "removed": 0}}, "verification": {"command": f"python3 checks/{index}.py", "wrongImplementation": "accepts invented launch choices"}} for index in range(count)]
+        units = []
+        for index in range(count):
+            check, doc, source = f"checks/{index}.py", f"docs/{index}.md", f"src/{index}.py"
+            units.append({"audience": "routing maintainer", "checks": [check], "dependencies": [], "docs": [doc], "fileTargets": {check: 31, doc: 0, source: 22}, "files": [source, check, doc], "goal": "replace not validated launch choices", "id": str(index), "launches": deepcopy(launches), "size": {"code": {"added": 20, "removed": 5}, "docs": {"added": 5, "removed": 0}, "tests": {"added": 30, "removed": 0}}, "verification": {"command": f"python3 {check}", "wrongImplementation": "accepts invented launch choices"}})
         return {"rubric": "rubric.md", "runtime": "codex", "snapshot": {"automaticRuntimes": ["codex"], "manualOnly": [], "pools": {"outside": {"buffer": 0.5, "pace": 0.9375, "status": "measured"}}, "roles": {record["role"]: {"candidates": [{"launch": record["candidate"], "line": record["line"], "pool": "outside"}], "exclusions": []} for record in launches}, "runtime": "codex", "sessionPool": None, "snapshot": "2026-11-14T00:00:00Z", "warnings": ["session pool unknown; buffer rule cannot be certified"]}, "task": "validate assigned routing work", "units": units, "waves": [[str(index) for index in range(count)]]}
 
     @settings(max_examples=24, deadline=None)
@@ -1815,7 +1818,7 @@ class Routing(unittest.TestCase):
                 for record in unit["launches"]:
                     (root / record["brief"]).write_text("Task without rubric")
             if not require_size:
-                del unit["size"]
+                del unit["size"], unit["fileTargets"]
             config = manifest()
             config["reviewPolicy"] = {"planCheck": policy.model_dump()}
             result, _ = self.run_plan(config, roles=tuple(["writer"] + reviews), check=(artifact, root, 10))
@@ -1829,6 +1832,31 @@ class Routing(unittest.TestCase):
                 del unit["size"]
                 with self.assertRaisesRegex(ValueError, "per-kind size"):
                     helper.check_plan(artifact, current, root, policy=policy)
+
+    def test_plan_file_targets_match_writer_ownership(self):
+        """Reject unmeasurable targets even when size tracking is optional."""
+        with tempfile.TemporaryDirectory(prefix="routing-targets-") as directory:
+            root = Path(directory)
+            artifact = self.prepared_plan(root, 1)
+            unit, current = artifact["units"][0], artifact["snapshot"]
+            targets = unit.pop("fileTargets")
+            source, alias = "src/0.py", "src/./0.py"
+            other_targets = {path: count for path, count in targets.items() if path != source}
+            coverage = "exactly one target per writer file"
+            for label, require_size, supplied, diagnostic in (
+                ("missing field", True, {}, "fileTargets required"),
+                ("missing key", True, {"fileTargets": other_targets}, coverage),
+                ("extra key", False, {"fileTargets": dict(targets, extra=0)}, coverage),
+                ("duplicate alias", True, {"fileTargets": targets | {alias: targets[source]}}, coverage),
+                ("non-map", True, {"fileTargets": []}, "fileTargets must be a map"),
+                ("null", False, {"fileTargets": None}, "fileTargets must be a map"),
+                *((f"count {count!r}", False, {"fileTargets": targets | {source: count}}, "nonnegative integer") for count in (-1, True, 22.0, "22")),
+            ):
+                policy = helper.PlanCheckPolicy(requireSize=require_size)
+                with self.subTest(label=label), patch.dict(unit, supplied), self.assertRaisesRegex(ValueError, diagnostic):
+                    helper.check_plan(artifact, current, root, policy=policy)
+            unit["fileTargets"] = other_targets | {alias: targets[source]}
+            self.assertEqual(helper.check_plan(artifact, current, root)["status"], "valid")
 
     @settings(max_examples=32, deadline=None)
     @given(role=st.sampled_from(sorted(helper.ROLE_TIERS)), tier=st.sampled_from(["frontier", "mid", "small", "strong"]), allowed=st.sets(st.sampled_from(["frontier", "mid", "small", "strong"])))
@@ -2032,7 +2060,9 @@ class Routing(unittest.TestCase):
             changed["units"][1]["dependencies"] = ["0"]
             cases.append((changed, "earlier reviewed/committed wave"))
             changed = deepcopy(artifact)
-            changed["units"][1]["files"].append("src/../src/0.py")
+            added = "src/../src/0.py"
+            changed["units"][1]["files"].append(added)
+            changed["units"][1]["fileTargets"][added] = 22
             cases.append((changed, "overlapping same-wave writer files"))
             changed = deepcopy(artifact)
             changed["units"][0]["id"] = "1"
