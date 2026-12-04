@@ -275,9 +275,9 @@ pool or technique table and no sizing essay. Its Technique notes entry lists
 each technique on one line (kind, modes, pins, runs-own-subagents, command and
 notes), including the introspection commands and manual-only delegates. Family
 selection has one mechanism: the helper's output, which the caller reruns before
-every launch. Choose execution gives three ways to coordinate work, based on the
-launching session's capabilities. External dispatch has its own
-[eligibility rules](#families-and-runtime-capabilities):
+every launch. External dispatch has its own
+[eligibility rules](#families-and-runtime-capabilities). Choose execution gives
+three ways to coordinate work, based on the launching session's capabilities:
 
 - native subagents only: the orchestrator invokes the helper, then binds the
   returned fixed technique, model and effort;
@@ -413,21 +413,19 @@ and Kiro to no selection. Empty selectors fail assertions. Vendor, tier and
 family selectors use dynamic enums from configured families; selector tiers
 include only used tiers. Family names must be unique across vendors.
 
-An enabled runtime running the program must select a family. Targets in
-`extraRuntimes` and `manualExternalDelegates` must also be enabled and select a
-family. Evaluation names disabled targets and their lists.
+The program and its `extraRuntimes` and `manualExternalDelegates` targets need
+enabled runtimes and family selections. Evaluation names disabled targets and
+their lists. Families appear once per tier. Each reach names its harness, the
+technique that pins model and effort, id spelling and any bound pool.
 
-With `codex` only in `extraRuntimes`, the helper can pick it when the
-interactive orchestrator reports its reachable technique. Add it to
-`manualExternalDelegates` too, and the same observed tool is manual-only:
-delegated work needs an explicit user request. Manual probes and fixtures are
-separate from automatic routing. Only a known interactive orchestrator can
-dispatch an external child, which runs headless.
+Only a known interactive parent can dispatch a headless external child. With
+`codex` only in `extraRuntimes`, the helper can pick an observed reachable tool.
+Add it to `manualExternalDelegates` and the same tool needs an explicit user
+request. Manual probes and fixtures stay outside automatic routing.
 
-A single review role needs model and effort pins. Whole-review handoff also
-needs verified nesting in the intended launcher and mode and qualified routes
-for independent checks. Families appear once per tier; reaches name harness,
-technique, id spelling and any bound pool.
+A single review role needs model and effort pins. Handing off the whole review
+also needs verified nesting (`runsOwnSubagents` in Technique notes) in the
+intended launcher and mode, plus qualified routes for independent checks.
 
 Resolve concrete models at launch time: inspect the runtime's live list, compare
 version segments to find the highest version matching the family pattern, and
