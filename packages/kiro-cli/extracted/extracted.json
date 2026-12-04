@@ -601,7 +601,7 @@
       "segment": "internal",
       "treatment_percent": 0
     },
-    "fullscreen_default": { "segment": "internal", "treatment_percent": 100 },
+    "fullscreen_default": { "channel": "nightly", "treatment_percent": 100 },
     "infra_safety": { "segment": "internal", "treatment_percent": 100 },
     "kiro_voice": { "segment": "internal", "treatment_percent": 100 },
     "kmux": {

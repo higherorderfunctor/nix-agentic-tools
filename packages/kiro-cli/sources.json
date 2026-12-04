@@ -1,11 +1,11 @@
 {
-  "version": "3.8.1",
+  "version": "3.8.2",
   "aarch64-darwin": {
-    "url": "https://desktop-release.q.us-east-1.amazonaws.com/3.8.1/kirocli-universal-darwin.tar.gz",
-    "hash": "sha256-VeDpdITGVXyf3SMGCXgPOu7STSL31KPbPBj+xcJr8QE="
+    "url": "https://desktop-release.q.us-east-1.amazonaws.com/3.8.2/kirocli-universal-darwin.tar.gz",
+    "hash": "sha256-sUPoZOomXn4WOqKVTyKfdpY6CdhL/VmQJezGEzjoJ3g="
   },
   "x86_64-linux": {
-    "url": "https://desktop-release.q.us-east-1.amazonaws.com/3.8.1/kirocli-x86_64-linux.tar.gz",
-    "hash": "sha256-HH6vgS+Nwr22m8UUKSprLtb1tCzLcNkGL8+MQd9E4sE="
+    "url": "https://desktop-release.q.us-east-1.amazonaws.com/3.8.2/kirocli-x86_64-linux.tar.gz",
+    "hash": "sha256-cPNZKf8XEZjpnkmO9AXFDzpYmzk8gyYjpP56kLmWOqE="
   }
 }
