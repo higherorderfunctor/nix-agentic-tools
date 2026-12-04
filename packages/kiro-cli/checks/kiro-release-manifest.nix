@@ -1,6 +1,6 @@
 # The fixture keeps a Darwin ZIP, a Linux tar.zst, and a musl tarball as
-# alternatives to the selected tarballs. Expected URLs are written by hand
-# from the manifest's download paths.
+# alternatives to the selected tarballs. Keep the expected archive names
+# explicit; only the fixture owns the selected release version.
 {pkgs, ...}: let
   release = import ../lib/release.nix;
   select = release.mkSelectRelease pkgs;
@@ -11,22 +11,29 @@ in {
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
     jq=${pkgs.jq}/bin/jq
+    manifest=${fixtures}/manifest.json
+    version="$("$jq" -er .version "$manifest")"
+    darwin_download="$version/kirocli-universal-darwin.tar.gz"
+    linux_download="$version/kirocli-x86_64-linux.tar.gz"
+    older_version=3.0.0
 
     # The Linux musl tarball shares the selected archive's file type, and
     # the tar.zst shares its target triple. Neither field alone is enough.
-    ${select} ${fixtures}/manifest.json > selected.json
+    ${select} "$manifest" > selected.json
     base=https://desktop-release.q.us-east-1.amazonaws.com
-    darwin="$base/3.1.0/kirocli-universal-darwin.tar.gz"
-    linux="$base/3.1.0/kirocli-x86_64-linux.tar.gz"
-    "$jq" -e --arg darwin "$darwin" --arg linux "$linux" '. == {
-      version: "3.1.0", urls: {"aarch64-darwin": $darwin, "x86_64-linux": $linux}
+    darwin="$base/$darwin_download"
+    linux="$base/$linux_download"
+    "$jq" -e --arg version "$version" --arg darwin "$darwin" --arg linux "$linux" '. == {
+      version: $version, urls: {"aarch64-darwin": $darwin, "x86_64-linux": $linux}
     }' selected.json > /dev/null
 
     # Each refusal names the Nix system, the reason, and the manifest's downloads. The
     # negative manifests are the fixture with one transformation each.
     expect_refusal() {
       local name="$1" filter="$2" system="$3" reason="$4" status=0
-      "$jq" "$filter" ${fixtures}/manifest.json > "$name.json"
+      "$jq" --arg darwinDownload "$darwin_download" --arg linuxDownload "$linux_download" \
+        --arg olderDarwinDownload "$older_version/kirocli-universal-darwin.tar.gz" \
+        "$filter" "$manifest" > "$name.json"
       ${select} "$name.json" > /dev/null 2> err.txt || status=$?
       [ "$status" != 0 ]
       grep -qF "$system" err.txt
@@ -35,16 +42,16 @@ in {
     }
     # Wanted entry missing.
     expect_refusal missing-entry \
-      '.packages |= map(select(.download != "3.1.0/kirocli-x86_64-linux.tar.gz"))' \
+      '.packages |= map(select(.download != $linuxDownload))' \
       x86_64-linux '0 manifest entries match'
     # Wanted entry listed twice.
     expect_refusal duplicate-entry \
-      '.packages += [.packages[] | select(.download == "3.1.0/kirocli-x86_64-linux.tar.gz")]' \
+      '.packages += [.packages[] | select(.download == $linuxDownload)]' \
       x86_64-linux '2 manifest entries match'
     # Selected download from another version than the manifest's.
     expect_refusal stale-download \
-      '(.packages[] | select(.download == "3.1.0/kirocli-universal-darwin.tar.gz") | .download) = "3.0.0/kirocli-universal-darwin.tar.gz"' \
-      aarch64-darwin 'is not under manifest version 3.1.0'
+      '(.packages[] | select(.download == $darwinDownload) | .download) = $olderDarwinDownload' \
+      aarch64-darwin "is not under manifest version $version"
 
     # Update decision, against sources.json pins written by hand. The pin
     # equals the selection: skip. A same-version pin with one old URL must
@@ -67,9 +74,9 @@ in {
         return 1
       fi
     }
-    expect_decision 'equal version and URLs do not trigger an update' skip 3.1.0 "$linux"
-    expect_decision 'a changed URL triggers a same-version update' update 3.1.0 "$base/3.1.0/kirocli-x86_64-linux-old.tar.gz"
-    expect_decision 'a changed version triggers an update even at equal URLs' update 3.0.0 "$linux"
+    expect_decision 'equal version and URLs do not trigger an update' skip "$version" "$linux"
+    expect_decision 'a changed URL triggers a same-version update' update "$version" "$base/$version/kirocli-x86_64-linux-old.tar.gz"
+    expect_decision 'a changed version triggers an update even at equal URLs' update "$older_version" "$linux"
 
     touch "$out"
   '';
