@@ -275,9 +275,9 @@ pool or technique table and no sizing essay. Its Technique notes entry lists
 each technique on one line (kind, modes, pins, runs-own-subagents, command and
 notes), including the introspection commands and manual-only delegates. Family
 selection has one mechanism: the helper's output, which the caller reruns before
-every launch. The Routing section's Choose execution step gives three paths,
-each valid for every runtime because observed tools and configuration decide
-availability:
+every launch. Choose execution gives three ways to coordinate work, based on the
+launching session's capabilities. External dispatch has its own
+[eligibility rules](#families-and-runtime-capabilities):
 
 - native subagents only: the orchestrator invokes the helper, then binds the
   returned fixed technique, model and effort;
@@ -413,15 +413,21 @@ and Kiro to no selection. Empty selectors fail assertions. Vendor, tier and
 family selectors use dynamic enums from configured families; selector tiers
 include only used tiers. Family names must be unique across vendors.
 
-An enabled program on an enabled runtime must select at least one family. Its
-`extraRuntimes` and `manualExternalDelegates` targets also need a selection.
-`extraRuntimes` adds automatic external candidates and requires the target
-runtime to be enabled. `manualExternalDelegates` requires an explicit user
-request and also requires the target runtime to be enabled. Disabled targets in
-either list fail evaluation with a message naming the list and runtime.
-Manual-only wins if a target occurs in both lists. Selected families appear once
-per tier, each reach naming its harness, the technique that pins both model and
-effort, the id spelling it takes and any bound pool.
+An enabled runtime running the program must select a family. Targets in
+`extraRuntimes` and `manualExternalDelegates` must also be enabled and select a
+family. Evaluation names disabled targets and their lists.
+
+With `codex` only in `extraRuntimes`, the helper can pick it when the
+interactive orchestrator reports its reachable technique. Add it to
+`manualExternalDelegates` too, and the same observed tool is manual-only:
+delegated work needs an explicit user request. Manual probes and fixtures are
+separate from automatic routing. Only a known interactive orchestrator can
+dispatch an external child, which runs headless.
+
+A single review role needs model and effort pins. Whole-review handoff also
+needs verified nesting in the intended launcher and mode and qualified routes
+for independent checks. Families appear once per tier; reaches name harness,
+technique, id spelling and any bound pool.
 
 Resolve concrete models at launch time: inspect the runtime's live list, compare
 version segments to find the highest version matching the family pattern, and
@@ -1076,9 +1082,8 @@ where the execution rules live and who reads them.
 | Change a running brief instead of stopping, prevent damage, salvage diffs, retain finished work                            | `choose-execution.md` remains compulsory execution context and is attached to relevant worker briefs; orchestrator supervision retains these duties.                                        |
 | Brief before launch, outside-repository paths, transient 5xx reroute, vendor refusals, tool-less probes                    | `choose-execution.md` supplies planner and executor context for prepared launch briefs.                                                                                                     |
 | One delegate versus workflow, independent starts, disjoint writers, serialization                                          | `choose-execution.md` remains the decision procedure; Plan records its units, owners, dependencies and waves.                                                                               |
-| Observed native techniques, exact model and effort pins, fresh helper run for each launch                                  | `choose-execution.md` and helper output supply launch context; prepared briefs carry the pinned choices.                                                                                    |
-| Delegates do not launch external CLIs                                                                                      | `choose-execution.md` governs delegate launches; Plan attaches the relevant execution policy to each brief.                                                                                 |
-| Manual CLI use for probes, fixtures or explicit user requests; probe launch directory                                      | `choose-execution.md` keeps manual CLI use outside automatic work routing.                                                                                                                  |
+| Observed techniques, exact model and effort pins, fresh helper run for each launch                                         | `choose-execution.md` and helper output supply launch context; prepared briefs carry the pinned choices.                                                                                    |
+| External dispatch, manual probes and review handoff                                                                        | See [Families and runtime capabilities](#families-and-runtime-capabilities), `choose-execution.md` for launch policy and `review-checks.md` for review.                                     |
 | Rubric, Subtractive, Work hard rules, full Review policy and trial/fit restrictions                                        | The resolved Work and review steps remain compulsory workflow context; Plan saves the full rubric first and includes it verbatim in every prepared worker/reviewer brief.                   |
 | Result validation and evidence chain                                                                                       | `validate-the-result.md` remains orchestrator-visible; prepared briefs carry relevant evidence duties and the orchestrator validates receipts.                                              |
 | Pre-handoff triage of what the user pointed at; quick facts only while a delegate runs; skill/usage reads count as handoff | `orchestrator-session.md` remains always-on orchestrator context; Plan's rubric preflight adds no task-source investigation exception.                                                      |
