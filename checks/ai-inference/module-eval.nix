@@ -1015,7 +1015,7 @@ in {
                   default = {};
                 };
               }
-              {config = claudeInference.config {inherit backend resolvedInference;};}
+              (claudeInference.delivery {inherit backend resolvedInference;}).config
             ];
           }).config.ai.claude.native.settings;
         # Real Claude and Codex modules selecting the second owner's instance.

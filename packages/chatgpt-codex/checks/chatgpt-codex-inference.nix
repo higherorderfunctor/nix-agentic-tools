@@ -1,5 +1,5 @@
 # `ai.settings.inference` for Codex: both backends use the shared redact reader through
-# command-backed provider auth, and the selected provider wins across layers.
+# command-backed provider auth, preserve provider precedence, and warn on compaction.
 {
   harness,
   lib,
@@ -28,7 +28,7 @@
   hmOrigin = "http://127.0.0.1:8317";
   devenvOrigin = "http://127.0.0.1:8318";
   failedMessages = result: map (a: a.message) (builtins.filter (a: !a.assertion) result.config.assertions);
-  hmSettings = result: result.config.ai.codex.files.".codex/config.toml".content.value;
+  renderedSettings = result: result.config.ai.codex.files.".codex/config.toml".content.value;
   hmWith = proxy:
     evalHm {
       ai = {
@@ -101,6 +101,53 @@ in {
         ) (builtins.attrNames backends)
       );
 
+      module-codex-inference-compaction = mkTest "codex-inference-compaction" (
+        lib.all (backend: let
+          launcherDrv = {config, ...}:
+            (lib.findFirst (pkg: lib.getName pkg == "chatgpt-codex-wrapped") (throw "Codex launcher missing")
+              (config.home.packages or config.packages)).drvPath;
+          evaluate = proxy: windows:
+            backends.${backend} (lib.recursiveUpdate proxy {
+              ai = {
+                codex.enable = true;
+                codex.native.settings.model = "model-a";
+                settings.inference.compaction.models = windows;
+              };
+            });
+          proxy.ai = {
+            cliproxyapi.instances.main = {
+              clientKeys.main.key = keys.file;
+              clientKeys.main.routes = lib.singleton {credential = "upstream";};
+              credentials.upstream.apiKey = {
+                apis.responses.base-url = devenvOrigin;
+                key = keys.file;
+                models = ["model-a"];
+              };
+            };
+            settings.inference.clientKey = "main";
+            settings.inference.instance = "main";
+          };
+          parity = scope: endpoint: windows: let
+            control = evaluate endpoint {};
+            requested = evaluate endpoint windows;
+            warnings = lib.filter (lib.hasPrefix "Codex cannot apply per-model compaction") requested.config.warnings;
+          in
+            checkRows "Codex ${backend} ${scope} compaction" {
+              "compaction changes settings or launcher flags" = renderedSettings requested == renderedSettings control && launcherDrv requested == launcherDrv control;
+              "the scope warning is missing, repeated, or omits an ID" = builtins.length warnings == 1 && lib.all (id: lib.hasInfix "`${id}`" (lib.head warnings)) (builtins.attrNames windows);
+            };
+          rejected = evaluate (lib.recursiveUpdate proxy {ai.claude.enable = true;}) {"model-not-granted" = 400000;};
+        in
+          parity "single grant" proxy {"model-a" = 400000;}
+          && parity "no endpoint" {} (lib.genAttrs ["model-a" "model-b"] (_: 400000))
+          && checkRows "${backend} resolver diagnostics" {
+            "Claude or Codex drops the warning for an ID outside the grant" =
+              rejected.config.warnings
+              == lib.replicate 2
+              "Compaction for `model-not-granted` was not applied: no selected route grants this model.";
+          }) (builtins.attrNames backends)
+      );
+
       # Project config cannot carry providers. The launcher supplies them as
       # session flags; only the availability tooltip default reaches project config.
       module-codex-inference-devenv-project-config = mkTest "codex-inference-devenv-project-config" (
@@ -129,7 +176,7 @@ in {
       module-codex-inference-hm-provider = mkTest "codex-inference-hm-provider" (
         let
           file = hmEndpoint keys.file;
-          settings = hmSettings file;
+          settings = renderedSettings file;
           provider = settings.model_providers.ai-inference;
           userBase = evalHm {
             ai = {
@@ -160,16 +207,16 @@ in {
                 settings.model_provider
                 == "ai-inference"
                 && builtins.attrNames settings.model_providers == ["ai-inference"];
-              "unselected inference sets a provider" = !((hmSettings (hmWith {})) ? model_provider);
+              "unselected inference sets a provider" = !((renderedSettings (hmWith {})) ? model_provider);
               "user base URL is ignored or overriding it erases the rest of the provider" =
-                (hmSettings userBase).model_providers.ai-inference.base_url
+                (renderedSettings userBase).model_providers.ai-inference.base_url
                 == "http://127.0.0.1:9999/v1"
-                && (hmSettings userBase).model_providers.ai-inference.wire_api == "responses";
+                && (renderedSettings userBase).model_providers.ai-inference.wire_api == "responses";
             }
             # Linux checks this selection through real Codex requests below.
             // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isLinux) {
               "shared inference overrides the Home Manager runtime selection" =
-                (hmSettings hmOverride).model_providers.ai-inference.base_url == "http://127.0.0.1:8318/v1";
+                (renderedSettings hmOverride).model_providers.ai-inference.base_url == "http://127.0.0.1:8318/v1";
             })
       );
     }

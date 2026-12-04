@@ -1,14 +1,7 @@
 ## ai.settings.inference runtimes: how each harness consumes the resolved endpoint
 
-> **Last verified:** 2026-11-24 — OAuth routes supply Claude Code picker rows.
-> Credential names in row descriptions are for display only.
->
-> Runtime behavior verified 2026-10-30 — each runtime's inference library
-> (`packages/<owner>/lib/inference.nix`) holds one lowering per backend (only
-> `cliproxyapi`, which also lowers external selections) and asserts on any
-> other; lowerings derive native values at `mkDefault`. Claude's helper and
-> launcher keep inherited credentials away from the proxy; Codex uses
-> command-backed provider auth; Kimchi, Kiro and Copilot warn.
+> **Last verified:** 2026-12-04 — Claude delivers explicit per-model windows;
+> Codex warns without changing switchable sessions.
 
 ### Claude (packages/claude-code/lib/inference.nix)
 
@@ -80,9 +73,13 @@ discovery. If CPA also advertises the model under a cloaked Anthropic ID, Claude
 can show that discovery entry alongside the explicit raw id. Selecting a row
 passes validation before the server probe, so it works while the proxy is down.
 A consumer `availableModels` that omits the id, or a matching `deniedModels`,
-hides the row. Set `modelSettings.<id>.autoCompactWindow` in Claude Code's
-native settings to compact at the window supported by the model's routes. The
-picker rows leave `behavesAs` unset.
+hides the row. Picker rows leave `behavesAs` unset.
+
+`ai.settings.inference.compaction.models` defaults Claude's
+`modelSettings.<exact ID>.autoCompactWindow` in window tokens on both backends,
+with or without a proxy. Windows below the bundled Claude settings schema’s
+100,000-token minimum (observed in 2.1.332) warn and are omitted. This does not
+change the picker or capacity, or establish gateway discovery.
 
 ### Codex (`packages/chatgpt-codex/lib/inference.nix`)
 
@@ -124,6 +121,10 @@ environment does not reach devenv's.
   so session flags reusing `ai-inference` could inherit incompatible user auth
   fields, such as `experimental_bearer_token`, beside the proxy's `auth`.
 
+Codex warns once for the affected IDs: a session-wide limit would affect the
+next model. To scope windows to Claude, use
+`ai.claude.settings.inference.compaction.models`.
+
 `chatgpt-codex-inference` runs the pinned binary against loopback mock proxies
 in the build sandbox. It covers all three reference forms on both backends, Home
 Manager plus devenv precedence, and a legacy user bearer token beside a devenv
@@ -136,9 +137,8 @@ failure output for leaks.
 
 Kimchi, Kiro and Copilot do not consume `inference` in
 `surfaceSupport.settings.fields`. They receive the standard unsupported-setting
-warning for a populated selection, and their normalized inference stays at the
-library default. `ai-warnings-delivery` generates those cases from the records
-on both backends.
+warning for a populated selection or window map. Their normalized endpoint stays
+null.
 
 ### Checks
 
@@ -151,4 +151,9 @@ output for leaks, and asserts inherited API-key and bearer variables are
 cleared. It also runs the pinned CLI through both backends' installed launchers
 against a loopback capture server with an inherited readable API-key descriptor,
 and checks that both `x-api-key` and `Authorization` contain only the selected
-proxy key.
+proxy key. The compaction case checks the floor and leaf precedence in both
+backends, with or without a proxy.
+
+`module-codex-inference-compaction` checks both backends: a single grant or
+direct window map warns once without changing settings or flags.
+`ai-warnings-delivery` checks unsupported requests on both backends.

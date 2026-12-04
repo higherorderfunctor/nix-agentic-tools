@@ -6,7 +6,8 @@
 # `native.settings` at default priority, so the settings.json each backend
 # already writes (user on Home Manager, project on devenv) carries them and a
 # consumer's own value for a leaf wins; optional `launcherFlags` reach the
-# managed launcher. The same launcher guarantees untrusted-project directory access.
+# managed launcher. Resolved compaction windows add per-model settings and
+# diagnostics independently of the endpoint.
 #
 # CLIProxyAPI builds `/model` picker rows from API-key routes' declared models
 # and OAuth routes' pickerModels. Backend delivery and its rationale are in
@@ -86,17 +87,32 @@
       resolvedInference,
     } @ request:
       (inferenceLowering.lower (builtins.seq backend (builtins.seq resolvedInference request))).launcherFlags or [];
+    # Module and manual callers get leaf defaults and warnings together, so a
+    # window below Claude's minimum is reported instead of rounded up.
+    delivery = {
+      backend,
+      resolvedInference,
+      resolvedCompaction ? inferenceLib.resolveCompaction {policy = {};},
+    }: let
+      # Claude Code 2.1.332 describes the floor in its bundled modelSettings schema.
+      minimumWindow = 100000;
+      proxy = inferenceLowering.lower {inherit backend resolvedInference;};
+      representable = lib.filterAttrs (_: window: window >= minimumWindow) resolvedCompaction.windows;
+      settings = lib.recursiveUpdate (proxy.settings or {}) (lib.optionalAttrs (representable != {}) {
+        modelSettings = lib.mapAttrs (_: window: {autoCompactWindow = window;}) representable;
+      });
+    in {
+      config.ai.claude.native.settings = lib.mapAttrsRecursive (_: lib.mkDefault) settings;
+      warnings =
+        resolvedCompaction.warnings
+        ++ lib.mapAttrsToList (id: window: "Claude cannot apply the compaction window ${toString window} for `${id}`: its minimum is ${toString minimumWindow} tokens.")
+        (removeAttrs resolvedCompaction.windows (builtins.attrNames representable));
+    };
   in {
     inherit (inferenceLowering) assertions;
     # Consumers of the published picker ids use the lowering's evaluated rows.
     modelPickerOptions = request: (inferenceLowering.lower request).modelPickerOptions or [];
-    config = {
-      backend,
-      resolvedInference,
-    } @ request: {
-      ai.claude.native.settings = lib.mapAttrsRecursive (_: lib.mkDefault) ((inferenceLowering.lower (builtins.seq backend (builtins.seq resolvedInference request))).settings or {});
-    };
-    inherit launcherFlags;
+    inherit delivery launcherFlags;
   };
 in
   forLowerings lowerings
