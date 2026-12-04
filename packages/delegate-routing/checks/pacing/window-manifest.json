@@ -1,0 +1,79 @@
+{
+  "pacing": {
+    "readers": {
+      "test/claude": {
+        "command": null,
+        "layers": ["held-resets", "subscription"],
+        "meters": {
+          "7d": {
+            "baseline": true,
+            "layer": "subscription",
+            "models": ["fable-fast", "fable-limited"],
+            "window": "7d"
+          },
+          "7d:fable": {
+            "baseline": false,
+            "layer": "subscription",
+            "models": ["fable-fast", "fable-limited"],
+            "window": "7d:fable"
+          }
+        },
+        "pin": null,
+        "readerPool": "claude",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/top-up": {
+        "command": null,
+        "layers": ["supplement"],
+        "meters": {
+          "7d": {
+            "baseline": false,
+            "layer": "supplement",
+            "models": ["fable-fast"],
+            "window": "7d"
+          }
+        },
+        "pin": null,
+        "readerPool": "claude",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      }
+    },
+    "routes": [
+      {
+        "id": "fable-limited",
+        "maker": "claude",
+        "offers": [
+          {
+            "credential": "claude",
+            "instance": "test",
+            "model": "claude-fable"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "fable-fast",
+        "maker": "claude",
+        "offers": [
+          {
+            "credential": "claude",
+            "instance": "test",
+            "model": "fable"
+          },
+          {
+            "credential": "top-up",
+            "instance": "test",
+            "model": "fable"
+          }
+        ],
+        "runtime": "codex"
+      }
+    ]
+  }
+}

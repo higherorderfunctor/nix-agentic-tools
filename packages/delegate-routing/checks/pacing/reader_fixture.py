@@ -1,8 +1,6 @@
-"""Serialize synthetic Reader stdout, discover observation and ranking cases, and
-share the replay clock and typed snapshot builders both runners use.
+"""Find saved observation and ranking cases for both runners.
 
-Register each case name and the regression it catches in the owning runner's
-regressions table.
+The ranking runner also uses the shared clock and synthetic snapshot builders.
 """
 
 import datetime as dt

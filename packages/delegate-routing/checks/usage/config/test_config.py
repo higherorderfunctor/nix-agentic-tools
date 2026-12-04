@@ -23,8 +23,12 @@ def packaged_manifest(skill: Path) -> str:
 
 
 def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: dict[str, object]) -> None:
-    """A wrong pin must discard all allowance, retain every route and preserve the sibling capture."""
+    """Check scoped meter reach and keep sibling captures and routes when one pin fails."""
     manifest = UsageManifest.model_validate_json(raw)
+    # The Reader offers this model, but its API meter covers only test-alpha-1.
+    unknown = next(route for route in manifest.pacing.routes if route.id == "test-unknown-1")
+    reach = manifest.pacing.layer_readers(unknown)
+    assert reach == {"api": set()}, reach
     cases = Path(__file__).with_name("attribution")
     inputs, expected = (json.loads((cases / f"{part}.json").read_text()) for part in ("input", "expected"))
     for name, first in inputs["first"].items():
@@ -58,7 +62,7 @@ def check_collection(raw: str, expected_routes: list[dict[str, object]], gpt: di
                 ("first", first_capture, expected[name]),
                 ("second", second_capture, expected["unpinned sibling"]),
             ):
-                assert (outcome.observed_at, outcome.reason) == (timestamp, reason), (name, credential, outcome)
+                assert (int(outcome.observed_at.timestamp()), outcome.reason) == (timestamp, reason), (name, credential, outcome)
                 wire = {**gpt, **(first if credential == "first" else inputs["second"])}
                 actual = outcome.envelope.model_dump(mode="json") if outcome.envelope else None
                 assert actual == (wire if reason is None else None), (name, credential, actual)

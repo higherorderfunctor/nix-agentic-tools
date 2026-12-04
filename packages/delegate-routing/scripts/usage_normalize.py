@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Literal, NamedTuple, Self, cast
 
 from credential_usage.envelope import (
@@ -50,7 +51,7 @@ def normalize(snapshot: Snapshot, now: int) -> Normalized:
     """Keep every configured limit and explain allowance the ranking cannot use."""
     pools: dict[str, PoolEvidence] = {}
     for name, registration in sorted(snapshot.pools.items()):
-        capture = read_capture(snapshot.readers.get(name), registration)
+        capture = read_snapshot_capture(snapshot.readers.get(name), registration)
         limits = [
             window_observation(identifier, spec, capture, now)
             for identifier, spec in sorted(registration.limits.items())
@@ -68,7 +69,7 @@ def normalize(snapshot: Snapshot, now: int) -> Normalized:
 class Attributed(NamedTuple):
     """An account-checked capture: its source clock and the parsed envelope."""
 
-    observed_at: int | None
+    observed_at: datetime | None
     envelope: Envelope | ShellEnvelope
     reason: None = None
 
@@ -76,7 +77,7 @@ class Attributed(NamedTuple):
 class Refused(NamedTuple):
     """A refused capture: the command's finish time when known, and the reason."""
 
-    observed_at: int | None
+    observed_at: datetime | None
     reason: str
     envelope: None = None
 
@@ -85,7 +86,15 @@ class Refused(NamedTuple):
 CaptureEvidence = Attributed | Refused
 
 
-def read_capture(raw: object, registration: Registration) -> CaptureEvidence:
+class Capture(BaseModel):
+    """Read a saved Reader exit status, finish time and stdout before attribution."""
+
+    exit: StrictInt
+    finishedAt: Instant | None = None
+    stdout: StrictStr
+
+
+def read_snapshot_capture(raw: object, registration: Registration) -> CaptureEvidence:
     """Read a saved command and validate its single account before using its windows."""
     if raw is None:
         return Refused(None, "missing-capture")
@@ -94,14 +103,20 @@ def read_capture(raw: object, registration: Registration) -> CaptureEvidence:
     except ValidationError:
         return Refused(None, "invalid-envelope")
 
-    finished_at = int(capture.finishedAt.timestamp()) if capture.finishedAt else None
+    return read_capture(capture, registration)
+
+
+def read_capture(capture: Capture | None, registration: Registration) -> CaptureEvidence:
+    """Attribute a saved result without executing its Reader."""
+    if capture is None:
+        return Refused(None, "missing-capture")
     if capture.exit != 0:
-        return Refused(finished_at, "exit-nonzero")
-    return attributed_capture(capture.stdout, registration, finished_at)
+        return Refused(capture.finishedAt, "exit-nonzero")
+    return attributed_capture(capture.stdout, registration, capture.finishedAt)
 
 
 def attributed_capture(
-    stdout: str, registration: Registration, finished_at: int | None
+    stdout: str, registration: Registration, finished_at: datetime | None
 ) -> CaptureEvidence:
     """Validate stdout and bind its evidence to the registered pool and credential."""
     try:
@@ -116,7 +131,7 @@ def attributed_capture(
     auth_index = envelope.account.auth_index
     if registration.pin is not None and auth_index is not None and registration.pin != auth_index:
         return Refused(finished_at, "account-mismatch")
-    source_time = int(envelope.observedAt.timestamp()) if isinstance(envelope, Envelope) else finished_at
+    source_time = envelope.observedAt if isinstance(envelope, Envelope) else finished_at
     return Attributed(source_time, envelope)
 
 
@@ -126,7 +141,7 @@ def window_observation(identifier: str, spec: LimitSpec, capture: CaptureEvidenc
         capacity=spec.capacity,
         id=identifier,
         models=spec.models,
-        observedAt=capture.observed_at,
+        observedAt=int(capture.observed_at.timestamp()) if capture.observed_at else None,
         role=spec.role,
     )
     window = capture.envelope.windows.get(spec.window) if capture.envelope is not None else None
@@ -165,7 +180,16 @@ def window_observation(identifier: str, spec: LimitSpec, capture: CaptureEvidenc
 class SnapshotRegistration(Registration):
     """Older saved snapshots identify only the pool, with no credential pin."""
 
+    limits: dict[str, LimitSpec]
     pin: Nonempty | None = None
+
+    @model_validator(mode="after")
+    def unique_windows(self) -> Self:
+        """Refuse two limits that claim the same Reader window."""
+        windows = {spec.window for spec in self.limits.values()}
+        if len(windows) != len(self.limits):
+            raise ValueError("duplicate-window-registration")
+        return self
 
 
 class Snapshot(BaseModel):
@@ -187,14 +211,6 @@ class Snapshot(BaseModel):
         if registered - {route.id for route in self.routes}:
             raise ValueError("unknown-model")
         return self
-
-
-class Capture(BaseModel):
-    """Read one saved command result without executing its Reader."""
-
-    exit: StrictInt
-    finishedAt: Instant | None = None
-    stdout: StrictStr
 
 
 class Observation(LimitValues):

@@ -235,6 +235,29 @@
     };
     # Compare prose independently of the manifest's store context.
     withoutHelper = value: lib.concatStringsSep "<helper>" (builtins.filter builtins.isString (builtins.split "/nix/store/[a-z0-9]+-delegate-routing-plan/bin/delegate-routing-plan" value));
+    baseline = layer: window: models: {
+      inherit layer models window;
+      baseline = true;
+    };
+    weekly = baseline "subscription" "7d" ["test-alpha-1"];
+    monthly = baseline "main" "monthly" ["test-alpha-1"];
+    acceptsBaselines = metersByCredential: let
+      inherit
+        (content.mkSkill (args
+          // {
+            cpaRoutes = clientRoutes {} (map chat ["first" "second"] ++ [{credential = "wide";}]);
+            credentialUsage = lib.mapAttrs' (credential: meter:
+              lib.nameValuePair "test/${credential}" {
+                layers = ["api" "main" "subscription"];
+                meters.baseline = meter;
+                readerPool = credential;
+              })
+            metersByCredential;
+          }))
+        manifest
+        ;
+    in
+      (builtins.tryEval (builtins.toString manifest)).success;
     properties =
       {
         "manual builder diverges from module" = withoutHelper text == withoutHelper moduleText && lib.hasInfix "pinning `test-alpha-1`" text;
@@ -245,10 +268,29 @@
           invalid = "short";
           valid = "solo";
         };
+        "baseline on a nested window is accepted" =
+          !acceptsBaselines {first = weekly // {window = "7d:fable";};};
+        "baseline on an API layer is accepted" =
+          !acceptsBaselines {first = weekly // {layer = "api";};};
+        "baseline with an unsupported period is accepted" =
+          !acceptsBaselines {first = weekly // {window = "weekly";};};
         "concrete route trusts the offer maker instead of the current catalog" = rejectsChange launchPin {
           expected = "test-alpha-1";
           invalid.catalog = catalog // {models = catalog.models // {test-alpha-1 = catalog.models.test-alpha-1 // {maker = null;};};};
           valid = {};
+        };
+        "conflicting baseline periods reach one model" =
+          !acceptsBaselines {
+            first = weekly;
+            second = monthly;
+          };
+        "disjoint models with the same maker cannot use different baseline periods" = acceptsBaselines {
+          first = weekly;
+          wide = monthly // {models = ["test-alpha-2"];};
+        };
+        "equivalent fixed baselines cannot mix days and hours" = acceptsBaselines {
+          first = weekly;
+          second = weekly // {window = "168h";};
         };
         "explicit agent pin escapes selected client" = rejectsChange (id: launchPin (agentPin id)) {
           expected = "test-alpha-1";
@@ -294,6 +336,8 @@
           invalid = "missing";
           valid = "test-alpha-1";
         };
+        "one unnested subscription baseline is rejected" =
+          acceptsBaselines {first = weekly;};
         "overlapping credentials replace the configured family pool" =
           (lib.head
             (view {
@@ -303,6 +347,10 @@
           == "configured";
         "projection exposes secrets" = !lib.any (secret: lib.hasInfix secret (builtins.toJSON routes)) ["/run/secrets" "synthetic-private-upstream-"];
         "singular credential replaces an unset family pool" = (lib.head (view {}).routes).pool == null;
+        "two credentials cannot share the same baseline window" = acceptsBaselines {
+          first = weekly;
+          second = weekly;
+        };
         "unoffered spelling borrows its offered canonical identity" = rejectsChange (validate (oauth {} "wide")) {
           expected = "test-alpha-1";
           invalid = "solo";
