@@ -140,6 +140,59 @@ in {
         direct = {};
         proxy = urlForm keys.file;
       })))
+    # A fallback window reaches only an untuned route with a qualifying total;
+    # Claude's own models keep their native window and capacity rows stay put.
+    (perBackend "compaction-fallback" (_: eval: let
+      go = {
+        ai = {
+          catalog.vendors.opencode-go.models = ["claude-haiku-5-5" "deepseek-v4-pro" "hy3"];
+          cliproxyapi.instances.main = {
+            clientKeys.main.key = keys.file;
+            clientKeys.main.routes = map (api: {
+              credential = "go";
+              inherit api;
+            }) ["anthropic" "chat"];
+            credentials.go.apiKey.key = keys.file;
+            credentials.go.vendor = "opencode-go";
+          };
+          settings.inference = {
+            clientKey = "main";
+            instance = "main";
+          };
+        };
+      };
+      fallback = {
+        minContext = 1000000;
+        window = 400000;
+      };
+      control = eval (withClaude go);
+      auto = eval (withClaude (lib.recursiveUpdate go {ai.settings.inference.compaction.fallback = fallback;}));
+      disabled = eval (withClaude (lib.recursiveUpdate go {
+        ai = {
+          settings.inference.compaction.fallback = fallback;
+          claude.settings.inference.compaction = {
+            fallback = null;
+            models."deepseek-v4-pro" = 300000;
+          };
+        };
+      }));
+      explicit = eval (withClaude (lib.recursiveUpdate go {
+        ai.settings.inference.compaction = {
+          inherit fallback;
+          models."claude-haiku-5-5" = 1200000;
+        };
+      }));
+      window = id: value: {modelSettings.${id}.autoCompactWindow = value;};
+    in
+      checkRows "Claude compaction fallback" {
+        "a 1M total is below the fallback, every model gets 400000, or output is subtracted" =
+          claudeSettings auto == (claudeSettings control) // window "deepseek-v4-pro" 400000;
+        "a runtime null fallback drops explicit windows or keeps inherited auto windows" =
+          claudeSettings disabled == (claudeSettings control) // window "deepseek-v4-pro" 300000;
+        "native tuning beats an explicit window, or the window escapes the known total" =
+          claudeSettings explicit == (claudeSettings control) // window "claude-haiku-5-5" 1000000;
+        "fallback changes launcher flags or warns" = (installed auto).drvPath == (installed control).drvPath && auto.config.warnings == control.config.warnings;
+      }))
     # The live run binds a loopback port, which the Darwin sandbox refuses.
     (lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
       claude-inference-runtime =

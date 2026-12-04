@@ -106,12 +106,12 @@ in {
           launcherDrv = {config, ...}:
             (lib.findFirst (pkg: lib.getName pkg == "chatgpt-codex-wrapped") (throw "Codex launcher missing")
               (config.home.packages or config.packages)).drvPath;
-          evaluate = endpointConfig: windows:
+          evaluate = endpointConfig: compaction:
             backends.${backend} (lib.recursiveUpdate endpointConfig {
               ai = {
                 codex.enable = true;
                 codex.native.settings.model = "model-a";
-                settings.inference.compaction.models = windows;
+                settings.inference.compaction = compaction;
               };
             });
           selectedEndpoint.ai = {
@@ -127,19 +127,48 @@ in {
             settings.inference.clientKey = "main";
             settings.inference.instance = "main";
           };
-          parity = scope: endpointConfig: windows: let
+          parity = scope: endpointConfig: policy: let
             control = evaluate endpointConfig {};
-            requested = evaluate endpointConfig windows;
+            requested = evaluate endpointConfig policy;
             warnings = lib.filter (lib.hasPrefix "Codex cannot apply per-model compaction") requested.config.warnings;
           in
             checkRows "Codex ${backend} ${scope} compaction" {
               "compaction changes settings or launcher flags" = renderedSettings requested == renderedSettings control && launcherDrv requested == launcherDrv control;
-              "the scope warning is missing, repeated, or omits an ID" = builtins.length warnings == 1 && lib.all (id: lib.hasInfix "`${id}`" (lib.head warnings)) (builtins.attrNames windows);
+              "the scope warning is missing, repeated, or omits an ID" = builtins.length warnings == 1 && lib.all (id: lib.hasInfix "`${id}`" (lib.head warnings)) (builtins.attrNames policy.models);
             };
-          rejected = evaluate (lib.recursiveUpdate selectedEndpoint {ai.claude.enable = true;}) {"model-not-granted" = 400000;};
+          # gpt-6-luna is bundled, so Codex tunes it and the fallback leaves it alone.
+          goEndpoint.ai = {
+            catalog.vendors.opencode-go.models = ["deepseek-v4-pro" "gpt-6-luna"];
+            cliproxyapi.instances.main = {
+              clientKeys.main.key = keys.file;
+              clientKeys.main.routes = map (api: {
+                credential = "go";
+                inherit api;
+              }) ["chat" "responses"];
+              credentials.go.apiKey.key = keys.file;
+              credentials.go.vendor = "opencode-go";
+            };
+            settings.inference.clientKey = "main";
+            settings.inference.instance = "main";
+          };
+          fallbackOnly = evaluate goEndpoint {
+            fallback = {
+              minContext = 1000000;
+              window = 400000;
+            };
+          };
+          quiet = evaluate goEndpoint {};
+          rejected = evaluate (lib.recursiveUpdate selectedEndpoint {ai.claude.enable = true;}) {models."model-not-granted" = 400000;};
         in
-          parity "single grant" selectedEndpoint {"model-a" = 400000;}
-          && parity "no endpoint" {} (lib.genAttrs ["model-a" "model-b"] (_: 400000))
+          parity "single grant" selectedEndpoint {models."model-a" = 400000;}
+          && parity "no endpoint" {} {models = lib.genAttrs ["model-a" "model-b"] (_: 400000);}
+          && checkRows "${backend} fallback compaction" {
+            "a bundled model is reported, the untuned route is silent, or settings change" =
+              lib.filter (lib.hasPrefix "Codex cannot apply per-model compaction") fallbackOnly.config.warnings
+              == ["Codex cannot apply per-model compaction for `deepseek-v4-pro`: Home Manager and devenv configure switchable sessions. For Claude Code, move this policy from ai.settings.inference.compaction to ai.claude.settings.inference.compaction."]
+              && renderedSettings fallbackOnly == renderedSettings quiet
+              && launcherDrv fallbackOnly == launcherDrv quiet;
+          }
           && checkRows "${backend} resolver diagnostics" {
             "Claude or Codex drops the warning for an ID outside the grant" =
               lib.filter (lib.hasPrefix "Compaction for") rejected.config.warnings

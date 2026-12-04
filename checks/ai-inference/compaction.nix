@@ -1,4 +1,4 @@
-# Exercise the explicit-window resolver directly and through both runtime
+# Exercise the compaction resolver directly and through both runtime
 # transforms, using real CPA grants to supply the Home Manager and devenv bounds.
 {
   harness,
@@ -10,9 +10,14 @@
   inherit (import ../../lib/ai/inference {inherit lib;}) resolveCompaction;
   redact = import ../../lib/redact {inherit lib;};
   key = redact.file "/run/secrets/compaction-test-key";
+  fallback = {
+    minContext = 1000000;
+    window = 400000;
+  };
   runtime = aiBase.app.mkRuntime {
     inherit pkgs;
     name = "testapp";
+    nativeCompactionModels = ["claude-haiku-5-5"];
     surfaceSupport.settings.fields = ["inference"];
     options.result = lib.mkOption {type = lib.types.raw;};
     config = args: {
@@ -29,24 +34,55 @@
       (aiBase.app.${backend + "Transform"} runtime)
       {config.ai = lib.recursiveUpdate {testapp.enable = true;} ai;}
     ];
-  routed = {
-    catalog.vendors.opencode-go.models = ["deepseek-v4-pro" "hy3"];
+  goRoutes = map (api: {
+    credential = "go";
+    inherit api;
+  }) ["anthropic" "chat"];
+  instance = {
+    catalog.vendors.opencode-go.models = ["claude-haiku-5-5" "deepseek-v4-pro" "hy3"];
     cliproxyapi.instances.main = {
-      clientKeys.main.key = key;
-      clientKeys.main.routes = [{credential = "go";}];
-      credentials.go.apiKey.key = key;
-      credentials.go.vendor = "opencode-go";
+      clientKeys = {
+        main = {
+          inherit key;
+          routes = goRoutes;
+        };
+        # The same 1M offer beside a route publishing no total.
+        blocked = {
+          key = redact.file "/run/secrets/compaction-test-blocked-key";
+          routes = goRoutes ++ [{credential = "manual";}];
+        };
+      };
+      credentials = {
+        go = {
+          apiKey.key = key;
+          vendor = "opencode-go";
+        };
+        manual.apiKey = {
+          apis.chat.base-url = "http://127.0.0.1:8318";
+          inherit key;
+          models = ["deepseek-v4-pro"];
+        };
+      };
       enable = true;
     };
-    settings.inference = {
-      clientKey = "main";
-      instance = "main";
-      compaction.models = {
-        deepseek-v4-pro = 180000;
-        hy3 = 240000;
-      };
-    };
   };
+  selected = client: {
+    clientKey = client;
+    instance = "main";
+  };
+  routed =
+    instance
+    // {
+      settings.inference =
+        selected "main"
+        // {
+          compaction.models = {
+            deepseek-v4-pro = 180000;
+            hy3 = 240000;
+          };
+        };
+    };
+  auto = client: instance // {settings.inference = selected client // {compaction.fallback = fallback;};};
   result = evaluated: evaluated.config.ai.testapp.result;
   decide = routes:
     resolveCompaction {
@@ -64,6 +100,23 @@
     models = [];
     pickerModels = ["other"];
   };
+  withFallback = routes: nativeCompactionModels:
+    resolveCompaction {
+      policy.fallback = fallback;
+      inherit routes nativeCompactionModels;
+    };
+  large = offer "deepseek-v4-pro" {context = 1000000;};
+  capped = offer "capped" {
+    context = 1000000;
+    input = 250000;
+  };
+  opaque = {
+    name = "manual";
+    models = ["deepseek-v4-pro"];
+  };
+  blocked = [
+    "Fallback compaction does not cover `deepseek-v4-pro`: an eligible route (`manual`) publishes no total, so a qualifying window cannot be guaranteed."
+  ];
 in {
   checks.module-ai-inference-compaction = mkTest "ai-inference-compaction" (
     checkRows "pure compaction" {
@@ -75,6 +128,36 @@ in {
         invalid.compaction.models.hy3 = 210000;
         valid.models.hy3 = 210000;
       };
+      "the fallback needs an inclusive qualifying total and keeps the known input cap" =
+        (withFallback [large capped known] []).windows
+        == {
+          capped = 250000;
+          deepseek-v4-pro = 400000;
+        };
+      "an explicit window loses to the fallback, or the fallback overrides native tuning" =
+        (resolveCompaction {
+          policy.models."deepseek-v4-pro" = 300000;
+          policy.fallback = fallback;
+          routes = [large];
+        }).windows
+        == {deepseek-v4-pro = 300000;}
+        && withFallback [large] ["deepseek-v4-pro"]
+        == {
+          warnings = [];
+          windows = {};
+        };
+      "an opaque eligible route is ignored or blocks in one route order only" = lib.all (routes:
+        withFallback routes []
+        == {
+          warnings = blocked;
+          windows = {};
+        }) [[large opaque] [opaque large]];
+      "a small ID, a wholly unknown ID or an endpoint without a route inventory gets a fallback window or a warning" = lib.all (routes:
+        withFallback routes []
+        == {
+          warnings = [];
+          windows = {};
+        }) [[opaque] [known opaque] [open] null];
     }
     && lib.all (backend: let
       eval = evaluate backend;
@@ -91,6 +174,8 @@ in {
         settings.inference.instance = "missing";
         testapp.settings.inference.compaction.models.hy3 = 215000;
       };
+      inherited = result (eval (auto "main"));
+      blockedClient = result (eval (auto "blocked"));
     in
       checkRows "${backend} compaction" {
         "a policy-only override repeats the inherited selection assertion" =
@@ -123,6 +208,25 @@ in {
           invalid = 0;
           expected = 1;
         };
+        "the fallback accepts zero, or refuses null" = rejectsChange (value: (eval {settings.inference.compaction.fallback = value;}).config.ai.settings.inference.compaction.fallback) {
+          valid = fallback;
+          invalid = {
+            minContext = 0;
+            window = 400000;
+          };
+          expected = fallback;
+        };
+        "the inherited fallback covers a small, native or output-subtracted model" =
+          inherited.windows == {deepseek-v4-pro = 400000;} && inherited.warnings == [];
+        "a runtime null cannot disable the inherited fallback or drops explicit windows" =
+          (result (eval ((auto "main")
+            // {
+              testapp.settings.inference.compaction.fallback = null;
+              testapp.settings.inference.compaction.models."deepseek-v4-pro" = 300000;
+            }))).windows
+          == {deepseek-v4-pro = 300000;};
+        "an opaque eligible route is ignored, or its warning does not name it" =
+          blockedClient.windows == {} && blockedClient.warnings == blocked;
       }) ["devenv" "hm"]
   );
 }

@@ -1,7 +1,7 @@
 ## ai.settings.inference runtimes: how each harness consumes the resolved endpoint
 
-> **Last verified:** 2026-12-04 — Claude delivers explicit per-model windows;
-> Codex warns without changing switchable sessions.
+> **Last verified:** 2026-12-04 — Claude delivers explicit and fallback
+> per-model windows; Codex warns without changing switchable sessions.
 
 ### Claude (packages/claude-code/lib/inference.nix)
 
@@ -79,7 +79,9 @@ hides the row. Picker rows leave `behavesAs` unset.
 `modelSettings.<exact ID>.autoCompactWindow` in window tokens on both backends,
 with or without a proxy. The Claude inference check pins the delivery boundary:
 100,000 tokens is accepted; 99,999 is omitted with a warning. This does not
-change the picker, capacity, or gateway discovery.
+change the picker, capacity, or gateway discovery. `compaction.fallback` adds
+that leaf only for served IDs outside Claude's measured model list; those keep
+Claude's own tuning.
 
 ### Codex (`packages/chatgpt-codex/lib/inference.nix`)
 
@@ -121,9 +123,10 @@ environment does not reach devenv's.
   so session flags reusing `ai-inference` could inherit incompatible user auth
   fields, such as `experimental_bearer_token`, beside the proxy's `auth`.
 
-Codex warns once for the affected IDs: a session-wide limit would affect the
-next model. To scope windows to Claude, use
-`ai.claude.settings.inference.compaction.models`.
+Codex warns once for the affected IDs, explicit or fallback: a session-wide
+limit would affect the next model. Served IDs in Codex's bundled catalog resolve
+to no window, so the fallback neither reports nor forces them. To scope windows
+to Claude, use `ai.claude.settings.inference.compaction`.
 
 `chatgpt-codex-inference` runs the pinned binary against loopback mock proxies
 in the build sandbox. It covers all three reference forms on both backends, Home
@@ -151,9 +154,10 @@ output for leaks, and asserts inherited API-key and bearer variables are
 cleared. It also runs the pinned CLI through both backends' installed launchers
 against a loopback capture server with an inherited readable API-key descriptor,
 and checks that both `x-api-key` and `Authorization` contain only the selected
-proxy key. The compaction case checks the floor and leaf precedence in both
-backends, with or without a proxy.
+proxy key. The compaction cases check the floor, leaf precedence and fallback in
+both backends, with or without a proxy.
 
 `module-codex-inference-compaction` checks both backends: a single grant or
-direct window map warns once without changing settings or flags.
-`ai-warnings-delivery` checks unsupported requests on both backends.
+direct window map warns once without changing settings or flags, and a fallback
+reports only the untuned route. `ai-warnings-delivery` checks unsupported
+requests on both backends.

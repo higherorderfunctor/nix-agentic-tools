@@ -219,10 +219,10 @@
       "$diff" -u "${expectedCodexRoots}" actual-codex-option-roots || fail "published HM Codex option roots changed"
 
       # Inference lives under settings; option roots alone cannot prove its
-      # selectors and explicit windows remain documented on both consumers and the root.
+      # selectors and compaction policy remain documented on both consumers and the root.
       # Pin these and the retired paths in HM; the type-map diff covers devenv.
       ${guardEach "require_key" [hm.json] (lib.concatMap
-        (scope: map (field: "ai.${scope}settings.inference.${field}") ["clientKey" "compaction.models" "instance" "key" "url"])
+        (scope: map (field: "ai.${scope}settings.inference.${field}") ["clientKey" "compaction.fallback" "compaction.models" "instance" "key" "url"])
         ["" "claude." "codex."])}
 
       # Pin the published paths independently of the declarations, so losing a
