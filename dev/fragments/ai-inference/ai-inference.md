@@ -1,13 +1,7 @@
 ## ai.settings.inference: selecting an inference endpoint for AI harnesses
 
-> **Last verified:** 2026-11-11 — carries the architecture decision for
-> inference selection; proxy owners register instances in
-> `ai.internal.inferenceInstances`, with or without named clients; set root
-> fields copy down by priority and are withdrawn for a runtime selecting the
-> other form; the selected instance's backend picks the one lowering a runtime
-> runs, and a runtime without it fails an assertion. Upstream credentials are in
-> `packages/cliproxyapi/docs/cliproxyapi-providers.md`; a client's routed
-> credentials never include CPA passthrough routes.
+> **Last verified:** 2026-12-03 — explicit working windows are independent of
+> endpoint selection and bounded by the selected client's known route limits.
 
 ### Architecture decisions
 
@@ -51,14 +45,27 @@ traffic.
   `ai.internal.inferenceInstances` and asserts the root selection.
 - `inference` is a field of the normalized `settings` surface. Claude and Codex
   list it in `surfaceSupport.settings.fields`; other runtimes get the standard
-  unsupported-setting warning for a populated selection. All-null defaults
-  produce no warning, and unconsumed normalized inference stays null.
+  unsupported-setting warning for a populated selector or window map. Empty
+  defaults produce no warning, and unconsumed normalized inference stays null.
 - `mkBackendTransform.nix` copies root selection fields into
   `ai.<runtime>.settings.inference` only for those consumers. The shared
   settings schema uses the selection type for inputs and the resolved endpoint
   type for `ai.<runtime>.normalized.settings.inference`. Callbacks receive the
   endpoint through `resolvedSettings.inference`. Harness selection publishes no
   keys, rules or claims; these belong to the selected instance.
+
+### Explicit working windows
+
+`compaction.models` maps exact served IDs to positive token windows and defaults
+to empty. Each root entry copies at default priority, so a runtime override
+keeps its siblings. `resolveCompaction` accepts that policy and selected route
+evidence. Callbacks receive its `windows` and `warnings` as
+`resolvedCompaction`, separate from the endpoint. Opting out drops the
+endpoint's bounds, not the policy. Direct and external consumers declare IDs
+themselves; a closed grant admits only listed IDs, while OAuth picker rows do
+not restrict grants. The smallest known input or total caps the window. Subtract
+a planned reserve from total only when the caller supplies it; maximum output is
+not a reserve. CPA capacity stays unchanged.
 
 ### Registry
 
@@ -128,6 +135,9 @@ charset-checked at evaluation; never substitute the runtime value unescaped into
 JSON, TOML or shell source. The `url` pattern validates only the proxy origin.
 
 ### Checks
+
+`module-ai-inference-compaction` checks selection and window bounds on both
+backends.
 
 `ai-warnings-delivery` pins the consumers and covers populated unsupported
 inference and empty defaults on both backends.
