@@ -565,19 +565,22 @@ in {
                 models = ["gpt-6.2-sol" "gpt-6.2-astra"];
               }
             ];
-          "only Responses annotates inherited models with configured context lengths" =
-            failedMessages inheritedContext
-            == []
-            && (namedBlock inheritedContext "codex" "zhipuai").models
-            == [
+          "a Responses capacity also reaches inherited models on other API-key rows" = let
+            sharedModels = [
               {
                 name = "glm-5.3";
                 max-context-length = 200000;
               }
               {name = "glm-5.3-flash";}
-            ]
-            && (namedBlock inheritedContext "claude" "zhipuai").models
-            == [{name = "glm-5.3";} {name = "glm-5.3-flash";}];
+            ];
+          in
+            failedMessages inheritedContext
+            == []
+            && (namedBlock inheritedContext "codex" "zhipuai").models == sharedModels
+            && (namedBlock inheritedContext "claude" "zhipuai").models == sharedModels
+            && (namedBlock inheritedContext "openai-compatibility" "chat").models == sharedModels;
+          "Codex OAuth does not generate API-key model rows beside the paid route" =
+            map (block: block.name) (rendered opted).api-keys.codex == ["paid" "zhipuai"];
           "Responses context length rejects a string" = rejectsLength "272000";
           "Responses context length rejects zero" = rejectsLength 0;
           "Responses context lengths reject IDs outside the API override" = rejectsChange readLengths {

@@ -97,14 +97,14 @@ Anthropic base URL drops its trailing `/v1`, which CPA's claude executor
 appends. The defaults serve all pinned chat models; to keep a model off Go,
 narrow the credential's models, and to refuse overlap with another credential,
 set `exclusive` (see `cliproxyapi-client-keys.md`). The Responses API keeps Grok
-and Muse Spark. `toolAliases` and `codexShellArgCleanup` stay off. An API block
-override replaces its default URL and model list, so restate `base-url`. The
-flake's `lib.cliproxyapi.providers.vendors.opencode-go.apis` holds the defaults
-to start from. Measured context capacities still follow the retained models on
-their native API; see `cliproxyapi-providers.md` for per-model overrides and
-shared-name checks. Go refuses a request without a session header, so the vendor
-sets `x-opencode-session` to CPA's own session ID (`$CPA-SESSION-ID`) on every
-API.
+and Muse Spark. `toolAliases` and `codexShellArgCleanup` stay off. Overriding
+one `apis.<api>` entry replaces that entry's default URL and model list, so
+restate `base-url`; the other entries keep their defaults. Start from
+`lib.cliproxyapi.providers.vendors.opencode-go.apis` to customize an entry.
+Measured context capacities still follow the retained models on their native
+API; see `cliproxyapi-providers.md` for per-model overrides and shared limits.
+Go refuses a request without a session header, so the vendor sets
+`x-opencode-session` to CPA's own session ID (`$CPA-SESSION-ID`) on every API.
 
 The measured Claude Code tier mapping and timeout remain extraction data. The
 existing per-client-key model list carries model IDs for picker rows, without

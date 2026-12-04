@@ -53,7 +53,8 @@ evaluation fails.
 
 OpenCode Go advertises the upstream total context limit on each model's native
 CPA route. This is neither the input-only limit nor a client compaction target.
-When the total is unknown, the model row omits `max-context-length`.
+When no API-key route for a model has a known total, its rows omit
+`max-context-length`.
 
 Set `apiKey.apis.<api>.modelContextLengths` on `anthropic`, `chat` or
 `responses` to override individual models without changing the other limits. Use
@@ -61,12 +62,12 @@ exact names from the API's effective `models` list, which may come from the
 credential. Unlisted names fail evaluation. Maker exclusions remove the model
 and its limit together.
 
-CPA uses one registry row per model name across API families. If a typed
-OpenCode Go offer shares a name, every surviving API-key row for that name must
-declare the same limit or all must omit it. For example, full OpenCode Go and
-Z.ai inventories can share GLM names without a known Z.ai limit. Select disjoint
-models, use separate instances, or set limits you have verified on every route.
-This check does not cover hand-written CPA blocks or OAuth inventories.
+API-key rows the module renders that share a model ID publish the lowest known
+limit, including on rows with no limit of their own. CPA keeps the last
+registered capacity for a model ID, so the rows must agree regardless of API
+family or registration order. This rule applies after maker exclusions and
+per-credential overrides. It does not change hand-written CPA blocks or OAuth
+inventories.
 
 For a Platform key backing Codex OAuth in Claude Code, verify both routes and
 advertise the smaller supported capacity. Without `max-context-length` on the

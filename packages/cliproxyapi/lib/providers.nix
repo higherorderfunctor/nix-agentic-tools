@@ -302,39 +302,26 @@
       ])
     (served provider);
 
-  # CPA registers a single capacity per wire ID, even across API families.
-  # Check surviving typed rows without adding provenance to CPA settings.
-  refuseConflictingGoContextLengths = credentials: lowered: let
-    rows = lib.concatMap (api: let
-      inherit (apis.${api}) family;
-    in
-      lib.concatMap (block: let
-        goModels = lib.optionals (credentials.${block.name}.vendor == "opencode-go") (vendors.opencode-go.apis.${api}.models or []);
-      in
-        map (model: {
-          inherit (model) name;
-          inherit family;
-          credential = block.name;
-          goOffer = lib.elem model.name goModels;
-          limit = model.max-context-length or null;
-        })
-        block.models) (lowered.${family} or [])) (builtins.attrNames (lib.filterAttrs (_: api: !api.modelObjects) apis));
-    conflicts = lib.filterAttrs (_: group:
-      lib.any (row: row.goOffer) group && lib.length (lib.unique (map (row: row.limit) group)) > 1)
-    (lib.groupBy (row: row.name) rows);
-    describe = row:
-      "`${row.credential}` (${row.family}): "
-      + (
-        if row.limit == null
-        then "unset"
-        else toString row.limit
-      );
+  # CPA keeps the last capacity registered for a model id across API families.
+  # Give lowered rows the same lowest known limit so registration order cannot change it.
+  shareContextLengths = lowered: let
+    families = lib.catAttrs "family" (lib.filter (api: !api.modelObjects) (builtins.attrValues apis));
+    allBlocks = lib.concatMap (family: lowered.${family} or []) families;
+    modelLimits = lib.concatMap (block:
+      lib.concatMap (model: lib.optional (model ? max-context-length) {${model.name} = model.max-context-length;}) block.models)
+    allBlocks;
+    limits = lib.zipAttrsWith (_: values: lib.foldl' lib.min (lib.head values) (lib.tail values)) modelLimits;
+    withSharedLimit = model:
+      model
+      // lib.optionalAttrs (limits ? ${model.name}) {
+        max-context-length = limits.${model.name};
+      };
   in
-    if conflicts == {}
-    then lowered
-    else
-      throw (lib.concatStringsSep "; " (lib.mapAttrsToList (id: group: "cliproxyapi model `${id}` has conflicting API-key context limits: ${lib.concatMapStringsSep ", " describe group}. Set matching verified limits or route the model through separate instances.")
-          conflicts));
+    lib.mapAttrs (family: blocks:
+      if lib.elem family families
+      then map (block: block // {models = map withSharedLimit block.models;}) blocks
+      else blocks)
+    lowered;
 
   # The rule that reaches upstream credential `name`'s block for `api`, and only it.
   rule = name: provider: api: {
@@ -489,7 +476,6 @@
 in {
   inherit apiKeys apis baseUrlType canonical clientKeyType cloakModeType credentialType literalHeader modelsOf normalizeCredential opencodeGo route rule served vendors;
   lower = pkgs: credentials: let
-    apiCredentials = lib.filterAttrs (_: credential: credential.apiKey != null) credentials;
     lowered = lib.zipAttrsWith (_: lib.concatLists) (lib.mapAttrsToList (name: credential: let
       vendor =
         if credential.vendor == null
@@ -497,9 +483,7 @@ in {
         else vendors.${credential.vendor};
     in
       blocks (lib.mapAttrs (_: literalHeader pkgs) (vendor.headers or {})) (vendor.apis or {}) name credential.apiKey)
-    apiCredentials);
+    (lib.filterAttrs (_: credential: credential.apiKey != null) credentials));
   in
-    if lib.any (credential: credential.vendor == "opencode-go") (builtins.attrValues apiCredentials)
-    then refuseConflictingGoContextLengths apiCredentials lowered
-    else lowered;
+    shareContextLengths lowered;
 }
