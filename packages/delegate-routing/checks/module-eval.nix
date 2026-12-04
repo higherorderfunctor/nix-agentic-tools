@@ -2282,10 +2282,9 @@
         && lib.hasInfix "PORTABLE FIRST STEP" codexRule
         && !(lib.hasInfix "CLAUDE MIDDLE STEP" codexRule)
     );
-    # Rejects a shipped skill that still carries a full family, pool or
-    # technique table, sizing and availability essays, or a
-    # capability path (subagents, static workflow, dynamic workflow) that is
-    # missing or tied to one runtime. `shipped` is the unmodified default.
+    # Checks that the shipped skill stays compact, describes every launch path
+    # without runtime-specific branches, and lists external techniques according
+    # to their automatic or manual-only configuration.
     "module-delegate-routing-${name}-capability-skill" = mkTest "delegate-routing-${name}-capability-skill" (
       let
         defaults = evaluate shipped;
@@ -2297,6 +2296,7 @@
           "Use a technique only if it appears in your tool list"
           "### frontier"
           "### claude techniques"
+          "not automatic fallback routes"
         ];
         capability = [
           "**Native subagents only:** you invoke the helper, then bind the returned fixed technique, model and effort in each subagent call."
@@ -2337,17 +2337,21 @@
         manualCodex = changeOn shipped {
           ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates = shipped.ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates ++ ["codex"];
         };
-        codexExecSections = evaluation: let
+        codexExecListedIn = evaluation: let
           techniqueNotes = builtins.elemAt (lib.splitString "\n## Technique notes\n" (readSkill evaluation "claude")) 1;
+          sections = lib.splitString "\n## manual-only external delegates\n" techniqueNotes;
+          hasCodexExec = lib.hasInfix "\n- `codex exec` (external;";
         in
-          map (lib.hasInfix "\n- `codex exec` (external;") (lib.splitString "\n## manual-only external delegates\n" techniqueNotes);
+          assert builtins.length sections == 2;
+            lib.optional (hasCodexExec (builtins.head sections)) "automatic"
+            ++ lib.optional (hasCodexExec (builtins.elemAt sections 1)) "manual";
       in
         passes defaults
         && lib.all sound runtimes
         && lib.all (runtime: capabilitySection runtime == capabilitySection "claude") nonClaudeRuntimes
         && checkRows "delegate-routing ${name} shipped Codex technique sections" {
-          "configured Codex appears only in automatic technique notes" = codexExecSections defaults == [true false];
-          "manual overlap moves the same Codex technique out of automatic notes" = codexExecSections manualCodex == [false true];
+          "configured Codex appears only in automatic technique notes" = codexExecListedIn defaults == ["automatic"];
+          "manual overlap moves the same Codex technique out of automatic notes" = codexExecListedIn manualCodex == ["manual"];
         }
     );
     "module-delegate-routing-${name}-skill-entry-override" = mkTest "delegate-routing-${name}-skill-entry-override" (
