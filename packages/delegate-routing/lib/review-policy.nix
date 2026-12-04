@@ -16,7 +16,7 @@ in {
       requireSize = lib.mkOption {
         type = lib.types.bool;
         default = true;
-        description = "Require per-kind added/removed counts on every plan unit.";
+        description = "Require per-kind added/removed counts and one nonnegative integer final line target per writer-owned file on every plan unit. Supplied targets are validated even when optional.";
       };
       requiredReviewRoles = lib.mkOption {
         type = roleList;

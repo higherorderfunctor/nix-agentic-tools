@@ -19,9 +19,9 @@ import sys
 import tempfile
 import time
 import uuid
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, ValidationError, model_validator
 
 from credential_usage.runner import (
     MissingReader,
@@ -940,7 +940,80 @@ def plan(manifest, context, roles, now, shell, run=run_reader, check=None):
     return result
 
 
-def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanCheckPolicy | None = None):
+def require_nonblank(value: str) -> str:
+    """Reject whitespace-only plan text without changing the saved value."""
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+PlanText = Annotated[str, AfterValidator(require_nonblank)]
+LineCount = Annotated[StrictInt, Field(ge=0)]
+
+
+class PlanRecord(BaseModel):
+    """Read known plan fields strictly while ignoring extra metadata."""
+
+    model_config = ConfigDict(strict=True)
+
+
+class PlanSize(PlanRecord):
+    """Line changes for one kind in a saved unit; both counts are required."""
+
+    model_config = ConfigDict(extra="forbid")
+    added: LineCount
+    removed: LineCount
+
+
+class PlanVerification(PlanRecord):
+    """The saved unit's verification command and the wrong behavior it rejects."""
+
+    command: PlanText
+    wrongImplementation: PlanText
+
+
+class PlanLaunch(PlanRecord):
+    """A prepared launch; the candidate payload is matched as a whole."""
+
+    brief: PlanText
+    candidate: dict[str, object]
+    line: PlanText
+    role: PlanText
+    runtime: PlanText
+
+
+class PlanUnit(PlanRecord):
+    """Parse each saved unit before the checker compares ownership and launches."""
+
+    audience: PlanText
+    checks: list[PlanText]
+    dependencies: list[PlanText]
+    docs: list[PlanText]
+    files: list[PlanText]
+    fileTargets: dict[str, LineCount] = Field(default_factory=dict)
+    goal: PlanText
+    id: PlanText
+    launches: Annotated[list[PlanLaunch], Field(min_length=1)]
+    size: dict[str, PlanSize] = Field(default_factory=dict)
+    verification: PlanVerification
+
+
+def parse_plan_unit(raw: object, position: int) -> PlanUnit:
+    """Return a typed unit or name the first invalid field for the plan author."""
+    try:
+        return PlanUnit.model_validate(raw)
+    except ValidationError as exc:
+        unit_id = raw.get("id") if isinstance(raw, dict) else None
+        identity = unit_id if isinstance(unit_id, str) and unit_id.strip() else f"unit {position}"
+        error = exc.errors()[0]
+        path = ".".join(map(str, error["loc"])) or "record"
+        raise ValueError(f"{identity}: {path}: {error['msg']}") from exc
+
+
+def check_plan(
+    artifact: dict[str, Any], current: dict[str, Any], directory: Path,
+    max_concurrency: int = 10, policy: PlanCheckPolicy | None = None,
+) -> dict[str, str | int]:
     """Check saved launch choices against a fresh decision, never a plan allowlist."""
     policy = policy or PlanCheckPolicy()
     if not isinstance(artifact.get("task"), str) or not artifact["task"].strip():
@@ -956,9 +1029,13 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
     if snapshot["runtime"] != artifact["runtime"]:
         raise ValueError("saved helper snapshot requires matching runtime")
 
+    raw_units = artifact.get("units")
+    if not isinstance(raw_units, list) or not raw_units:
+        raise ValueError("plan requires units")
+    units = [parse_plan_unit(raw, position) for position, raw in enumerate(raw_units, 1)]
     directory = directory.resolve()
 
-    def read_artifact(path):
+    def read_artifact(path: object) -> bytes:
         # Rubric and brief paths cannot escape through components or symlinks.
         if not isinstance(path, str) or not path.strip() or Path(path).is_absolute() or ".." in Path(path).parts:
             raise ValueError("artifact paths must be plan-relative, without absolute or upward components")
@@ -968,50 +1045,43 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
         return resolved.read_bytes()
 
     rubric = read_artifact(artifact["rubric"]) if policy.requireRubric else None
-    if policy.requireRubric and not rubric.strip():
+    if rubric is not None and not rubric.strip():
         raise ValueError("saved rubric must not be empty")
-    units = artifact["units"]
-    if not isinstance(units, list) or not units:
-        raise ValueError("plan requires units")
-    indexed = {}
+    indexed: dict[str, PlanUnit] = {}
+    owned_files: dict[str, set[str]] = {}
     for unit in units:
-        identity = unit["id"]
-        if not isinstance(identity, str) or not identity.strip() or identity in indexed:
+        identity = unit.id
+        if identity in indexed:
             raise ValueError("unit ids must be nonempty and unique")
         indexed[identity] = unit
-        for field in ("audience", "goal"):
-            if not isinstance(unit[field], str) or not unit[field].strip():
-                raise ValueError(f"{identity}: {field} required")
-        for field in ("command", "wrongImplementation"):
-            if not isinstance(unit["verification"][field], str) or not unit["verification"][field].strip():
-                raise ValueError(f"{identity}: verification {field} required")
-        for field in ("checks", "dependencies", "docs", "files"):
-            if not isinstance(unit[field], list) or not all(isinstance(value, str) and value.strip() for value in unit[field]):
-                raise ValueError(f"{identity}: {field} must be a path/id list")
-        if not unit["files"] or (policy.requireSize and not unit.get("size")):
-            raise ValueError(f"{identity}: file ownership and per-kind size required")
-        if not set(unit["docs"] + unit["checks"]) <= set(unit["files"]):
+        if not unit.files:
+            raise ValueError(f"{identity}: file ownership required")
+        targets_supplied = "fileTargets" in unit.model_fields_set
+        if policy.requireSize:
+            missing = [field for field, present in (("per-kind size", bool(unit.size)), ("fileTargets", targets_supplied)) if not present]
+            if missing:
+                raise ValueError(f"{identity}: {' and '.join(missing)} required")
+        if not set(unit.docs + unit.checks) <= set(unit.files):
             raise ValueError(f"{identity}: associated docs/checks need writer ownership")
-        for path in unit["files"]:
-            if path.startswith("/") or posixpath.normpath(path) in (".", "..") or posixpath.normpath(path).startswith("../"):
-                raise ValueError(f"{identity}: writer files must be repository-relative")
-        for counts in unit.get("size", {}).values():
-            if not isinstance(counts, dict) or set(counts) != {"added", "removed"} or any(type(value) is not int or value < 0 for value in counts.values()):
-                raise ValueError(f"{identity}: size needs nonnegative added/removed counts per kind")
-        launches = unit["launches"]
-        if not isinstance(launches, list) or not launches:
-            raise ValueError(f"{identity}: prepared worker/reviewer launches required")
-        roles = [record["role"] for record in launches]
+        files = {posixpath.normpath(path) for path in unit.files}
+        if any(path.startswith(("/", "../")) or path in (".", "..") for path in files):
+            raise ValueError(f"{identity}: writer files must be repository-relative")
+        owned_files[identity] = files
+        if targets_supplied:
+            targets = unit.fileTargets
+            if len(targets) != len(files) or {posixpath.normpath(path) for path in targets} != files:
+                raise ValueError(f"{identity}: fileTargets need exactly one target per writer file")
+        roles = [record.role for record in unit.launches]
         if not set(roles) <= (set(policy.workerRoles) | (ROLE_TIERS.keys() - {"planner"}) | set(policy.requiredReviewRoles)):
             raise ValueError(f"{identity}: only worker and reviewer roles are allowed in approved units")
         if len(set(roles)) != len(roles) or sum(role in policy.workerRoles for role in roles) != 1 or not set(policy.requiredReviewRoles) <= set(roles):
             raise ValueError(f"{identity}: one worker and configured review barriers required")
-        for record in launches:
-            role = record["role"]
-            if record["runtime"] != current["runtime"]:
+        for record in unit.launches:
+            role = record.role
+            if record.runtime != current["runtime"]:
                 raise ValueError(f"{identity}: launch runtime requires its own helper validation")
             candidates = current["roles"].get(role, {}).get("candidates", [])
-            if not any(record["candidate"] == candidate["launch"] and record["line"] == candidate["line"] for candidate in candidates):
+            if not any(record.candidate == candidate["launch"] and record.line == candidate["line"] for candidate in candidates):
                 raise ValueError(f"{identity}: {role} candidate/line absent from current helper output")
             # Empty/partial snapshots cannot prove the launches and bound budgets
             # were captured, even when the fresh helper still allows the launch.
@@ -1025,16 +1095,16 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
                 pool = candidate["pool"]
                 if pool is not None and (not isinstance(pool, str) or not isinstance(snapshot["pools"].get(pool), dict)):
                     raise ValueError("saved helper snapshot requires candidate-bound pools")
-            if not any(record["candidate"] == candidate["launch"] and record["line"] == candidate["line"] for candidate in saved_candidates):
+            if not any(record.candidate == candidate["launch"] and record.line == candidate["line"] for candidate in saved_candidates):
                 raise ValueError(f"saved helper snapshot lacks {role} candidate/line")
-            brief = read_artifact(record["brief"])
-            if policy.requireRubric and rubric not in brief:
+            brief = read_artifact(record.brief)
+            if rubric is not None and rubric not in brief:
                 raise ValueError(f"{identity}: {role} brief must contain the full rubric verbatim")
     for identity, unit in indexed.items():
-        if any(dependency not in indexed for dependency in unit["dependencies"]):
+        if any(dependency not in indexed for dependency in unit.dependencies):
             raise ValueError(f"{identity}: unknown dependency")
     # CycleError is a ValueError; report the graph's involved unit ids to callers.
-    tuple(TopologicalSorter({identity: unit["dependencies"] for identity, unit in indexed.items()}).static_order())
+    tuple(TopologicalSorter({identity: unit.dependencies for identity, unit in indexed.items()}).static_order())
     waves, seen = artifact["waves"], set()
     if not isinstance(waves, list) or not waves:
         raise ValueError("plan requires launch waves")
@@ -1046,9 +1116,9 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
             if identity not in indexed or identity in seen or wave.count(identity) != 1:
                 raise ValueError("each known unit must appear in exactly one wave")
             unit = indexed[identity]
-            if not set(unit["dependencies"]) <= seen:
+            if not set(unit.dependencies) <= seen:
                 raise ValueError(f"{identity}: dependencies require an earlier reviewed/committed wave")
-            files = {posixpath.normpath(path) for path in unit["files"]}
+            files = owned_files[identity]
             if owners & files:
                 raise ValueError(f"{identity}: overlapping same-wave writer files")
             owners.update(files)

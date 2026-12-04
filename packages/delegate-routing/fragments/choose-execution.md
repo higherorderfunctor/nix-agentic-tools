@@ -26,9 +26,13 @@ reword it to get past the filter. Check whether a model answers only with a
 tool-less probe agent or a direct API call, never with an ordinary workflow
 agent.
 
-On a rate limit, wait out the stated reset or cooldown, or back off when none is
-stated, then retry. In the helper launch context, exclude that pool's families
-only while its usage reads 100% used, until that window resets.
+When a launch hits a temporary rate limit, rerun the helper now. If the Reader
+does not yet show the limit, omit only the failed launch's entry from
+`techniques` until reset or cooldown ends, or during backoff if neither is
+stated. If the Reader shows exhaustion, keep the entry and let the helper's pool
+and per-model window checks refuse affected routes until reset. Keep other
+entries, including those in the same family. Don't add the family to `exclude`
+for this refusal. Bind an eligible pick, or wait if none remains.
 
 When local validation cannot run, such as a held shared lock or an unreachable
 cache, push the reviewed unit or branch and let CI run its checks instead of
@@ -83,9 +87,10 @@ otherwise in its step list or in the launching orchestrator.
 - **Ceiling:** a token limit it can enforce, or a maximum number of agent calls
   if it cannot meter tokens. Check it before each dispatch; a turn budget alone
   is not enough.
-- **Size:** after each unit, check the Size row's running total and compare each
-  changed file's resulting size with its planned target. Measure final lengths
-  against those targets, not preexisting lines or net shrinkage.
+- **Size:** after each unit, check the Size row's running total and, when
+  `fileTargets` is supplied, compare the final formatted file lengths with those
+  targets. The helper checks only the declaration. Measure final lengths, not
+  preexisting lines or net shrinkage.
 - **Scope judge:** at the first unit and periodically after it, a fresh agent
   that did not write the work judges scope and size against the approved plan
   and agreed design.
