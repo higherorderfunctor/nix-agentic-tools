@@ -1,8 +1,11 @@
 """Usage Readers emit one Envelope per binding. Consumers validate its JSON at capture time."""
 
 from datetime import UTC, datetime
+from hashlib import sha256
+import json
 from math import isclose
-from typing import Annotated, Literal, Self
+import re
+from typing import Annotated, Literal, Self, cast
 
 from pydantic import (
     MISSING,
@@ -12,7 +15,10 @@ from pydantic import (
     ConfigDict,
     Field,
     HttpUrl,
+    ModelWrapValidatorHandler,
     PlainSerializer,
+    PlainValidator,
+    computed_field,
     model_validator,
 )
 
@@ -40,23 +46,45 @@ def aware_instant(value: object) -> datetime:
         raise ValueError("timestamp falls outside the UTC calendar") from None
 
 
-def utc_text(value: datetime) -> str:
-    """Write a UTC instant with just the fractional digits the capture needs."""
-    stamp = value.replace(tzinfo=None).isoformat()
-    if value.microsecond:
-        stamp = stamp.rstrip("0")
-    return stamp + "Z"
+def utc_text(value: datetime, finer: str = "") -> str:
+    """Write a UTC instant with just the fractional digits the capture needs, including any finer than microseconds."""
+    stamp = value.replace(tzinfo=None).isoformat(timespec="microseconds") + finer
+    return stamp.rstrip("0").rstrip(".") + "Z"
 
 
-Instant = Annotated[
-    AwareDatetime, BeforeValidator(aware_instant), PlainSerializer(utc_text, when_used="json")
-]
+WIRE_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.(\d+))?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII)
+
+
+def precise_instant(value: object) -> tuple[datetime, str]:
+    """Read a Reader's (instant, finer digits) pair or one wire timestamp into a UTC microsecond instant and the digits beyond it."""
+    match value:
+        case tuple([datetime() as instant, str() as finer]) if re.fullmatch("[0-9]*", finer):
+            return aware_instant(instant), finer.rstrip("0")
+        case str() if (found := WIRE_TIMESTAMP.fullmatch(value)):
+            return aware_instant(value), (found[1] or "")[6:].rstrip("0")
+        case _:
+            raise ValueError("expiry needs a (datetime, digits) pair or a timestamp like 2026-01-01T00:00:00.0000001Z")
+
+
+Instant = Annotated[AwareDatetime, BeforeValidator(aware_instant), PlainSerializer(utc_text, when_used="json")]
 """Publish UTC instants at microsecond precision. Drop finer digits without rounding."""
 
+PreciseInstant = Annotated[
+    tuple[datetime, str], PlainValidator(precise_instant, json_schema_input_type=str),
+    PlainSerializer(lambda pair: utc_text(*pair), return_type=str, when_used="json"),
+]
+"""Keep an expiry later in the capture's microsecond usable; consumers compare it with `(observedAt, "")`."""
+
+Amount = Annotated[float, Field(ge=0)]
 Name = Annotated[str, Field(pattern=r"\S")]
-Percent = Annotated[float, Field(ge=0, le=100)]
+Percent = Annotated[float, Field(ge=0, le=100), AfterValidator(abs)]
+"""A share from 0 to 100; `abs` folds -0.0 into 0.0 so equal shares print, and hash, alike."""
 Quantity = Annotated[int, Field(ge=0)]
-SlotReason = Literal["grants-unavailable", "prepaid-organization-unknown", "prepaid-unavailable"]
+PositiveAmount = Annotated[float, Field(gt=0)]
+SlotReason = Literal[
+    "grants-unavailable", "prepaid-organization-unknown", "prepaid-unavailable",
+    "reset-applicability-unknown", "reset-details-unavailable", "reset-eligibility-unknown", "spend-unavailable",
+]
 Scope = Literal["account"] | Annotated[list[Name], Field(min_length=1)] | None
 WindowId = Annotated[str, Field(pattern=r"^[^:\s]+(:[^:\s][^:]*)?$")]
 
@@ -101,12 +129,44 @@ class ObservedWindow(ContractModel):
         return self
 
 
+class ReportedPercent(ContractModel):
+    """Preserve a vendor percentage outside the pacing scale without clamping it."""
+
+    kind: Literal["percent"]
+    used: Annotated[float, Field(lt=0)] | Annotated[float, Field(gt=100)]
+
+
+class ReportedQuantity(ContractModel):
+    """Preserve both raw meter readings rather than dividing by a tiny allowance."""
+
+    kind: Literal["quantity"]
+    limit: Annotated[int, Field(gt=0)] | PositiveAmount
+    unit: Name
+    used: int | float
+
+    @model_validator(mode="after")
+    def exceeds_limit(self) -> Self:
+        if self.used <= self.limit:
+            raise ValueError("reported quantity must exceed its limit")
+        return self
+
+
+ReportedUsage = Annotated[ReportedPercent | ReportedQuantity, Field(discriminator="kind")]
+
+
 class InvalidWindow(ContractModel):
     """Keep a measured zero when the window duration or reset is invalid."""
 
     state: Literal["invalid"]
     reason: Literal["conflicting-meter", "invalid-duration", "invalid-reset", "invalid-utilization"]
     remainingPercent: Annotated[float, Field(ge=0, le=0)] | MISSING = MISSING
+    reportedUsage: ReportedUsage | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def usage_requires_invalid_utilization(self) -> Self:
+        if self.reportedUsage is not MISSING and self.reason != "invalid-utilization":
+            raise ValueError("reported usage requires invalid utilization")
+        return self
 
     @model_validator(mode="after")
     def zero_requires_invalid_timing(self) -> Self:
@@ -161,9 +221,10 @@ class CreditLot(ContractModel):
     """Keep one wallet lot's value, expiry and reach separate from allowance."""
 
     kind: Literal["credit"]
-    amount: Annotated[float, Field(ge=0)]
+    amount: Amount
     expiresAt: Instant | None
     funding: Name
+    resetsAt: Instant | MISSING = MISSING
     scope: Scope
     unit: Name
     usable: bool | None
@@ -188,21 +249,83 @@ class Grant(ContractModel):
     weeklyResetsAt: Instant | None
 
 
-class ResetLot(ContractModel):
-    """Identify one lot of resets with its remaining count and expiry."""
+class Sourced[T](ContractModel):
+    """Say whether a reset term came from the vendor's reply, its documented terms or the consumer's declaration."""
+
+    basis: Literal["declared", "documented", "reported"]
+    value: T
+
+
+class HeldResets(ContractModel):
+    """Hold a lot's count, expiry, usability, and the sourced window and percent one reset restores, never inferred."""
+
+    expiresAt: PreciseInstant | None
+    quantity: Quantity
+    restoredPercent: Sourced[Percent] | MISSING = MISSING
+    target: Sourced[WindowId] | MISSING = MISSING
+    usable: bool | None
+
+
+class ResetLot(HeldResets):
+    """Identify one lot of resets by the vendor's handle."""
 
     kind: Literal["reset"]
-    expiresAt: Instant | None
     handle: Name
-    quantity: Quantity
+
+
+class AnonymousResetLot(HeldResets):
+    """Name a lot the vendor gives no handle by its facts, so a proposal can cite it without a fabricated handle."""
+
+    kind: Literal["anonymous-reset"]
+
+    @computed_field
+    @property
+    def id(self) -> str:
+        """Hash the lot's JSON without its count, so identical lots share an ID in every run and order."""
+        facts = self.model_dump(mode="json", exclude={"id", "quantity"})
+        return "anonymous-reset:" + sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()[:16]
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def published_id_matches(cls, data: object, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        """Re-read a printed lot, but refuse an ID its facts do not produce."""
+        if not isinstance(data, dict) or "id" not in data:
+            return handler(data)
+        fields = cast(dict[str, object], data).copy()
+        claimed, lot = fields.pop("id"), handler(fields)
+        if claimed != lot.id:
+            raise ValueError("anonymous reset ID does not match its facts")
+        return lot
+
+
+class SpendInterval(ContractModel):
+    """Report the actual query range, including an empty range at reset."""
+
+    startsAt: Instant
+    endsAt: Instant
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.startsAt > self.endsAt:
+            raise ValueError("spend interval ends before it starts")
+        return self
+
+
+class SpendLimit(ContractModel):
+    """Publish a cap in its own currency, even when the Reader could not measure spend."""
+
+    amount: Amount
+    currency: Name
+    resetsAt: Instant | MISSING = MISSING
 
 
 class AccountedSpend(ContractModel):
     """Attribute an observed cost to its source and currency."""
 
-    cost: Annotated[float, Field(ge=0)]
+    cost: Amount
     currency: Name
     source: Name
+    interval: SpendInterval | MISSING = MISSING
 
 
 class Envelope(ContractModel):
@@ -219,8 +342,18 @@ class Envelope(ContractModel):
     ]
     accountedSpend: AccountedSpend | None
     balances: list[CreditLot]
-    bonuses: list[Annotated[Grant | ResetLot, Field(discriminator="kind")]]
+    bonuses: list[Annotated[AnonymousResetLot | Grant | ResetLot, Field(discriminator="kind")]]
+    creditsUsable: bool | MISSING = MISSING
     slotStates: SlotStates
+    spendLimit: SpendLimit | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def matching_spend_currency(self) -> Self:
+        """Consumers can compare a cap with measured spend only in the same currency."""
+        spend, limit = self.accountedSpend, self.spendLimit
+        if spend is not None and limit is not MISSING and spend.currency != limit.currency:
+            raise ValueError("spend and limit currencies must match")
+        return self
 
     @model_validator(mode="after")
     def entries_require_observed_slots(self) -> Self:
@@ -234,4 +367,12 @@ class Envelope(ContractModel):
             state = states.grants if isinstance(bonus, Grant) else states.resetInventory
             if not isinstance(state, Observed):
                 raise ValueError("bonus requires an observed inventory")
+        return self
+
+    @model_validator(mode="after")
+    def anonymous_lots_listed_once(self) -> Self:
+        """Each anonymous ID must name one lot, so a Reader counts identical lots in one quantity."""
+        ids = [bonus.id for bonus in self.bonuses if isinstance(bonus, AnonymousResetLot)]
+        if len(ids) != len(set(ids)):
+            raise ValueError("identical anonymous lots must share one quantity")
         return self
