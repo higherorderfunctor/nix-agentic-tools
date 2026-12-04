@@ -24,6 +24,7 @@
   glab = "sidecar";
   iron-proxy = "sidecar";
   kimchi = "sidecar";
+  mcp-grafana = "sidecar";
   oh-my-posh = "sidecar";
   otel-tui = "sidecar";
   pipelock = "sidecar";
