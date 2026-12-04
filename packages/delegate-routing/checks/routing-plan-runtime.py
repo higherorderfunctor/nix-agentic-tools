@@ -1842,12 +1842,12 @@ class Routing(unittest.TestCase):
             targets = unit.pop("fileTargets")
             source, alias = "src/0.py", "src/./0.py"
             other_targets = {path: count for path, count in targets.items() if path != source}
-            coverage = "exactly one target per writer file"
+            coverage_diagnostic = "exactly one target per writer file"
             for label, require_size, supplied, diagnostic in (
                 ("missing field", True, {}, "fileTargets required"),
-                ("missing key", True, {"fileTargets": other_targets}, coverage),
-                ("extra key", False, {"fileTargets": dict(targets, extra=0)}, coverage),
-                ("duplicate alias", True, {"fileTargets": targets | {alias: targets[source]}}, coverage),
+                ("missing key", True, {"fileTargets": other_targets}, coverage_diagnostic),
+                ("extra key", False, {"fileTargets": dict(targets, extra=0)}, coverage_diagnostic),
+                ("duplicate alias", True, {"fileTargets": targets | {alias: targets[source]}}, coverage_diagnostic),
                 ("non-map", True, {"fileTargets": []}, "fileTargets must be a map"),
                 ("null", False, {"fileTargets": None}, "fileTargets must be a map"),
                 *((f"count {count!r}", False, {"fileTargets": targets | {source: count}}, "nonnegative integer") for count in (-1, True, 22.0, "22")),
@@ -2075,7 +2075,10 @@ class Routing(unittest.TestCase):
             cases.append((changed, "need writer ownership"))
             changed = deepcopy(artifact)
             changed["units"][0]["size"]["code"]["added"] = -1
-            cases.append((changed, "nonnegative"))
+            size_diagnostic = "size needs nonnegative"
+            cases.append((deepcopy(changed), size_diagnostic))
+            del changed["units"][0]["fileTargets"]
+            cases.append((changed, size_diagnostic))
             changed = deepcopy(artifact)
             changed["units"][0]["verification"]["wrongImplementation"] = ""
             cases.append((changed, "wrongImplementation required"))
