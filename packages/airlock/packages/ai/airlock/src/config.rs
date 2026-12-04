@@ -207,6 +207,23 @@ impl Config {
 
     /// Read a strict JSON object for `serve`, rejecting non-loopback addresses before startup.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        let config = Self::read_document(path)?;
+        crate::server::require_loopback(config.listen.host).map_err(|source| {
+            ConfigError::Listen {
+                path: path.into(),
+                source,
+            }
+        })?;
+        Ok(config)
+    }
+
+    /// Read the same document for a listener bound to a gateway interface.
+    #[cfg(target_os = "linux")]
+    pub fn read_transparent(path: &Path) -> Result<Self, ConfigError> {
+        Self::read_document(path)
+    }
+
+    fn read_document(path: &Path) -> Result<Self, ConfigError> {
         let content = fs::read_to_string(path).map_err(|source| ConfigError::Read {
             path: path.into(),
             source,
@@ -215,17 +232,10 @@ impl Config {
         if !content.trim_start().starts_with('{') {
             return Err(ConfigError::Root { path: path.into() });
         }
-        let config: Self = serde_json::from_str(&content).map_err(|source| ConfigError::Parse {
+        serde_json::from_str(&content).map_err(|source| ConfigError::Parse {
             path: path.into(),
             source,
-        })?;
-        crate::server::require_loopback(config.listen.host).map_err(|source| {
-            ConfigError::Listen {
-                path: path.into(),
-                source,
-            }
-        })?;
-        Ok(config)
+        })
     }
 }
 

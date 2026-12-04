@@ -1,9 +1,11 @@
 # Airlock
 
+<!-- cspell:words netfilter -->
+
 Airlock is a local egress proxy for coding harnesses, built from the in-tree
 Rust workspace.
 
-The server listens only on IP loopback addresses and detects HTTP/1.1 or
+The explicit proxy listens only on IP loopback addresses and detects HTTP/1.1 or
 cleartext HTTP/2 prior knowledge on the same port. For destinations selected in
 configuration, Airlock intercepts TLS over both HTTP/1.1 and HTTP/2 CONNECT. For
 other destinations, it forwards opaque bytes to the requested hostname or IP
@@ -96,6 +98,15 @@ the HTTP/2 preface; later HTTP/1 header reads have their own 10-second deadline.
 Established tunnels have no lifetime timeout. SIGINT and SIGTERM stop accepting
 and allow existing connections up to 3 seconds to finish before closing them.
 Runtime teardown has a separate 10-second bound.
+
+## Transparent TLS on Linux
+
+`airlock serve-transparent --config FILE` accepts TCP connections redirected
+by Linux netfilter from a workload interface. The client connects to its
+destination with ordinary TLS. Airlock checks the TLS name and original
+TCP port against the interception selection, confirms the original address
+through the gateway resolver, and uses the same TLS and streaming HTTP relay
+as selected CONNECT. See [gateway wiring and a namespace smoke test](docs/transparent-tls.md).
 
 ## Nix instances
 
