@@ -1,6 +1,7 @@
-//! The listener: bind a loopback address, accept connections up to a limit,
-//! hand each to the HTTP/1 or HTTP/2 driver its first bytes select, and drain
-//! them on shutdown.
+//! Bound connection handling and shutdown for explicit and transparent ingress.
+#[cfg(target_os = "linux")]
+mod redirect;
+
 use std::{
     future::Future,
     io,
@@ -22,8 +23,41 @@ const MAX_CONNECTIONS: usize = 128;
 const PROCESS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
 
+#[derive(Clone, Copy)]
+enum Ingress {
+    Proxy,
+    #[cfg(target_os = "linux")]
+    RedirectedTls,
+}
+
 /// Run the listener until SIGINT or SIGTERM, including bounded runtime teardown.
 pub fn run(listen: SocketAddr, selection: Selection) -> io::Result<()> {
+    run_ingress(listen, selection, Ingress::Proxy)
+}
+
+/// Serve only selected TLS flows redirected to a specific gateway address.
+#[cfg(target_os = "linux")]
+pub fn run_transparent(listen: SocketAddr, selection: Selection) -> io::Result<()> {
+    if selection.interceptor().is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "transparent TLS requires an interception selection",
+        ));
+    }
+    let ip = listen.ip().to_canonical();
+    if ip.is_unspecified()
+        || ip.is_multicast()
+        || matches!(ip, IpAddr::V4(address) if address.is_broadcast())
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "transparent TLS requires a specific unicast listen address",
+        ));
+    }
+    run_ingress(listen, selection, Ingress::RedirectedTls)
+}
+
+fn run_ingress(listen: SocketAddr, selection: Selection, ingress: Ingress) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -32,10 +66,14 @@ pub fn run(listen: SocketAddr, selection: Selection) -> io::Result<()> {
         // takes the same draining path as one received later.
         let mut interrupt = signal(SignalKind::interrupt())?;
         let mut terminate = signal(SignalKind::terminate())?;
-        let listener = bind(listen).await?;
+        let listener = match ingress {
+            Ingress::Proxy => bind(listen).await?,
+            #[cfg(target_os = "linux")]
+            Ingress::RedirectedTls => TcpListener::bind(listen).await?,
+        };
         println!("airlock listening on {}", listener.local_addr()?);
 
-        serve(listener, selection, async {
+        serve_ingress(listener, selection, ingress, async {
             tokio::select! {
                 _ = interrupt.recv() => {}
                 _ = terminate.recv() => {}
@@ -74,6 +112,15 @@ pub async fn serve(
     selection: Selection,
     shutdown: impl Future<Output = ()>,
 ) -> io::Result<()> {
+    serve_ingress(listener, selection, Ingress::Proxy, shutdown).await
+}
+
+async fn serve_ingress(
+    listener: TcpListener,
+    selection: Selection,
+    ingress: Ingress,
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<()> {
     let selection = Arc::new(selection);
     let mut connections = JoinSet::new();
     tokio::pin!(shutdown);
@@ -90,7 +137,16 @@ pub async fn serve(
             }
             accepted = listener.accept(), if connections.len() < MAX_CONNECTIONS => {
                 match accepted {
-                    Ok((socket, _)) => { connections.spawn(connection(socket, selection.clone())); }
+                    Ok((socket, _)) => {
+                        let selection = Arc::clone(&selection);
+                        connections.spawn(async move {
+                            match ingress {
+                                Ingress::Proxy => connection(socket, selection).await,
+                                #[cfg(target_os = "linux")]
+                                Ingress::RedirectedTls => redirect::serve(socket, &selection).await,
+                            }
+                        });
+                    }
                     Err(error) => break Err(error),
                 }
             }
