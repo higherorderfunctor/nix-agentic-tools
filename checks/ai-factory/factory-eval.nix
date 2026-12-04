@@ -145,8 +145,8 @@ in {
       in
         checkRows "declared backend support" (lib.genAttrs backends (backend: let
           evaluate = requests: (evaluateSupport backend record requests true).config;
-          rootWarnings = lib.optional (backend == "devenv") "ai.agents is set but devenv does not deliver it to testapp (reason: ${reason})";
-          runtimeWarnings = lib.optional (backend == "devenv") "ai.testapp.agents is set but devenv does not deliver it to testapp (reason: ${reason})";
+          rootWarnings = lib.optional (backend == "devenv") (deliveryWarning backend "ai.agents" reason);
+          runtimeWarnings = lib.optional (backend == "devenv") (deliveryWarning backend "ai.testapp.agents" reason);
         in
           checkRows backend ({
               "root request identifies root input on the unsupported backend" = (evaluate request).warnings == rootWarnings;
