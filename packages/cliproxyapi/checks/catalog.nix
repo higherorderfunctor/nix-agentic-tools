@@ -487,44 +487,84 @@
             models = [inputCapped unknownGo];
           };
         };
-      # One served ID spans three origins, but only the measured route has input evidence.
+      # One served ID spans three origins, but only the measured origin has input evidence.
+      capped = go.${inputCapped}.limit;
+      explicitTotal = capped.context - 1;
+      excludedModel =
+        lib.findFirst (id: id != inputCapped && expectedMaker id != null && expectedMaker id != expectedMaker inputCapped && go.${id}.limit ? context)
+        (throw "no measured Go model with another maker on the capped API")
+        expectedGo.${inputCappedApi};
+      alternateModel =
+        lib.findFirst (id: expectedPlacement id != inputCappedApi && expectedMaker id != expectedMaker excludedModel && go.${id}.limit ? input && go.${id}.limit ? context)
+        (throw "no measured Go model with input and total on another API")
+        eligible;
+      alternateApi = expectedPlacement alternateModel;
       routeLimits = evaluate [
         fixture
         {
-          ai.catalog.vendors.opencode-go.models = ["deepseek-v4-pro" "hy3"];
-          ai.cliproxyapi.instances.main = {
-            credentials = {
-              opencode-go = {
-                apiKey.apis.chat = {
-                  base-url = expectedUrl "chat";
-                  modelContextLengths.hy3 = 230000;
-                  models = ["deepseek-v4-pro" "hy3"];
+          ai = {
+            catalog.vendors.opencode-go.models = [excludedModel inputCapped alternateModel];
+            cliproxyapi.instances.main = {
+              credentials = {
+                opencode-go = {
+                  apiKey.apis.${inputCappedApi} = {
+                    base-url = expectedUrl inputCappedApi;
+                    modelContextLengths.${inputCapped} = explicitTotal;
+                    models = [excludedModel inputCapped];
+                  };
+                  excludeMakers = lib.mkForce [(expectedMaker excludedModel)];
                 };
-                excludeMakers = lib.mkForce ["deepseek"];
+                manual.apiKey = otherOrigin "manual" {};
+                redirected = {
+                  apiKey = otherOrigin "redirected" {${alternateApi} = [alternateModel];};
+                  vendor = "opencode-go";
+                };
               };
-              manual.apiKey = otherChat "manual";
-              redirected = {
-                apiKey = otherChat "redirected";
-                vendor = "opencode-go";
+              clientKeys = {
+                alternate = {
+                  key = redact.file "/run/secrets/catalog-alternate";
+                  routes = [
+                    {
+                      api = alternateApi;
+                      credential = "opencode-go";
+                    }
+                  ];
+                };
+                main = {
+                  key = redact.file "/run/secrets/catalog-client";
+                  routes = map (credential: {
+                    api = inputCappedApi;
+                    inherit credential;
+                  }) ["opencode-go" "manual" "redirected"];
+                };
               };
-            };
-            clientKeys.main = {
-              key = redact.file "/run/secrets/catalog-client";
-              routes = map (credential: {inherit credential;}) ["opencode-go" "manual" "redirected"];
             };
           };
         }
       ];
-      otherChat = name: {
-        apis.chat = {
-          base-url = "https://${name}.example/v1";
-          models = ["hy3"];
-        };
+      otherOrigin = name: extraModelsByApi: {
+        apis =
+          lib.mapAttrs (_: models: {
+            inherit models;
+            base-url = "https://${name}.example/v1";
+          })
+          ({${inputCappedApi} = [inputCapped];} // extraModelsByApi);
         key = redact.file "/run/secrets/catalog-${name}";
       };
-      grantedLimits = routeLimits.config.ai.internal.inferenceInstances.main.clients.main.credentials;
+      clients = routeLimits.config.ai.internal.inferenceInstances.main.clients;
+      grantedLimits = clients.main.credentials;
       expectedNarrowGo = {${expectedPlacement chosen} = [chosen];};
       cases = {
+        "a measured API adds bounds to a client that did not grant it" =
+          clients.alternate.credentials
+          == [
+            {
+              modelLimits.${alternateModel} = {inherit (go.${alternateModel}.limit) context input;};
+              models = [alternateModel];
+              name = "opencode-go";
+            }
+          ]
+          && !((lib.head grantedLimits).modelLimits ? ${alternateModel});
         "ambiguous exclusion alias accepted without exclusive" = harness.rejectsChange (spelling: (exclusionAlias spelling).config.ai.cliproxyapi.instances.main.credentials.filtered.apiKey.apis.chat) {
           expected = null;
           invalid = "fixture-shared";
@@ -565,6 +605,8 @@
               provider = "openai-compatible-filtered";
             }
           ];
+        "Go capacity override leaks an input cap or loses the explicit advertised total" =
+          credentialRows (render routeLimits) inputCappedApi "opencode-go" == capacityRow inputCapped explicitTotal;
         "Go defaults lose extracted total context on native API rows" = lib.all (api: let
           # Shared rows are checked separately because they can take the Z.ai limit.
           rows = lib.filter (model: !(lib.elem model.name zhipuai.models)) (credentialRows allGo api "opencode-go");
@@ -606,28 +648,30 @@
           rendered = repeated "zhipuai" chosenZhipuai;
         in
           lib.all (api: map (model: model.name) (credentialRows rendered api "zhipuai") == [chosenZhipuai]) zhipuaiApis;
-        "selected Go route loses its explicit total or measured input, or retains an excluded model" =
-          lib.head grantedLimits
+        "selected Go API loses its explicit total or measured input, or retains an excluded model" = let
+          granted = lib.head grantedLimits;
+        in
+          granted
+          // {modelLimits = removeAttrs granted.modelLimits [alternateModel];}
           == {
-            modelLimits.hy3 = {
-              context = 230000;
-              input = 192000;
+            modelLimits.${inputCapped} = {
+              context = explicitTotal;
+              inherit (capped) input;
             };
-            models = ["hy3"];
+            models = [inputCapped];
             name = "opencode-go";
-          }
-          && credentialRows (render routeLimits) "chat" "opencode-go" == capacityRow "hy3" 230000;
+          };
         "selected routes borrow limits from shared advertisements or another origin" =
           lib.tail grantedLimits
           == [
             {
               name = "manual";
-              models = ["hy3"];
+              models = [inputCapped];
             }
             {
               name = "redirected";
-              models = ["hy3"];
-              modelLimits.hy3.context = 256000;
+              models = [inputCapped];
+              modelLimits.${inputCapped}.context = capped.context;
             }
           ];
         "session header missing from API block" = lib.all (api: (block result.config.ai.cliproxyapi.instances.main.settings families.${api} "opencode-go").headers.x-opencode-session == manual.literalHeader pkgs "$CPA-SESSION-ID") (builtins.attrNames expectedGo);

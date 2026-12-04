@@ -1,7 +1,6 @@
-# A Harness selects a registered proxy instance (with a named client when the
-# instance declares clients), or an external CPA origin. Proxy owners register
-# instances in `ai.internal.inferenceInstances`; the selected instance's backend
-# picks the one lowering a runtime runs.
+# Modules use this library to inherit and validate inference settings, resolve
+# proxy endpoints and bound per-model windows. The endpoint's backend selects
+# the runtime lowering; compaction policy can apply without an endpoint.
 {lib}: let
   inherit (lib) mkOption types;
   redact = import ../../redact {inherit lib;};
@@ -80,6 +79,7 @@
       assertion = false;
       inherit message;
     }) (problems registry path selection);
+  resolveCompaction = import ./compaction.nix {inherit lib;};
 in {
   inherit assertionsFor;
   # `ai.<runtime>.settings.inference` definitions copying each set root field at default
@@ -92,7 +92,7 @@ in {
   # the definitions themselves never read the runtime selection they define.
   # A copy reads the runtime's other selector only while the root's is null,
   # so that selector has no copy to read back; `instance` never reads
-  # `clientKey`.
+  # `clientKey`. Window defaults are independent of selection and copy per ID.
   copyDown = registry: root: runtime: let
     declaresNoClients = name: (registry.${name} or {}).clients or {} == null;
   in
@@ -175,7 +175,17 @@ in {
     else if selection.clientKey != null && clients ? ${selection.clientKey}
     then clients.${selection.clientKey} // endpoint
     else null;
-  resolveCompaction = import ./compaction.nix {inherit lib;};
+  inherit resolveCompaction;
+  # Module callers use the selected instance's credentials as route evidence.
+  # An external endpoint's empty credentials list is not a closed inventory.
+  resolveSelectedCompaction = selection: endpoint:
+    resolveCompaction {
+      policy = selection.compaction or {};
+      routes =
+        if (selection.instance or null) == null
+        then null
+        else endpoint.credentials or null;
+    };
   resolvedOption = mkOption {
     default = null;
     description = "Resolved inference endpoint selected by this runtime, or null when no endpoint is selected.";

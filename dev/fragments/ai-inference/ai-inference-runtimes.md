@@ -77,9 +77,9 @@ hides the row. Picker rows leave `behavesAs` unset.
 
 `ai.settings.inference.compaction.models` defaults Claude's
 `modelSettings.<exact ID>.autoCompactWindow` in window tokens on both backends,
-with or without a proxy. Windows below the bundled Claude settings schema’s
-100,000-token minimum (observed in 2.1.332) warn and are omitted. This does not
-change the picker or capacity, or establish gateway discovery.
+with or without a proxy. The Claude inference check pins the delivery boundary:
+100,000 tokens is accepted; 99,999 is omitted with a warning. This does not
+change the picker, capacity, or gateway discovery.
 
 ### Codex (`packages/chatgpt-codex/lib/inference.nix`)
 

@@ -106,15 +106,15 @@ in {
           launcherDrv = {config, ...}:
             (lib.findFirst (pkg: lib.getName pkg == "chatgpt-codex-wrapped") (throw "Codex launcher missing")
               (config.home.packages or config.packages)).drvPath;
-          evaluate = proxy: windows:
-            backends.${backend} (lib.recursiveUpdate proxy {
+          evaluate = endpointConfig: windows:
+            backends.${backend} (lib.recursiveUpdate endpointConfig {
               ai = {
                 codex.enable = true;
                 codex.native.settings.model = "model-a";
                 settings.inference.compaction.models = windows;
               };
             });
-          proxy.ai = {
+          selectedEndpoint.ai = {
             cliproxyapi.instances.main = {
               clientKeys.main.key = keys.file;
               clientKeys.main.routes = lib.singleton {credential = "upstream";};
@@ -127,18 +127,18 @@ in {
             settings.inference.clientKey = "main";
             settings.inference.instance = "main";
           };
-          parity = scope: endpoint: windows: let
-            control = evaluate endpoint {};
-            requested = evaluate endpoint windows;
+          parity = scope: endpointConfig: windows: let
+            control = evaluate endpointConfig {};
+            requested = evaluate endpointConfig windows;
             warnings = lib.filter (lib.hasPrefix "Codex cannot apply per-model compaction") requested.config.warnings;
           in
             checkRows "Codex ${backend} ${scope} compaction" {
               "compaction changes settings or launcher flags" = renderedSettings requested == renderedSettings control && launcherDrv requested == launcherDrv control;
               "the scope warning is missing, repeated, or omits an ID" = builtins.length warnings == 1 && lib.all (id: lib.hasInfix "`${id}`" (lib.head warnings)) (builtins.attrNames windows);
             };
-          rejected = evaluate (lib.recursiveUpdate proxy {ai.claude.enable = true;}) {"model-not-granted" = 400000;};
+          rejected = evaluate (lib.recursiveUpdate selectedEndpoint {ai.claude.enable = true;}) {"model-not-granted" = 400000;};
         in
-          parity "single grant" proxy {"model-a" = 400000;}
+          parity "single grant" selectedEndpoint {"model-a" = 400000;}
           && parity "no endpoint" {} (lib.genAttrs ["model-a" "model-b"] (_: 400000))
           && checkRows "${backend} resolver diagnostics" {
             "Claude or Codex drops the warning for an ID outside the grant" =

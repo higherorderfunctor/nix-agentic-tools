@@ -635,19 +635,9 @@
     mergedRules = normalizedPool "rules" {};
     mergedServers = normalizedPool "mcpServers" {};
     mergedSkills = normalizedPool "skills" {};
-    resolvedCompaction = inferenceLib.resolveCompaction {
-      policy = poolCfg.settings.inference.compaction or {};
-      routes =
-        lib.mapNullable (map (lib.intersectAttrs {
-          modelLimits = null;
-          models = null;
-        })) (
-          # External endpoints carry an empty credential list, not a closed inventory.
-          if (poolCfg.settings.inference.instance or null) == null
-          then null
-          else callbackArgs.resolvedSettings.inference.credentials or null
-        );
-    };
+    resolvedCompaction =
+      inferenceLib.resolveSelectedCompaction
+      (poolCfg.settings.inference or {}) (callbackArgs.resolvedSettings.inference or null);
     resolvedJail = normalizedPool "jail" null;
     resolvedSettings = normalizedPool "settings" {};
     resolvedShell = normalizedPool "shell" null;

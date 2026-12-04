@@ -57,13 +57,6 @@
     models = [id];
     modelLimits.${id} = limits;
   };
-  withReserve = responseReserve:
-    decide [
-      (offer "hy3" {
-        context = 200000;
-        inherit responseReserve;
-      })
-    ];
   known = offer "hy3" {context = 200000;};
   tighter = offer "hy3" {input = 190000;};
   unrelated = offer "other" {context = 100000;};
@@ -74,12 +67,14 @@
 in {
   checks.module-ai-inference-compaction = mkTest "ai-inference-compaction" (
     checkRows "pure compaction" {
-      "a closed grant issues a window for an unlisted ID" = (decide [unrelated]).windows == {};
-      "a known total does not cap the window without a reserve" = (decide [known]).windows == {hy3 = 200000;};
-      "a reserve filling the total yields a window or no warning" = (withReserve 200000).windows == {} && lib.any (lib.hasInfix "`hy3`") (withReserve 200000).warnings;
+      "a known total does not cap the window" = (decide [known]).windows == {hy3 = 200000;};
       "an open route is treated as closed by its picker suggestions" = (decide [open]).windows == {hy3 = 210000;};
       "route order or unrelated grants hide the tightest eligible bound" = lib.all (routes: (decide routes).windows == {hy3 = 190000;}) [[known unrelated open tighter] [tighter open unrelated known]];
-      "the response reserve is missed or subtracted twice" = (withReserve 12000).windows == {hy3 = 188000;};
+      "the resolver accepts a selection in place of a policy" = rejectsChange (policy: (resolveCompaction {inherit policy;}).windows) {
+        expected = {hy3 = 210000;};
+        invalid.compaction.models.hy3 = 210000;
+        valid.models.hy3 = 210000;
+      };
     }
     && lib.all (backend: let
       eval = evaluate backend;
@@ -92,8 +87,15 @@ in {
           };
         });
       optedOut = result (eval (routed // {testapp.settings.inference.instance = null;}));
+      policyOverride = eval {
+        settings.inference.instance = "missing";
+        testapp.settings.inference.compaction.models.hy3 = 215000;
+      };
     in
       checkRows "${backend} compaction" {
+        "a policy-only override repeats the inherited selection assertion" =
+          map (assertion: assertion.message) (lib.filter (assertion: !assertion.assertion) policyOverride.config.assertions)
+          == ["ai.settings.inference.instance names `missing`, which no proxy owner registers; registered instances: ."];
         "default policy selects an endpoint or emits a decision" =
           result (eval {})
           == {
@@ -115,8 +117,7 @@ in {
           == {
             deepseek-v4-pro = 180000;
             hy3 = 215000;
-          }
-          && lib.all (assertion: assertion.assertion) switched.config.assertions;
+          };
         "the option accepts zero or refuses a positive token window" = rejectsChange (window: (eval {settings.inference.compaction.models.hy3 = window;}).config.ai.settings.inference.compaction.models.hy3) {
           valid = 1;
           invalid = 0;

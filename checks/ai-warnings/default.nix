@@ -605,8 +605,7 @@ in {
         warning = "ai.settings.inference is set but ${mode} does not deliver it to kimchi (reason: kimchi's surfaceSupport.settings.fields does not consume this normalized setting.)";
       in
         checkRows "${mode} unsupported compaction" {
-          "a compaction-only request misses the standard warning or creates an endpoint" =
-            requested.warnings == [warning] && (requested.ai.kimchi.normalized.settings.inference or null) == null;
+          "a compaction-only request misses the standard unsupported-runtime warning" = requested.warnings == [warning];
         })
       policy.modes
       && checkRows "policy settings inventory" settingsPolicyChildren

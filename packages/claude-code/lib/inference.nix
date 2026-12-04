@@ -94,7 +94,7 @@
       resolvedInference,
       resolvedCompaction ? inferenceLib.resolveCompaction {policy = {};},
     }: let
-      # Claude Code 2.1.332 describes the floor in its bundled modelSettings schema.
+      # Claude rejects smaller windows; rounding up could exceed the route bound.
       minimumWindow = 100000;
       proxy = inferenceLowering.lower {inherit backend resolvedInference;};
       representable = lib.filterAttrs (_: window: window >= minimumWindow) resolvedCompaction.windows;

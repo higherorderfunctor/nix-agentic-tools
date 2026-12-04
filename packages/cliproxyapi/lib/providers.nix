@@ -278,21 +278,19 @@
 
   # Project known bounds for one granted API's filtered offers, before CPA
   # shares advertisements across credentials. Input evidence requires the measured origin.
-  routeLimits = credential: api: models: let
+  modelLimitsFor = credential: api: models: let
     vendor = vendorOf credential;
+    vendorApis = vendor.apis or {};
     value = credential.apiKey.apis.${api};
-    contexts = contextLengthsFor (vendor.apis or {}) api value;
+    contexts = contextLengthsFor vendorApis api value;
     inputs =
-      if value.base-url == (vendor.apis.${api}.base-url or null)
+      if value.base-url == (vendorApis.${api}.base-url or null)
       then vendor.modelInputLengths.${api} or {}
       else {};
   in
-    lib.listToAttrs (lib.concatMap (model:
-      lib.optional (contexts ? ${model} || inputs ? ${model}) (lib.nameValuePair model (
-        lib.optionalAttrs (contexts ? ${model}) {context = contexts.${model};}
-        // lib.optionalAttrs (inputs ? ${model}) {input = inputs.${model};}
-      )))
-    models);
+    lib.filterAttrs (_: bounds: bounds != {}) (lib.genAttrs models (model:
+      lib.optionalAttrs (contexts ? ${model}) {context = contexts.${model};}
+      // lib.optionalAttrs (inputs ? ${model}) {input = inputs.${model};}));
 
   # One upstream credential's blocks: { <family> = [block]; }. `headers` are
   # its vendor's, already references; CPA applies a group's headers to each
@@ -333,10 +331,10 @@
   shareContextLengths = lowered: let
     families = lib.catAttrs "family" (lib.filter (api: !api.modelObjects) (builtins.attrValues apis));
     allBlocks = lib.concatMap (family: lowered.${family} or []) families;
-    modelLimits = lib.concatMap (block:
+    advertisedRows = lib.concatMap (block:
       lib.concatMap (model: lib.optional (model ? max-context-length) {${model.name} = model.max-context-length;}) block.models)
     allBlocks;
-    limits = lib.zipAttrsWith (_: values: lib.foldl' lib.min (lib.head values) (lib.tail values)) modelLimits;
+    limits = lib.zipAttrsWith (_: values: lib.foldl' lib.min (lib.head values) (lib.tail values)) advertisedRows;
     withSharedLimit = model:
       model
       // lib.optionalAttrs (limits ? ${model.name}) {
@@ -486,7 +484,7 @@
       models = lib.defaultTo [] (modelsOf credential.apiKey api);
     in {
       inherit api models;
-      modelLimits = lib.optionalAttrs apis.${api}.harnessApi (routeLimits credential api models);
+      modelLimits = modelLimitsFor credential api models;
       rule = rule choice.credential credential.apiKey api;
     };
   # CPA marks every upstream header secret (extract/annotations.json), so a

@@ -1437,8 +1437,8 @@ in
             (codexInference.settings isHm resolvedSettings.inference)
           ];
           warnings = lib.optionals (options ? warnings) (codexInference.compactionWarnings resolvedCompaction
-            # Only Home Manager declares pinDaemonToPackage. Its default is silent;
-            # warn if the consumer explicitly enables pinning without a package.
+            # Keep this branch lazy: devenv has no pinDaemonToPackage option.
+            # The default is silent; explicit pinning requires a package.
             ++ lib.optionals isHm (
               lib.optional
               (cfg.package == null && cfg.pinDaemonToPackage && options.ai.codex.pinDaemonToPackage.highestPrio < 1500)

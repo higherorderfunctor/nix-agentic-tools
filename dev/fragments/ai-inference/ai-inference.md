@@ -1,6 +1,6 @@
 ## ai.settings.inference: selecting an inference endpoint for AI harnesses
 
-> **Last verified:** 2026-12-03 — explicit working windows are independent of
+> **Last verified:** 2026-12-04 — explicit working windows are independent of
 > endpoint selection and bounded by the selected client's known route limits.
 
 ### Architecture decisions
@@ -28,9 +28,9 @@
   `lib/ai/app/mkBackendTransform.nix`, `packages/claude-code/lib/inference.nix`
   and `packages/chatgpt-codex/lib/inference.nix`.
 
-`ai.settings.inference` selects a registered proxy instance or an external
-CLIProxyAPI endpoint for a harness. The selected instance's backend determines
-how that harness consumes the endpoint. `ai.mcpServers.<name>.proxy`
+`ai.settings.inference` selects an endpoint for a harness and independently sets
+explicit per-model compaction windows. The selected instance's backend
+determines how that harness consumes the endpoint. `ai.mcpServers.<name>.proxy`
 (lib/ai/mcpProxy.nix) is an unrelated MCP credential proxy. This setting
 controls model inference only; it provides no network proxy for other runtime
 traffic.
@@ -47,7 +47,7 @@ traffic.
   list it in `surfaceSupport.settings.fields`; other runtimes get the standard
   unsupported-setting warning for a populated selector or window map. Empty
   defaults produce no warning, and unconsumed normalized inference stays null.
-- `mkBackendTransform.nix` copies root selection fields into
+- `mkBackendTransform.nix` copies root inference defaults into
   `ai.<runtime>.settings.inference` only for those consumers. The shared
   settings schema uses the selection type for inputs and the resolved endpoint
   type for `ai.<runtime>.normalized.settings.inference`. Callbacks receive the
@@ -63,9 +63,8 @@ evidence. Callbacks receive its `windows` and `warnings` as
 `resolvedCompaction`, separate from the endpoint. Opting out drops the
 endpoint's bounds, not the policy. Direct and external consumers declare IDs
 themselves; a closed grant admits only listed IDs, while OAuth picker rows do
-not restrict grants. The smallest known input or total caps the window. Subtract
-a planned reserve from total only when the caller supplies it; maximum output is
-not a reserve. CPA capacity stays unchanged.
+not restrict grants. The smallest known input or total caps the window. CPA
+capacity stays unchanged.
 
 ### Registry
 
