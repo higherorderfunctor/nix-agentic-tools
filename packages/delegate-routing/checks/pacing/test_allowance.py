@@ -1,8 +1,8 @@
 """Check ranking from saved Reader captures through normalization.
 
-The Nix check loads handwritten cases from ranking-cases and runs
-properties in memory. Synthetic captures use the Reader envelope's JSON shape;
-cases translate the vendor-owned status by setting ``enforced`` explicitly.
+The Nix check loads handwritten cases from ranking-cases and runs properties
+for normalization and ranking in memory. Synthetic captures use the Reader
+envelope's JSON shape; cases set ``enforced`` instead of translating vendor status.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 from pydantic import BaseModel
 
 # Loaded before the test classes so per-test @settings inherit it.
@@ -80,6 +80,34 @@ class RankingCases(unittest.TestCase):
                     self.assertEqual([(entry.id, entry.pool) for entry in control.entries], [("canonical", "budget")])
                 else:
                     self.assertEqual(serialized(P.rank(snapshot, case.policy)), expected)
+
+    @example(remaining=0, breakage="quantities-total-not-100")
+    @given(
+        remaining=st.integers(min_value=0, max_value=100),
+        breakage=st.sampled_from(
+            ["negative-duration", "zero-duration", "text-duration", "quantities-total-not-100"]
+        ),
+    )
+    def test_broken_window_keeps_a_reported_zero_and_never_a_positive_allowance(
+        self, remaining: int, breakage: str
+    ) -> None:
+        """Wrong: a broken window leaks a positive allowance, or loses a zero when only timing is broken."""
+        window = reader_window(remaining, 604800, 604800)
+        if breakage == "quantities-total-not-100":
+            # Shift used by one so the two shares total 99 or 101.
+            window["usedPercent"] = float(99 - remaining) if remaining < 100 else 1.0
+        else:
+            durations = {"negative-duration": -604800.0, "zero-duration": 0.0, "text-duration": "not-a-duration"}
+            window["windowSeconds"] = durations[breakage]
+        limits = {"allowance": N.LimitSpec(capacity=40.0, models=["canonical-a"], role="pace", window="7d")}
+        snapshot = typed_snapshot({"budget": limits}, {"budget": captured_pool({"7d": window})},
+                                  [N.Route(id="canonical-a", maker=None, model="served-fable")])
+        result = N.normalize(snapshot, NOW)
+        reason = "invalid-utilization" if breakage == "quantities-total-not-100" else "invalid-duration"
+        self.assertEqual(
+            [(item.id, item.status, item.reason, item.remaining) for item in result.pools["budget"].limits],
+            [("allowance", "invalid", reason, 0 if remaining == 0 and reason == "invalid-duration" else None)],
+        )
 
     @given(st.sampled_from(["malformed-reset", "null-duration", "numeric-reset"]))
     def test_exhausted_pace_survives_invalid_timing(self, breakage: str) -> None:

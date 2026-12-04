@@ -20,7 +20,7 @@ credentialUsage."office/work" = {
   layers = ["subscription" "wallet"];
   readerPool = "claude";
   pin = "account-17";
-  limits.week = { capacity = 100; models = ["model-a"]; role = "pace"; window = "7d"; };
+  meters.week = { baseline = true; layer = "subscription"; window = "7d"; };
   transport = { retries = 1; timeout = 30; };
 };
 ```
@@ -32,10 +32,12 @@ changes the evidence, not the reach. The collector runs each Reader once and
 keeps its result with every matching offer.
 
 `pin` is CPA's auth index. Omit it to let the Reader discover a single eligible
-account. `readerPool` must match the envelope label. Each limit names its Reader
-window, capacity and role (`gate` or `pace`). Omit `models` to cover all models
-this credential offers the client. HTTP requests default to a 75-second timeout
-and zero retries.
+account. `readerPool` must match the envelope label. Each meter names its Reader
+window and layer. Set `baseline = true` on a `subscription` or `main` meter to
+set its normal period. Use `monthly` or a fixed period such as `7d` or `5h`. All
+baseline meters that cover the same model must have the same period. Omit
+`models` to cover all models this credential offers the client. HTTP requests
+default to a 75-second timeout and zero retries.
 
 ## Input and output
 
@@ -105,19 +107,20 @@ Each vendor Reader translates its own status vocabulary into `enforced` and
 reports any unavailable meters. Replay projects the same evidence onto the
 registered limits without running a Reader or ranking routes.
 
-## Add a behavior case
+## Check saved observations
 
-Create `packages/delegate-routing/checks/pacing/cases/<name>/`, where the name
-states the behavior and the wrong implementation it catches. Put a complete
-`input.json` there and exactly one expected file:
+The observation check covers capture attribution, meter bindings and saved gate
+and pace observations.
 
-- `expected.json` contains the complete normalizer output.
-- `expected-error.json` gives the refused configuration’s `validationError` and
-  `location`, plus a `control` patch keyed by limit id that makes it valid.
+To add a saved observation, create a named directory under
+`packages/delegate-routing/checks/pacing/cases/` with an `input.json` and
+exactly one expected file. Use `expected.json` for the full normalizer output.
+Use `expected-error.json` for a refused configuration: record the `location` and
+`validationError`, and include a `control` patch keyed by limit ID that makes
+the input valid. Add the case name and the regression it catches to the
+`regressions` table in `run_cases.py`.
 
-The runner discovers every case directory, parses both files once, and compares
-the whole result. Add a Hypothesis test in `run_cases.py` only when one behavior
-spans many inputs. Build the check with:
+Build the check with:
 
 ```bash
 flock /tmp/nat-vm-spike.lock systemd-run --user --scope -q -p CPUQuota=200% -p MemoryMax=6G nix build --max-jobs 1 --cores 2 --no-link -L .#checks.x86_64-linux.delegate-routing-observation-normalize
