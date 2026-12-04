@@ -1035,9 +1035,10 @@ orchestrator adds earlier-check inputs after those checks return, using the
 neutral, role-specific input rules in the shared Review step. Check-plan
 therefore validates existing base briefs, not future artifacts.
 
-The helper checks one nonnegative integer `fileTargets` count per normalized
-writer-owned path, with no extras or duplicate aliases. The workflow measures
-the final formatted files.
+The helper parses each unit into a strict record before checking ownership,
+dependencies and launch choices. It checks one nonnegative integer `fileTargets`
+count per normalized writer-owned path, with no extras or duplicate aliases. The
+workflow measures the final formatted files.
 
 Invoke the same rendered executable with
 `--check-plan <plan.json> --launch-context <current-context.json>` and repeat

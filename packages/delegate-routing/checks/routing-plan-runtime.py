@@ -1833,30 +1833,41 @@ class Routing(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "per-kind size"):
                     helper.check_plan(artifact, current, root, policy=policy)
 
-    def test_plan_file_targets_match_writer_ownership(self):
-        """Check when targets are required and whether they match writer files and have valid counts."""
+    def test_plan_unit_records(self):
+        """Refuse invalid unit fields and check supplied size records even when optional."""
         with tempfile.TemporaryDirectory(prefix="routing-targets-") as directory:
             root = Path(directory)
             artifact = self.prepared_plan(root, 1)
             unit, current = artifact["units"][0], artifact["snapshot"]
-            targets = unit.pop("fileTargets")
+            size, targets = unit.pop("size"), unit.pop("fileTargets")
             source, alias = "src/0.py", "src/./0.py"
             other_targets = {path: count for path, count in targets.items() if path != source}
             coverage_diagnostic = "exactly one target per writer file"
             for label, require_size, supplied, diagnostic in (
-                ("missing field", True, {}, "fileTargets required"),
-                ("missing key", True, {"fileTargets": other_targets}, coverage_diagnostic),
-                ("extra key", False, {"fileTargets": dict(targets, extra=0)}, coverage_diagnostic),
-                ("duplicate alias", True, {"fileTargets": targets | {alias: targets[source]}}, coverage_diagnostic),
-                ("non-map", True, {"fileTargets": []}, "fileTargets must be a map"),
-                ("null", False, {"fileTargets": None}, "fileTargets must be a map"),
+                ("required records absent", True, {}, "per-kind size.*fileTargets.*required"),
+                ("missing targets", True, {"size": size}, "fileTargets required"),
+                ("null size", False, {"size": None}, r"0: size needs .*\(size: Input should be a valid dictionary\)"),
+                ("boolean size count", False, {"size": {"code": {"added": True, "removed": 0}}}, r"0: size needs .*size\.code\.added: Input should be a valid integer"),
+                ("empty targets still supplied", False, {"fileTargets": {}}, coverage_diagnostic),
+                ("missing key", True, {"size": size, "fileTargets": other_targets}, coverage_diagnostic),
+                ("extra key without size", False, {"fileTargets": dict(targets, extra=0)}, coverage_diagnostic),
+                ("duplicate alias", True, {"size": size, "fileTargets": targets | {alias: targets[source]}}, coverage_diagnostic),
+                ("non-map", True, {"size": size, "fileTargets": []}, "fileTargets must be a map"),
+                ("null targets", False, {"fileTargets": None}, "fileTargets must be a map"),
                 *((f"count {count!r}", False, {"fileTargets": targets | {source: count}}, "nonnegative integer") for count in (-1, True, 22.0, "22")),
+                ("alias key and zero allowed", True, {"size": size, "fileTargets": other_targets | {alias: targets[source]}}, None),
+                ("targets without size", False, {"fileTargets": targets}, None),
+                ("blank audience", False, {"audience": " \t"}, "0: audience required"),
+                ("non-string dependency", False, {"dependencies": [1]}, r"0: dependencies must be a path/id list .*dependencies\.0"),
+                ("incomplete launch", False, {"launches": [{key: value for key, value in unit["launches"][0].items() if key != "brief"}]}, r"0: launches\.0\.brief: Field required"),
             ):
                 policy = helper.PlanCheckPolicy(requireSize=require_size)
-                with self.subTest(label=label), patch.dict(unit, supplied), self.assertRaisesRegex(ValueError, diagnostic):
-                    helper.check_plan(artifact, current, root, policy=policy)
-            unit["fileTargets"] = other_targets | {alias: targets[source]}
-            self.assertEqual(helper.check_plan(artifact, current, root)["status"], "valid")
+                with self.subTest(label=label), patch.dict(unit, supplied):
+                    if diagnostic is None:
+                        self.assertEqual(helper.check_plan(artifact, current, root, policy=policy)["status"], "valid")
+                    else:
+                        with self.assertRaisesRegex(ValueError, diagnostic):
+                            helper.check_plan(artifact, current, root, policy=policy)
 
     @settings(max_examples=32, deadline=None)
     @given(role=st.sampled_from(sorted(helper.ROLE_TIERS)), tier=st.sampled_from(["frontier", "mid", "small", "strong"]), allowed=st.sets(st.sampled_from(["frontier", "mid", "small", "strong"])))
