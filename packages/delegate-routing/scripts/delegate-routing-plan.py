@@ -996,19 +996,19 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
         if any(path.startswith(("/", "../")) or path in (".", "..") for path in files):
             raise ValueError(f"{identity}: writer files must be repository-relative")
         owned_files[identity] = files
+        for counts in unit.get("size", {}).values():
+            if not isinstance(counts, dict) or set(counts) != {"added", "removed"} or any(type(value) is not int or value < 0 for value in counts.values()):
+                raise ValueError(f"{identity}: size needs nonnegative added/removed counts per kind")
         if "fileTargets" in unit:
             targets = unit["fileTargets"]
             if not isinstance(targets, dict) or not all(isinstance(path, str) for path in targets):
-                raise ValueError(f"{identity}: fileTargets must be a map keyed by repository-relative paths")
+                raise ValueError(f"{identity}: fileTargets must be a map with path keys")
             if len(targets) != len(files) or {posixpath.normpath(path) for path in targets} != files:
                 raise ValueError(f"{identity}: fileTargets need exactly one target per writer file")
             if any(type(count) is not int or count < 0 for count in targets.values()):
                 raise ValueError(f"{identity}: fileTargets need nonnegative integer line counts")
         elif policy.requireSize:
             raise ValueError(f"{identity}: fileTargets required")
-        for counts in unit.get("size", {}).values():
-            if not isinstance(counts, dict) or set(counts) != {"added", "removed"} or any(type(value) is not int or value < 0 for value in counts.values()):
-                raise ValueError(f"{identity}: size needs nonnegative added/removed counts per kind")
         launches = unit["launches"]
         if not isinstance(launches, list) or not launches:
             raise ValueError(f"{identity}: prepared worker/reviewer launches required")
