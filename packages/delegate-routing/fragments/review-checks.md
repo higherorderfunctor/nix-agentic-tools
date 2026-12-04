@@ -8,13 +8,17 @@ ready, and one fresh check in the exception below. The first check, the second
 check and the judge each put the writer family in their role's `avoid` list. Use
 different models for the two checks only when both fit the role at strong or
 frontier tier. Otherwise run the best-fitting model again in a fresh context;
-never trade fit or tier for variety. Report disagreements only. Run all three
-checks in a native workflow, or dispatch each role as a native subagent if no
-workflow is available. In briefs, say "use a fresh reviewer; avoid the writer's
-family" and let the helper select the model; never name a fixed reviewer model
-in prose. An avoided-family fallback still uses a fresh separate evaluator,
-never self-evaluation; disclose its fallback metadata and launch effort. If no
-qualified route survives shared fallback, report a loop failure.
+never trade fit or tier for variety. Report disagreements only. In briefs, say
+"use a fresh reviewer; avoid the writer's family" and let the helper select the
+model; never name a fixed reviewer model in prose.
+
+Hand off the whole review only with verified nesting in the intended launcher
+and mode (see rendered "runs own subagents", `runsOwnSubagents`) and qualified
+routes for independent child checks. Otherwise dispatch each role separately on
+a helper-selected route that pins model and effort. Follow Choose execution for
+launch and supervision. An avoided-family fallback still uses a fresh separate
+evaluator, never self-evaluation; disclose its fallback metadata and launch
+effort. If no qualified route survives shared fallback, report a loop failure.
 
 One exception, on any forge (GitHub pull requests, GitLab merge requests or
 others): a change inside a stack of pull or merge requests, a unit of a branch

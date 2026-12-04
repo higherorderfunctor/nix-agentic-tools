@@ -851,12 +851,8 @@
           "WARNING: <role>: no non-avoided candidate; using fallback <family> at effort <x>. Report this to the user."
           "Failed Readers and dropped windows print warnings ending \"Report this failure to the user.\""
           "fresh separate agents with neutral briefs"
-          "when the failure makes the family unusable, add it to `exclude` and rerun the helper"
-        ]
-        && lib.all (launch: hasProse launch text || throw "missing ${runtime} review fallback: ${launch}") [
-          "Run all three checks in a native workflow"
-          "dispatch each role as a native subagent if no workflow is available"
           "avoid the writer's family"
+          "when the failure makes the family unusable, add it to `exclude` and rerun the helper"
         ])
       runtimes
     );
