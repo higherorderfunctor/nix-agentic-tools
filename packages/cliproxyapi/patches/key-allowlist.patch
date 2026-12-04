@@ -2,8 +2,8 @@ CLIProxyAPI: access.key-allowlist, a fail-closed per-client-key credential allow
 
 Home dispatch and plugins choose credentials outside the allowlist: Home is
 refused while it is set, and the instance module refuses plugins beside it.
-Upstream 8.1.14 computes shared Antigravity eligibility; the patch passes the
-Manager allowlist pointer into that predicate.
+Pass the Manager allowlist into the shared eligibility predicate so execution
+selection, streaming retries and cooldown checks cannot widen a client's pool.
 Applied with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-key-allowlist.md.
 
@@ -788,10 +788,9 @@ index 2395a43..1e42bd8 100644
  		m.rescheduleAntigravityRefreshLoop()
  	}
 diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conductor_execution.go
-index 3295f4b..20817b3 100644
 --- a/sdk/cliproxy/auth/conductor_execution.go
 +++ b/sdk/cliproxy/auth/conductor_execution.go
-@@ -435,7 +435,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
+@@ -541,7 +541,7 @@
  		}
  		lastErr = keepPreferredCandidateError(lastErr, errExec)
  		if upstreamAttempted && m.isCodexAttemptFailure(errExec, roundAttempted) {
@@ -800,9 +799,9 @@ index 3295f4b..20817b3 100644
  			pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  			if _, okContinuity := m.canRunCodexContinuity(ctx, normalized); okContinuity &&
  				isPositiveQuotaRejectionError(errExec) {
-@@ -740,7 +740,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
- 		terminalRoundRejectedByScheduler = hasRoundEndedBySchedulerReject(errStream)
- 		lastErr = keepPreferredCandidateError(lastErr, errStream)
+@@ -889,7 +889,7 @@
+ 			lastErr = keepPreferredCandidateError(lastErr, errStream)
+ 		}
  		if upstreamAttempted && m.isCodexAttemptFailure(errStream, roundAttempted) {
 -			eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +			eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
@@ -847,10 +846,9 @@ index 4704918..b6476ab 100644
  
  func TestIssue7017SiblingQuotaDoesNotBlockTransientZeroWait(t *testing.T) {
 diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conductor_selection.go
-index 096ad83..4599d13 100644
 --- a/sdk/cliproxy/auth/conductor_selection.go
 +++ b/sdk/cliproxy/auth/conductor_selection.go
-@@ -114,6 +114,9 @@ type authSelectionEligibility struct {
+@@ -113,6 +113,9 @@
  	requiredKind     string
  	credentialPolicy string
  	disallowFreeAuth bool
@@ -858,12 +856,12 @@ index 096ad83..4599d13 100644
 +	keyAllowlist *clientKeyAllowlist
 +	clientKey    string
  }
- 
+
  func withRequiredAuthKind(ctx context.Context, requiredKind string) context.Context {
-@@ -132,8 +135,9 @@ func credentialPolicyFromContext(ctx context.Context) string {
+@@ -131,8 +134,9 @@
  	return policy
  }
- 
+
 -func authSelectionEligibilityForRequest(ctx context.Context, opts cliproxyexecutor.Options) authSelectionEligibility {
 +func authSelectionEligibilityForRequest(ctx context.Context, opts cliproxyexecutor.Options, keyAllowlist *keyAllowlistPointer) authSelectionEligibility {
  	eligibility := authSelectionEligibility{decisions: opts.SourceFormat == translator.FormatOpenAIDecisions, disallowFreeAuth: disallowFreeAuthFromMetadata(opts.Metadata)}
@@ -871,7 +869,7 @@ index 096ad83..4599d13 100644
  	if ctx != nil {
  		eligibility.requiredKind, _ = ctx.Value(requiredAuthKindContextKey{}).(string)
  		eligibility.credentialPolicy, _ = ctx.Value(credentialPolicyContextKey{}).(string)
-@@ -151,6 +155,9 @@ func (e authSelectionEligibility) allows(auth *Auth, model string) bool {
+@@ -150,6 +154,9 @@
  	if e.credentialPolicy != "" && !credentialPolicyAllows(e.credentialPolicy, auth) {
  		return false
  	}
@@ -899,25 +897,25 @@ index 096ad83..4599d13 100644
  	m.mu.RLock()
  	defer m.mu.RUnlock()
  	var providers []string
-@@ -2012,7 +2019,7 @@ func (m *Manager) shouldRetryAfterErrorWithAttempted(ctx context.Context, opts c
+@@ -2030,7 +2042,7 @@
  		}
  		return *retryAfter, true
  	}
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
- 	if affinity, ok := m.Selector().(*SessionAffinitySelector); ok && affinity != nil && affinity.rebindNeverForModel(model) {
- 		var authErr *Error
-@@ -2558,7 +2565,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
+ 	if committedID := committedAntigravityCredentialID(ctx); committedID != "" {
+ 		if pinnedAuthID != "" && pinnedAuthID != committedID {
+@@ -2582,7 +2594,7 @@
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
- 
+
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
  	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
- 
+
  	m.mu.RLock()
-@@ -2928,7 +2935,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
+@@ -2952,7 +2964,7 @@
  	if opts.SourceFormat == translator.FormatOpenAIDecisions || m.hasPluginScheduler() || !m.useSchedulerFastPath() {
  		return m.pickNextLegacy(ctx, provider, model, opts, tried)
  	}
@@ -926,7 +924,7 @@ index 096ad83..4599d13 100644
  	targetKey := canonicalSchedulingProvider(provider)
  	if strings.TrimSpace(model) != "" || targetKey == "codex" {
  		m.mu.RLock()
-@@ -3003,7 +3010,7 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
+@@ -3027,7 +3039,7 @@
  	if len(providerSet) == 0 {
  		return false
  	}
@@ -934,17 +932,17 @@ index 096ad83..4599d13 100644
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
  	modelKey := canonicalModelKey(model)
  	registryRef := registry.GetGlobalRegistry()
- 
-@@ -3058,7 +3065,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
+
+@@ -3082,7 +3094,7 @@
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider(providers))
- 
+
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
- 
+
  	providerSet := make(map[string]struct{}, len(providers))
  	for _, provider := range providers {
-@@ -3310,7 +3317,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
+@@ -3334,7 +3346,7 @@
  	if len(eligibleProviders) == 0 {
  		return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
  	}
@@ -953,16 +951,16 @@ index 096ad83..4599d13 100644
  	providerSet := make(map[string]struct{}, len(eligibleProviders))
  	for _, providerKey := range eligibleProviders {
  		providerSet[providerKey] = struct{}{}
-@@ -3437,7 +3444,7 @@ func (m *Manager) earliestPoolCooldownForModelAt(ctx context.Context, providers
+@@ -3493,7 +3505,7 @@
  	excludeZeroWeight := selectorExcludesZeroWeight(m.Selector())
  	m.mu.RLock()
  	defer m.mu.RUnlock()
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
- 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
- 	providerSet := make(map[string]struct{}, len(providers))
- 	for _, p := range providers {
-@@ -3559,7 +3566,7 @@ func (m *Manager) warnLogAuthUnavailable(ctx context.Context, providers []string
+ 	pinnedAuthID := ""
+ 	if !ignorePinned {
+ 		pinnedAuthID = pinnedAuthIDFromMetadata(opts.Metadata)
+@@ -3735,7 +3747,7 @@
  	now := time.Now()
  	m.mu.RLock()
  	defer m.mu.RUnlock()
@@ -1606,27 +1604,29 @@ diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_
  	} else {
  		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
  		providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
-diff --git a/sdk/api/handlers/model_execution_test.go b/sdk/api/handlers/model_execution_test.go
---- a/sdk/api/handlers/model_execution_test.go
-+++ b/sdk/api/handlers/model_execution_test.go
-@@ -13,11 +13,13 @@
- 	"time"
-
- 	"github.com/gin-gonic/gin"
+diff --git a/sdk/api/handlers/key_allowlist_decisions_test.go b/sdk/api/handlers/key_allowlist_decisions_test.go
+new file mode 100644
+--- /dev/null
++++ b/sdk/api/handlers/key_allowlist_decisions_test.go
+@@ -0,0 +1,84 @@
++package handlers
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++
++	"github.com/gin-gonic/gin"
 +	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
- 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
- 	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
++	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
++	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
++	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 +	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
- 	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
- 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
- 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
-@@ -1756,3 +1758,69 @@
- 		t.Fatalf("chunks = %v, want response.completed", got)
- 	}
- }
++	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
++	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
++)
 +
 +func TestKeyAllowlistScopesDecisionsCapabilityAndExecution(t *testing.T) {
 +	const model = "model-execution-allowlisted-decisions"
