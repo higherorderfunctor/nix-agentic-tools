@@ -271,7 +271,8 @@
 
   # One upstream credential's blocks: { <family> = [block]; }. `headers` are
   # its vendor's, already references; CPA applies a group's headers to each
-  # of its keys (internal/config/config_v8.go, sharedKeyFields).
+  # of its keys (internal/config/config_v8.go, sharedKeyFields). `vendorApis`
+  # supplies per-API defaults; the credential's `modelContextLengths` wins per model.
   blocks = headers: vendorApis: name: provider:
     lib.mapAttrs' (api: value: let
       contextLengths = (vendorApis.${api}.modelContextLengths or {}) // (value.modelContextLengths or {});
