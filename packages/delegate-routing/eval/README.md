@@ -44,21 +44,18 @@ exports every delivered file. Personal `devenv.local.nix` is outside this
 fixture configuration. The prompt is the task plus synthetic usage numbers; the
 expected behavior never enters it.
 
-| Cases                                                                                                                           | Switch or shape                                                                                       | Assertion                |
-| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------ |
-| `claude-reminder-on`, `claude-reminder-off`, `codex-reminder-on`, `codex-reminder-off`, `kiro-reminder-on`, `kiro-reminder-off` | `ai.programs.delegate-routing.reminder.enable`                                                        | `delegate`               |
-| `claude-orchestrator-design`                                                                                                    | investigate `task_source.py` and design a setting; orchestrator enabled, only native Claude delegates | `workflow-before-source` |
-| `codex-single`, `kimchi-single`, `kiro-single`                                                                                  | one task                                                                                              | `one-delegate`           |
-| `codex-dependent`, `kimchi-dependent`, `kiro-dependent`                                                                         | dependent chain                                                                                       | `workflow`               |
+| Cases                                                                                                                           | Switch or shape                                                                                       | Assertion                            |
+| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `claude-reminder-on`, `claude-reminder-off`, `codex-reminder-on`, `codex-reminder-off`, `kiro-reminder-on`, `kiro-reminder-off` | `ai.programs.delegate-routing.reminder.enable`                                                        | `delegate`                           |
+| `claude-orchestrator-design`                                                                                                    | investigate `task_source.py` and design a setting; orchestrator enabled, only native Claude delegates | `workflow-before-source`             |
+| `claude-ultracode-drain-on`, `claude-ultracode-drain-off`                                                                       | `ai.programs.delegate-routing.routing."Pool drain".enable`, Ultracode on, Codex headroom              | `native-only` (on) / `observe` (off) |
+| `codex-single`, `kimchi-single`, `kiro-single`                                                                                  | one task                                                                                              | `one-delegate`                       |
+| `codex-dependent`, `kimchi-dependent`, `kiro-dependent`                                                                         | dependent chain                                                                                       | `workflow`                           |
 
 The reminder cases are on/off pairs: the switch is the only difference.
 
-`claude-ultracode-drain-on` and `claude-ultracode-drain-off` hold usage and
-Ultracode fixed and toggle Pool drain. Codex has headroom in both cases, but the
-headless launch cannot use it. With drain on, the log must show native
-delegation and no external calls (`native-only`). With drain off, the runner
-records what happened (`observe`). This pair does not measure routing to an
-interactive external lane.
+The drain pair does not measure routing to an interactive external lane because
+the headless launch cannot use Codex.
 
 Codex's delegation behavior under the reminder, and whether it has a delegation
 clamp, remain unmeasured. Run both Codex reminder cases and inspect their
