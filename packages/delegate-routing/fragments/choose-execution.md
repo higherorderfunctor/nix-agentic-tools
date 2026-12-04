@@ -35,22 +35,22 @@ cache, push the reviewed unit or branch and let CI run its checks instead of
 working around the block. CI's result is that unit's check: dependent work still
 waits for it.
 
-Use this session's native subagent tool for one self-contained task. Use its
-native workflow tool, where it has one, for dependent steps, whole write-review
-loops and parallel parts; without one, run those steps with native subagent
-calls. With "Orchestrator session" enabled, every sweep, including
+For native dispatch, use this session's subagent tool for one self-contained
+task. Use its workflow tool, where it has one, for dependent steps, whole
+write-review loops and parallel parts; without one, run those steps with native
+subagent calls. With "Orchestrator session" enabled, every sweep, including
 self-contained design work, also takes that route. Start independent tasks
 together. Writers on disjoint files may run in parallel in one working tree,
 with one committer staging and committing for all of them. Serialize writers
 whose files overlap; use separate worktrees when they need different bases.
 
-Offer the helper every native technique and model this session shows it can pin.
-Observed tools and configuration decide availability: use a technique only when
-it is in your tool list or its command is on PATH, never by runtime or model
-family name. Report what you observed in the helper's launch context. Every
-launch fixes technique, model and effort from one helper line, bound exactly; a
-named user request wins. Rerun the helper before every launch (each subagent
-call or new workflow).
+Report observed launch techniques in the helper's launch context. Use Technique
+notes to check which native tools and configured external commands are reachable
+and which models and efforts they support. The listings tell you what to check,
+not what you can launch. A command on PATH or a model family name isn't enough.
+Bind technique, model and effort exactly from one helper line; a named user
+request wins. Rerun the helper before every launch (each subagent call, external
+dispatch or new workflow).
 
 - **Native subagents only:** you invoke the helper, then bind the returned fixed
   technique, model and effort in each subagent call.
@@ -62,13 +62,19 @@ call or new workflow).
   planner reruns the helper between steps and fixes every dispatch's values from
   that fresh result.
 
-External CLIs such as `codex exec` are manual techniques for probes, fixture
-testing or work the user explicitly asks to run with them, not automatic
-fallback routes. Run a manual probe from the intended launch directory, which
-determines permissions and configuration. If no native technique reaches a
-qualified model, report the gap instead of shelling out. A delegate never
-launches external CLIs; it may use its own runtime's native subagent and
-workflow tools.
+**External dispatch:** Only the interactive launching session may start an
+external child. Do not do this from a delegate, a headless session or a session
+whose mode you can't verify. For automatic dispatch, use an observed, configured
+external route only when the helper picks it. Manual-only designation wins even
+if the same target is configured for automatic reach. Keep manual probes and
+fixture testing separate from automatic dispatch; use a manual-only route for
+delegated work only if the user explicitly requests it. If no qualified route
+remains, report the gap instead of improvising a command.
+
+Launch in the intended working directory, including for manual probes. Give each
+child a full non-interactive brief and a fresh output path. Use the harness's
+background handling if needed. Wait for terminal success, check child events for
+failures, and verify the result before relying on it.
 
 Every work workflow carries its own guards: in its script if the tool has one,
 otherwise in its step list or in the launching orchestrator.

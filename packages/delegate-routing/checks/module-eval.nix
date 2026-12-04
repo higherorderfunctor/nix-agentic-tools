@@ -2302,8 +2302,8 @@
           "**Native subagents only:** you invoke the helper, then bind the returned fixed technique, model and effort in each subagent call."
           "a planner delegate returns the plan and the caller that launches the workflow builds it from that plan with fixed values."
           "the planner reruns the helper between steps and fixes every dispatch's values from that fresh result."
-          "use a technique only when it is in your tool list or its command is on PATH"
-          "Rerun the helper before every launch (each subagent call or new workflow)"
+          "**External dispatch:**"
+          "Rerun the helper before every launch (each subagent call, external dispatch or new workflow)"
           "A static workflow's picks stay fixed for that run and the next launch reruns the helper."
           "A saved plan is not permission to skip the helper"
           "An unknown non-null proposer is refused; missing or null proposer identity skips the picker."
@@ -2333,11 +2333,22 @@
           && lib.all (needle: hasProse needle text || throw "missing ${runtime} capability text: ${needle}") capability
           && lib.all (needle: hasProse needle text || throw "missing ${runtime} technique note: ${needle}") techniqueFacts.${runtime};
         # The same text for every runtime: a runtime-named branch would differ.
-        capabilitySection = runtime: builtins.head (lib.splitString "External CLIs such as" (builtins.elemAt (lib.splitString "Offer the helper every native technique" (readSkill defaults runtime)) 1));
+        capabilitySection = runtime: builtins.head (lib.splitString "\n### Tune these rules\n" (builtins.elemAt (lib.splitString "\n### Choose execution\n" (readSkill defaults runtime)) 1));
+        manualCodex = changeOn shipped {
+          ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates = shipped.ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates ++ ["codex"];
+        };
+        codexExecSections = evaluation: let
+          techniqueNotes = builtins.elemAt (lib.splitString "\n## Technique notes\n" (readSkill evaluation "claude")) 1;
+        in
+          map (lib.hasInfix "\n- `codex exec` (external;") (lib.splitString "\n## manual-only external delegates\n" techniqueNotes);
       in
         passes defaults
         && lib.all sound runtimes
         && lib.all (runtime: capabilitySection runtime == capabilitySection "claude") nonClaudeRuntimes
+        && checkRows "delegate-routing ${name} shipped Codex technique sections" {
+          "configured Codex appears only in automatic technique notes" = codexExecSections defaults == [true false];
+          "manual overlap moves the same Codex technique out of automatic notes" = codexExecSections manualCodex == [false true];
+        }
     );
     "module-delegate-routing-${name}-skill-entry-override" = mkTest "delegate-routing-${name}-skill-entry-override" (
       let
