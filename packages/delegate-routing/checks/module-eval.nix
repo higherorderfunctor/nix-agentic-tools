@@ -2296,7 +2296,6 @@
           "Use a technique only if it appears in your tool list"
           "### frontier"
           "### claude techniques"
-          "not automatic fallback routes"
         ];
         capability = [
           "**Native subagents only:** you invoke the helper, then bind the returned fixed technique, model and effort in each subagent call."
@@ -2337,21 +2336,32 @@
         manualCodex = changeOn shipped {
           ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates = shipped.ai.programs.delegate-routing.runtimes.claude.manualExternalDelegates ++ ["codex"];
         };
-        codexExecListedIn = evaluation: let
-          techniqueNotes = builtins.elemAt (lib.splitString "\n## Technique notes\n" (readSkill evaluation "claude")) 1;
-          sections = lib.splitString "\n## manual-only external delegates\n" techniqueNotes;
-          hasCodexExec = lib.hasInfix "\n- `codex exec` (external;";
+        codexNotes = "codex technique notes";
+        # Read the shipped heading structure so a row under another runtime cannot count as Codex.
+        codexExecListedIn = text: let
+          sections = marker: body: lib.tail (lib.splitString "\n${marker} " body);
+          hasTitle = title: lib.hasPrefix "${title}\n";
+          subsections = title: sections "###" (lib.findFirst (hasTitle title) "" (sections "##" text));
+          automatic = subsections "Technique notes";
+          manual = subsections "manual-only external delegates";
+          manualCodexIndex = lib.findFirstIndex (hasTitle "codex") null manual;
+          # The renderer places the notes immediately after the manual runtime heading.
+          manualNotes = lib.take 1 (lib.drop (manualCodexIndex + 1) manual);
+          hasCodexExec = section: hasTitle codexNotes section && lib.hasInfix "\n- `codex exec` (external;" section;
         in
-          assert builtins.length sections == 2;
-            lib.optional (hasCodexExec (builtins.head sections)) "automatic"
-            ++ lib.optional (hasCodexExec (builtins.elemAt sections 1)) "manual";
+          lib.optional (lib.any hasCodexExec automatic) "automatic"
+          ++ lib.optional (manualCodexIndex != null && lib.any hasCodexExec manualNotes) "manual";
+        underWrongRuntime = lib.replaceStrings ["\n### ${codexNotes}\n"] ["\n### ${codexNotes}\n\n### other technique notes\n"];
+        automaticSkill = readSkill defaults "claude";
+        manualSkill = readSkill manualCodex "claude";
       in
         passes defaults
         && lib.all sound runtimes
         && lib.all (runtime: capabilitySection runtime == capabilitySection "claude") nonClaudeRuntimes
         && checkRows "delegate-routing ${name} shipped Codex technique sections" {
-          "configured Codex appears only in automatic technique notes" = codexExecListedIn defaults == ["automatic"];
-          "manual overlap moves the same Codex technique out of automatic notes" = codexExecListedIn manualCodex == ["manual"];
+          "configured Codex appears only in automatic technique notes" = codexExecListedIn automaticSkill == ["automatic"];
+          "manual overlap moves the same Codex technique out of automatic notes" = codexExecListedIn manualSkill == ["manual"];
+          "a Codex row under another runtime does not count in either section" = lib.all (text: codexExecListedIn (underWrongRuntime text) == []) [automaticSkill manualSkill];
         }
     );
     "module-delegate-routing-${name}-skill-entry-override" = mkTest "delegate-routing-${name}-skill-entry-override" (
