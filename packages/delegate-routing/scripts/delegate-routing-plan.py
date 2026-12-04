@@ -1001,8 +1001,8 @@ def check_plan(artifact, current, directory, max_concurrency=10, policy: PlanChe
                 raise ValueError(f"{identity}: size needs nonnegative added/removed counts per kind")
         if "fileTargets" in unit:
             targets = unit["fileTargets"]
-            if not isinstance(targets, dict) or not all(isinstance(path, str) for path in targets):
-                raise ValueError(f"{identity}: fileTargets must be a map with path keys")
+            if not isinstance(targets, dict):
+                raise ValueError(f"{identity}: fileTargets must be a map")
             if len(targets) != len(files) or {posixpath.normpath(path) for path in targets} != files:
                 raise ValueError(f"{identity}: fileTargets need exactly one target per writer file")
             if any(type(count) is not int or count < 0 for count in targets.values()):

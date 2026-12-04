@@ -48,8 +48,8 @@ plan; writer file ownership is repository-relative):
   with one `command` and the `wrongImplementation` it rejects. Each target is a
   nonnegative integer: zero is valid, booleans are not.
   `planCheck.requireSize = false` permits omitting `size` and `fileTargets`, but
-  supplied targets must still be valid. Use omission, not `null`, when opting
-  out.
+  supplied targets must still be valid. For `fileTargets`, use omission, not
+  `null`.
 - Each unit's `launches` contains one worker role (`writer`, `investigator` or
   `mechanical`) and its proposed reviewer roles, including `first-check`. Each
   record contains `role`, launching `runtime`, `candidate` (the selected helper
