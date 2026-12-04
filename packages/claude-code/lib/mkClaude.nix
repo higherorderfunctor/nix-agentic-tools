@@ -257,6 +257,7 @@ in
     name = "claude";
     contextFilename = "CLAUDE.md";
     executables = ["claude"];
+    nativeCompactionModels = claudeFact "models";
     installPackage = {
       backend,
       cfg,

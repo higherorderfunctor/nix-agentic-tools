@@ -1,7 +1,9 @@
 ## ai.settings.inference: selecting an inference endpoint for AI harnesses
 
 > **Last verified:** 2026-12-04 — explicit working windows are independent of
-> endpoint selection and bounded by the selected client's known route limits.
+> endpoint selection and bounded by the selected client's known route limits; an
+> opt-in fallback covers untuned routes with a qualifying total on every
+> eligible route.
 
 ### Architecture decisions
 
@@ -29,8 +31,8 @@
   and `packages/chatgpt-codex/lib/inference.nix`.
 
 `ai.settings.inference` selects an endpoint for a harness and independently sets
-explicit per-model compaction windows. The selected instance's backend
-determines how that harness consumes the endpoint. `ai.mcpServers.<name>.proxy`
+per-model compaction policy. The selected instance's backend determines how that
+harness consumes the endpoint. `ai.mcpServers.<name>.proxy`
 (lib/ai/mcpProxy.nix) is an unrelated MCP credential proxy. This setting
 controls model inference only; it provides no network proxy for other runtime
 traffic.
@@ -45,8 +47,9 @@ traffic.
   `ai.internal.inferenceInstances` and asserts the root selection.
 - `inference` is a field of the normalized `settings` surface. Claude and Codex
   list it in `surfaceSupport.settings.fields`; other runtimes get the standard
-  unsupported-setting warning for a populated selector or window map. Empty
-  defaults produce no warning, and unconsumed normalized inference stays null.
+  unsupported-setting warning for a populated selector, window map or fallback.
+  Empty defaults produce no warning, and unconsumed normalized inference stays
+  null.
 - `mkBackendTransform.nix` copies root inference defaults into
   `ai.<runtime>.settings.inference` only for those consumers. The shared
   settings schema uses the selection type for inputs and the resolved endpoint
@@ -54,7 +57,7 @@ traffic.
   endpoint through `resolvedSettings.inference`. Harness selection publishes no
   keys, rules or claims; these belong to the selected instance.
 
-### Explicit working windows
+### Compaction policy
 
 `compaction.models` maps exact served IDs to positive token windows and defaults
 to empty. Each root entry copies at default priority, so a runtime override
@@ -65,6 +68,20 @@ endpoint's bounds, not the policy. Direct and external consumers declare IDs
 themselves; a closed grant admits only listed IDs, while OAuth picker rows do
 not restrict grants. The smallest known input or total caps the window. CPA
 capacity stays unchanged.
+
+`compaction.fallback` is null by default: an opt-in `{minContext; window;}` in
+tokens for served models with no explicit window that the runtime does not tune
+itself. It copies down like `models`, and a runtime's `null` disables it there.
+Each runtime record names the IDs it tunes itself (`nativeCompactionModels`);
+they keep the runtime's window with no leaf and no warning. A served ID takes
+the fallback window only when every eligible route publishes a total of at least
+`minContext`, inclusive, and the smallest known input or total caps it. An
+unknown eligible total prevents the window, named in one warning when a known
+large offer is blocked; a small or wholly unknown ID stays silent. An external
+or direct selection has no inventory. For example
+`{minContext = 1000000; window = 400000;}` gives Go's `deepseek-v4-pro`
+(1000000) 400000 and leaves `hy3` (256000) alone. Output is never subtracted and
+no limit is shared across clients.
 
 ### Registry
 
@@ -135,8 +152,10 @@ JSON, TOML or shell source. The `url` pattern validates only the proxy origin.
 
 ### Checks
 
-`module-ai-inference-compaction` checks selection and window bounds on both
-backends.
+`module-ai-inference-compaction` checks selection, window bounds and the
+fallback's threshold, native deferral and opaque-route refusal on both backends.
+`module-claude-<backend>-inference-compaction-fallback` checks Claude's leaves
+and unchanged picker and launcher.
 
 `ai-warnings-delivery` pins the consumers and covers populated unsupported
 inference and empty defaults on both backends.

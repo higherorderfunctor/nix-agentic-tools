@@ -1077,6 +1077,8 @@ in
     # codex-code-mode-host is a helper codex spawns, not an entry point: the
     # jail passes it through, so it runs inside codex's jail.
     executables = ["codex"];
+    # Slugs are the bundled catalog's canonical IDs, whose compaction Codex tunes itself.
+    nativeCompactionModels = map (model: model.slug) (get codexFacts.aggregate "models");
     surfaceSupport = {
       agents = {
         gaps = [

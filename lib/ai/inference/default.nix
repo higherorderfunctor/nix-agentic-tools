@@ -92,7 +92,8 @@ in {
   # the definitions themselves never read the runtime selection they define.
   # A copy reads the runtime's other selector only while the root's is null,
   # so that selector has no copy to read back; `instance` never reads
-  # `clientKey`. Window defaults are independent of selection and copy per ID.
+  # `clientKey`. Compaction defaults are independent of selection: windows copy
+  # per ID, the fallback as one value a runtime may null.
   copyDown = registry: root: runtime: let
     declaresNoClients = name: (registry.${name} or {}).clients or {} == null;
   in
@@ -103,6 +104,9 @@ in {
     in
       lib.mkIf (!switchedForm && !clientless) (lib.mkDefault value))
     (lib.filterAttrs (_: value: value != null) (selectorsOf root))
+    // lib.optionalAttrs (root.compaction.fallback != null) {
+      compaction.fallback = lib.mkDefault root.compaction.fallback;
+    }
     // lib.optionalAttrs (root.compaction.models != {}) {
       compaction.models = lib.mapAttrs (_: lib.mkDefault) root.compaction.models;
     };
@@ -178,8 +182,9 @@ in {
   inherit resolveCompaction;
   # Module callers use the selected instance's credentials as route evidence.
   # An external endpoint's empty credentials list is not a closed inventory.
-  resolveSelectedCompaction = selection: endpoint:
+  resolveSelectedCompaction = nativeCompactionModels: selection: endpoint:
     resolveCompaction {
+      inherit nativeCompactionModels;
       policy = selection.compaction or {};
       routes =
         if (selection.instance or null) == null
@@ -226,6 +231,22 @@ in {
         options =
           selectionOptions
           // {
+            compaction.fallback = mkOption {
+              type = types.nullOr (types.submodule {
+                options = {
+                  minContext = mkOption {
+                    type = types.ints.positive;
+                    description = "Route total in tokens that every eligible route of a served model must publish for the fallback to apply.";
+                  };
+                  window = mkOption {
+                    type = types.ints.positive;
+                    description = "Fallback working window in tokens, bounded by known route limits.";
+                  };
+                };
+              });
+              default = null;
+              description = "Opt-in window for served models that have no explicit window and are not tuned by the runtime itself. Applies when every eligible route publishes a total of at least `minContext`; null leaves native tuning and explicit windows alone. Independent of endpoint selection.";
+            };
             compaction.models = mkOption {
               type = types.attrsOf types.ints.positive;
               default = {};

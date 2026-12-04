@@ -81,14 +81,16 @@ in {
   inherit (inferenceLowering) assertions;
 
   # Interactive scopes can switch models. Return one warning for all resolved
-  # windows rather than turning per-model policy into a session-wide scalar.
+  # windows, explicit or fallback, rather than turning per-model policy into a
+  # session-wide scalar. IDs Codex tunes itself resolve to no window and stay
+  # out of the warning.
   compactionWarnings = resolvedCompaction: let
     inherit (resolvedCompaction) warnings windows;
     affectedModels = lib.concatMapStringsSep ", " (id: "`${id}`") (builtins.attrNames windows);
   in
     warnings
     ++ lib.optional (windows != {})
-    "Codex cannot apply per-model compaction for ${affectedModels}: Home Manager and devenv configure switchable sessions. For Claude Code, move these IDs from ai.settings.inference.compaction.models or ai.codex.settings.inference.compaction.models to ai.claude.settings.inference.compaction.models.";
+    "Codex cannot apply per-model compaction for ${affectedModels}: Home Manager and devenv configure switchable sessions. For Claude Code, move this policy from ai.settings.inference.compaction to ai.claude.settings.inference.compaction.";
 
   # makeWrapper arguments for devenv's launcher.
   launcherFlags = resolvedInference:

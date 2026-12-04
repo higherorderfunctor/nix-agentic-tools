@@ -26,6 +26,9 @@
 #                                    #   per-runtime pools; omitted = runtime root.
 #                                    #   See optionNamespaces.nix.
 #     options ? {};                  # shared option declarations (both backends see these)
+#     nativeCompactionModels ? [];   # served model IDs whose compaction window the
+#                                    #   runtime tunes itself; the inference compaction
+#                                    #   fallback leaves them alone
 #     surfaceSupport ? {};           # {<surface> = {backends?; fields?; gaps?; reason?; trust?;};}
 #                                    # settings takes fields = [<consumed field>],
 #                                    # validated against normalizedSettingsType,
@@ -119,6 +122,7 @@
   executables ? [],
   optionNamespaces ? {},
   options ? {},
+  nativeCompactionModels ? [],
   surfaceSupport ? {},
   contextFilename ? null,
   contextDescription ? null,
@@ -171,7 +175,7 @@ in
     }
     args);
     {
-      inherit name defaults executables optionNamespaces options poolOptions hm devenv pkgs;
+      inherit name defaults executables optionNamespaces options poolOptions hm devenv nativeCompactionModels pkgs;
       surfaceSupport = declaredSupport;
     }
     // lib.optionalAttrs (config != null) {inherit config;}

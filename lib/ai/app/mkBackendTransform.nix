@@ -636,7 +636,7 @@
     mergedServers = normalizedPool "mcpServers" {};
     mergedSkills = normalizedPool "skills" {};
     resolvedCompaction =
-      inferenceLib.resolveSelectedCompaction
+      inferenceLib.resolveSelectedCompaction (appRecord.nativeCompactionModels or [])
       (poolCfg.settings.inference or {}) (callbackArgs.resolvedSettings.inference or null);
     resolvedJail = normalizedPool "jail" null;
     resolvedSettings = normalizedPool "settings" {};
