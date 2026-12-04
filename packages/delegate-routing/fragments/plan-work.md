@@ -29,10 +29,11 @@ working-data directory the orchestrator provided. Never invent a scratch
 location. Save the full numbered rubric before writing any implementation brief.
 Every worker and reviewer brief follows the Rubric step's verbatim rule. Each
 unit brief lists the in-scope surfaces (callers, config, exports, docs, checks,
-tests and fixtures as applicable). Follow the size policy below for estimates
-and per-file targets. Pass any targets to the workflow as data. The orchestrator
-passes the prepared paths without loading every brief into the interactive
-context.
+tests and fixtures as applicable). When `planCheck.requireSize` is true (the
+default), estimate added and removed lines by kind and give each writer-owned
+file a final line target. When it is false, both may be omitted. Pass any
+targets to the workflow as data. The orchestrator passes the prepared paths
+without loading every brief into the interactive context.
 
 Use this JSON contract (paths to rubric and briefs are relative to the saved
 plan; writer file ownership is repository-relative):
@@ -46,10 +47,9 @@ plan; writer file ownership is repository-relative):
   nonnegative line counts), `fileTargets` (one final line count per normalized
   writer-owned path, no extra paths or duplicate aliases), and `verification`
   with one `command` and the `wrongImplementation` it rejects. Each target is a
-  nonnegative integer: zero is valid, booleans are not.
-  `planCheck.requireSize = false` permits omitting `size` and `fileTargets`, but
-  supplied records must still be valid. Omit a record instead of setting it to
-  `null`.
+  nonnegative integer: zero is valid, booleans are not. Supplied `size` and
+  `fileTargets` records must be valid even when optional. Omit a record instead
+  of setting it to `null`.
 - Each unit's `launches` contains one worker role (`writer`, `investigator` or
   `mechanical`) and its proposed reviewer roles, including `first-check`. Each
   record contains `role`, launching `runtime`, `candidate` (the selected helper

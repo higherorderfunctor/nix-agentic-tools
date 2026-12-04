@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import shutil
@@ -1846,20 +1847,20 @@ class Routing(unittest.TestCase):
             for label, require_size, supplied, diagnostic in (
                 ("required records absent", True, {}, "per-kind size.*fileTargets.*required"),
                 ("missing targets", True, {"size": size}, "fileTargets required"),
-                ("null size", False, {"size": None}, r"0: size needs .*\(size: Input should be a valid dictionary\)"),
-                ("boolean size count", False, {"size": {"code": {"added": True, "removed": 0}}}, r"0: size needs .*size\.code\.added: Input should be a valid integer"),
+                ("null size", False, {"size": None}, r"0: size:"),
+                ("boolean size count", False, {"size": {"code": {"added": True, "removed": 0}}}, r"0: size\.code\.added:"),
                 ("empty targets still supplied", False, {"fileTargets": {}}, coverage_diagnostic),
                 ("missing key", True, {"size": size, "fileTargets": other_targets}, coverage_diagnostic),
                 ("extra key without size", False, {"fileTargets": dict(targets, extra=0)}, coverage_diagnostic),
                 ("duplicate alias", True, {"size": size, "fileTargets": targets | {alias: targets[source]}}, coverage_diagnostic),
-                ("non-map", True, {"size": size, "fileTargets": []}, "fileTargets must be a map"),
-                ("null targets", False, {"fileTargets": None}, "fileTargets must be a map"),
-                *((f"count {count!r}", False, {"fileTargets": targets | {source: count}}, "nonnegative integer") for count in (-1, True, 22.0, "22")),
+                ("non-map", True, {"size": size, "fileTargets": []}, r"0: fileTargets:"),
+                ("null targets", False, {"fileTargets": None}, r"0: fileTargets:"),
+                *((f"count {count!r}", False, {"fileTargets": targets | {source: count}}, rf"0: fileTargets\.{re.escape(source)}:") for count in (-1, True, 22.0, "22")),
                 ("alias key and zero allowed", True, {"size": size, "fileTargets": other_targets | {alias: targets[source]}}, None),
                 ("targets without size", False, {"fileTargets": targets}, None),
-                ("blank audience", False, {"audience": " \t"}, "0: audience required"),
-                ("non-string dependency", False, {"dependencies": [1]}, r"0: dependencies must be a path/id list .*dependencies\.0"),
-                ("incomplete launch", False, {"launches": [{key: value for key, value in unit["launches"][0].items() if key != "brief"}]}, r"0: launches\.0\.brief: Field required"),
+                ("blank audience", False, {"audience": " \t\x1c"}, r"0: audience:"),
+                ("non-string dependency", False, {"dependencies": [1]}, r"0: dependencies\.0:"),
+                ("incomplete launch", False, {"launches": [{key: value for key, value in unit["launches"][0].items() if key != "brief"}]}, r"0: launches\.0\.brief:"),
             ):
                 policy = helper.PlanCheckPolicy(requireSize=require_size)
                 with self.subTest(label=label), patch.dict(unit, supplied):
@@ -2086,13 +2087,13 @@ class Routing(unittest.TestCase):
             cases.append((changed, "need writer ownership"))
             changed = deepcopy(artifact)
             changed["units"][0]["size"]["code"]["added"] = -1
-            size_diagnostic = "size needs nonnegative"
+            size_diagnostic = r"0: size\.code\.added:"
             cases.append((deepcopy(changed), size_diagnostic))
             del changed["units"][0]["fileTargets"]
             cases.append((changed, size_diagnostic))
             changed = deepcopy(artifact)
             changed["units"][0]["verification"]["wrongImplementation"] = ""
-            cases.append((changed, "wrongImplementation required"))
+            cases.append((changed, r"0: verification\.wrongImplementation:"))
             changed = deepcopy(artifact)
             changed["waves"] = [["0"]]
             cases.append((changed, "exactly one wave"))

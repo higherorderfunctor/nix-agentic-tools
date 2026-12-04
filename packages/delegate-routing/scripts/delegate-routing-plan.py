@@ -19,9 +19,9 @@ import sys
 import tempfile
 import time
 import uuid
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, ValidationError, model_validator
 
 from credential_usage.runner import (
     MissingReader,
@@ -940,7 +940,14 @@ def plan(manifest, context, roles, now, shell, run=run_reader, check=None):
     return result
 
 
-PlanText = Annotated[str, StringConstraints(pattern=r"\S")]
+def require_nonblank(value: str) -> str:
+    """Reject whitespace-only plan text without changing the saved value."""
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+PlanText = Annotated[str, AfterValidator(require_nonblank)]
 LineCount = Annotated[StrictInt, Field(ge=0)]
 
 
@@ -996,29 +1003,11 @@ def parse_plan_unit(raw: object, position: int) -> PlanUnit:
     try:
         return PlanUnit.model_validate(raw)
     except ValidationError as exc:
-        unit_id = cast(dict[object, object], raw).get("id") if isinstance(raw, dict) else None
+        unit_id = raw.get("id") if isinstance(raw, dict) else None
         identity = unit_id if isinstance(unit_id, str) and unit_id.strip() else f"unit {position}"
         error = exc.errors()[0]
-        location = error["loc"]
-        field = location[0] if location else None
-        message = None
-        if field in ("audience", "goal"):
-            message = f"{field} required"
-        elif field in ("checks", "dependencies", "docs", "files"):
-            message = f"{field} must be a path/id list"
-        elif field == "id":
-            message = "unit ids must be nonempty and unique"
-        elif field == "size":
-            message = "size needs nonnegative added/removed counts per kind"
-        elif field == "fileTargets":
-            message = "fileTargets must be a map" if len(location) == 1 else "fileTargets need nonnegative integer line counts"
-        elif field == "launches" and len(location) == 1:
-            message = "prepared worker/reviewer launches required"
-        elif field == "verification" and len(location) == 2:
-            message = f"verification {location[1]} required"
-        path = ".".join(map(str, location)) or "record"
-        reason = f"{path}: {error['msg']}"
-        raise ValueError(f"{identity}: {message} ({reason})" if message else f"{identity}: {reason}") from exc
+        path = ".".join(map(str, error["loc"])) or "record"
+        raise ValueError(f"{identity}: {path}: {error['msg']}") from exc
 
 
 def check_plan(
@@ -1043,7 +1032,7 @@ def check_plan(
     raw_units = artifact.get("units")
     if not isinstance(raw_units, list) or not raw_units:
         raise ValueError("plan requires units")
-    units = [parse_plan_unit(raw, position) for position, raw in enumerate(cast(list[object], raw_units), 1)]
+    units = [parse_plan_unit(raw, position) for position, raw in enumerate(raw_units, 1)]
     directory = directory.resolve()
 
     def read_artifact(path: object) -> bytes:
@@ -1067,9 +1056,9 @@ def check_plan(
         indexed[identity] = unit
         if not unit.files:
             raise ValueError(f"{identity}: file ownership required")
-        has_targets = "fileTargets" in unit.model_fields_set
+        targets_supplied = "fileTargets" in unit.model_fields_set
         if policy.requireSize:
-            missing = [field for field, present in (("per-kind size", bool(unit.size)), ("fileTargets", has_targets)) if not present]
+            missing = [field for field, present in (("per-kind size", bool(unit.size)), ("fileTargets", targets_supplied)) if not present]
             if missing:
                 raise ValueError(f"{identity}: {' and '.join(missing)} required")
         if not set(unit.docs + unit.checks) <= set(unit.files):
@@ -1078,7 +1067,7 @@ def check_plan(
         if any(path.startswith(("/", "../")) or path in (".", "..") for path in files):
             raise ValueError(f"{identity}: writer files must be repository-relative")
         owned_files[identity] = files
-        if has_targets:
+        if targets_supplied:
             targets = unit.fileTargets
             if len(targets) != len(files) or {posixpath.normpath(path) for path in targets} != files:
                 raise ValueError(f"{identity}: fileTargets need exactly one target per writer file")
