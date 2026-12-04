@@ -70,8 +70,8 @@ backend: {
     (builtins.filter (provider: builtins.match "[A-Za-z0-9][A-Za-z0-9._-]*" provider == null) (builtins.attrNames (providersLib.apiKeys instance)));
   # Every instance is a selectable proxy (lib/ai/inference); a selected client
   # carries its key and its routed credentials, with the API-key models of each
-  # route's resolved API and the ids its route opted into `pickerModels`, in
-  # route order. The claim keeps the name unique across proxy owners.
+  # route's resolved API and any known bounds, or its OAuth `pickerModels`,
+  # in route order. The claim keeps the name unique across proxy owners.
   inferenceInstances =
     lib.mapAttrs (name: instance: {
       backend = "cliproxyapi";
@@ -85,6 +85,7 @@ backend: {
                 name = choice.credential;
                 models = result.models or [];
               }
+              // lib.optionalAttrs ((result.modelLimits or {}) != {}) {inherit (result) modelLimits;}
               // lib.optionalAttrs (choice.pickerModels != []) {inherit (choice) pickerModels;}))
           client.routes;
         })

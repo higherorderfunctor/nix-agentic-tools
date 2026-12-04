@@ -73,7 +73,6 @@
       if surface == "settings"
       then
         lib.concatMap (field: let
-          # Structured inference defaults to all-null fields, not a request.
           requested = requestAt surface [field];
           reason =
             if delivered

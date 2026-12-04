@@ -1,1 +1,1 @@
-{imports = [./module-eval.nix];}
+{imports = [./compaction.nix ./module-eval.nix];}

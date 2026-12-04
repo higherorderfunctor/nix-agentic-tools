@@ -1,7 +1,7 @@
 # cspell:ignore urandom wfile
 # `ai.settings.inference` delivered to Claude Code (packages/claude-code/lib/inference.nix):
 # the `url` form in each backend's settings.json, reference-reading helpers,
-# cleared inherited credentials, quiet defaults, and the guards.
+# cleared inherited credentials, quiet defaults, and per-model compaction.
 {
   harness,
   lib,
@@ -113,6 +113,33 @@ in {
         "effort override discards the delivered helper or endpoint" = settings.env.ANTHROPIC_BASE_URL == origin && settings.apiKeyHelper == (claudeSettings control).apiKeyHelper;
         "normalized effort is ignored or fails to render" = settings.effortLevel == "high";
       }))
+    (perBackend "compaction" (_: eval:
+      lib.all lib.id (lib.mapAttrsToList (scope: proxy: let
+        control = eval (withClaude proxy);
+        result = eval (withClaude (lib.recursiveUpdate proxy {
+          ai.claude.native.settings.modelSettings."gateway/model-b".autoCompactWindow = 135000;
+          ai.settings.inference.compaction.models = {
+            "gateway/model-a" = 400000;
+            "gateway/model-b" = 120000;
+            "gateway/model-floor" = 100000;
+            "gateway/model-small" = 99999;
+          };
+        }));
+        warnings = lib.filter (lib.hasPrefix "Claude cannot apply the compaction window") result.config.warnings;
+        expected.modelSettings = {
+          "gateway/model-a".autoCompactWindow = 400000;
+          "gateway/model-b".autoCompactWindow = 135000;
+          "gateway/model-floor".autoCompactWindow = 100000;
+        };
+      in
+        checkRows "Claude compaction (${scope})" {
+          "per-model windows differ or compaction changes unrelated settings" = claudeSettings result == (claudeSettings control // expected);
+          "compaction changes launcher flags" = (installed result).drvPath == (installed control).drvPath;
+          "the rejected 99999 window is not named exactly once" = warnings == ["Claude cannot apply the compaction window 99999 for `gateway/model-small`: its minimum is 100000 tokens."];
+        }) {
+        direct = {};
+        proxy = urlForm keys.file;
+      })))
     # The live run binds a loopback port, which the Darwin sandbox refuses.
     (lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
       claude-inference-runtime =

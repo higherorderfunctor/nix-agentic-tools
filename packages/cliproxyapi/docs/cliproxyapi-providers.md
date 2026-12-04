@@ -70,12 +70,16 @@ family or registration order. This rule applies after maker exclusions and
 per-credential overrides. It does not change hand-written CPA blocks or OAuth
 inventories.
 
+The selected client carries limits only for models on its granted APIs, before
+CPA shares the advertisements. Each route keeps its known total and, for a
+measured Go offer served at its original API and URL, its known input limit.
+Missing limits stay unknown even when CPA advertises a limit for that same ID.
+
 For a Platform key backing Codex OAuth in Claude Code, verify both routes and
 advertise the smaller supported capacity. Without `max-context-length` on the
 Platform key, CPA can advertise its 200000-token default through the shared
-registry row. The example uses the verified per-model capacities for a separate
-Claude Code compaction policy; the two values do not have to match. Apply both
-settings in the same activation:
+registry row. Configure capacity on the provider; set working windows separately
+with `ai.settings.inference.compaction.models` when needed.
 
 ```nix
 let
@@ -93,8 +97,6 @@ in {
     key = sopsFile "openai-api-key";
     priority = -1;
   };
-  ai.claude.native.settings.modelSettings =
-    lib.mapAttrs (_: window: {autoCompactWindow = window;}) gptContextWindows;
 }
 ```
 
@@ -143,14 +145,16 @@ letter or digit, so Go and Nix normalize their compatibility-provider identities
 alike.
 
 `normalized.settings.inference.credentials` lists each route's credential name
-and resolved API models in client route order. An OAuth route that lists raw
-picker ids also carries `pickerModels`. Claude uses both sources for its picker.
-Codex discovers CPA's catalog without per-credential `-p` profiles
-(`dev/fragments/ai-inference/ai-inference-runtimes.md`). Route list order is
-preserved in generated rules and picker rows; it does not define CPA priority or
-fallback. `apiKey.priority` is an optional integer, omitted from CPA config when
-unset; CPA defaults it to 0. Higher values win among available credentials for
-the requested model; credentials in cooldown are skipped. For an overlapping
+and resolved API models in client route order, with `modelLimits` where known.
+An OAuth route that lists raw picker ids also carries `pickerModels`. Claude
+uses both model lists for its picker; Codex discovers CPA's catalog without
+per-credential `-p` profiles. See the
+[runtime guidance](../../../dev/fragments/ai-inference/ai-inference-runtimes.md)
+for picker and compaction behavior. Route list order is preserved in generated
+rules and picker rows; it does not define CPA priority or fallback.
+`apiKey.priority` is an optional integer, omitted from CPA config when unset;
+CPA defaults it to 0. Higher values win among available credentials for the
+requested model; credentials in cooldown are skipped. For an overlapping
 subscription login and API key, allow both in the client's routes and set
 `credentials.claude-api-personal.apiKey.priority = -1` to prefer the
 default-priority OAuth login and use the API key when that login is unavailable.

@@ -1331,6 +1331,7 @@ in
       nativeAgents,
       options,
       rawAgents,
+      resolvedCompaction,
       resolvedSettings,
       topHooks,
       ...
@@ -1435,13 +1436,10 @@ in
             # user config.toml; devenv's launcher selects its own.
             (codexInference.settings isHm resolvedSettings.inference)
           ];
-          # `pinDaemonToPackage` is Home Manager-only (see its option), so this
-          # must not force `options.ai.codex.pinDaemonToPackage` under devenv,
-          # where neither it nor `cfg.pinDaemonToPackage` exist — the `isHm`
-          # guard keeps the inner list a thunk devenv's branch never forces.
-          # Default priority (unset) stays silent; an explicit `true` with no
-          # package to pin warns once.
-          warnings = lib.optionals (options ? warnings) (lib.optionals isHm (
+          warnings = lib.optionals (options ? warnings) (codexInference.compactionWarnings resolvedCompaction
+            # Keep this branch lazy: devenv has no pinDaemonToPackage option.
+            # The default is silent; explicit pinning requires a package.
+            ++ lib.optionals isHm (
               lib.optional
               (cfg.package == null && cfg.pinDaemonToPackage && options.ai.codex.pinDaemonToPackage.highestPrio < 1500)
               "ai.codex.package is null, so ai.codex.pinDaemonToPackage is inert: there is no package to pin the daemon to."

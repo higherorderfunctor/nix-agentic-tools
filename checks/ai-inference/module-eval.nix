@@ -8,6 +8,7 @@
 }: let
   inherit (harness) aiBase checkRows claudeSettings evalDevenv evalDevenvModules evalHm evalHmModules mkTest rejectsChange;
 
+  credentialOffers = map (credential: removeAttrs credential ["modelLimits"]);
   inherit (import ../../lib/extracted/render.nix {inherit lib;}) fill;
   redact = import ../../lib/redact {inherit lib;};
   # The key a selected CLIProxyAPI instance accepts: one reference on both
@@ -174,7 +175,7 @@ in {
       in
         checkRows "${backend}: OpenCode Go chat grant" {
           "runtime grant includes Gemini fallback but not native Claude messages" =
-            result.config.ai.claude.normalized.settings.inference.credentials
+            credentialOffers result.config.ai.claude.normalized.settings.inference.credentials
             == [
               {
                 name = "go";
@@ -197,7 +198,7 @@ in {
       in
         checkRows "${backend}: z.ai grant" {
           "vendor defaults reach the API-key grant without expanding the OAuth grant" =
-            result.config.ai.claude.normalized.settings.inference.credentials
+            credentialOffers result.config.ai.claude.normalized.settings.inference.credentials
             == [
               {
                 name = "personal";
@@ -558,7 +559,7 @@ in {
             failedMessages filteredPaid
             == []
             && (paidBlock filteredPaid).models == lib.reverseList paidModels
-            && filteredPaid.config.ai.claude.normalized.settings.inference.credentials
+            && credentialOffers filteredPaid.config.ai.claude.normalized.settings.inference.credentials
             == [
               {
                 name = "paid";
@@ -600,7 +601,7 @@ in {
             expected."glm-5.3" = 100;
           };
           "OAuth picker metadata stays on its selected route" =
-            opted.config.ai.claude.normalized.settings.inference.credentials
+            credentialOffers opted.config.ai.claude.normalized.settings.inference.credentials
             == [
               {
                 models = [];
@@ -688,7 +689,7 @@ in {
           "granting a paid credential to the selected Codex client does not generate a profile" =
             failedMessages paidForCodex
             == []
-            && paidForCodex.config.ai.codex.normalized.settings.inference.credentials
+            && credentialOffers paidForCodex.config.ai.codex.normalized.settings.inference.credentials
             == [
               {
                 name = "codex";
@@ -1014,7 +1015,7 @@ in {
                   default = {};
                 };
               }
-              {config = claudeInference.config {inherit backend resolvedInference;};}
+              (claudeInference.delivery {inherit backend resolvedInference;}).config
             ];
           }).config.ai.claude.native.settings;
         # Real Claude and Codex modules selecting the second owner's instance.

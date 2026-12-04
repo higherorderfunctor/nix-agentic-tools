@@ -1,7 +1,6 @@
-# A Harness selects a registered proxy instance (with a named client when the
-# instance declares clients), or an external CPA origin. Proxy owners register
-# instances in `ai.internal.inferenceInstances`; the selected instance's backend
-# picks the one lowering a runtime runs.
+# Modules use this library to inherit and validate inference settings, resolve
+# proxy endpoints and bound per-model windows. The endpoint's backend selects
+# the runtime lowering; compaction policy can apply without an endpoint.
 {lib}: let
   inherit (lib) mkOption types;
   redact = import ../../redact {inherit lib;};
@@ -30,6 +29,7 @@
       description = "External CPA origin, selected with `key`: ${urlDescription}.";
     };
   };
+  selectorsOf = lib.intersectAttrs selectionOptions;
   isSelected = selection: selection.url != null || selection.instance != null;
   # An external `url` is a CLIProxyAPI configured by hand: with no registry
   # entry to name its backend, it is the one selection this library assigns
@@ -79,6 +79,7 @@
       assertion = false;
       inherit message;
     }) (problems registry path selection);
+  resolveCompaction = import ./compaction.nix {inherit lib;};
 in {
   inherit assertionsFor;
   # `ai.<runtime>.settings.inference` definitions copying each set root field at default
@@ -91,7 +92,7 @@ in {
   # the definitions themselves never read the runtime selection they define.
   # A copy reads the runtime's other selector only while the root's is null,
   # so that selector has no copy to read back; `instance` never reads
-  # `clientKey`.
+  # `clientKey`. Window defaults are independent of selection and copy per ID.
   copyDown = registry: root: runtime: let
     declaresNoClients = name: (registry.${name} or {}).clients or {} == null;
   in
@@ -101,7 +102,10 @@ in {
       clientless = field == "clientKey" && runtime.instance != null && runtime.instance != root.instance && declaresNoClients runtime.instance;
     in
       lib.mkIf (!switchedForm && !clientless) (lib.mkDefault value))
-    (lib.filterAttrs (_: value: value != null) root);
+    (lib.filterAttrs (_: value: value != null) (selectorsOf root))
+    // lib.optionalAttrs (root.compaction.models != {}) {
+      compaction.models = lib.mapAttrs (_: lib.mkDefault) root.compaction.models;
+    };
   # One call binds a runtime's lowering table to both its lowering and its
   # unsupported-backend assertion, so the `{}` fallback and its refusal always
   # read the same table; callers add `assertions` beside `lower`. Nothing
@@ -171,6 +175,17 @@ in {
     else if selection.clientKey != null && clients ? ${selection.clientKey}
     then clients.${selection.clientKey} // endpoint
     else null;
+  inherit resolveCompaction;
+  # Module callers use the selected instance's credentials as route evidence.
+  # An external endpoint's empty credentials list is not a closed inventory.
+  resolveSelectedCompaction = selection: endpoint:
+    resolveCompaction {
+      policy = selection.compaction or {};
+      routes =
+        if (selection.instance or null) == null
+        then null
+        else endpoint.credentials or null;
+    };
   resolvedOption = mkOption {
     default = null;
     description = "Resolved inference endpoint selected by this runtime, or null when no endpoint is selected.";
@@ -191,21 +206,33 @@ in {
   # A runtime selection with the root fields copied in: checked whole when it
   # selects, otherwise only the fields the runtime changed, so an opt-out
   # ignores what it inherits. An unchanged copy is asserted at `ai.settings.inference`.
-  runtimeAssertionsFor = registry: path: root: selection: let
+  runtimeAssertionsFor = registry: path: root: runtime: let
+    rootSelection = selectorsOf root;
+    selection = selectorsOf runtime;
     own = lib.mapAttrs (field: value:
-      if value == root.${field}
+      if value == rootSelection.${field}
       then null
       else value)
     selection;
   in
-    lib.optionals (selection != root) (assertionsFor registry path (
+    lib.optionals (selection != rootSelection) (assertionsFor registry path (
       if isSelected selection
       then selection
       else own
     ));
   selectionOption = {root ? false}:
     mkOption {
-      type = types.submodule {options = selectionOptions;};
+      type = types.submodule {
+        options =
+          selectionOptions
+          // {
+            compaction.models = mkOption {
+              type = types.attrsOf types.ints.positive;
+              default = {};
+              description = "Requested working windows in tokens by exact served model ID, bounded by known route limits. Independent of endpoint selection.";
+            };
+          };
+      };
       default = {};
       description =
         if root

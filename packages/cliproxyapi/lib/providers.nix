@@ -269,13 +269,36 @@
     then credential
     else credential // {apiKey = credential.apiKey // {apis = filtered;};};
 
+  vendorOf = credential:
+    if credential.vendor == null
+    then {}
+    else vendors.${credential.vendor};
+  contextLengthsFor = vendorApis: api: value:
+    (vendorApis.${api}.modelContextLengths or {}) // (value.modelContextLengths or {});
+
+  # Project known bounds for one granted API's filtered offers, before CPA
+  # shares advertisements across credentials. Input evidence requires the measured origin.
+  modelLimitsFor = credential: api: models: let
+    vendor = vendorOf credential;
+    vendorApis = vendor.apis or {};
+    value = credential.apiKey.apis.${api};
+    contexts = contextLengthsFor vendorApis api value;
+    inputs =
+      if value.base-url == (vendorApis.${api}.base-url or null)
+      then vendor.modelInputLengths.${api} or {}
+      else {};
+  in
+    lib.filterAttrs (_: bounds: bounds != {}) (lib.genAttrs models (model:
+      lib.optionalAttrs (contexts ? ${model}) {context = contexts.${model};}
+      // lib.optionalAttrs (inputs ? ${model}) {input = inputs.${model};}));
+
   # One upstream credential's blocks: { <family> = [block]; }. `headers` are
   # its vendor's, already references; CPA applies a group's headers to each
   # of its keys (internal/config/config_v8.go, sharedKeyFields). `vendorApis`
   # supplies per-API defaults; the credential's `modelContextLengths` wins per model.
   blocks = headers: vendorApis: name: provider:
     lib.mapAttrs' (api: value: let
-      contextLengths = (vendorApis.${api}.modelContextLengths or {}) // (value.modelContextLengths or {});
+      contextLengths = contextLengthsFor vendorApis api value;
     in
       lib.nameValuePair apis.${api}.family [
         ({
@@ -308,10 +331,10 @@
   shareContextLengths = lowered: let
     families = lib.catAttrs "family" (lib.filter (api: !api.modelObjects) (builtins.attrValues apis));
     allBlocks = lib.concatMap (family: lowered.${family} or []) families;
-    modelLimits = lib.concatMap (block:
+    advertisedRows = lib.concatMap (block:
       lib.concatMap (model: lib.optional (model ? max-context-length) {${model.name} = model.max-context-length;}) block.models)
     allBlocks;
-    limits = lib.zipAttrsWith (_: values: lib.foldl' lib.min (lib.head values) (lib.tail values)) modelLimits;
+    limits = lib.zipAttrsWith (_: values: lib.foldl' lib.min (lib.head values) (lib.tail values)) advertisedRows;
     withSharedLimit = model:
       model
       // lib.optionalAttrs (limits ? ${model.name}) {
@@ -457,9 +480,11 @@
     then {problem = "${path}: API-key credential `${choice.credential}` needs api because it does not serve exactly one API.";}
     else if !(lib.elem api available)
     then {problem = "${path}: upstream credential `${choice.credential}` does not serve API `${api}`.";}
-    else {
-      inherit api;
+    else let
       models = lib.defaultTo [] (modelsOf credential.apiKey api);
+    in {
+      inherit api models;
+      modelLimits = modelLimitsFor credential api models;
       rule = rule choice.credential credential.apiKey api;
     };
   # CPA marks every upstream header secret (extract/annotations.json), so a
@@ -478,10 +503,7 @@ in {
   inherit apiKeys apis baseUrlType canonical clientKeyType cloakModeType credentialType literalHeader modelsOf normalizeCredential opencodeGo route rule served vendors;
   lower = pkgs: credentials: let
     lowered = lib.zipAttrsWith (_: lib.concatLists) (lib.mapAttrsToList (name: credential: let
-      vendor =
-        if credential.vendor == null
-        then {}
-        else vendors.${credential.vendor};
+      vendor = vendorOf credential;
     in
       blocks (lib.mapAttrs (_: literalHeader pkgs) (vendor.headers or {})) (vendor.apis or {}) name credential.apiKey)
     (lib.filterAttrs (_: credential: credential.apiKey != null) credentials));

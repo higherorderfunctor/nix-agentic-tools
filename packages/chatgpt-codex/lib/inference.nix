@@ -29,7 +29,8 @@
 # Codex lists the proxy's models with no setting: `auth.command` makes it
 # fetch `<base_url>/models?client_version=`, which CLIProxyAPI answers in
 # Codex's own catalog shape, merged into the bundled list. Client routes
-# determine which upstream credentials requests reach.
+# determine which upstream credentials requests reach. Shared compaction
+# policy adds diagnostics, not provider or launcher changes.
 {
   inlineToml,
   lib,
@@ -78,6 +79,16 @@
   inferenceLowering = inferenceLib.forRuntime "codex" lowerings;
 in {
   inherit (inferenceLowering) assertions;
+
+  # Interactive scopes can switch models. Return one warning for all resolved
+  # windows rather than turning per-model policy into a session-wide scalar.
+  compactionWarnings = resolvedCompaction: let
+    inherit (resolvedCompaction) warnings windows;
+    affectedModels = lib.concatMapStringsSep ", " (id: "`${id}`") (builtins.attrNames windows);
+  in
+    warnings
+    ++ lib.optional (windows != {})
+    "Codex cannot apply per-model compaction for ${affectedModels}: Home Manager and devenv configure switchable sessions. For Claude Code, move these IDs from ai.settings.inference.compaction.models or ai.codex.settings.inference.compaction.models to ai.claude.settings.inference.compaction.models.";
 
   # makeWrapper arguments for devenv's launcher.
   launcherFlags = resolvedInference:

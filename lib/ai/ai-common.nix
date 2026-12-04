@@ -381,9 +381,8 @@ in {
 
   # Closed normalized settings shared by the root and every runtime whose
   # app record supports the `settings` pool. Each runtime declares consumed
-  # fields separately in surfaceSupport.settings.fields. Scalar fields default
-  # to null; structured selections default to all-null fields, so an unset
-  # setting neither warns nor overrides. Resolved inference is an endpoint.
+  # fields separately in surfaceSupport.settings.fields. Unset inference has
+  # null selectors and an empty window map; resolved inference is an endpoint.
   # Native settings live in each factory's separate `native.settings` option.
   normalizedSettingsFields = builtins.attrNames (builtins.removeAttrs (normalizedSettingsType.getSubOptions []) ["_module"]);
   inherit normalizedSettingsType;

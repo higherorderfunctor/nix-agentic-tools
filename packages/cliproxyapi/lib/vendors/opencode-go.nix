@@ -77,6 +77,7 @@
           inherit id native;
           api = apiOf.${native};
           contextLength = entry.limit.context or null;
+          inputLength = entry.limit.input or null;
           inherit (entry.api.${native}) base_url;
         })
       # Manual transport-only catalogs predate the type field and describe chat models.
@@ -97,13 +98,16 @@
       else if lib.hasSuffix "/v1" url
       then lib.removeSuffix "/v1" url
       else throw "cliproxyapi opencode-go: messages base URL `${url}` does not end in /v1, which CPA's claude executor appends.";
+    apiNames = lib.unique (map (model: model.api) placed);
+    knownLengths = field: offers:
+      lib.listToAttrs (lib.concatMap (model:
+        lib.optional (model.${field} != null) (lib.nameValuePair model.id model.${field}))
+      offers);
   in {
-    apis = lib.genAttrs (lib.unique (map (model: model.api) placed)) (api: let
+    apis = lib.genAttrs apiNames (api: let
       offers = onApi api;
       # A missing total limit is unknown, even when the offer states an input limit.
-      modelContextLengths = lib.listToAttrs (lib.concatMap (model:
-        lib.optional (model.contextLength != null) (lib.nameValuePair model.id model.contextLength))
-      offers);
+      modelContextLengths = knownLengths "contextLength" offers;
     in
       {
         base-url = baseUrl api;
@@ -115,6 +119,8 @@
     # CPA expands `$CPA-SESSION-ID` in credential headers to its own session
     # identifier (internal/util/header_helpers.go).
     headers.x-opencode-session = "$CPA-SESSION-ID";
+    # Only the selected-client projection reads input evidence, not CPA's API options.
+    modelInputLengths = lib.genAttrs apiNames (api: knownLengths "inputLength" (onApi api));
     models = null;
     toolAliases = {};
   };

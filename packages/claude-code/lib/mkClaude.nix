@@ -607,11 +607,16 @@ in
       moduleEnvironmentVariables,
       options,
       proxyTrust,
+      resolvedCompaction,
       resolvedSettings,
       resolvedShell,
       topHooks,
       ...
     }: let
+      inferenceDelivery = claudeInference.delivery {
+        inherit backend resolvedCompaction;
+        resolvedInference = resolvedSettings.inference;
+      };
       effectiveHooks = sharedHooks.merge topHooks cfg.hooks;
       isHm = backend == "hm";
       nativeSettings = aiCommon.filterNulls cfg.native.settings;
@@ -662,6 +667,7 @@ in
         (lib.optionalAttrs (options ? warnings) {
           warnings =
             nativeFileWarnings cfg
+            ++ inferenceDelivery.warnings
             # package = null is the config-only opt-out: no launcher can clear
             # the descriptor Claude caches before loading these settings.
             ++ lib.optional (cfg.package
@@ -695,10 +701,7 @@ in
           inherit resolvedShell;
           moduleEnvironmentVariables = moduleEnvironmentVariables // launcherEnvironmentDefaults;
         })
-        (claudeInference.config {
-          inherit backend;
-          resolvedInference = resolvedSettings.inference;
-        })
+        inferenceDelivery.config
         {assertions = claudeInference.assertions resolvedSettings.inference;}
         # L2b → L3: expand `ai.claude.hookScriptsDir` into
         # `ai.claude.hookScripts`. Content is `readFile`'d into

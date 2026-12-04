@@ -597,6 +597,17 @@ in {
         (caseName "only a populated, enabled request should warn with the specific loss reason")
         casePass
         (lib.filter (case: !(case.coverageOnly or false)) cases))
+      && lib.all (mode: let
+        requested = evalConfig mode {
+          ai.kimchi.enable = true;
+          ai.settings.inference.compaction.models."model-a" = 400000;
+        };
+        warning = "ai.settings.inference is set but ${mode} does not deliver it to kimchi (reason: kimchi's surfaceSupport.settings.fields does not consume this normalized setting.)";
+      in
+        checkRows "${mode} unsupported compaction" {
+          "a compaction-only request misses the standard unsupported-runtime warning" = requested.warnings == [warning];
+        })
+      policy.modes
       && checkRows "policy settings inventory" settingsPolicyChildren
       && checkRows "Claude MCP transport warnings" mcpFieldRows
       && checkRows "devenv Kiro rule warnings" (kiroManualPriorityRows "devenv")

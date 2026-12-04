@@ -635,6 +635,9 @@
     mergedRules = normalizedPool "rules" {};
     mergedServers = normalizedPool "mcpServers" {};
     mergedSkills = normalizedPool "skills" {};
+    resolvedCompaction =
+      inferenceLib.resolveSelectedCompaction
+      (poolCfg.settings.inference or {}) (callbackArgs.resolvedSettings.inference or null);
     resolvedJail = normalizedPool "jail" null;
     resolvedSettings = normalizedPool "settings" {};
     resolvedShell = normalizedPool "shell" null;
