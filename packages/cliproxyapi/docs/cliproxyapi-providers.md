@@ -1,15 +1,9 @@
 ## ai.settings.inference providers: CLIProxyAPI upstream credentials
 
-> **Last verified:** 2026-11-27 — OAuth routes supply Claude Code picker rows.
-> Credential names in row descriptions are for display only. The
-> `module-ai-inference-instance-clients` check verifies the per-model windows
-> set by `apiKey.apis.responses.modelContextLengths`, and the rendering and
-> refusals of `apiKey.cloakMode`.
->
-> Credential options verified 2026-10-30 — OAuth upstream credentials require
-> vendor and a secret account email; named API-key credentials can select the
-> built-in Z.ai or OpenCode Go vendor defaults and a priority, and serve per-API
-> models.
+> **Last verified:** 2026-12-03 — `cliproxyapi-catalog` verifies OpenCode Go
+> context limits in the standalone library, Home Manager and devenv.
+> `module-ai-inference-instance-clients` covers OAuth picker rows, Responses
+> overrides and `apiKey.cloakMode`.
 
 How a harness selects an instance and its client key is in
 `dev/fragments/ai-inference/ai-inference.md`; this covers the upstream
@@ -55,19 +49,31 @@ provider, `kind = "apikey"`, and exact `base-urls`.
 a different catalog per API; every served API needs one of the two, or
 evaluation fails.
 
-### Context windows for a Responses credential
+### Model context capacity on API keys
 
-Set `apiKey.apis.responses.modelContextLengths` to advertise a context window in
-tokens for a listed upstream model. Use its exact name from the Responses
-`models` list (or the credential's list if Responses inherits it). An unlisted
-name fails evaluation. An omitted entry emits a name-only row. Maker exclusions
-also remove the corresponding rows.
+OpenCode Go advertises the upstream total context limit on each model's native
+CPA route. This is neither the input-only limit nor a client compaction target.
+When the total is unknown, the model row omits `max-context-length`.
 
-For a Platform key backing Codex OAuth in Claude Code, use the smaller window
-supported by both routes for each shared model. Without `max-context-length` on
-the Platform key, CPA can advertise its 200000-token default to Claude Code
-through the shared model registry row. Apply the CPA credential and Claude
-Code's per-model compaction settings in the same activation:
+Set `apiKey.apis.<api>.modelContextLengths` on `anthropic`, `chat` or
+`responses` to override individual models without changing the other limits. Use
+exact names from the API's effective `models` list, which may come from the
+credential. Unlisted names fail evaluation. Maker exclusions remove the model
+and its limit together.
+
+CPA uses one registry row per model name across API families. If a typed
+OpenCode Go offer shares a name, every surviving API-key row for that name must
+declare the same limit or all must omit it. For example, full OpenCode Go and
+Z.ai inventories can share GLM names without a known Z.ai limit. Select disjoint
+models, use separate instances, or set limits you have verified on every route.
+This check does not cover hand-written CPA blocks or OAuth inventories.
+
+For a Platform key backing Codex OAuth in Claude Code, verify both routes and
+advertise the smaller supported capacity. Without `max-context-length` on the
+Platform key, CPA can advertise its 200000-token default through the shared
+registry row. The example uses the verified per-model capacities for a separate
+Claude Code compaction policy; the two values do not have to match. Apply both
+settings in the same activation:
 
 ```nix
 let

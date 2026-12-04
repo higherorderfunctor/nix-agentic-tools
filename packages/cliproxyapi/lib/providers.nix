@@ -59,11 +59,6 @@
     responses = {
       family = "codex";
       key.disable-codex-cloaking = true;
-      options.modelContextLengths = mkOption {
-        type = types.attrsOf types.ints.positive;
-        default = {};
-        description = "Context window in tokens for each exact upstream Responses model name. Each name must appear in the effective models list before maker exclusions.";
-      };
       provider = _: "codex";
     };
   };
@@ -120,6 +115,13 @@
                         default = null;
                       });
                   }
+                  // lib.optionalAttrs (!entry.modelObjects) {
+                    modelContextLengths = mkOption {
+                      type = types.attrsOf types.ints.positive;
+                      default = {};
+                      description = "Explicit total context limits in tokens for exact upstream model names. Overrides vendor limits per model. Names must appear in the effective models list before maker exclusions.";
+                    };
+                  }
                   // (entry.options or {});
               });
               default = null;
@@ -172,15 +174,20 @@
     then provider.apis.${api}.models
     else lib.defaultTo provider.models provider.apis.${api}.models;
 
-  # Check Responses metadata when the credential option is read, while its
-  # effective list still includes models the instance will exclude by maker.
-  refuseUnlistedContextLengths = name: provider: let
-    lengths = provider.apis.responses.modelContextLengths or {};
-    unknown = lib.subtractLists (lib.defaultTo [] (modelsOf provider "responses")) (builtins.attrNames lengths);
-  in
-    if provider == null || lengths == {} || unknown == []
-    then provider
-    else throw "credentials.${name}.apiKey.apis.responses.modelContextLengths names unlisted Responses models: ${lib.concatStringsSep ", " unknown}";
+  # Check explicit keys against the effective API list before maker exclusions.
+  refuseUnlistedContextLengths = name: provider:
+    if provider == null
+    then null
+    else let
+      problems = lib.concatMap (api: let
+        lengths = provider.apis.${api}.modelContextLengths or {};
+        unknown = lib.subtractLists (lib.defaultTo [] (modelsOf provider api)) (builtins.attrNames lengths);
+      in
+        lib.optional (lengths != {} && unknown != []) "credentials.${name}.apiKey.apis.${api}.modelContextLengths names unlisted models: ${lib.concatStringsSep ", " unknown}") (builtins.attrNames (served provider));
+    in
+      if problems == []
+      then provider
+      else throw (lib.head problems);
 
   # Exact canonical ids win; scoped aliases never borrow another vendor's spelling.
   canonical = vendor: spelling: let
@@ -265,9 +272,9 @@
   # One upstream credential's blocks: { <family> = [block]; }. `headers` are
   # its vendor's, already references; CPA applies a group's headers to each
   # of its keys (internal/config/config_v8.go, sharedKeyFields).
-  blocks = headers: name: provider:
+  blocks = headers: vendorApis: name: provider:
     lib.mapAttrs' (api: value: let
-      contextLengths = value.modelContextLengths or {};
+      contextLengths = (vendorApis.${api}.modelContextLengths or {}) // (value.modelContextLengths or {});
     in
       lib.nameValuePair apis.${api}.family [
         ({
@@ -283,7 +290,7 @@
               then lib.filterAttrs (_: value: value != null) model
               else
                 {name = model;}
-                // lib.optionalAttrs (api == "responses" && contextLengths ? ${model}) {
+                // lib.optionalAttrs (contextLengths ? ${model}) {
                   max-context-length = contextLengths.${model};
                 }) (lib.defaultTo [] (modelsOf provider api));
           }
@@ -294,6 +301,40 @@
           // lib.optionalAttrs (api == "chat" && provider.codexShellArgCleanup) {codex-shell-arg-cleanup = true;})
       ])
     (served provider);
+
+  # CPA registers a single capacity per wire ID, even across API families.
+  # Check surviving typed rows without adding provenance to CPA settings.
+  refuseConflictingGoContextLengths = credentials: lowered: let
+    rows = lib.concatMap (api: let
+      inherit (apis.${api}) family;
+    in
+      lib.concatMap (block: let
+        goModels = lib.optionals (credentials.${block.name}.vendor == "opencode-go") (vendors.opencode-go.apis.${api}.models or []);
+      in
+        map (model: {
+          inherit (model) name;
+          inherit family;
+          credential = block.name;
+          goOffer = lib.elem model.name goModels;
+          limit = model.max-context-length or null;
+        })
+        block.models) (lowered.${family} or [])) (builtins.attrNames (lib.filterAttrs (_: api: !api.modelObjects) apis));
+    conflicts = lib.filterAttrs (_: group:
+      lib.any (row: row.goOffer) group && lib.length (lib.unique (map (row: row.limit) group)) > 1)
+    (lib.groupBy (row: row.name) rows);
+    describe = row:
+      "`${row.credential}` (${row.family}): "
+      + (
+        if row.limit == null
+        then "unset"
+        else toString row.limit
+      );
+  in
+    if conflicts == {}
+    then lowered
+    else
+      throw (lib.concatStringsSep "; " (lib.mapAttrsToList (id: group: "cliproxyapi model `${id}` has conflicting API-key context limits: ${lib.concatMapStringsSep ", " describe group}. Set matching verified limits or route the model through separate instances.")
+          conflicts));
 
   # The rule that reaches upstream credential `name`'s block for `api`, and only it.
   rule = name: provider: api: {
@@ -355,7 +396,8 @@
     };
     config = lib.mkIf (config.vendor != null) {
       apiKey = {
-        apis = lib.mapAttrs (_: lib.mkDefault) vendors.${config.vendor}.apis;
+        # Keep measured defaults out of the explicit option and its name validation.
+        apis = lib.mapAttrs (_: value: lib.mkDefault (removeAttrs value ["modelContextLengths"])) vendors.${config.vendor}.apis;
         codexShellArgCleanup = lib.mkDefault vendors.${config.vendor}.codexShellArgCleanup;
         models = lib.mkDefault vendors.${config.vendor}.models;
         toolAliases = lib.mkDefault vendors.${config.vendor}.toolAliases;
@@ -446,14 +488,18 @@
     }));
 in {
   inherit apiKeys apis baseUrlType canonical clientKeyType cloakModeType credentialType literalHeader modelsOf normalizeCredential opencodeGo route rule served vendors;
-  lower = pkgs: credentials:
-    lib.zipAttrsWith (_: lib.concatLists) (lib.mapAttrsToList (name: credential:
-      blocks (lib.mapAttrs (_: literalHeader pkgs) (
+  lower = pkgs: credentials: let
+    apiCredentials = lib.filterAttrs (_: credential: credential.apiKey != null) credentials;
+    lowered = lib.zipAttrsWith (_: lib.concatLists) (lib.mapAttrsToList (name: credential: let
+      vendor =
         if credential.vendor == null
         then {}
-        else vendors.${credential.vendor}.headers or {}
-      ))
-      name
-      credential.apiKey)
-    (lib.filterAttrs (_: credential: credential.apiKey != null) credentials));
+        else vendors.${credential.vendor};
+    in
+      blocks (lib.mapAttrs (_: literalHeader pkgs) (vendor.headers or {})) (vendor.apis or {}) name credential.apiKey)
+    apiCredentials);
+  in
+    if lib.any (credential: credential.vendor == "opencode-go") (builtins.attrValues apiCredentials)
+    then refuseConflictingGoContextLengths apiCredentials lowered
+    else lowered;
 }

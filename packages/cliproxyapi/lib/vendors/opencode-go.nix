@@ -76,6 +76,7 @@
         else {
           inherit id native;
           api = apiOf.${native};
+          contextLength = entry.limit.context or null;
           inherit (entry.api.${native}) base_url;
         })
       # Manual transport-only catalogs predate the type field and describe chat models.
@@ -97,10 +98,18 @@
       then lib.removeSuffix "/v1" url
       else throw "cliproxyapi opencode-go: messages base URL `${url}` does not end in /v1, which CPA's claude executor appends.";
   in {
-    apis = lib.genAttrs (lib.unique (map (model: model.api) placed)) (api: {
-      base-url = baseUrl api;
-      models = map (model: model.id) (onApi api);
-    });
+    apis = lib.genAttrs (lib.unique (map (model: model.api) placed)) (api: let
+      offers = onApi api;
+      # A missing total limit is unknown, even when the offer states an input limit.
+      modelContextLengths = lib.listToAttrs (lib.concatMap (model:
+        lib.optional (model.contextLength != null) (lib.nameValuePair model.id model.contextLength))
+      offers);
+    in
+      {
+        base-url = baseUrl api;
+        models = map (model: model.id) offers;
+      }
+      // lib.optionalAttrs (modelContextLengths != {}) {inherit modelContextLengths;});
     codexShellArgCleanup = false;
     # Go refuses a request without a session ID (HTTP 400 MissingSessionID);
     # CPA expands `$CPA-SESSION-ID` in credential headers to its own session

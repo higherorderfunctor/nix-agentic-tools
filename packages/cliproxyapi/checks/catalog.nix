@@ -33,14 +33,23 @@
   expectedPlacement = id: lib.findFirst (family: lib.elem id expectedGo.${family}) null (builtins.attrNames expectedGo);
   # Synthetic secrets use the same references as production instance options.
   redact = import ../../../lib/redact {inherit lib;};
-  # Production fixtures exercise vendor construction, lowering and typed settings on both backends.
-  fixture.ai.cliproxyapi.instances.main = {
-    credentials = lib.genAttrs ["opencode-go" "zhipuai"] (vendor: {
-      inherit vendor;
-      apiKey.key = redact.file "/run/secrets/catalog-${vendor}";
-    });
+  # Keep the full vendor inventories on separate instances unless testing overlap.
+  vendorCredentialFor = vendor: {
+    inherit vendor;
+    apiKey.key = redact.file "/run/secrets/catalog-${vendor}";
+  };
+  enabledInstance = {
     enable = true;
     settings.config-version = 8;
+  };
+  fixture.ai.cliproxyapi.instances = {
+    main = enabledInstance // {credentials.opencode-go = vendorCredentialFor "opencode-go";};
+    zhipuai =
+      enabledInstance
+      // {
+        credentials.zhipuai = vendorCredentialFor "zhipuai";
+        port = 8318;
+      };
   };
   # Render exactly the settings passed to the CPA service launcher.
   cpa = (import ../lib/default.nix {inherit lib;}).cliproxyapi;
@@ -85,6 +94,30 @@
       inherit invalid;
       valid = withGemini;
     };
+  # Test total vs input and omission through the standalone constructor and `lower`.
+  standaloneCapacity = manual.lower pkgs {
+    go = {
+      vendor = null;
+      apiKey =
+        (manual.opencodeGo {
+          anthropic = shaped.anthropic // {limit.context = 1000000;};
+          chat =
+            shaped.chat
+            // {
+              limit = {
+                context = 256000;
+                input = 192000;
+              };
+            };
+          input-only = shaped.chat // {limit.input = 192000;};
+          responses = (native "responses" "https://go.example/responses/v1") // {limit.context = 1050000;};
+        })
+        // {
+          key = redact.file "/run/secrets/standalone-go";
+          priority = null;
+        };
+    };
+  };
   # These standalone cases need neither module backend.
   catalogShapes = {
     "conflicting base URLs accepted" = refusesShape (shaped // {other = native "chat-completions" "https://elsewhere.example/v1";});
@@ -123,6 +156,29 @@
           embedding = {type = "embedding";} // shaped.chat;
         })
       == expectedShape;
+    "standalone routes drop total capacity or infer it from input" =
+      lib.mapAttrs (_: entries: (lib.head entries).models) standaloneCapacity
+      == {
+        claude = [
+          {
+            name = "anthropic";
+            max-context-length = 1000000;
+          }
+        ];
+        codex = [
+          {
+            name = "responses";
+            max-context-length = 1050000;
+          }
+        ];
+        openai-compatibility = [
+          {
+            name = "chat";
+            max-context-length = 256000;
+          }
+          {name = "input-only";}
+        ];
+      };
     "unknown native API accepted" = refusesShape (shaped // {chat = native "embeddings" "https://go.example/openai/v1";});
     "unrelated native API pair accepted" = refusesGemini (shaped // {gemini-4-argon.api = shaped.anthropic.api // shaped.chat.api;});
   };
@@ -144,9 +200,11 @@
         (lib.filter (block: block.name == vendor) (settings.api-keys.${family} or []))))
     families);
   # Force assertions as well as the JSON output so failed instance assertions cannot hide behind rendering.
-  render = result:
+  renderInstance = instance: result:
     assert lib.assertMsg (lib.all (entry: entry.assertion) result.config.assertions) "catalog fixture has failed instance assertions";
-      builtins.fromJSON (cpa.render result.config.ai.cliproxyapi.instances.main.settings).content;
+      builtins.fromJSON (cpa.render result.config.ai.cliproxyapi.instances.${instance}.settings).content;
+  render = renderInstance "main";
+  renderZhipuai = renderInstance "zhipuai";
   # A singleton native model proves overrides change credentials; Gemini alone lacks a chat URL.
   chosen = lib.head (lib.filter (id: !(go.${id}.api ? generate-content)) eligible);
   # Select by input data rather than pinning a removable release model id.
@@ -168,7 +226,8 @@
       result = evaluate [fixture];
       catalog = result.config.ai.catalog;
       settings = render result;
-      narrowed = render (evaluate [
+      zhipuaiSettings = renderZhipuai result;
+      narrowedResult = evaluate [
         fixture
         {
           ai.catalog.vendors = {
@@ -176,8 +235,9 @@
             zhipuai.models = [chosenZhipuai];
           };
         }
-      ]);
-      renamed = render (evaluate [
+      ];
+      narrowed = render narrowedResult;
+      renamedResult = evaluate [
         fixture
         {
           ai.catalog = {
@@ -194,7 +254,8 @@
             zhipuai.configured = [chosenZhipuai];
           };
         }
-      ]);
+      ];
+      renamed = render renamedResult;
       # Empty spelling overrides clear owner aliases while constructors keep each canonical id.
       clearedAliasesResult = evaluate [
         fixture
@@ -206,6 +267,7 @@
         }
       ];
       clearedAliases = render clearedAliasesResult;
+      clearedZhipuaiAliases = renderZhipuai clearedAliasesResult;
       # An explicit Go API override renders every listed model, whatever its maker or spelling.
       overrideResult = evaluate [
         fixture
@@ -300,24 +362,24 @@
           valid = "fixture-model";
         };
       # z.ai tool defaults and explicit disabling are provider behavior, owned here.
-      zhipuaiOverride = overrides: evaluate [fixture {ai.cliproxyapi.instances.main.credentials.zhipuai.apiKey = overrides;}];
-      disabled = render (zhipuaiOverride {
+      zhipuaiOverride = overrides: evaluate [fixture {ai.cliproxyapi.instances.zhipuai.credentials.zhipuai.apiKey = overrides;}];
+      disabled = renderZhipuai (zhipuaiOverride {
         codexShellArgCleanup = false;
         toolAliases = {};
       });
       codingPlanUrl = "https://api.z.ai/api/coding/paas/v4";
-      codingPlan = render (zhipuaiOverride {
+      codingPlan = renderZhipuai (zhipuaiOverride {
         apis.chat.base-url = codingPlanUrl;
         models = ["glm-5.4"];
       });
-      zhipuaiCustomModels = render (zhipuaiOverride {
+      zhipuaiCustomModels = renderZhipuai (zhipuaiOverride {
         apis = {
           anthropic = null;
           chat.base-url = "https://zhipuai-override.example/v1";
         };
         models = ["fixture-zhipuai-model"];
       });
-      customized = render (zhipuaiOverride {toolAliases.ToolSearch = "SearchProxy";});
+      customized = renderZhipuai (zhipuaiOverride {toolAliases.ToolSearch = "SearchProxy";});
       # Select named blocks rather than their incidental render order.
       blocks = value: family: vendor: lib.filter (entry: entry.name == vendor) (value.api-keys.${family} or []);
       block = value: family: vendor: lib.head (blocks value family vendor);
@@ -333,7 +395,13 @@
         else url;
       # A valid maker-wide offer must fail at the credential vendor option, before construction.
       vendorCredential = vendor: changes:
-        (evaluate [fixture changes]).config.ai.cliproxyapi.instances.main.credentials.${vendor};
+        (evaluate [fixture changes]).config.ai.cliproxyapi.instances.${
+          if vendor == "zhipuai"
+          then vendor
+          else "main"
+        }.credentials.${
+          vendor
+        };
       refusesMakerOffer = vendor:
         harness.rejectsChange (change: (vendorCredential vendor change).vendor) {
           expected = vendor;
@@ -362,7 +430,7 @@
       };
       # Repeated owner declarations describe one offer, including equal-priority module merges.
       repeated = vendor: id:
-        render (evaluate [
+        renderZhipuai (evaluate [
           fixture
           {ai.catalog.vendors.${vendor}.models = [id id];}
           {ai.catalog.vendors.${vendor}.models = [id];}
@@ -407,7 +475,7 @@
           ai.cliproxyapi.servedModels.opencode-go.${chosen} = ["fixture-unmeasured"];
         }
       ]);
-      customZhipuai = render (evaluate [
+      customZhipuai = renderZhipuai (evaluate [
         fixture
         {
           ai.catalog = {
@@ -417,14 +485,106 @@
         }
       ]);
       expectedNarrowGo = {${expectedPlacement chosen} = [chosen];};
+      # Use measured chat identities so the overlap check sees real Go provenance.
+      measuredChat = lib.filter (id: (go.${id}.limit.context or null) != null) expectedGo.chat;
+      shared = lib.head (lib.filter (id: expectedMaker id != null) measuredChat);
+      sibling = lib.head (lib.filter (id: id != shared) measuredChat);
+      sharedLimit = go.${shared}.limit.context;
+      override = builtins.add sharedLimit 1;
+      capacityRow = name: length: {
+        inherit name;
+        max-context-length = length;
+      };
+      goRows = value: api: (block value families.${api} "opencode-go").models;
+      # Turning a default into an explicit model list must not lose sibling limits.
+      withPartialOverride = render (evaluate [
+        fixture
+        {
+          ai.cliproxyapi.instances.main.credentials.opencode-go.apiKey.apis.chat = {
+            base-url = expectedUrl "chat";
+            modelContextLengths.${shared} = override;
+            models = [shared sibling "fixture-unknown"];
+          };
+        }
+      ]);
+      # Vary only the conflicting row; both families must render the known equal limit.
+      sharedRows = {
+        goName,
+        fallbackName,
+        fallbackLimit,
+        filterFallback ? false,
+      }: let
+        value = render (evaluate [
+          {
+            ai.cliproxyapi.instances.main =
+              enabledInstance
+              // {
+                credentials = {
+                  ${goName} = vendorCredentialFor "opencode-go";
+                  ${fallbackName} = {
+                    apiKey = {
+                      apis.anthropic = {
+                        base-url = "https://fallback.example";
+                        modelContextLengths = lib.optionalAttrs (fallbackLimit != null) {${shared} = fallbackLimit;};
+                        models = [shared];
+                      };
+                      key = redact.file "/run/secrets/catalog-fallback";
+                    };
+                    excludeMakers = lib.optional filterFallback (expectedMaker shared);
+                  };
+                };
+              };
+          }
+        ]);
+      in
+        lib.filter (model: model.name == shared) (block value families.chat goName).models
+        ++ lib.concatMap (entry: entry.models) (blocks value families.anthropic fallbackName);
+      validShared = {
+        goName = "go";
+        fallbackName = "backup";
+        fallbackLimit = sharedLimit;
+      };
+      # Move the full Z.ai credential next to Go to exercise the real default overlap.
+      mixedVendors = mixed:
+        offers (render (evaluate [
+          fixture
+          (lib.optionalAttrs mixed {
+            ai.cliproxyapi.instances.main.credentials.zhipuai = vendorCredentialFor "zhipuai";
+          })
+        ])) "opencode-go";
+      # An explicit override must be listed on its own API, not another route.
+      anthropicRows = model: let
+        value = render (evaluate [
+          {
+            ai.cliproxyapi.instances.main =
+              enabledInstance
+              // {
+                credentials.explicit.apiKey = {
+                  apis.anthropic = {
+                    base-url = "https://explicit.example";
+                    modelContextLengths.listed = 12345;
+                    models = [model];
+                  };
+                  key = redact.file "/run/secrets/catalog-explicit";
+                };
+              };
+          }
+        ]);
+      in
+        (block value families.anthropic "explicit").models;
       cases = {
         "ambiguous exclusion alias accepted without exclusive" = harness.rejectsChange (spelling: (exclusionAlias spelling).config.ai.cliproxyapi.instances.main.credentials.filtered.apiKey.apis.chat) {
           expected = null;
           invalid = "fixture-shared";
           valid = "fixture-first";
         };
-        "configured finite lists ignored" = offers narrowed "opencode-go" == expectedNarrowGo && offers narrowed "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: [chosenZhipuai]);
-        "configured vendor-scoped served spellings ignored" = offers renamed "opencode-go" == expectedNarrowGo && offers renamed "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: [chosenZhipuai]);
+        "Anthropic accepts an unlisted capacity override" = harness.rejectsChange anthropicRows {
+          expected = [(capacityRow "listed" 12345)];
+          invalid = "unlisted";
+          valid = "listed";
+        };
+        "configured finite lists ignored" = offers narrowed "opencode-go" == expectedNarrowGo && offers (renderZhipuai narrowedResult) "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: [chosenZhipuai]);
+        "configured vendor-scoped served spellings ignored" = offers renamed "opencode-go" == expectedNarrowGo && offers (renderZhipuai renamedResult) "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: [chosenZhipuai]);
         "custom Zhipuai identity loses id fallback" = offers customZhipuai "zhipuai" == lib.genAttrs (builtins.attrNames zhipuai.apis) (_: ["fixture-zhipuai-custom"]);
         "declared unmatched Go identity reaches vendor transport defaults" = harness.rejectsChange (spelling: (vendorCredential "opencode-go" (customGo spelling)).apiKey.apis.${expectedPlacement chosen}.models) {
           expected = [chosen];
@@ -437,7 +597,7 @@
           == []
           && clearedAliasesResult.config.ai.cliproxyapi.servedModels.zhipuai.${chosenZhipuai} == []
           && offers clearedAliases "opencode-go" == offers settings "opencode-go"
-          && offers clearedAliases "zhipuai" == offers settings "zhipuai";
+          && offers clearedZhipuaiAliases "zhipuai" == offers zhipuaiSettings "zhipuai";
         "excluded explicit aliases survive or unknown makers disappear" = offers explicitSettings "filtered" == {chat = sorted expectedExplicit;};
         "excluded models remain in inference registry" =
           explicitResult.config.ai.internal.inferenceInstances.main.clients.main.credentials
@@ -448,6 +608,13 @@
             }
           ];
         "explicit Go overrides refused or APIs retained" = offers overridden "opencode-go" == {chat = ["claude-fixture" "glm-fixture" "gpt-fixture" "qwen-中文-fixture"];} && (block overridden "openai-compatibility" "opencode-go").base-url == "https://override.example/v1";
+        "excluded shared row still creates a conflict" =
+          sharedRows (validShared
+            // {
+              fallbackLimit = override;
+              filterFallback = true;
+            })
+          == [(capacityRow shared sharedLimit)];
         "filtered sole API does not resolve its grant" =
           (lib.head explicitSettings.access.key-allowlist).credentials
           == [
@@ -464,7 +631,18 @@
             identity.maker == expectedMaker id && sorted result.config.ai.cliproxyapi.servedModels.opencode-go.${id} == sorted ([id] ++ lib.optional ((go.${id}.canonical_id or null) != null) go.${id}.canonical_id))
           eligible
           && lib.all (id: catalog.models.${id}.maker == "zhipuai") zhipuai.models;
-        "lost model or wrong native API in rendered defaults" = offers settings "opencode-go" == expectedGo && offers settings "zhipuai" == expectedZhipuai;
+        "Go defaults do not advertise extracted total context on every native API" = lib.all (api: let
+          models = goRows settings api;
+        in
+          lib.any (model: model ? max-context-length) models
+          && lib.all (model: (model.max-context-length or null) == (go.${model.name}.limit.context or null)) models)
+        (builtins.attrNames families);
+        "Go and Z.ai full inventories accept unknown shared capacities" = harness.rejectsChange mixedVendors {
+          expected = expectedGo;
+          invalid = true;
+          valid = false;
+        };
+        "lost model or wrong native API in rendered defaults" = offers settings "opencode-go" == expectedGo && offers zhipuaiSettings "zhipuai" == expectedZhipuai;
         "maker exclusion ignored or native APIs changed" = offers filteredGo "opencode-go" == expectedFilteredGo;
         "maker-wide vendor accepted before finite constructor" = lib.all refusesMakerOffer ["opencode-go" "zhipuai"];
         "model accepts a non-ASCII trailing space" = refusesEdge "fixture-model ";
@@ -476,11 +654,28 @@
           invalid = oauthCredential // {excludeMakers = ["anthropic"];};
           valid = oauthCredential;
         };
+        "partial Go override drops measured siblings or guesses unknown limits" =
+          goRows withPartialOverride "chat" == [(capacityRow shared override) (capacityRow sibling go.${sibling}.limit.context) {name = "fixture-unknown";}];
         "repeated owner offers fail or render duplicate models" = let
           rendered = repeated "zhipuai" chosenZhipuai;
         in
           lib.all (api: (block rendered families.${api} "zhipuai").models == [{name = chosenZhipuai;}]) (builtins.attrNames zhipuai.apis);
         "session header missing from API block" = lib.all (api: (block result.config.ai.cliproxyapi.instances.main.settings families.${api} "opencode-go").headers.x-opencode-session == manual.literalHeader pkgs "$CPA-SESSION-ID") (builtins.attrNames expectedGo);
+        "shared Go capacity conflict depends on family or credential order" = lib.all (invalid:
+          harness.rejectsChange sharedRows {
+            expected = [(capacityRow shared sharedLimit) (capacityRow shared sharedLimit)];
+            inherit invalid;
+            valid = validShared;
+          }) [
+          (validShared // {fallbackLimit = override;})
+          (validShared // {fallbackLimit = null;})
+          (validShared
+            // {
+              goName = "backup";
+              fallbackName = "go";
+              fallbackLimit = override;
+            })
+        ];
         "standalone constructor diverges from module defaults" = manual.vendors == constructed.vendors;
         "unknown maker exclusion accepted before rendering" = harness.rejectsChange readExclusions {
           expected = ["anthropic"];
@@ -489,7 +684,7 @@
         };
         "unknown Zhipuai identity reaches vendor transport defaults" = refusesUnknownIdentity "zhipuai" (apiKey: apiKey.models) chosenZhipuai;
         "unmeasured Go alias drops canonical id fallback" = offers unmeasuredGoAlias "opencode-go" == expectedNarrowGo;
-        "vendor tool defaults lost" = (block settings "claude" "zhipuai").tool-aliases == {ToolSearch = "ToolSearch_";} && (block settings "openai-compatibility" "zhipuai").codex-shell-arg-cleanup && lib.all (api: let value = block settings families.${api} "opencode-go"; in !(value ? tool-aliases) && !(value ? codex-shell-arg-cleanup)) (builtins.attrNames expectedGo);
+        "vendor tool defaults lost" = (block zhipuaiSettings "claude" "zhipuai").tool-aliases == {ToolSearch = "ToolSearch_";} && (block zhipuaiSettings "openai-compatibility" "zhipuai").codex-shell-arg-cleanup && lib.all (api: let value = block settings families.${api} "opencode-go"; in !(value ? tool-aliases) && !(value ? codex-shell-arg-cleanup)) (builtins.attrNames expectedGo);
         "z.ai Coding Plan identities missing or offered by default" =
           lib.all (id: catalog.models.${id}.maker == "zhipuai" && !(lib.elem id catalog.vendors.zhipuai.models)) zhipuai.codingPlanOnly;
         "z.ai Coding Plan override did not render GLM-5.4" =
@@ -498,8 +693,8 @@
           && (block codingPlan "openai-compatibility" "zhipuai").base-url == codingPlanUrl;
         "z.ai explicit model or API overrides ignored" = offers zhipuaiCustomModels "zhipuai" == {chat = ["fixture-zhipuai-model"];} && (block zhipuaiCustomModels "openai-compatibility" "zhipuai").base-url == "https://zhipuai-override.example/v1";
         "z.ai explicit tool overrides ignored" = (block customized "claude" "zhipuai").tool-aliases == {ToolSearch = "SearchProxy";} && !((block disabled "claude" "zhipuai") ? tool-aliases) && !((block disabled "openai-compatibility" "zhipuai") ? codex-shell-arg-cleanup);
-        "z.ai extracted API URL ignored" = lib.all (api: (block settings families.${api} "zhipuai").base-url == zhipuai.apis.${api}.base-url) (builtins.attrNames zhipuai.apis);
-        "z.ai unexpected vendor headers" = lib.all (api: !((block settings families.${api} "zhipuai") ? headers)) (builtins.attrNames zhipuai.apis);
+        "z.ai extracted API URL ignored" = lib.all (api: (block zhipuaiSettings families.${api} "zhipuai").base-url == zhipuai.apis.${api}.base-url) (builtins.attrNames zhipuai.apis);
+        "z.ai unexpected vendor headers" = lib.all (api: !((block zhipuaiSettings families.${api} "zhipuai") ? headers)) (builtins.attrNames zhipuai.apis);
       };
     in
       harness.checkRows "${backendName}: CPA catalog" cases))
