@@ -145,8 +145,8 @@ in {
       in
         checkRows "declared backend support" (lib.genAttrs backends (backend: let
           evaluate = requests: (evaluateSupport backend record requests true).config;
-          rootWarnings = lib.optional (backend == "devenv") "ai.agents is set but devenv does not deliver it to testapp (reason: Only Home Manager delivers this surface.)";
-          runtimeWarnings = lib.optional (backend == "devenv") "ai.testapp.agents is set but devenv does not deliver it to testapp (reason: Only Home Manager delivers this surface.)";
+          rootWarnings = lib.optional (backend == "devenv") (deliveryWarning backend "ai.agents" reason);
+          runtimeWarnings = lib.optional (backend == "devenv") (deliveryWarning backend "ai.testapp.agents" reason);
         in
           checkRows backend ({
               "root request identifies root input on the unsupported backend" = (evaluate request).warnings == rootWarnings;
@@ -187,6 +187,7 @@ in {
       # Kimchi's only static gap, PermissionRequest, is not a native hook option.
       # A fixture exposes a dropped field in a pool with root copy-down instead.
       let
+        reason = "testapp drops the inference URL.";
         record = build {
           inherit pkgs;
           name = "testapp";
@@ -195,7 +196,7 @@ in {
             gaps = [
               {
                 path = ["inference" "url"];
-                reason = "testapp drops the inference URL.";
+                inherit reason;
               }
             ];
           };
@@ -204,7 +205,7 @@ in {
       in
         checkRows "declared static gap" (lib.genAttrs backends (backend: let
           warnings = requests: (evaluateSupport backend record requests true).config.warnings;
-          expected = path: [(deliveryWarning backend "ai.${path}.url" "testapp drops the inference URL.")];
+          expected = path: [(deliveryWarning backend "ai.${path}.url" reason)];
         in
           checkRows backend {
             "normalized input warns at the normalized path" = warnings {testapp.normalized.settings.inference = resolvedSettingSample "inference";} == expected "testapp.normalized.settings.inference";
