@@ -487,6 +487,42 @@
             models = [inputCapped unknownGo];
           };
         };
+      # One served ID spans three origins, but only the measured route has input evidence.
+      routeLimits = evaluate [
+        fixture
+        {
+          ai.catalog.vendors.opencode-go.models = ["deepseek-v4-pro" "hy3"];
+          ai.cliproxyapi.instances.main = {
+            credentials = {
+              opencode-go = {
+                apiKey.apis.chat = {
+                  base-url = expectedUrl "chat";
+                  modelContextLengths.hy3 = 230000;
+                  models = ["deepseek-v4-pro" "hy3"];
+                };
+                excludeMakers = lib.mkForce ["deepseek"];
+              };
+              manual.apiKey = otherChat "manual";
+              redirected = {
+                apiKey = otherChat "redirected";
+                vendor = "opencode-go";
+              };
+            };
+            clientKeys.main = {
+              key = redact.file "/run/secrets/catalog-client";
+              routes = map (credential: {inherit credential;}) ["opencode-go" "manual" "redirected"];
+            };
+          };
+        }
+      ];
+      otherChat = name: {
+        apis.chat = {
+          base-url = "https://${name}.example/v1";
+          models = ["hy3"];
+        };
+        key = redact.file "/run/secrets/catalog-${name}";
+      };
+      grantedLimits = routeLimits.config.ai.internal.inferenceInstances.main.clients.main.credentials;
       expectedNarrowGo = {${expectedPlacement chosen} = [chosen];};
       cases = {
         "ambiguous exclusion alias accepted without exclusive" = harness.rejectsChange (spelling: (exclusionAlias spelling).config.ai.cliproxyapi.instances.main.credentials.filtered.apiKey.apis.chat) {
@@ -570,6 +606,30 @@
           rendered = repeated "zhipuai" chosenZhipuai;
         in
           lib.all (api: map (model: model.name) (credentialRows rendered api "zhipuai") == [chosenZhipuai]) zhipuaiApis;
+        "selected Go route loses its explicit total or measured input, or retains an excluded model" =
+          lib.head grantedLimits
+          == {
+            modelLimits.hy3 = {
+              context = 230000;
+              input = 192000;
+            };
+            models = ["hy3"];
+            name = "opencode-go";
+          }
+          && credentialRows (render routeLimits) "chat" "opencode-go" == capacityRow "hy3" 230000;
+        "selected routes borrow limits from shared advertisements or another origin" =
+          lib.tail grantedLimits
+          == [
+            {
+              name = "manual";
+              models = ["hy3"];
+            }
+            {
+              name = "redirected";
+              models = ["hy3"];
+              modelLimits.hy3.context = 256000;
+            }
+          ];
         "session header missing from API block" = lib.all (api: (block result.config.ai.cliproxyapi.instances.main.settings families.${api} "opencode-go").headers.x-opencode-session == manual.literalHeader pkgs "$CPA-SESSION-ID") (builtins.attrNames expectedGo);
         "shared rows keep the higher Go limit" = sharedRows (withZaiLimit (sharedLimit - 1)) == allShared (sharedLimit - 1);
         "shared rows keep the higher Z.ai limit" = sharedRows (withZaiLimit (sharedLimit + 1)) == allShared sharedLimit;

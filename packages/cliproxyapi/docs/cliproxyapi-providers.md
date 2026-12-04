@@ -70,6 +70,11 @@ family or registration order. This rule applies after maker exclusions and
 per-credential overrides. It does not change hand-written CPA blocks or OAuth
 inventories.
 
+The selected client carries limits only for models on its granted APIs, before
+CPA shares the advertisements. Each route keeps its known total and, for a
+measured Go offer served at its original API and URL, its known input limit.
+Missing limits stay unknown even when CPA advertises a limit for that same ID.
+
 For a Platform key backing Codex OAuth in Claude Code, verify both routes and
 advertise the smaller supported capacity. Without `max-context-length` on the
 Platform key, CPA can advertise its 200000-token default through the shared
