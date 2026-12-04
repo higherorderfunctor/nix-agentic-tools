@@ -65,9 +65,11 @@ ai.cliproxyapi.instances.main.credentials.zhipuai-api-personal = {
 
 `apiKey.apis` defaults to Anthropic-compatible and OpenAI chat-compatible
 endpoints, and `apiKey.models` to Z.ai's published general API chat catalog.
-Override either endpoint's `base-url`, set an API to `null`, or replace `models`
-with the subset your upstream credential permits. Check the key classification
-and entitlements in Z.ai's
+Both APIs default to the documented total context limit for each measured model.
+See `cliproxyapi-providers.md` for overrides and shared limits. Override either
+endpoint's `base-url`, set an API to `null`, or replace `models` with the subset
+your upstream credential permits. Check the key classification and entitlements
+in Z.ai's
 [API Key Management Guide](https://docs.z.ai/devpack/notice/api-key-management):
 new Standard/Coding Plan keys determine billing across supported endpoints;
 older Compatible keys retain endpoint-dependent rules. Standard usage can
