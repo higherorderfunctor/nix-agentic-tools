@@ -1,0 +1,287 @@
+{
+  "pacing": {
+    "readers": {
+      "test/claude": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["held-resets", "subscription"],
+        "meters": {
+          "7d": {
+            "baseline": true,
+            "layer": "subscription",
+            "models": ["fable-fast", "fable-limited"],
+            "window": "7d"
+          },
+          "7d:fable": {
+            "baseline": false,
+            "layer": "subscription",
+            "models": ["fable-fast", "fable-limited"],
+            "window": "7d:fable"
+          }
+        },
+        "pin": null,
+        "readerPool": "claude",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/top-up": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["supplement"],
+        "meters": {
+          "7d": {
+            "baseline": false,
+            "layer": "supplement",
+            "models": ["fable-fast"],
+            "window": "7d"
+          }
+        },
+        "pin": null,
+        "readerPool": "claude",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/top-up-copy": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["supplement"],
+        "meters": {
+          "7d": {
+            "baseline": false,
+            "layer": "supplement",
+            "models": ["fable-fast"],
+            "window": "7d"
+          }
+        },
+        "pin": null,
+        "readerPool": "claude",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/zai": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["main", "unread"],
+        "meters": {
+          "5h": {
+            "baseline": false,
+            "layer": "main",
+            "models": ["glm"],
+            "window": "5h"
+          },
+          "7d": {
+            "baseline": true,
+            "layer": "main",
+            "models": ["glm"],
+            "window": "7d"
+          },
+          "daily": {
+            "baseline": false,
+            "layer": "unread",
+            "models": ["glm"],
+            "window": "daily"
+          }
+        },
+        "pin": null,
+        "readerPool": "zhipuai",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/go": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["main"],
+        "meters": {
+          "5h": {
+            "baseline": false,
+            "layer": "main",
+            "models": ["go"],
+            "window": "5h"
+          },
+          "monthly": {
+            "baseline": true,
+            "layer": "main",
+            "models": ["go"],
+            "window": "monthly"
+          }
+        },
+        "pin": null,
+        "readerPool": "opencode-go",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/zero": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["main"],
+        "meters": {
+          "5h": {
+            "baseline": false,
+            "layer": "main",
+            "models": ["zero"],
+            "window": "5h"
+          },
+          "7d": {
+            "baseline": true,
+            "layer": "main",
+            "models": ["zero"],
+            "window": "7d"
+          }
+        },
+        "pin": null,
+        "readerPool": "zero",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/idle": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["main"],
+        "meters": {
+          "7d": {
+            "baseline": true,
+            "layer": "main",
+            "models": ["idle"],
+            "window": "7d"
+          }
+        },
+        "pin": null,
+        "readerPool": "idle",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      },
+      "test/missing": {
+        "command": "printf reader >> \"$REPLAY_TRIPWIRE\"",
+        "layers": ["main"],
+        "meters": {
+          "7d": {
+            "baseline": true,
+            "layer": "main",
+            "models": ["missing"],
+            "window": "7d"
+          }
+        },
+        "pin": null,
+        "readerPool": "missing",
+        "transport": {
+          "retries": 0,
+          "timeout": 75
+        }
+      }
+    },
+    "routes": [
+      {
+        "id": "missing",
+        "maker": "missing",
+        "offers": [
+          {
+            "credential": "missing",
+            "instance": "test",
+            "model": "missing"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "idle",
+        "maker": "idle",
+        "offers": [
+          {
+            "credential": "idle",
+            "instance": "test",
+            "model": "idle"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "zero",
+        "maker": "zero",
+        "offers": [
+          {
+            "credential": "zero",
+            "instance": "test",
+            "model": "zero"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "go",
+        "maker": "opencode-go",
+        "offers": [
+          {
+            "credential": "go",
+            "instance": "test",
+            "model": "go-december"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "glm",
+        "maker": "zhipuai",
+        "offers": [
+          {
+            "credential": "zai",
+            "instance": "test",
+            "model": "glm"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "fable-limited",
+        "maker": "claude",
+        "offers": [
+          {
+            "credential": "claude",
+            "instance": "test",
+            "model": "claude-fable"
+          }
+        ],
+        "runtime": "codex"
+      },
+      {
+        "id": "fable-fast",
+        "maker": "claude",
+        "offers": [
+          {
+            "credential": "claude",
+            "instance": "test",
+            "model": "fable"
+          },
+          {
+            "credential": "top-up",
+            "instance": "test",
+            "model": "fable"
+          },
+          {
+            "credential": "top-up-copy",
+            "instance": "test",
+            "model": "fable"
+          }
+        ],
+        "runtime": "codex"
+      }
+    ]
+  },
+  "readers": [
+    {
+      "name": "trap",
+      "command": "printf reader >> \"$REPLAY_TRIPWIRE\""
+    }
+  ],
+  "pickerEntries": [
+    {
+      "command": "printf picker >> \"$REPLAY_TRIPWIRE\""
+    }
+  ]
+}

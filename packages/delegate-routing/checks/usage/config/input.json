@@ -1,11 +1,10 @@
 {
   "test/first": {
     "layers": ["api"],
-    "limits": {
+    "meters": {
       "specific": {
-        "capacity": 40,
+        "layer": "api",
         "models": ["test-alpha-1"],
-        "role": "gate",
         "window": "daily"
       }
     },
@@ -16,15 +15,17 @@
   },
   "test/second": {
     "layers": ["api"],
-    "limits": {
+    "meters": {
       "weekly": {
-        "capacity": 10,
-        "role": "pace",
+        "layer": "api",
         "window": "weekly"
       }
     },
     "readerPool": "discovered",
     "usage": { "runtime": "claude", "technique": "usage" }
   },
-  "test/wide": { "layers": ["subscription"], "readerPool": "wide" }
+  "test/wide": {
+    "layers": ["subscription"],
+    "readerPool": "wide"
+  }
 }

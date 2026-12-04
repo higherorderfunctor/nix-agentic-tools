@@ -3,11 +3,12 @@
     "readers": {
       "test/first": {
         "command": "fixture-reader",
-        "limits": {
+        "layers": ["api"],
+        "meters": {
           "specific": {
-            "capacity": 40,
+            "baseline": false,
+            "layer": "api",
             "models": ["test-alpha-1"],
-            "role": "gate",
             "window": "daily"
           }
         },
@@ -17,11 +18,12 @@
       },
       "test/second": {
         "command": "fixture-reader",
-        "limits": {
+        "layers": ["api"],
+        "meters": {
           "weekly": {
-            "capacity": 10,
+            "baseline": false,
+            "layer": "api",
             "models": ["test-alpha-1"],
-            "role": "pace",
             "window": "weekly"
           }
         },
@@ -31,7 +33,8 @@
       },
       "test/wide": {
         "command": null,
-        "limits": {},
+        "layers": ["subscription"],
+        "meters": {},
         "pin": null,
         "readerPool": "wide",
         "transport": { "retries": 0, "timeout": 75 }
@@ -40,7 +43,6 @@
     "routes": [
       {
         "id": "test-alpha-1",
-        "layers": ["api", "subscription"],
         "maker": "alpha",
         "offers": [
           { "credential": "second", "instance": "test", "model": "short" },
@@ -56,7 +58,6 @@
       },
       {
         "id": "test-alpha-2",
-        "layers": ["subscription"],
         "maker": "alpha",
         "offers": [
           { "credential": "wide", "instance": "test", "model": "test-alpha-2" }
@@ -65,7 +66,6 @@
       },
       {
         "id": "test-beta-1",
-        "layers": [],
         "maker": "beta",
         "offers": [
           {
@@ -78,7 +78,6 @@
       },
       {
         "id": "test-unknown-1",
-        "layers": ["api"],
         "maker": null,
         "offers": [
           {
@@ -95,7 +94,8 @@
     "readers": {
       "test/first": {
         "command": null,
-        "limits": {},
+        "layers": ["api"],
+        "meters": {},
         "pin": "account-17",
         "readerPool": "measured",
         "transport": { "retries": 3, "timeout": 11 }
@@ -104,7 +104,6 @@
     "routes": [
       {
         "id": "test-beta-1",
-        "layers": ["api"],
         "maker": "beta",
         "offers": [
           { "credential": "first", "instance": "test", "model": "test-beta-1" }
@@ -118,7 +117,6 @@
     "routes": [
       {
         "id": "test-alpha-1",
-        "layers": [],
         "maker": "alpha",
         "offers": [{ "credential": null, "instance": null, "model": "solo" }],
         "runtime": "codex"

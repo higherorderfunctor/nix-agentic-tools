@@ -235,6 +235,30 @@
     };
     # Compare prose independently of the manifest's store context.
     withoutHelper = value: lib.concatStringsSep "<helper>" (builtins.filter builtins.isString (builtins.split "/nix/store/[a-z0-9]+-delegate-routing-plan/bin/delegate-routing-plan" value));
+    baseline = layer: window: {
+      inherit layer window;
+      baseline = true;
+      models = ["test-alpha-1"];
+    };
+    baselineManifest = first: second:
+      (content.mkSkill (args
+        // {
+          cpaRoutes.claude = overlapping;
+          credentialUsage = {
+            "test/first" = {
+              layers = ["api" "subscription"];
+              meters.test = first;
+              readerPool = "first";
+            };
+            "test/second" = {
+              layers = ["subscription"];
+              meters = second;
+              readerPool = "second";
+            };
+          };
+        })).manifest;
+    validBaseline = baseline "subscription" "7d";
+    acceptsBaseline = manifest: (builtins.tryEval (builtins.toString manifest)).success;
     properties =
       {
         "manual builder diverges from module" = withoutHelper text == withoutHelper moduleText && lib.hasInfix "pinning `test-alpha-1`" text;
@@ -245,6 +269,10 @@
           invalid = "short";
           valid = "solo";
         };
+        "baseline on a nested window is accepted" =
+          !acceptsBaseline (baselineManifest (baseline "subscription" "7d:fable") {});
+        "baseline on an API layer is accepted" =
+          !acceptsBaseline (baselineManifest (baseline "api" "7d") {});
         "concrete route trusts the offer maker instead of the current catalog" = rejectsChange launchPin {
           expected = "test-alpha-1";
           invalid.catalog = catalog // {models = catalog.models // {test-alpha-1 = catalog.models.test-alpha-1 // {maker = null;};};};
@@ -294,6 +322,8 @@
           invalid = "missing";
           valid = "test-alpha-1";
         };
+        "one unnested subscription baseline is rejected" =
+          acceptsBaseline (baselineManifest validBaseline {});
         "overlapping credentials replace the configured family pool" =
           (lib.head
             (view {
@@ -303,6 +333,8 @@
           == "configured";
         "projection exposes secrets" = !lib.any (secret: lib.hasInfix secret (builtins.toJSON routes)) ["/run/secrets" "synthetic-private-upstream-"];
         "singular credential replaces an unset family pool" = (lib.head (view {}).routes).pool == null;
+        "two baseline registrations in one pool are accepted" =
+          !acceptsBaseline (baselineManifest validBaseline {weekly = validBaseline;});
         "unoffered spelling borrows its offered canonical identity" = rejectsChange (validate (oauth {} "wide")) {
           expected = "test-alpha-1";
           invalid = "solo";

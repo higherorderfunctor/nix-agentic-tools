@@ -1,9 +1,0 @@
-{
-  "control": {
-    "allowance": {
-      "models": ["canonical-a"]
-    }
-  },
-  "location": [],
-  "validationError": "unknown-model"
-}

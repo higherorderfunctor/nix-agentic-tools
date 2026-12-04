@@ -717,7 +717,8 @@
         pacing = manifest["pacing"]
         assert pacing["readers"] == {}, pacing["readers"]
         direct, = pacing["routes"]
-        assert direct["id"] == "fixture-model" and direct["layers"] == [], direct
+        assert set(direct) == {"id", "maker", "offers", "runtime"}, direct
+        assert direct["id"] == "fixture-model" and direct["runtime"] == runtime, direct
         assert direct["offers"] == [{"credential": None, "instance": None, "model": "fixture-model"}], direct["offers"]
         assert manifest["reviewPolicy"]["planCheck"] == {"requireRubric": False, "requireSize": False, "requiredReviewRoles": [], "workerRoles": ["planner"]}
         assert manifest["reviewPolicy"]["roles"]["judge"]["tiers"] == ["mid"]
