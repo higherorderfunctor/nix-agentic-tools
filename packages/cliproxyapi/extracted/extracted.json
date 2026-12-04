@@ -5980,7 +5980,7 @@
       "sonnet": "glm-5.3-flash"
     },
     "codingPlanOnly": [],
-    "modelDetails": {
+    "modelLimits": {
       "glm-4.6": { "limit": { "context": 200000 } },
       "glm-4.7": { "limit": { "context": 200000 } },
       "glm-5": { "limit": { "context": 200000 } },

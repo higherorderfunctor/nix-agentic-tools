@@ -4,7 +4,7 @@
   facts = import ../../../../lib/extracted/facts.nix {inherit lib;};
   # Missing or divergent facts fail at extraction's shared reader.
   extracted = facts.get (facts.load {dir = ../../extracted;}).aggregate "zhipuai";
-  modelContextLengths = lib.mapAttrs (_: model: model.limit.context) extracted.modelDetails;
+  modelContextLengths = lib.mapAttrs (_: model: model.limit.context) extracted.modelLimits;
   # Z.ai serves GLM models; zhipuai is the maker namespace upstream ids use (OpenCode Go canonical_id).
   catalog = {
     models = lib.genAttrs (extracted.models ++ extracted.codingPlanOnly) (id: {

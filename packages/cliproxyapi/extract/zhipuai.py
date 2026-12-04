@@ -29,7 +29,7 @@ def extract(claude, overview, quick_start):
         if token.type == "inline" and (match := notice.fullmatch(" ".join(token.content.split())))
     }
     coding_plan_only = []
-    model_details = {}
+    model_limits = {}
     models = []
     # Catalog sections classify the tables before their rows are validated:
     # one changed chat reference must not silently remove a non-tier model.
@@ -79,7 +79,7 @@ def extract(claude, overview, quick_start):
                 if match is None:
                     raise ValueError(f"invalid z.ai context for {model}: {context!r}")
                 scale = {"K": 1_000, "M": 1_000_000}[match[2]]
-                model_details[model] = {"limit": {"context": int(match[1]) * scale}}
+                model_limits[model] = {"limit": {"context": int(match[1]) * scale}}
         elif table and token.type == "inline":
             row.append(token.content)
             references.extend(
@@ -95,9 +95,9 @@ def extract(claude, overview, quick_start):
     ):
         raise ValueError("z.ai chat model table missing, duplicated or malformed")
 
-    if len(model_details) < 8:
+    if len(model_limits) < 8:
         raise ValueError("z.ai chat catalog has fewer than eight models")
-    if missing := {"glm-4.7", "glm-5.3"} - model_details.keys():
+    if missing := {"glm-4.7", "glm-5.3"} - model_limits.keys():
         raise ValueError(f"z.ai chat catalog missing known models: {', '.join(sorted(missing))}")
 
     tokens = parser.parse(claude)
@@ -161,7 +161,7 @@ def extract(claude, overview, quick_start):
         },
         "claudeModels": dict(sorted(mapping.items())),
         "codingPlanOnly": sorted(coding_plan_only),
-        "modelDetails": model_details,
+        "modelLimits": model_limits,
         "models": sorted(models),
     }
 

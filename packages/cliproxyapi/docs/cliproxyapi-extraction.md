@@ -19,8 +19,8 @@ model with an explicit Coding Plan availability and pending Model API notice
 must have one row linking only to its matching official guide. Its identity is
 recorded in `codingPlanOnly`. Links can be relative or absolute on
 `https://docs.z.ai`. Image, tool and agent sections are excluded. The pinned
-overview's `Context` column supplies `zhipuai.modelDetails.<id>.limit.context`
-in tokens. `K` means 1,000 and `M` means 1,000,000. The column gives no separate
+overview's `Context` column supplies `zhipuai.modelLimits.<id>.limit.context` in
+tokens. `K` means 1,000 and `M` means 1,000,000. The column gives no separate
 input or output limit. Extraction refuses missing or repeated `Context` headers,
 zero, negative or malformed counts, and truncated inventories. Unknown sections
 or references, duplicate model rows, ambiguous URLs, malformed tier bullets, or
