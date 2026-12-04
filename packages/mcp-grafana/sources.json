@@ -1,0 +1,9 @@
+{
+  "version": "2.5.0",
+  "src": {
+    "url": "https://github.com/grafana/mcp-grafana/archive/v2.5.0.tar.gz",
+    "hash": "sha256-A53KFWeTXJJ9MW8reiF95mbhOsbDeQXWE5YYKGb8nm0="
+  },
+  "goFloor": "1.26.11",
+  "vendorHash": "sha256-qNMrfErsixSU0Hc1k+m25jaLffwg09nfmZx9VY8ypH8="
+}
