@@ -1,8 +1,6 @@
-diff --git a/src/extensions/prompt-construction/prompt-enrichment.test.ts b/src/extensions/prompt-construction/prompt-enrichment.test.ts
-index 47c3c9a..ff09180 100644
 --- a/src/extensions/prompt-construction/prompt-enrichment.test.ts
 +++ b/src/extensions/prompt-construction/prompt-enrichment.test.ts
-@@ -624,6 +624,7 @@ describe("prompt enrichment skills", () => {
+@@ -625,6 +625,7 @@
  		const paths = result?.skillPaths ?? []
  		expect(paths.length).toBeGreaterThan(0)
  		expect(paths.every((path) => existsSync(join(path, "SKILL.md")))).toBe(true)
@@ -10,11 +8,9 @@ index 47c3c9a..ff09180 100644
  		const loaded = paths.map((path) => loadSkillsFromDir({ dir: path, source: "path" }))
  		const creator = loaded.flatMap((result) => result.skills).find((skill) => skill.name === "create-skill")
  		expect(creator).toBeDefined()
-diff --git a/src/shared/skill-discovery/resolve-skill-roots.requires-resource.test.ts b/src/shared/skill-discovery/resolve-skill-roots.requires-resource.test.ts
-index 6e93e7a..178c4a9 100644
 --- a/src/shared/skill-discovery/resolve-skill-roots.requires-resource.test.ts
 +++ b/src/shared/skill-discovery/resolve-skill-roots.requires-resource.test.ts
-@@ -49,10 +49,10 @@ describe("requires-resource bundled skill gating", () => {
+@@ -49,10 +49,10 @@
  
  	it("excludes a requires-resource skill when its toggle is disabled in settings", () => {
  		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ resources: { "skills.pptx": false } }))
@@ -29,7 +25,7 @@ index 6e93e7a..178c4a9 100644
  	})
  
  	it("discovers resource-enabled survivors from their original directories", () => {
-@@ -67,13 +67,13 @@ describe("requires-resource bundled skill gating", () => {
+@@ -67,13 +67,13 @@
  		expect(second).toEqual([join(bundledDir, "ungated")])
  	})
  
@@ -46,8 +42,6 @@ index 6e93e7a..178c4a9 100644
  		const again = resolveSkillRoots({ cwd: "/nonexistent-cwd", bundledDir }).find((r) => r.kind === "bundled")
  		expect(again?.dir).toBe(first?.dir)
  
-diff --git a/src/shared/skill-discovery/resolve-skill-roots.ts b/src/shared/skill-discovery/resolve-skill-roots.ts
-index aaccf1e..6e1568c 100644
 --- a/src/shared/skill-discovery/resolve-skill-roots.ts
 +++ b/src/shared/skill-discovery/resolve-skill-roots.ts
 @@ -1,6 +1,6 @@
@@ -58,9 +52,9 @@ index aaccf1e..6e1568c 100644
 +import { homedir } from "node:os"
 +import { basename, dirname, isAbsolute, join, resolve } from "node:path"
  import { fileURLToPath } from "node:url"
+ import { explicitAgentDir, HARNESS_SKILLS_REL } from "../../agent-dir.js"
  import { resolveAuxiliaryFilesDir } from "../../auxiliary-files/resolver.js"
- import { isProjectScopeAllowed } from "../../project-scope-trust.js"
-@@ -138,8 +138,7 @@ export function resolveSkillRoots(options: ResolveSkillRootsOptions): SkillRoot[
+@@ -134,8 +134,7 @@
  	const bundled =
  		options.bundledDir === undefined ? resolveBundledSkillsDir(home, options.execPath) : options.bundledDir
  	if (bundled) {
@@ -70,7 +64,7 @@ index aaccf1e..6e1568c 100644
  	}
  
  	pushRoot(resolveHarnessSkillsDir(home), "harness")
-@@ -190,7 +189,6 @@ export function resolveSkillPathsForDiscovery(
+@@ -185,7 +184,6 @@
  	},
  ): string[] {
  	const home = options?.homeDir ?? homedir()
@@ -78,7 +72,7 @@ index aaccf1e..6e1568c 100644
  	const roots = resolveSkillRoots({
  		cwd,
  		homeDir: home,
-@@ -228,12 +226,10 @@ export function resolveSkillPathsForDiscovery(
+@@ -223,12 +221,10 @@
  		if (!existsSync(normalized)) continue
  
  		if (root.kind === "bundled") {
@@ -95,7 +89,7 @@ index aaccf1e..6e1568c 100644
  			}
  			continue
  		}
-@@ -257,7 +253,13 @@ export function resolveSkillPathsForDiscovery(
+@@ -252,7 +248,13 @@
  function listSkillNames(dir: string): string[] {
  	try {
  		return readdirSync(dir, { withFileTypes: true })
@@ -110,7 +104,7 @@ index aaccf1e..6e1568c 100644
  			.map((e) => e.name)
  	} catch {
  		return []
-@@ -342,56 +344,26 @@ function readDisablesSkillsNames(skillFilePath: string): string[] {
+@@ -337,56 +339,26 @@
  	}
  }
  
@@ -166,15 +160,17 @@ index aaccf1e..6e1568c 100644
 -	const value = copySkillsToTempDir(bundledDir, visible)
 -	visibleBundledDirCache.set(key, value)
 -	return value
-+	const visible = names.filter((name) => !bundledSkillDisabledByResource(bundledDir, name))
-+	if (visible.length === names.length) return [bundledDir]
-+	return visible.map((name) => join(bundledDir, name))
- }
- 
+-}
+-
 -function filterBundledSkills(bundledDir: string, existingSkillNames: Set<string>): string[] {
 -	return listSkillNames(bundledDir)
 -		.filter((name) => !bundledSkillDisabledByResource(bundledDir, name) && !existingSkillNames.has(name))
 -		.map((name) => join(bundledDir, name))
++	const visible = names.filter((name) => !bundledSkillDisabledByResource(bundledDir, name))
++	if (visible.length === names.length) return [bundledDir]
++	return visible.map((name) => join(bundledDir, name))
++}
++
 +function filterBundledSkills(bundledRoot: string, existingSkillNames: Set<string>): string[] {
 +	// Pi accepts individual skill directories and resolves supporting files relative
 +	// to SKILL.md. Keep immutable package assets at their original paths. A root is
