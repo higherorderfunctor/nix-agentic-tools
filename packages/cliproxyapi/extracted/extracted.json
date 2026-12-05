@@ -97,6 +97,10 @@
       "description": "Cloak configures request cloaking for non-Claude-Code clients.",
       "type": "object"
     },
+    "api-keys.claude[].keys[].cloak.cache-ttl": {
+      "description": "CacheTTL selects the default prompt cache TTL for cloaked requests: \"5m\", \"1h\", or empty (default).\nOverrides upstream.claude.cloak.cache-ttl for this credential.",
+      "type": "string"
+    },
     "api-keys.claude[].keys[].cloak.cache-user-id": {
       "description": "CacheUserID controls whether Claude user_id values are cached per API key.\nWhen false, a fresh random user_id is generated for every request.",
       "type": "bool"
@@ -3572,6 +3576,10 @@
     "upstream.claude.cloak": {
       "description": "Cloak configures provider-wide defaults for cloaked Claude requests\n(such as entrypoint flavor and optional top-level system-prompt prefix).\nPer-credential auth attributes and per-key cloak blocks override these values.",
       "type": "object"
+    },
+    "upstream.claude.cloak.cache-ttl": {
+      "description": "CacheTTL selects the default prompt cache TTL for cloaked requests: \"5m\", \"1h\", or empty (default).\nMirrors native CLAUDE_CODE_PROMPT_CACHE_TTL.",
+      "type": "string"
     },
     "upstream.claude.cloak.entrypoint": {
       "description": "Entrypoint selects the cloaked Claude Code flavor: \"cli\" (default) or \"sdk-cli\".\nSwitching this keeps the identity prompt, cc_entrypoint billing tag, User-Agent suffix,\nand entrypoint-specific Anthropic-Beta headers aligned.",
