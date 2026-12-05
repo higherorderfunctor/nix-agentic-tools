@@ -522,6 +522,17 @@ The package roles are `pkgs.ai.semble` and `pkgs.ai.mcpServers.semble-mcp`. They
 share the first-party source-build derivation; the latter changes only the
 evaluation-time `meta.mainProgram` used by `lib.getExe`.
 
+Semble 0.9.0 replaces BM25 with the Shimmer sparse model. Search uses it
+alongside the dense model selected for the content scope. Semble downloads
+`minishlab/shimmer` into the Hugging Face cache on first use, including when
+every dense model is configured locally. For offline use, seed the Hugging Face
+cache or set `SEMBLE_SPARSE_MODEL_NAME` to a local Shimmer-compatible sparse
+model directory.
+
+The new index format is 3. Searches against a source path rebuild old cached
+indexes automatically. Recreate explicitly saved version 2 indexes from their
+original source before searching them.
+
 Unless every search routes to a configured model, Semble downloads its built-in
 embedding model into the user cache on first use. The Nix package does not
 vendor the weights. The `semble-real-default-model` check fetches a pinned copy

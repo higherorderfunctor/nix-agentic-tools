@@ -484,6 +484,7 @@ in {
       export HOME="$TMPDIR/home"
       export HF_HOME="$TMPDIR/hf"
       export HF_HUB_OFFLINE=1
+      export SEMBLE_SPARSE_MODEL_NAME=${import ./fixture-sparse-model.nix pkgs}
       snapshot="$HF_HOME/hub/${builtinModelCacheDir}/snapshots/fixture"
       ${pkgs.coreutils}/bin/mkdir -p "$HOME" "$snapshot" repo
       ${pkgs.coreutils}/bin/cp ${builtinModel}/* "$snapshot/"

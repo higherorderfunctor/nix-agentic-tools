@@ -23,7 +23,8 @@ in {
   checks.semble-worker-mappings = pkgs.runCommand "semble-worker-mappings" {} ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
-    export HOME="$TMPDIR/home"
+    export HOME="$TMPDIR/home" HF_HUB_OFFLINE=1
+    export SEMBLE_SPARSE_MODEL_NAME=${import ./fixture-sparse-model.nix pkgs}
     ${pkgs.coreutils}/bin/mkdir -p "$HOME"
     ${script}
     touch "$out"
