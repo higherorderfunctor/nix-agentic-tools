@@ -208,6 +208,16 @@
       tier = "mid";
       useFor = "bounded code writing and background analytics with executable checks";
     };
+    # OpenCode Go's 2026-12-03 pinned catalog (opencodeGo.models.minimax-m4)
+    # describes a coding and agentic model with image inputs and tool support.
+    go-minimax-m4 = {
+      avoidFor = "sole judgment; unattended long-horizon work; relying on full-window recall";
+      defaultEffort = "max";
+      effort = "OpenCode Go advertises low, medium, high, xhigh and max; max is its catalog default.";
+      match = "minimax-m4";
+      tier = "mid";
+      useFor = "provisional: bounded coding and tool-assisted implementation with executable checks; image-assisted investigation with review";
+    };
     # The research groups 1.2 and 1.3: same role, effort ladder and training terms.
     go-muse-spark-contributor = {
       avoidFor = "content that must stay out of training; sole judging; trusting full-window recall";

@@ -27,8 +27,10 @@
     chat = "chat-completions";
     responses = "responses";
   };
+  # The pinned M4 offer belongs only to chat even though it also advertises messages.
+  m4 = "minimax-m4";
   expectedGo = lib.filterAttrs (_: ids: ids != []) (lib.mapAttrs (family: protocol:
-    sorted (advertises protocol ++ lib.optionals (family == "chat") (advertises "generate-content")))
+    sorted (lib.filter (id: family != "anthropic" || id != m4) (advertises protocol) ++ lib.optionals (family == "chat") (advertises "generate-content")))
   nativeProtocols);
   expectedPlacement = id: lib.findFirst (family: lib.elem id expectedGo.${family}) null (builtins.attrNames expectedGo);
   # Synthetic secrets use the same references as production instance options.
@@ -73,6 +75,11 @@
   };
   withGemini = shaped // {gemini-4-argon = gemini;};
   expectedGemini = expectedShape // {chat = expectedShape.chat // {models = ["chat" "gemini-4-argon"];};};
+  dual = {
+    api = shaped.chat.api // shaped.anthropic.api;
+    recommended_api = "chat-completions";
+  };
+  expectedDual = expectedShape // {chat = expectedShape.chat // {models = ["both" "chat"];};};
   refusesShape = invalid:
     harness.rejectsChange readApis {
       expected = expectedShape;
@@ -85,9 +92,28 @@
       inherit invalid;
       valid = withGemini;
     };
+  refusesDual = invalid:
+    harness.rejectsChange readApis {
+      expected = expectedDual;
+      valid = shaped // {both = dual;};
+      invalid = shaped // {both = invalid;};
+    };
   # These standalone cases need neither module backend.
   catalogShapes = {
     "conflicting base URLs accepted" = refusesShape (shaped // {other = native "chat-completions" "https://elsewhere.example/v1";});
+    "dual offer selects the recommended messages route" =
+      readApis (shaped // {both = dual // {recommended_api = "messages";};})
+      == expectedShape // {anthropic = expectedShape.anthropic // {models = ["anthropic" "both"];};};
+    "dual offer accepts no recommendation" = refusesDual (removeAttrs dual ["recommended_api"]);
+    "dual offer accepts a list as its recommendation" = refusesDual (dual // {recommended_api = ["messages"];});
+    "dual offer accepts an unadvertised recommendation" = refusesDual (dual // {recommended_api = "responses";});
+    "dual offer accepts an unsupported recommendation" = refusesDual (dual // {recommended_api = "interactions";});
+    "dual offer accepts a malformed unused messages URL" = refusesDual (dual // {api = dual.api // {messages.base_url = "not a url";};});
+    "dual offer accepts a missing unused chat URL" = refusesDual (dual
+      // {
+        api = dual.api // {chat-completions = {};};
+        recommended_api = "messages";
+      });
     # Fails if the disclosed-maker fallback outranks an upstream canonical_id.
     "disclosed maker overrides a canonical namespace" =
       lib.mapAttrs (_: identity: identity.maker) (goVendor.identitiesOf {
@@ -100,6 +126,7 @@
         step-5 = "canonical-maker";
       };
     "Gemini exception applied to an unrelated model id" = refusesGemini (shaped // {other = gemini;});
+    "Gemini exception accepts chat and messages without a recommendation" = refusesGemini (shaped // {gemini-4-argon.api = shaped.anthropic.api // shaped.chat.api;});
     "Gemini pair accepted despite a missing interactions URL" = refusesGemini (shaped // {gemini-4-argon.api = gemini.api // {interactions = {};};});
     "Gemini pair skips validation of the unused interactions URL" = refusesGemini (shaped // {gemini-4-argon.api = gemini.api // {interactions.base_url = "not a url";};});
     "interactions alone accepted" = refusesGemini (shaped // {gemini-4-argon.api = {inherit (gemini.api) interactions;};});
@@ -124,7 +151,10 @@
         })
       == expectedShape;
     "unknown native API accepted" = refusesShape (shaped // {chat = native "embeddings" "https://go.example/openai/v1";});
-    "unrelated native API pair accepted" = refusesGemini (shaped // {gemini-4-argon.api = shaped.anthropic.api // shaped.chat.api;});
+    "unrelated native API pair accepted" = refusesDual (dual
+      // {
+        api = shaped.chat.api // (native "responses" "https://go.example/openai/v1").api;
+      });
   };
   # Use real backend harnesses rather than a fabricated credential option shape.
   backends = {
@@ -325,7 +355,7 @@
       # The messages executor appends /v1 itself.
       expectedUrl = api: let
         protocol = nativeProtocols.${api};
-        id = lib.head (advertises protocol);
+        id = lib.head (lib.intersectLists expectedGo.${api} (advertises protocol));
         url = go.${id}.api.${protocol}.base_url;
       in
         if api == "anthropic"
@@ -465,6 +495,12 @@
           eligible
           && lib.all (id: catalog.models.${id}.maker == "zhipuai") zhipuai.models;
         "lost model or wrong native API in rendered defaults" = offers settings "opencode-go" == expectedGo && offers settings "zhipuai" == expectedZhipuai;
+        "MiniMax M4 must occur exactly once in the chat family" =
+          lib.concatMap (family:
+            lib.concatMap (entry: map (_: family) (lib.filter (model: model.name == m4) entry.models))
+            (blocks settings family "opencode-go"))
+          (builtins.attrValues families)
+          == ["openai-compatibility"];
         "maker exclusion ignored or native APIs changed" = offers filteredGo "opencode-go" == expectedFilteredGo;
         "maker-wide vendor accepted before finite constructor" = lib.all refusesMakerOffer ["opencode-go" "zhipuai"];
         "model accepts a non-ASCII trailing space" = refusesEdge "fixture-model ";
