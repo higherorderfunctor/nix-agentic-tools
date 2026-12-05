@@ -3489,7 +3489,7 @@
     },
     "server.kv-store": {
       "description": "KVStore configures the local bbolt key-value store.",
-      "template": "Local persistent KV store settings (bbolt) and global cache retention defaults.\nLocal bbolt persistence (disabled/path) is ignored when Home mode is enabled.",
+      "template": "Local persistent KV store settings (bbolt) and global cache retention defaults.\nLocal bbolt settings (disabled/path/sync-mode/sync-interval/ttl-refresh-threshold)\nare ignored when Home mode is enabled.",
       "type": "object"
     },
     "server.kv-store.disabled": {
@@ -3502,10 +3502,25 @@
       "template": "File path for the bbolt database (default: \"<auth-dir>/kv.db\" when empty).",
       "type": "string"
     },
+    "server.kv-store.sync-interval": {
+      "description": "SyncInterval controls how frequently dirty writes are synced to disk when\nSyncMode is \"periodic\" (Go duration string, minimum \"100ms\", default \"5s\").",
+      "template": "Periodic db.Sync interval when sync-mode is \"periodic\" (Go duration string, minimum \"100ms\"; default: \"5s\").",
+      "type": "string"
+    },
+    "server.kv-store.sync-mode": {
+      "description": "SyncMode controls how local bbolt write transactions synchronize to disk:\n\"sync\" (default: per-transaction db.Update with fsync),\n\"batch\" (coalesce concurrent writes via db.Batch with fsync), or\n\"periodic\" (NoSync + NoFreelistSync with periodic dirty db.Sync and sync on shutdown).",
+      "template": "Disk synchronization mode for local bbolt writes (default: \"sync\"):\n- \"sync\": commit each write via its own fsync'd db.Update (strictest durability, highest fsync rate).\n- \"batch\": coalesce concurrent writes via fsync'd db.Batch (crash-safe durability, fewer fsyncs under concurrency).\n- \"periodic\": open bbolt with NoSync/NoFreelistSync, flush dirty writes via db.Sync every sync-interval\nand on graceful shutdown (lowest fsync/CoW write amplification; abrupt host crash/power loss may require deleting kv.db).",
+      "type": "string"
+    },
     "server.kv-store.thought-signature-ttl": {
       "description": "ThoughtSignatureTTL specifies how long cached thought signatures and\nAntigravity thought-signature ownership leases remain valid (Go duration\nstring with whole-second precision, minimum \"1s\", e.g. \"24h\", \"168h\", \"720h\";\ndefaults to 168h / 7 days).",
       "template": "Global TTL for cached thought signatures and Antigravity thought-signature ownership leases\n(Go duration string with whole-second precision, minimum \"1s\", e.g. \"24h\", \"168h\", \"720h\"; default: \"168h\").\nApplies to both persistent KV (local bbolt / Home KV) and in-memory fallback.",
       "type": "string"
+    },
+    "server.kv-store.ttl-refresh-threshold": {
+      "description": "TTLRefreshThreshold skips redundant sliding-TTL rewrites in local bbolt\nwhile a key's remaining TTL is still at or above this fraction of the\nrequested TTL. Range: 0 (default: disabled, refresh on every hit) or (0, 1)\n(e.g., 0.5 skips rewrites until remaining TTL drops below 50% of the full TTL).",
+      "template": "Skip redundant sliding-TTL rewrites (KVExpire and same-value CAS lease renewals) in local bbolt while\nremaining TTL is at or above this fraction of the requested TTL.\nRange: 0 (default: disabled, refresh on every hit) or (0, 1) (e.g. 0.5 skips rewrites until < 50% TTL remains).",
+      "type": "number"
     },
     "server.max-request-body-bytes": {
       "description": "MaxRequestBodyBytes limits the size (in bytes) of incoming HTTP request bodies.\nValues <= 0 disable the limit (default).",
