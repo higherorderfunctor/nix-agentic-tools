@@ -296,6 +296,7 @@ func (x *natExtractor) opaque(path string) bool {
 }
 
 const natAntigravityCreditsPath = "oauth.providers.antigravity.antigravity-credits"
+const natKVStoreSyncModePath = "server.kv-store.sync-mode"
 
 // natAntigravityCreditsOpening starts the credits prose that the template keeps
 // after the preceding commented-out examples are trimmed.
@@ -334,7 +335,7 @@ func (x *natExtractor) template(node *yaml.Node, path string) {
 			if _, exists := x.nodes[child]; !exists && !x.opaque(child) {
 				x.t.Fatalf("%s: config.example.yaml sets a key with no node", child)
 			}
-			text := natComment(node.Content[i].HeadComment, node.Content[i].LineComment, node.Content[i+1].LineComment)
+			text := natComment(child, node.Content[i].HeadComment, node.Content[i].LineComment, node.Content[i+1].LineComment)
 			if child == natAntigravityCreditsPath {
 				// YAML attaches the preceding commented-out Antigravity examples
 				// to the first live key. Keep the prose from the credits comment.
@@ -357,9 +358,12 @@ func (x *natExtractor) template(node *yaml.Node, path string) {
 // example, not prose.
 var natYAMLLine = regexp.MustCompile(`^(- |[a-z0-9][a-z0-9_-]*:( |$))`)
 
+// The sync mode comment lists the modes and their durability tradeoffs.
+var natKVStoreSyncModeBullet = regexp.MustCompile(`^- "(sync|batch|periodic)": `)
+
 // The last paragraph of a key's comments, without the `#` markers or
 // commented-out YAML.
-func natComment(parts ...string) string {
+func natComment(path string, parts ...string) string {
 	var lines []string
 	for _, part := range parts {
 		if part == "" {
@@ -372,7 +376,7 @@ func natComment(parts ...string) string {
 				continue
 			}
 			line = strings.TrimSpace(strings.TrimPrefix(line, "#"))
-			if !natYAMLLine.MatchString(line) {
+			if !natYAMLLine.MatchString(line) || (path == natKVStoreSyncModePath && natKVStoreSyncModeBullet.MatchString(line)) {
 				lines = append(lines, line)
 			}
 		}
@@ -430,6 +434,14 @@ func TestNatExtract(t *testing.T) {
 	x.template(&document, "")
 	if got := x.nodes[natAntigravityCreditsPath].Template; !strings.HasPrefix(got, natAntigravityCreditsOpening) {
 		t.Fatalf("%s: template = %q, want the credits prose without the preceding examples", natAntigravityCreditsPath, got)
+	}
+	if mode, ok := x.nodes[natKVStoreSyncModePath]; ok {
+		for _, name := range []string{"sync", "batch", "periodic"} {
+			bullet := "\n- \"" + name + "\": "
+			if !strings.Contains(mode.Template, bullet) {
+				t.Fatalf("%s: template is missing the %q mode description: %q", natKVStoreSyncModePath, name, mode.Template)
+			}
+		}
 	}
 	natWrite(t, map[string]any{"config": x.nodes})
 }

@@ -73,8 +73,12 @@
     # config/config_validation.go: raw params must contain valid JSON text
     "requests.payload.default-raw[].params.<name>" = "{}";
     "requests.payload.override-raw[].params.<name>" = "{}";
-    # config/config_types.go: positive duration with whole-second precision
+    # config/config_types.go: supported sync mode, sync interval of at least
+    # 100ms, positive whole-second signature TTL, and refresh threshold in [0, 1)
+    "server.kv-store.sync-interval" = "5s";
+    "server.kv-store.sync-mode" = "sync";
     "server.kv-store.thought-signature-ttl" = "24h";
+    "server.kv-store.ttl-refresh-threshold" = 0.5;
     # config/server_id.go: a supplied identity is a nonzero hyphenated UUID
     "server.server-id" = "69ec4306-978f-4dae-8365-5409c17985fc";
     # config/trusted_proxies.go: an IP or CIDR
