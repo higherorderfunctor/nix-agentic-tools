@@ -561,8 +561,8 @@
     ],
     "header": {
       "scan": {
-        "kimchiSourceHash": "sha256-XkWQ7Cp4540BImDwDDVbCfBB1Easn6eia67zUj0J1CU=",
-        "kimchiVersion": "1.46.1",
+        "kimchiSourceHash": "sha256-bi4+pF4oiI6WmI2pfe2GYOfKJ0uuJPlFcCZDZ0XRQbc=",
+        "kimchiVersion": "1.47.1",
         "piVersion": "1.3.0",
         "scannerVersion": "2.0.0"
       }
@@ -1702,6 +1702,10 @@
           "pi/dist/core/package-manager.js"
         ],
         "value": "/proc/self/environ"
+      },
+      {
+        "files": ["kimchi/src/extensions/telemetry/perf/window-meter.ts"],
+        "value": "/proc/self/io"
       },
       {
         "files": [
@@ -3474,6 +3478,11 @@
         "readBy": ["kimchi"],
         "type": "string"
       },
+      "KIMCHI_MEMORY_DRAIN_START_JITTER_MS": {
+        "consumerOverridable": true,
+        "readBy": ["kimchi"],
+        "type": "string"
+      },
       "KIMCHI_MEMORY_EXTRACTION_RECEIPTS": {
         "consumerOverridable": true,
         "readBy": ["kimchi"],
@@ -3495,6 +3504,16 @@
         "type": "string"
       },
       "KIMCHI_MEMORY_LOOP_CONTEXT_TURNS": {
+        "consumerOverridable": true,
+        "readBy": ["kimchi"],
+        "type": "string"
+      },
+      "KIMCHI_MEMORY_MAX_INFLIGHT": {
+        "consumerOverridable": true,
+        "readBy": ["kimchi"],
+        "type": "string"
+      },
+      "KIMCHI_MEMORY_RETRY_ROUND_DELAY_MS": {
         "consumerOverridable": true,
         "readBy": ["kimchi"],
         "type": "string"
@@ -3636,6 +3655,11 @@
         "type": "string"
       },
       "KIMCHI_PDF_FONT_DIR": {
+        "consumerOverridable": true,
+        "readBy": ["kimchi"],
+        "type": "string"
+      },
+      "KIMCHI_PERF_TELEMETRY": {
         "consumerOverridable": true,
         "readBy": ["kimchi"],
         "type": "string"
@@ -6267,7 +6291,7 @@
         "bundledModule": null,
         "file": "src/utils/http.ts",
         "library": "fetch",
-        "line": 93,
+        "line": 112,
         "readBy": "kimchi",
         "targets": [
           {
@@ -10698,7 +10722,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 382
+        "line": 383
       }
     },
     {
@@ -11082,7 +11106,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 383
+        "line": 384
       }
     },
     {
@@ -11482,12 +11506,12 @@
       "functionSite": {
         "column": 31,
         "file": "kimchi/src/cli.ts",
-        "line": 926
+        "line": 928
       },
       "kind": "boundary",
       "property": "onModelCompletionSettled",
       "reason": "depth",
-      "site": { "column": 4, "file": "kimchi/src/cli.ts", "line": 922 }
+      "site": { "column": 4, "file": "kimchi/src/cli.ts", "line": 924 }
     },
     {
       "callSite": {
@@ -11531,7 +11555,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 927 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 929 }
     },
     {
       "callSite": {
@@ -12026,12 +12050,12 @@
       "functionSite": {
         "column": 31,
         "file": "kimchi/src/cli.ts",
-        "line": 926
+        "line": 928
       },
       "kind": "boundary",
       "property": "onModelCompletionSettled",
       "reason": "depth",
-      "site": { "column": 4, "file": "kimchi/src/cli.ts", "line": 922 }
+      "site": { "column": 4, "file": "kimchi/src/cli.ts", "line": 924 }
     },
     {
       "callSite": {
@@ -12075,7 +12099,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 927 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 929 }
     },
     {
       "callSite": {
@@ -12602,7 +12626,7 @@
       "site": {
         "column": 16,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2187
+        "line": 2235
       }
     },
     {
@@ -12618,7 +12642,7 @@
       "functionSite": {
         "column": 1,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2179
+        "line": 2227
       },
       "kind": "caller",
       "property": null,
@@ -12626,7 +12650,7 @@
       "site": {
         "column": 20,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1582
+        "line": 1625
       }
     },
     {
@@ -12642,7 +12666,7 @@
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1345
+        "line": 1377
       },
       "kind": "boundary",
       "property": null,
@@ -12650,7 +12674,7 @@
       "site": {
         "column": 26,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2901
+        "line": 2949
       }
     },
     {
@@ -12666,7 +12690,7 @@
       "functionSite": {
         "column": 1,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1527
+        "line": 1569
       },
       "kind": "caller",
       "property": null,
@@ -12674,7 +12698,7 @@
       "site": {
         "column": 23,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1419
+        "line": 1452
       }
     },
     {
@@ -17310,12 +17334,12 @@
       "functionSite": {
         "column": 23,
         "file": "kimchi/src/cli.ts",
-        "line": 671
+        "line": 673
       },
       "kind": "boundary",
       "property": null,
       "reason": "stored",
-      "site": { "column": 23, "file": "kimchi/src/cli.ts", "line": 671 }
+      "site": { "column": 23, "file": "kimchi/src/cli.ts", "line": 673 }
     },
     {
       "callSite": {
@@ -17330,12 +17354,12 @@
       "functionSite": {
         "column": 23,
         "file": "kimchi/src/cli.ts",
-        "line": 671
+        "line": 673
       },
       "kind": "boundary",
       "property": null,
       "reason": "unresolved",
-      "site": { "column": 96, "file": "kimchi/src/cli.ts", "line": 678 }
+      "site": { "column": 96, "file": "kimchi/src/cli.ts", "line": 680 }
     },
     {
       "callSite": {
@@ -17379,7 +17403,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 7, "file": "kimchi/src/cli.ts", "line": 672 }
+      "site": { "column": 7, "file": "kimchi/src/cli.ts", "line": 674 }
     },
     {
       "callSite": {
@@ -17399,7 +17423,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 27, "file": "kimchi/src/cli.ts", "line": 680 }
+      "site": { "column": 27, "file": "kimchi/src/cli.ts", "line": 682 }
     },
     {
       "callSite": {
@@ -17419,7 +17443,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 27, "file": "kimchi/src/cli.ts", "line": 726 }
+      "site": { "column": 27, "file": "kimchi/src/cli.ts", "line": 728 }
     },
     {
       "callSite": {
@@ -17514,7 +17538,7 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 850
+        "line": 855
       }
     },
     {
@@ -17538,7 +17562,7 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 971
+        "line": 976
       }
     },
     {
@@ -17578,7 +17602,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 791
+        "line": 796
       },
       "kind": "boundary",
       "property": null,
@@ -17586,7 +17610,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 791
+        "line": 796
       }
     },
     {
@@ -17602,7 +17626,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 954
+        "line": 959
       },
       "kind": "boundary",
       "property": null,
@@ -17610,7 +17634,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 954
+        "line": 959
       }
     },
     {
@@ -17623,11 +17647,11 @@
         "line": 256
       },
       "distance": 4,
-      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 313 },
+      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 315 },
       "kind": "boundary",
       "property": null,
       "reason": "unreferenced",
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1269 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1275 }
     },
     {
       "callSite": {
@@ -17639,11 +17663,11 @@
         "line": 256
       },
       "distance": 4,
-      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 313 },
+      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 315 },
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1269 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1275 }
     },
     {
       "callSite": {
@@ -17658,12 +17682,12 @@
       "functionSite": {
         "column": 23,
         "file": "kimchi/src/cli.ts",
-        "line": 671
+        "line": 673
       },
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 31, "file": "kimchi/src/cli.ts", "line": 676 }
+      "site": { "column": 31, "file": "kimchi/src/cli.ts", "line": 678 }
     },
     {
       "callSite": {
@@ -18154,7 +18178,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 915
+        "line": 920
       },
       "kind": "boundary",
       "property": null,
@@ -18162,7 +18186,7 @@
       "site": {
         "column": 14,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 907
+        "line": 912
       }
     },
     {
@@ -18178,7 +18202,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 915
+        "line": 920
       },
       "kind": "boundary",
       "property": null,
@@ -18186,7 +18210,7 @@
       "site": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 915
+        "line": 920
       }
     },
     {
@@ -18202,7 +18226,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 915
+        "line": 920
       },
       "kind": "boundary",
       "property": null,
@@ -18210,7 +18234,7 @@
       "site": {
         "column": 14,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 929
+        "line": 934
       }
     },
     {
@@ -18226,7 +18250,7 @@
       "functionSite": {
         "column": 2,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 954
+        "line": 959
       },
       "kind": "caller",
       "property": null,
@@ -18234,7 +18258,7 @@
       "site": {
         "column": 27,
         "file": "kimchi/src/modes/acp/server.ts",
-        "line": 917
+        "line": 922
       }
     },
     {
@@ -18255,7 +18279,7 @@
       "kind": "boundary",
       "property": null,
       "reason": "depth",
-      "site": { "column": 33, "file": "kimchi/src/cli.ts", "line": 718 }
+      "site": { "column": 33, "file": "kimchi/src/cli.ts", "line": 720 }
     },
     {
       "callSite": {
@@ -18462,12 +18486,12 @@
       "functionSite": {
         "column": 23,
         "file": "kimchi/src/cli.ts",
-        "line": 671
+        "line": 673
       },
       "kind": "boundary",
       "property": null,
       "reason": "stored",
-      "site": { "column": 23, "file": "kimchi/src/cli.ts", "line": 671 }
+      "site": { "column": 23, "file": "kimchi/src/cli.ts", "line": 673 }
     },
     {
       "callSite": {
@@ -18482,12 +18506,12 @@
       "functionSite": {
         "column": 23,
         "file": "kimchi/src/cli.ts",
-        "line": 671
+        "line": 673
       },
       "kind": "boundary",
       "property": null,
       "reason": "unresolved",
-      "site": { "column": 96, "file": "kimchi/src/cli.ts", "line": 678 }
+      "site": { "column": 96, "file": "kimchi/src/cli.ts", "line": 680 }
     },
     {
       "callSite": {
@@ -18507,7 +18531,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 7, "file": "kimchi/src/cli.ts", "line": 672 }
+      "site": { "column": 7, "file": "kimchi/src/cli.ts", "line": 674 }
     },
     {
       "callSite": {
@@ -18527,7 +18551,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 12, "file": "kimchi/src/cli.ts", "line": 698 }
+      "site": { "column": 12, "file": "kimchi/src/cli.ts", "line": 700 }
     },
     {
       "callSite": {
@@ -18547,7 +18571,7 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 12, "file": "kimchi/src/cli.ts", "line": 733 }
+      "site": { "column": 12, "file": "kimchi/src/cli.ts", "line": 735 }
     },
     {
       "callSite": {
@@ -18559,11 +18583,11 @@
         "line": 245
       },
       "distance": 4,
-      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 313 },
+      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 315 },
       "kind": "boundary",
       "property": null,
       "reason": "unreferenced",
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1269 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1275 }
     },
     {
       "callSite": {
@@ -18575,11 +18599,11 @@
         "line": 245
       },
       "distance": 4,
-      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 313 },
+      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 315 },
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1269 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1275 }
     },
     {
       "callSite": {
@@ -18594,12 +18618,12 @@
       "functionSite": {
         "column": 23,
         "file": "kimchi/src/cli.ts",
-        "line": 671
+        "line": 673
       },
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 31, "file": "kimchi/src/cli.ts", "line": 676 }
+      "site": { "column": 31, "file": "kimchi/src/cli.ts", "line": 678 }
     },
     {
       "callSite": {
@@ -19531,7 +19555,7 @@
       "kind": "boundary",
       "property": null,
       "reason": "unresolved",
-      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 1150 }
+      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 1152 }
     },
     {
       "callSite": {
@@ -21567,7 +21591,7 @@
       "kind": "boundary",
       "property": null,
       "reason": "unresolved",
-      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 1150 }
+      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 1152 }
     },
     {
       "callSite": {
@@ -22893,30 +22917,30 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 0,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "enclosing",
       "property": null,
       "reason": null,
-      "site": { "column": 8, "file": "kimchi/src/utils/http.ts", "line": 75 }
+      "site": { "column": 8, "file": "kimchi/src/utils/http.ts", "line": 94 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
@@ -22937,10 +22961,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
@@ -22961,10 +22985,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
@@ -22985,10 +23009,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
@@ -23009,16 +23033,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23029,16 +23053,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23053,16 +23077,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23077,16 +23101,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23101,16 +23125,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23125,16 +23149,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23149,40 +23173,40 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
       "reason": null,
       "site": {
-        "column": 25,
+        "column": 3,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 468
+        "line": 497
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23197,16 +23221,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23221,16 +23245,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23245,16 +23269,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23269,16 +23293,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23293,16 +23317,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23317,16 +23341,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23341,16 +23365,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23365,16 +23389,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23389,16 +23413,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23413,16 +23437,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 1,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/utils/http.ts",
-        "line": 75
+        "line": 94
       },
       "kind": "caller",
       "property": null,
@@ -23437,10 +23461,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23461,10 +23485,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23485,10 +23509,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23502,17 +23526,17 @@
       "site": {
         "column": 21,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 44
+        "line": 49
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23533,10 +23557,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23553,10 +23577,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23577,10 +23601,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23601,10 +23625,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23625,10 +23649,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23649,10 +23673,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23673,10 +23697,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23697,10 +23721,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23721,10 +23745,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23745,10 +23769,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23769,34 +23793,34 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
-        "column": 8,
+        "column": 60,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 436
+        "line": 496
       },
-      "kind": "caller",
+      "kind": "callback",
       "property": null,
       "reason": null,
       "site": {
-        "column": 22,
+        "column": 25,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 614
+        "line": 496
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23808,19 +23832,19 @@
       "property": null,
       "reason": null,
       "site": {
-        "column": 28,
+        "column": 6,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1733
+        "line": 1779
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23841,10 +23865,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23865,10 +23889,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23889,10 +23913,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23913,10 +23937,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23937,10 +23961,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23961,10 +23985,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -23985,10 +24009,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24009,10 +24033,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24033,10 +24057,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24057,10 +24081,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24081,10 +24105,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24105,10 +24129,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24129,10 +24153,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24153,10 +24177,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24177,10 +24201,34 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
+      },
+      "distance": 2,
+      "functionSite": {
+        "column": 9,
+        "file": "kimchi/src/extensions/telemetry/perf/lane.ts",
+        "line": 240
+      },
+      "kind": "boundary",
+      "property": null,
+      "reason": "stored",
+      "site": {
+        "column": 9,
+        "file": "kimchi/src/extensions/telemetry/perf/lane.ts",
+        "line": 240
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24201,10 +24249,34 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
+      },
+      "distance": 2,
+      "functionSite": {
+        "column": 8,
+        "file": "kimchi/src/extensions/telemetry/transport.ts",
+        "line": 102
+      },
+      "kind": "caller",
+      "property": null,
+      "reason": null,
+      "site": {
+        "column": 22,
+        "file": "kimchi/src/extensions/telemetry/perf/lane.ts",
+        "line": 240
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24225,10 +24297,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24249,10 +24321,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24273,10 +24345,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24297,10 +24369,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24321,10 +24393,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24345,10 +24417,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24369,10 +24441,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24393,10 +24465,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24417,10 +24489,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24441,10 +24513,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24465,10 +24537,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 2,
       "functionSite": {
@@ -24489,154 +24561,58 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 602
+        "line": 464
       },
       "kind": "caller",
       "property": null,
       "reason": null,
       "site": {
-        "column": 9,
+        "column": 22,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 743
+        "line": 646
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
-        "column": 8,
+        "column": 60,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 602
-      },
-      "kind": "caller",
-      "property": null,
-      "reason": null,
-      "site": {
-        "column": 9,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 791
-      }
-    },
-    {
-      "callSite": {
-        "column": 27,
-        "endColumn": 59,
-        "endLine": 93,
-        "file": "kimchi/src/utils/http.ts",
-        "library": "fetch",
-        "line": 93
-      },
-      "distance": 3,
-      "functionSite": {
-        "column": 8,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 602
-      },
-      "kind": "caller",
-      "property": null,
-      "reason": null,
-      "site": {
-        "column": 26,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 993
-      }
-    },
-    {
-      "callSite": {
-        "column": 27,
-        "endColumn": 59,
-        "endLine": 93,
-        "file": "kimchi/src/utils/http.ts",
-        "library": "fetch",
-        "line": 93
-      },
-      "distance": 3,
-      "functionSite": {
-        "column": 8,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 602
-      },
-      "kind": "caller",
-      "property": null,
-      "reason": null,
-      "site": {
-        "column": 11,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2073
-      }
-    },
-    {
-      "callSite": {
-        "column": 27,
-        "endColumn": 59,
-        "endLine": 93,
-        "file": "kimchi/src/utils/http.ts",
-        "library": "fetch",
-        "line": 93
-      },
-      "distance": 3,
-      "functionSite": {
-        "column": 67,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1728
+        "line": 1778
       },
       "kind": "callback",
       "property": null,
       "reason": null,
       "site": {
-        "column": 23,
+        "column": 28,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1728
+        "line": 1778
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
-      },
-      "distance": 3,
-      "functionSite": {
-        "column": 10,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2068
-      },
-      "kind": "boundary",
-      "property": null,
-      "reason": "unresolved",
-      "site": {
-        "column": 10,
-        "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2068
-      }
-    },
-    {
-      "callSite": {
-        "column": 27,
-        "endColumn": 59,
-        "endLine": 93,
-        "file": "kimchi/src/utils/http.ts",
-        "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24650,17 +24626,17 @@
       "site": {
         "column": 10,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2056
+        "line": 2104
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24681,10 +24657,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24705,10 +24681,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24729,10 +24705,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24753,10 +24729,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24777,10 +24753,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24801,10 +24777,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24825,10 +24801,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24849,10 +24825,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24873,10 +24849,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24897,10 +24873,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24921,10 +24897,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24945,10 +24921,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24969,10 +24945,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -24993,16 +24969,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
         "column": 1,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 40
+        "line": 45
       },
       "kind": "caller",
       "property": null,
@@ -25010,17 +24986,17 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 113
+        "line": 122
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25041,10 +25017,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25065,10 +25041,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25089,10 +25065,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25113,10 +25089,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25137,10 +25113,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25161,10 +25137,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25178,17 +25154,17 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 131
+        "line": 140
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25209,10 +25185,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25233,10 +25209,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25257,10 +25233,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25281,10 +25257,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25305,10 +25281,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25329,10 +25305,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25343,16 +25319,16 @@
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 8, "file": "kimchi/src/cli.ts", "line": 380 }
+      "site": { "column": 8, "file": "kimchi/src/cli.ts", "line": 382 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25373,10 +25349,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25397,10 +25373,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 3,
       "functionSite": {
@@ -25421,42 +25397,42 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
-      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 313 },
+      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 315 },
       "kind": "boundary",
       "property": null,
       "reason": "unreferenced",
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1269 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1275 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
-      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 313 },
+      "functionSite": { "column": 1, "file": "kimchi/src/cli.ts", "line": 315 },
       "kind": "caller",
       "property": null,
       "reason": null,
-      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1269 }
+      "site": { "column": 6, "file": "kimchi/src/cli.ts", "line": 1275 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25477,40 +25453,64 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
-        "column": 1,
+        "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 703
+        "line": 634
       },
-      "kind": "boundary",
+      "kind": "caller",
       "property": null,
-      "reason": "depth",
+      "reason": null,
       "site": {
-        "column": 18,
+        "column": 9,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1671
+        "line": 775
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
-        "column": 1,
+        "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 724
+        "line": 634
+      },
+      "kind": "caller",
+      "property": null,
+      "reason": null,
+      "site": {
+        "column": 9,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 823
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
+      },
+      "distance": 4,
+      "functionSite": {
+        "column": 8,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 634
       },
       "kind": "caller",
       "property": null,
@@ -25518,71 +25518,119 @@
       "site": {
         "column": 26,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 713
+        "line": 1025
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 775
+        "line": 634
       },
       "kind": "caller",
       "property": null,
       "reason": null,
+      "site": {
+        "column": 11,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 2121
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
+      },
+      "distance": 4,
+      "functionSite": {
+        "column": 1,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 756
+      },
+      "kind": "boundary",
+      "property": null,
+      "reason": "depth",
+      "site": {
+        "column": 26,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 745
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
+      },
+      "distance": 4,
+      "functionSite": {
+        "column": 8,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 807
+      },
+      "kind": "boundary",
+      "property": null,
+      "reason": "depth",
       "site": {
         "column": 31,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 714
+        "line": 746
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 953
+        "line": 985
       },
-      "kind": "caller",
+      "kind": "boundary",
       "property": null,
-      "reason": null,
+      "reason": "depth",
       "site": {
         "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1854
+        "line": 1902
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1345
+        "line": 1377
       },
       "kind": "boundary",
       "property": null,
@@ -25590,23 +25638,23 @@
       "site": {
         "column": 26,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 2901
+        "line": 2949
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 1,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1527
+        "line": 1569
       },
       "kind": "caller",
       "property": null,
@@ -25614,23 +25662,71 @@
       "site": {
         "column": 23,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1419
+        "line": 1452
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
+      },
+      "distance": 4,
+      "functionSite": {
+        "column": 64,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 1674
+      },
+      "kind": "boundary",
+      "property": null,
+      "reason": "depth",
+      "site": {
+        "column": 26,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 1674
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
+      },
+      "distance": 4,
+      "functionSite": {
+        "column": 67,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 1773
+      },
+      "kind": "callback",
+      "property": null,
+      "reason": null,
+      "site": {
+        "column": 23,
+        "file": "kimchi/src/extensions/memory/capture-worker.ts",
+        "line": 1773
+      }
+    },
+    {
+      "callSite": {
+        "column": 27,
+        "endColumn": 59,
+        "endLine": 112,
+        "file": "kimchi/src/utils/http.ts",
+        "library": "fetch",
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 10,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1620
+        "line": 2116
       },
       "kind": "boundary",
       "property": null,
@@ -25638,17 +25734,17 @@
       "site": {
         "column": 10,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1620
+        "line": 2116
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25669,10 +25765,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25684,19 +25780,19 @@
       "property": null,
       "reason": null,
       "site": {
-        "column": 26,
+        "column": 5,
         "file": "kimchi/src/extensions/memory/capture-worker.ts",
-        "line": 1631
+        "line": 1675
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25717,10 +25813,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25741,10 +25837,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25765,10 +25861,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25789,10 +25885,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25813,10 +25909,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25837,10 +25933,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25861,10 +25957,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25885,10 +25981,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25909,10 +26005,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25933,10 +26029,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25947,16 +26043,16 @@
       "kind": "boundary",
       "property": null,
       "reason": "unresolved",
-      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 1019 }
+      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 1021 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -25977,10 +26073,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26001,10 +26097,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26025,10 +26121,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26049,10 +26145,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26073,16 +26169,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 9,
         "file": "kimchi/src/extensions/telemetry/index.ts",
-        "line": 869
+        "line": 870
       },
       "kind": "boundary",
       "property": null,
@@ -26090,63 +26186,63 @@
       "site": {
         "column": 9,
         "file": "kimchi/src/extensions/telemetry/index.ts",
-        "line": 869
+        "line": 870
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
       "reason": "depth",
-      "site": { "column": 3, "file": "kimchi/src/cli.ts", "line": 403 }
+      "site": { "column": 3, "file": "kimchi/src/cli.ts", "line": 405 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
       "reason": "depth",
-      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 594 }
+      "site": { "column": 5, "file": "kimchi/src/cli.ts", "line": 596 }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26161,16 +26257,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26185,16 +26281,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26209,16 +26305,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26233,16 +26329,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26257,16 +26353,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26281,16 +26377,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26305,16 +26401,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 8,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 95
+        "line": 105
       },
       "kind": "boundary",
       "property": null,
@@ -26329,16 +26425,16 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
         "column": 1,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 107
+        "line": 116
       },
       "kind": "caller",
       "property": null,
@@ -26346,17 +26442,17 @@
       "site": {
         "column": 12,
         "file": "kimchi/src/extensions/telemetry/pre-session.ts",
-        "line": 103
+        "line": 112
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26370,17 +26466,17 @@
       "site": {
         "column": 24,
         "file": "kimchi/src/extensions/telemetry/index.ts",
-        "line": 872
+        "line": 873
       }
     },
     {
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26401,10 +26497,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26425,10 +26521,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26449,10 +26545,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26473,10 +26569,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26497,10 +26593,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26521,10 +26617,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26545,10 +26641,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26569,10 +26665,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26593,10 +26689,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26617,10 +26713,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26641,10 +26737,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26665,10 +26761,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26689,10 +26785,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
@@ -26713,10 +26809,10 @@
       "callSite": {
         "column": 27,
         "endColumn": 59,
-        "endLine": 93,
+        "endLine": 112,
         "file": "kimchi/src/utils/http.ts",
         "library": "fetch",
-        "line": 93
+        "line": 112
       },
       "distance": 4,
       "functionSite": {
