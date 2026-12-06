@@ -499,6 +499,7 @@ in {
         from semble.index.files import detect_language, get_extensions
         from semble.index.index import SembleIndex
         from semble.types import ContentType
+        from semble.utils import resolve_sparse_model_name
 
         samples = {
             "awk": b"BEGIN { print 1 }",
@@ -555,7 +556,7 @@ in {
 
         persisted = Path("persisted")
         fake_index = SimpleNamespace(
-            _bm25_index=EmptyIndex(),
+            _sparse_index=EmptyIndex(),
             _semantic_index=EmptyIndex(),
             _root=root,
             _model_path="test-model",
@@ -566,8 +567,13 @@ in {
         SembleIndex.save(fake_index, persisted)
         metadata = json.loads((persisted / "metadata.json").read_text())
         assert _metadata_matches(metadata, "test-model", (ContentType.CODE,))
-        metadata["nix_customization"] = "different-config"
-        assert not _metadata_matches(metadata, "test-model", (ContentType.CODE,))
+        assert metadata["sparse_model_path"] == resolve_sparse_model_name()
+        assert not _metadata_matches(
+            dict(metadata, sparse_model_path="different-sparse-model"), "test-model", (ContentType.CODE,)
+        )
+        assert not _metadata_matches(
+            dict(metadata, nix_customization="different-config"), "test-model", (ContentType.CODE,)
+        )
       '';
     in
       pkgs.runCommand "module-test-semble-extra-grammars-load" {} ''
@@ -658,6 +664,7 @@ in {
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
         export HOME="$TMPDIR/home" HF_HUB_OFFLINE=1
+        export SEMBLE_SPARSE_MODEL_NAME=${import ./fixture-sparse-model.nix pkgs}
         ${pkgs.coreutils}/bin/mkdir -p "$HOME" repo
         for line in $(${pkgs.coreutils}/bin/seq 1 60); do
           if [ "$line" -eq 42 ]; then

@@ -1,13 +1,14 @@
 diff --git a/src/semble/cache.py b/src/semble/cache.py
+index 3719ea9..fa4a0ae 100644
 --- a/src/semble/cache.py
 +++ b/src/semble/cache.py
-@@ -18,3 +18,3 @@
+@@ -18,3 +18,3 @@ from semble.index.types import CACHE_FORMAT_VERSION, FileManifestEntry, Persiste
  from semble.types import Chunk, ContentType
--from semble.utils import is_git_url, resolve_model_name
-+from semble.utils import DEFAULT_MODEL_NAME, is_git_url, resolve_model_name
- 
-@@ -36,7 +36,17 @@
- 
+-from semble.utils import is_git_url, resolve_model_name, resolve_sparse_model_name
++from semble.utils import DEFAULT_MODEL_NAME, is_git_url, resolve_model_name, resolve_sparse_model_name
+
+@@ -36,7 +36,17 @@ def cache_key(path: str) -> str:
+
 -def find_index_from_cache_folder(path: str, content: Sequence[ContentType] = (ContentType.CODE,)) -> Path:
 -    """Find an exact content index in the cache for a project path."""
 +def find_index_from_cache_folder(
@@ -26,13 +27,13 @@ diff --git a/src/semble/cache.py b/src/semble/cache.py
 +    if model_name != DEFAULT_MODEL_NAME:
 +        name += "@" + hashlib.sha256(model_name.encode("utf-8")).hexdigest()[:16]
 +    return cache_dir / name
- 
-@@ -94,3 +104,3 @@
+
+@@ -94,3 +104,3 @@ def save_index_to_cache(index: "SembleIndex", path: str) -> None:
      if not index.loaded_from_disk:
 -        index.save(find_index_from_cache_folder(path, index.content))
 +        index.save(find_index_from_cache_folder(path, index.content, index._model_path))
- 
-@@ -123,3 +133,3 @@
+
+@@ -124,3 +134,3 @@ def _load_matching_metadata(
      """Return the cached index files and metadata for path, or None if absent or built with other settings."""
 -    persistence_path = PersistencePath.from_path(find_index_from_cache_folder(path, content))
 +    persistence_path = PersistencePath.from_path(find_index_from_cache_folder(path, content, model_path))
@@ -189,19 +190,20 @@ diff --git a/src/semble/mcp.py b/src/semble/mcp.py
 +            model_path = await self._await_model(cache_key[2])
              # Re-check after the await: another caller may have populated the entry.
 diff --git a/src/semble/utils.py b/src/semble/utils.py
+index e2cf155..2129873 100644
 --- a/src/semble/utils.py
 +++ b/src/semble/utils.py
-@@ -4,5 +4,7 @@
+@@ -4,5 +4,7 @@ import os
  import re
 +from collections.abc import Iterable
  from typing import Any
- 
+
 -from semble.types import Chunk, SearchResult
 +from semble.semble_models import DEFAULT_MODEL, MODELS
 +from semble.types import Chunk, ContentType, SearchResult
- 
-@@ -69 +71,13 @@
-     return os.environ.get("SEMBLE_MODEL_NAME", DEFAULT_MODEL_NAME)
+
+@@ -75 +77,13 @@ def resolve_sparse_model_name() -> str:
+     return os.environ.get("SEMBLE_SPARSE_MODEL_NAME", DEFAULT_SPARSE_MODEL_NAME)
 +
 +
 +def route_model(content: Iterable[ContentType]) -> tuple[str | None, bool]:

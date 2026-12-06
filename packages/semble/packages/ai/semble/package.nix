@@ -161,6 +161,8 @@
       tqdm
     ];
 
+    optional-dependencies.sparse = [ps.scipy];
+
     # Tests require torch + the [distill] / [train] extras, which we do not ship.
     doCheck = false;
 
@@ -269,21 +271,24 @@ in
       SETUPTOOLS_SCM_PRETEND_VERSION = finalAttrs.version;
     };
 
+    # Semble requires Model2Vec's [sparse] extra for Shimmer.
     # Ship the [mcp] extra unconditionally — Nix users get one closure either
     # way, and exposing both binaries (`semble` and `semble-mcp`) is cleaner
     # than gating MCP behind a separate derivation.
-    dependencies = with ps; [
-      mcp
-      model2vec
-      numpy
-      orjson
-      pathspec
-      questionary
-      semble-grammars
-      tqdm
-      tree-sitter
-      vicinity
-    ];
+    dependencies =
+      (with ps; [
+        mcp
+        model2vec
+        numpy
+        orjson
+        pathspec
+        questionary
+        semble-grammars
+        tqdm
+        tree-sitter
+        vicinity
+      ])
+      ++ model2vec.optional-dependencies.sparse;
 
     makeWrapperArgs = [
       "--unset"
@@ -306,6 +311,8 @@ in
     '';
 
     pythonImportsCheck = [
+      "model2vec.sparse"
+      "scipy.sparse"
       "semble"
       "semble.cli"
       "semble.mcp"

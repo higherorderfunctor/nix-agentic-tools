@@ -1,8 +1,8 @@
 {
-  "version": "0.5.1",
+  "version": "0.6.0",
   "src": {
-    "url": "https://files.pythonhosted.org/packages/source/m/model2vec-rs/model2vec_rs-0.5.1.tar.gz",
-    "hash": "sha256-2xqxp58G9eaw3AJHBKs75lb3G6yAp5KY73FFg4TNBto="
+    "url": "https://files.pythonhosted.org/packages/source/m/model2vec-rs/model2vec_rs-0.6.0.tar.gz",
+    "hash": "sha256-8TU/yvs+04iqcJ+Rffg50xnj6yctAa6GLa+gvSdIC3c="
   },
-  "cargoHash": "sha256-GYnJZewEm9bj7IUpoB/5jhWEsb2svKNmhkTQt5RRv9Y="
+  "cargoHash": "sha256-xSM+EgmYwJBld7jjMzYrsHWN256D13C/250IW+Y0qQk="
 }
