@@ -5,7 +5,7 @@ allowUnfree: true
 
 inputs:
   devenv:
-    url: github:cachix/devenv/a025877b8bdbb50e5c372a91414f8351ad35e442
+    url: github:cachix/devenv/6987ab285f041d9c00008c5144ffa3055de523cf
   git-branchless:
     url: github:arxanas/git-branchless/425e7c52e3756e5fb00c4e3e0270fe90577b1ee8
     inputs:
