@@ -4,8 +4,8 @@ Keep validated grouped configuration, keyed synthesis, alias resolution and
 management indexes independent of chat compatibility. Add a raw client route,
 executor and internal-only model registration using native selection, cooldown
 and per-client usage reporting. Select configured response objects and usage
-locations. Upstream 8.1.14 uses validateStartupConfig for shared startup parsing;
-the passthrough YAML precheck remains ahead of optional-loader fallback.
+locations. Validate the passthrough YAML before optional-loader fallback so
+startup cannot ignore an invalid passthrough configuration.
 Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
 
@@ -1935,7 +1935,7 @@ index 0000000..f14a1cd
 +func TestPassthroughProtocolRouting(t *testing.T) {
 +	router := &passthroughRouterTrap{}
 +	h := &BaseAPIHandler{ModelRouterHost: router}
-+	decision := h.applyModelRouter(context.Background(), coreexecutor.PassthroughProtocol, "decision", []byte(`{"model":"decision"}`), false, modelExecutionOptions{})
++	decision := h.applyModelRouter(context.Background(), coreexecutor.PassthroughProtocol, "decision", []byte(`{"model":"decision"}`), false, "responses/compact", modelExecutionOptions{})
 +	if router.calls != 0 || decision != (modelRouteDecision{}) {
 +		t.Fatal("raw route invoked model router")
 +	}
@@ -1980,7 +1980,7 @@ index 25d8fda..fb8c7d1 100644
  	}
 @@ -367,6 +376,9 @@ func modelRoutersEnabled(host PluginModelRouterHost, skipPluginID string) bool {
  
- func (h *BaseAPIHandler) applyModelRouter(ctx context.Context, handlerType, modelName string, rawJSON []byte, stream bool, execOptions modelExecutionOptions) modelRouteDecision {
+ func (h *BaseAPIHandler) applyModelRouter(ctx context.Context, handlerType, modelName string, rawJSON []byte, stream bool, alt string, execOptions modelExecutionOptions) modelRouteDecision {
  	var decision modelRouteDecision
 +	if handlerType == coreexecutor.PassthroughProtocol {
 +		return decision
