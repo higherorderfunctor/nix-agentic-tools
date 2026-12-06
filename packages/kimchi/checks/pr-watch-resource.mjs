@@ -26,6 +26,7 @@ process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 let scenarios = 0;
 
 const realModules = new Set([
+  "src/agent-dir",
   "src/config/json",
   "src/extensions/pr-watch/resource",
   "src/extensions/pr-watch/session-policy",

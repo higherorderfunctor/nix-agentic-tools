@@ -32,3 +32,9 @@ function unknownForward(env: Record<string, string | undefined>) {
 for (const unknownListKey of externalNames()) void process.env[unknownListKey];
 
 void process.env["S07_" + "CONCAT"];
+
+function readKeys(names: string[]) {
+  for (const forwardedKey of names) void process.env[forwardedKey];
+}
+readKeys(["LITERAL"]);
+readKeys(externalNames());

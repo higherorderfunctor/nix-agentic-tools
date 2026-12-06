@@ -18,6 +18,7 @@ const calls = [];
 let shellPath;
 let registered;
 let sessionStart;
+let settingsReads = 0;
 const registry = {
   displaySnapshot: () => ({}),
   getEntry() {},
@@ -26,7 +27,7 @@ const registry = {
   snapshotSince: () => ({}),
   snapshotTail: () => ({ text: "" }),
   spawn: (operations) => {
-    calls.push(operations.shellPath);
+    calls.push(operations);
     return "handle";
   },
 };
@@ -34,7 +35,13 @@ const dependencies = {
   "../../cli-args.js": { resolveBashProcessLimitSeconds() {} },
   "../../components/status-line.js": { SHELLS_STATUS_KEY: "shells" },
   "../../settings-watcher.js": {
-    getSettingsManager: () => ({ getShellPath: () => shellPath }),
+    getSettingsManager: () => {
+      settingsReads++;
+      return { getShellPath: () => shellPath };
+    },
+  },
+  "../../shared/background-work.js": {
+    registerBackgroundWorkProvider: () => () => {},
   },
   "../../shared/bash-background-settle.js": {
     BASH_BACKGROUND_SETTLE_MESSAGE_TYPE: "bash-background-settle",
@@ -50,6 +57,9 @@ const dependencies = {
   "./commands-panel.js": { CommandsPanel: class {} },
   "./process-registry.js": {
     createProcessRegistry: () => registry,
+    ABORTED_REASON: "aborted",
+    TIMEOUT_REASON: "timeout",
+    USER_STOP_REASON: "stopped",
     DEFAULT_BASH_PROCESS_LIMIT_SECONDS: 3600,
     elapsedSecondsSince: () => 0,
   },
@@ -76,7 +86,7 @@ const dependencies = {
   },
   typebox: {
     Type: Object.fromEntries(
-      ["Number", "Object", "Optional", "String"].map((key) => [
+      ["Intersect", "Number", "Object", "Optional", "String"].map((key) => [
         key,
         () => ({}),
       ]),
@@ -105,7 +115,7 @@ function load(name) {
 const entry = load("entry");
 await entry.link(load);
 await entry.evaluate();
-entry.namespace.bashBackgroundExtension({
+const api = {
   // Keep the registered tool on its real background execution path.
   getActiveTools: () => [
     dependencies["./bash-control-tool.js"].BASH_CONTROL_TOOL_NAME,
@@ -117,19 +127,29 @@ entry.namespace.bashBackgroundExtension({
   registerTool: (tool) => {
     registered = tool;
   },
-});
-for (const { name, setting, expected } of [
+};
+entry.namespace.bashBackgroundExtension(api);
+const injectedOperations = { exec() {} };
+for (const { name, setting, expected, operations } of [
   {
     name: "configured shell reaches spawned operations",
     setting: "/configured/shell",
-    expected: "/configured/shell",
+    expected: { shellPath: "/configured/shell" },
   },
   {
     name: "unset shell setting does not override the default or reuse the previous shell",
     setting: undefined,
-    expected: undefined,
+    expected: { shellPath: undefined },
+  },
+  {
+    name: "host-provided operations reach the registry without reading shellPath",
+    setting: "/configured/shell",
+    expected: injectedOperations,
+    operations: injectedOperations,
   },
 ]) {
+  if (operations) entry.namespace.bashBackgroundExtension(api, { operations });
+  settingsReads = 0;
   shellPath = setting;
   sessionStart(
     {},
@@ -139,6 +159,19 @@ for (const { name, setting, expected } of [
       ui: { setStatus() {} },
     },
   );
+  if (!operations) {
+    await assert.rejects(
+      registered.execute(
+        "cwd",
+        { command: "true", cwd: "/other" },
+        undefined,
+        undefined,
+        {},
+      ),
+      /A cwd parameter is not enabled/,
+    );
+    assert.deepEqual(calls, []);
+  }
   await registered.execute(
     "call",
     { command: "true" },
@@ -146,8 +179,11 @@ for (const { name, setting, expected } of [
     undefined,
     {},
   );
-  assert.deepEqual(calls.splice(0), [expected], name);
+  const [actual] = calls.splice(0);
+  assert.deepEqual(actual, expected, name);
+  assert.equal(settingsReads, operations ? 0 : 1, name);
+  if (operations) assert.equal(actual, operations, name);
 }
 console.log(
-  "PASS: configured and absent shellPath reach the spawned operations",
+  "PASS: local shellPath and host-injected operations reach the registry",
 );
