@@ -231,8 +231,9 @@ Manager and devenv.
 ## Bumping CPA
 
 The package applies `patches/key-allowlist.patch`,
-`patches/zhipuai-tool-shims.patch`, and `patches/passthrough-provider.patch` in
-that order. Extraction and the Go checks read the same patched source.
+`patches/zhipuai-tool-shims.patch`, `patches/passthrough-provider.patch`, and
+`patches/home-codex-terminal-stream.patch` in that order. Extraction and the Go
+checks read the same patched source.
 
 Fetch the version from `sources.json` into scratch and verify its unpacked NAR
 hash. Check each patch with `patch --dry-run -p1 --fuzz=0`, then apply it before
