@@ -605,8 +605,8 @@ index 512c4f1..309e5ed 100644
 +		ctx = responses.WithCodexShellArgCleanup(ctx)
 +	}
  	if opts.SourceFormat == sdktranslator.FormatOpenAIResponse && opts.Alt != "responses/compact" {
- 		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, e.Identifier()); errExpand != nil {
- 			return nil, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
+ 		if errExpand := helps.ExpandResponsesCompactionCapsulesWithContext(ctx, &req, &opts, e.Identifier()); errExpand != nil {
+ 			return nil, compactionExpandError(errExpand)
 diff --git a/internal/runtime/executor/openai_compat_shell_args_test.go b/internal/runtime/executor/openai_compat_shell_args_test.go
 new file mode 100644
 index 0000000..2602d60

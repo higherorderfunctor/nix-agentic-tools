@@ -1935,7 +1935,7 @@ index 0000000..f14a1cd
 +func TestPassthroughProtocolRouting(t *testing.T) {
 +	router := &passthroughRouterTrap{}
 +	h := &BaseAPIHandler{ModelRouterHost: router}
-+	decision := h.applyModelRouter(context.Background(), coreexecutor.PassthroughProtocol, "decision", []byte(`{"model":"decision"}`), false, modelExecutionOptions{})
++	decision := h.applyModelRouter(context.Background(), coreexecutor.PassthroughProtocol, "decision", []byte(`{"model":"decision"}`), false, "responses/compact", modelExecutionOptions{})
 +	if router.calls != 0 || decision != (modelRouteDecision{}) {
 +		t.Fatal("raw route invoked model router")
 +	}
@@ -1980,7 +1980,7 @@ index 25d8fda..fb8c7d1 100644
  	}
 @@ -367,6 +376,9 @@ func modelRoutersEnabled(host PluginModelRouterHost, skipPluginID string) bool {
  
- func (h *BaseAPIHandler) applyModelRouter(ctx context.Context, handlerType, modelName string, rawJSON []byte, stream bool, execOptions modelExecutionOptions) modelRouteDecision {
+ func (h *BaseAPIHandler) applyModelRouter(ctx context.Context, handlerType, modelName string, rawJSON []byte, stream bool, alt string, execOptions modelExecutionOptions) modelRouteDecision {
  	var decision modelRouteDecision
 +	if handlerType == coreexecutor.PassthroughProtocol {
 +		return decision

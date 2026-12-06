@@ -1,10 +1,10 @@
 # CLIProxyAPI typed settings
 
-> **Last verified:** 2026-12-05 — 1135 config nodes, including the patched
+> **Last verified:** 2026-12-06 — 1135 config nodes, including the patched
 > `access.key-allowlist`, give the settings type through
 > `lib/extracted/options.nix`, with refinements and module assertions on the
 > allowlist; the clean render passes native v8 validation and loads through CPA
-> 8.1.16's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
+> 8.1.17's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
 > renders it at start, defaults its listener to loopback, turns off the
 > unprompted fetches the pinned CPA has a switch for, types `server.tls.key` as
 > a secret file, and derives named client keys' `access.api-keys` and
@@ -22,7 +22,7 @@ shared rules are in `dev/fragments/extracted/typed-settings.md`.
 
 ## Local key-value storage
 
-[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.16/config.example.yaml#L107-L129)
+[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.17/config.example.yaml#L107-L129)
 defaults to synchronizing each write. Use `sync-mode = "batch"` to group
 concurrent writes while still syncing each batch. `"periodic"` reduces disk
 writes but can lose recent data or require rebuilding the local cache after a
