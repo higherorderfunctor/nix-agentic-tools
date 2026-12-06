@@ -1,6 +1,6 @@
 # CPA Manager Plus extraction: config.json and environment
 
-> **Last verified:** 2026-10-29 — patched Manager Plus 1.14.7 measures 28
+> **Last verified:** 2026-12-03 — patched Manager Plus 1.14.11 measures 29
 > config.json keys, `defaultTheme` with its values, and 33 environment variables
 > through the shared Go test extractor; annotations mark the key files
 > `secretFile`.
@@ -39,9 +39,13 @@ extraction. Each node has:
   other arguments select, directly or through a local variable assigned from
   them; for a direct read, the arguments callers pass the reading function.
 - `description`: the row in the operations guide's environment table
-  (`apps/docs/en/operations/manager-server.md`). A row naming a variable no code
-  reads fails extraction; a read without a row, `CPAMP_UPDATE_CHECK_ENABLED`,
-  has no description.
+  (`en/operations/manager-server.md` in `cpamp-hq/docs`). The Nix recipe fetches
+  the guide at a pinned commit and passes its store path as
+  `NAT_OPERATIONS_GUIDE`. The package updater regenerates
+  `operations-guide-sources.json` for that commit even when the application
+  version is current. Extraction fails if a row names a variable the code never
+  reads. The `CPAMP_UPDATE_CHECK_ENABLED` read has no corresponding row and has
+  no description.
 
 Not measured: value ranges and defaults (`collectorMode` values,
 `usageArchiveRetentionDays` bounds), the derived paths Manager Plus computes

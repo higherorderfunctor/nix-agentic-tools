@@ -38,9 +38,36 @@
     inherit pkgs pname sourcesFile;
   };
   extraction = extractedLib {inherit pkgs;};
+  # The operations guide moved out of the release archive in 1.14.11.
+  # This docs commit matches the guide previously bundled with 1.14.10.
+  operationsGuideRev = "c90e1d9116641b0e07ccc8d5433546d917740a8e";
+  operationsGuideSourcesFile = ../../../../operations-guide-sources.json;
+  operationsGuideSources = builtins.fromJSON (builtins.readFile operationsGuideSourcesFile);
+  operationsGuide = pkgs.fetchurl {inherit (operationsGuideSources.src) url hash;};
+  operationsGuideUpdate = packageLib.mkUpdateScript {
+    inherit pkgs;
+    pname = "${pname}-operations-guide";
+    sourcesFile = repoPath operationsGuideSourcesFile;
+    # Rebuild a missing or stale guide pin even when the release is unchanged.
+    alwaysPrefetch = true;
+    platforms.src = rev: "https://raw.githubusercontent.com/cpamp-hq/docs/${rev}/en/operations/manager-server.md";
+    versionCheck.cmd = "printf '%s\\n' ${operationsGuideRev}";
+  };
   goUpdate = packageLib.mkGoUpdateExtract {
     attr = pname;
     inherit goModPath pkgs pname sourcesFile;
+  };
+  releaseUpdate = packageLib.mkUpdateScript {
+    extraExtract = ''
+      ${npmDepsFix}
+      ${goUpdate.extract}
+    '';
+    inherit pkgs pname sourcesFile;
+    platforms = {};
+    versionCheck.cmd = packageLib.ghLatestVersionCmd {
+      inherit pkgs;
+      repo = "seakee/CPA-Manager-Plus";
+    };
   };
   frontend = pkgs.buildNpmPackage {
     pname = "${pname}-web";
@@ -109,24 +136,20 @@
       inherit frontend goFloor goModPath;
       inherit (goUpdate) fixGoFloor fixVendorHash;
       extracted = extraction.goTestExtract {
+        env.NAT_OPERATIONS_GUIDE = toString operationsGuide;
         inherit package;
         packagePath = "internal/config";
         testFile = ../../../../extract/config_test.go;
       };
       goUpdateExtract = goUpdate.extract;
       fixNpmDepsHash = npmDepsFix;
-      updateScript = packageLib.mkUpdateScript {
-        extraExtract = ''
-          ${npmDepsFix}
-          ${goUpdate.extract}
-        '';
-        inherit pkgs pname sourcesFile;
-        platforms = {};
-        versionCheck.cmd = packageLib.ghLatestVersionCmd {
-          inherit pkgs;
-          repo = "seakee/CPA-Manager-Plus";
-        };
-      };
+      updateScript = pkgs.writeShellScript "update-${pname}-sources" ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+
+        ${releaseUpdate}
+        ${operationsGuideUpdate}
+      '';
     };
     meta = {
       description = "CPA Manager Plus dashboard and management server";
