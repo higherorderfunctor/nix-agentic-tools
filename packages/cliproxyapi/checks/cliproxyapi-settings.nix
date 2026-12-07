@@ -42,6 +42,10 @@
     "models.catalog" = "/catalog.json";
     "models.codex-catalog" = "/catalog.json";
     "models.devin-catalog" = "/catalog.json";
+    # The Codex override uses the same decoder. Exercise both the group
+    # default and an explicit key override with a different mode.
+    "api-keys.codex[].disable-image-generation" = "chat";
+    "api-keys.codex[].keys[].disable-image-generation" = false;
     # config/disable_image_generation_mode.go: the custom decoder accepts off
     "multimedia.disable-image-generation" = "off";
     # config/config_normalization.go: supported modes, platform and positive durations

@@ -651,10 +651,9 @@ index f9e632f..1280c6d 100644
  	// Used for services that use Vertex AI-style paths but with simple API key authentication.
  	VertexCompatAPIKey []VertexCompatKey `yaml:"vertex-api-key" json:"vertex-api-key"`
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
-index 28ff84d..ccd9c67 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
-@@ -72,6 +72,7 @@ var v8KeyFamilies = []configPath{
+@@ -72,6 +72,7 @@
  	{"vertex-api-key", "vertex"}, {"codex-api-key", "codex"},
  	{"claude-api-key", "claude"}, {"xai-api-key", "xai"}, {"meta-api-key", "meta"},
  	{"openai-compatibility", "openai-compatibility"},
@@ -662,7 +661,7 @@ index 28ff84d..ccd9c67 100644
  }
  
  func buildV8Paths() []configPath {
-@@ -391,6 +392,13 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
+@@ -391,6 +392,13 @@
  	return root, nil
  }
  
@@ -676,16 +675,16 @@ index 28ff84d..ccd9c67 100644
  // isV8GroupKeyField is shared with the settings extractor: a field accepted
  // on a provider group must also appear in that group's generated schema.
  func isV8GroupKeyField(provider, field string) bool {
-@@ -422,7 +430,7 @@ func expandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
+@@ -432,7 +440,7 @@
  		if err := validateWeightSequenceNode(keys, "api-keys."+provider+".keys"); err != nil {
  			return nil, err
  		}
 -		if provider == "openai-compatibility" {
 +		if isV8GroupedFamily(provider) {
- 			item := deepCopyNode(group)
- 			deleteYAMLPath(item, "keys")
- 			deleteYAMLPath(item, "auth_index")
-@@ -502,7 +510,7 @@ func groupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
+ 			if yamlPath(group, "disable-image-generation") != nil {
+ 				return nil, fmt.Errorf("api-keys.%s: unsupported group field disable-image-generation", provider)
+ 			}
+@@ -521,7 +529,7 @@
  	out := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
  	for index, entry := range keys.Content {
  		group := deepCopyNode(entry)
@@ -696,10 +695,9 @@ index 28ff84d..ccd9c67 100644
  				entries = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 diff --git a/internal/config/config_v8_grouped_family_test.go b/internal/config/config_v8_grouped_family_test.go
 new file mode 100644
-index 0000000..d9e9061
 --- /dev/null
 +++ b/internal/config/config_v8_grouped_family_test.go
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,81 @@
 +package config
 +
 +import (
@@ -764,6 +762,21 @@ index 0000000..d9e9061
 +	serialized := groupLegacyKeys(decode(legacy), "openai-compatibility")
 +	if !nodesStructurallyEqual(serialized, decode(grouped)) {
 +		t.Fatal("compatibility serialization changed the v8 grouped shape")
++	}
++}
++
++func TestV8PassthroughRejectsImageGenerationOverride(t *testing.T) {
++	for _, raw := range []string{
++		"- name: passthrough\n  disable-image-generation: false\n  keys: [{api-key: test}]",
++		"- name: passthrough\n  keys: [{api-key: test, disable-image-generation: false}]",
++	} {
++		var doc yaml.Node
++		if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
++			t.Fatal(err)
++		}
++		if _, err := expandV8Groups(doc.Content[0], "passthrough"); err == nil {
++			t.Fatalf("passthrough accepted image generation override: %s", raw)
++		}
 +	}
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go

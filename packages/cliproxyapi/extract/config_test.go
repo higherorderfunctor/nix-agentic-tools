@@ -241,7 +241,9 @@ func (x *natExtractor) family(field reflect.StructField, owner reflect.Type, cur
 	x.emit(base+"[].keys[]", natNode{Type: "object"})
 	x.emit(base+"[].name", natNode{Type: "string"})
 	natFields(elem, natYAML, func(tag string, keyField reflect.StructField, keyOwner reflect.Type) {
-		if authIndex(tag) {
+		// Meta and xAI reuse CodexKey, but expandV8Groups rejects this
+		// override on all families except Codex before decoding the struct.
+		if authIndex(tag) || (tag == "disable-image-generation" && current != "codex") {
 			return
 		}
 		doc := x.doc(keyOwner, keyField.Name)

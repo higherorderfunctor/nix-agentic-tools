@@ -442,6 +442,10 @@
       "description": "DisableCooling overrides the global cooling policy for this credential when set.\nTrue disables auth/model cooldowns; false explicitly enables them.",
       "type": "bool"
     },
+    "api-keys.codex[].disable-image-generation": {
+      "description": "DisableImageGeneration optionally overrides the global multimedia.disable-image-generation\nfor this credential (false, true, \"chat\", or \"passthrough\"). Omitted inherits the global value.",
+      "type": "any"
+    },
     "api-keys.codex[].excluded-models": {
       "description": "ExcludedModels lists model IDs that should be excluded for this provider.",
       "type": "list"
@@ -485,6 +489,10 @@
     "api-keys.codex[].keys[].disable-cooling": {
       "description": "DisableCooling overrides the global cooling policy for this credential when set.\nTrue disables auth/model cooldowns; false explicitly enables them.",
       "type": "bool"
+    },
+    "api-keys.codex[].keys[].disable-image-generation": {
+      "description": "DisableImageGeneration optionally overrides the global multimedia.disable-image-generation\nfor this credential (false, true, \"chat\", or \"passthrough\"). Omitted inherits the global value.",
+      "type": "any"
     },
     "api-keys.codex[].keys[].excluded-models": {
       "description": "ExcludedModels lists model IDs that should be excluded for this provider.",

@@ -71,6 +71,9 @@ func TestNatLoad(t *testing.T) {
 		if cfg.ClaudeHeaderDefaults.ClientRequestID != ClaudeClientRequestIDOn {
 			t.Fatalf("load %d: client-request-id changed: %q", load, cfg.ClaudeHeaderDefaults.ClientRequestID)
 		}
+		if len(cfg.CodexKey) != 1 || cfg.CodexKey[0].DisableImageGeneration == nil || *cfg.CodexKey[0].DisableImageGeneration != DisableImageGenerationOff {
+			t.Fatalf("load %d: Codex key did not override the group image generation mode", load)
+		}
 		after, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
