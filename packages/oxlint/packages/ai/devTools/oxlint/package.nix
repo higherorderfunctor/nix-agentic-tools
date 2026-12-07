@@ -22,12 +22,12 @@
   vu = packageLib;
   tsgolint = import ../../../../../tsgolint/packages/ai/devTools/tsgolint/package.nix {inherit inputs packageLib pkgs repoPath;};
 
-  rev = "9116f9dc008f98f3cabc4303889845c8935f5a6e";
+  rev = "6a200bf91cd92033c3fa7f7e641187e650bc0d2b";
   unpatchedSrc = pkgs.fetchFromGitHub {
     owner = "oxc-project";
     repo = "oxc";
     inherit rev;
-    hash = "sha256-FqyGaxSNtMxjXrwLpiuJFCPE1DXfA8G71trtrqE2yPY=";
+    hash = "sha256-e2EeidCP/HOivfofDayccgknGisFse5uPZZLtDBn7J8=";
   };
   # Keep pnpm responsible for patching every peer variant. A name-only key
   # follows upstream versions; context application and the behavioral probe
@@ -70,14 +70,14 @@ in
     passthru = (prev.passthru or {}) // rustPlatform.passthru;
     cargoDeps = rustPlatform.fetchCargoVendor {
       inherit (finalAttrs) pname version src;
-      hash = "sha256-yavmNqiXgClF9q/jOCCrNL+HrDFz6tzb7eGB1DVY86o=";
+      hash = "sha256-XLNCXOHDnYvqzTrQoayir8JuG6PINcrJeKLygddSK5g=";
     };
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version src;
       pnpm = pkgs.ai.generic.pnpm_11;
       fetcherVersion = 4;
       postInstall = verifyNapiPatch;
-      hash = "sha256-B3KEcqMlgkVNgQaJYBoG/eJbcBEH6dZOdceLrgXF1Ww=";
+      hash = "sha256-ov7EjXlt5Jv1v5K+P6renm9QTQdmcK3Xxz96Nlt9oWk=";
     };
     # Validate cached dependency materialization too, before compiling Rust.
     preBuild = verifyNapiPatch + (prev.preBuild or "");
