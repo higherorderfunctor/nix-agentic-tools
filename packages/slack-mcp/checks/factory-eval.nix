@@ -43,6 +43,7 @@
       // args)).manifest.display_information.description;
   manifest = manifestOf direct.settings;
   canvas = {writes = ["Canvas create/update"];};
+  todoWrite = {writes = ["Create/update a to-do"];};
   mcpFile = ev: ev.config.ai.kiro.files."${ev.config.ai.kiro.configDir}/settings/mcp.json";
 in {
   checks =
@@ -170,9 +171,15 @@ in {
                 "search:read.private"
                 "search:read.public"
                 "search:read.users"
+                "todos:read"
                 "users:read"
                 "users:read.email"
               ];
+            "putting the to-do write row under reads is rejected" = rejectsChange (readSelection "reads") {
+              expected = reads;
+              invalid = {reads = todoWrite.writes;};
+              valid = {inherit reads;};
+            };
             "putting the Canvas write row under reads is rejected" = rejectsChange (readSelection "reads") {
               expected = reads;
               invalid = {reads = ["Canvas create/update"];};
@@ -202,6 +209,10 @@ in {
             "a configured token and the server endpoint do not leak into the app manifest" = !(lib.hasInfix tokenPath json || lib.hasInfix "mcp.slack.com" json);
             "the bot stub requests only users:read" = trimmed.oauth_config.scopes.bot == ["users:read"];
             "the personal app is not deployed across the organization" = !trimmed.settings.org_deploy_enabled;
+            "to-do read and write scopes follow their separate rows" =
+              scopesOf {reads = ["List to-dos"];}
+              == ["todos:read"]
+              && scopesOf (todoWrite // {reads = [];}) == ["todos:write"];
             "Canvas opt-in adds both scopes while omitScopes removes only the selected history scopes" = trimmed.oauth_config.scopes.user == ["canvases:read" "canvases:write" "channels:history" "groups:history" "search:read.users"];
           }
       );

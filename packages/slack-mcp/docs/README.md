@@ -60,6 +60,9 @@ ai.mcpServers.slack-mcp.settings.manifest.omitScopes =
   `writes` are the rows with a `:write` scope (Send message, Canvas
   create/update, and so on); none is selected until you name it. A row the docs
   do not name, or a write row under `reads`, is refused at evaluation.
+  For to-dos, `List to-dos` requests `todos:read` by default, while
+  `Create/update a to-do` requests `todos:write` only when selected in
+  `writes`. Omit `todos:read` if your app should not list to-dos.
 - `omitScopes` removes scopes a selected row would otherwise request. A scope
   the docs do not name is refused. The row's tools still run, but see less.
 
