@@ -25,6 +25,7 @@
     "one-off" # acts once per invocation
     "rejected-on-v3" # the parser or `--agent-engine=v3` refuses it
     "trust-settled" # tool trust is `permissions.yaml` only, never a flag
+    "client-workspace-trust" # the ACP client supplies its decision per launch
     "wrapper-owned" # the launcher sets it
   ] (reason: {inherit reason;});
   setting = name: description: {inherit description name;};
@@ -41,6 +42,7 @@
       "--trust-all-tools" = r.rejected-on-v3;
       "--trust-tools" = r.rejected-on-v3;
       "--verbose" = r.one-off;
+      "--workspace-trust" = r.client-workspace-trust;
     };
     chat = {
       "--agent" = r.duplicates-a-workspace-setting;

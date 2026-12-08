@@ -171,11 +171,12 @@ Kiro's default.
 `lib/cliOptions.nix` classifies every option of the three `--help` tables in
 `cli.options` (`top`, `chat`, `acp`): a setting, or an exclusion with a reason
 (`one-off`, `mode`, `wrapper-owned`, `rejected-on-v3`, `trust-settled`,
-`duplicates-a-workspace-setting`, `no-v3-effect`). `report` diffs the table
-against the committed extraction, and `module-kiro-launch-option-classification`
-fails on an option with no row or a row whose option is gone. Four options are
-settings, each `nullOr` with default `null` and typed from the extracted record
-(an enum from its possible values, a bool for a flag with none):
+`duplicates-a-workspace-setting`, `no-v3-effect`, `client-workspace-trust`).
+`report` diffs the table against the committed extraction, and
+`module-kiro-launch-option-classification` fails on an option with no row or a
+row whose option is gone. Four options are settings, each `nullOr` with default
+`null` and typed from the extracted record (an enum from its possible values, a
+bool for a flag with none):
 
 | Option                               | Flag                    | Type                       |
 | ------------------------------------ | ----------------------- | -------------------------- |
@@ -195,6 +196,13 @@ the modes (`--sessions`, `--no-interactive`, `--output-format`, `--cloud`,
 `--repo`) and `--tui`/`--legacy-ui`, which the pinned v3 launch supersedes. The
 same four options exist on Home Manager and devenv, and `package = null` warns
 when one is set, because they need the managed wrapper.
+
+Kiro CLI 3.9.0's `acp --help` adds `--workspace-trust <TRUST>` for the v3
+engine. It accepts `trusted` or `untrusted`: the ACP client decides for that
+launch. The module does not expose a persistent setting for this flag and the
+wrapper neither adds it nor rewrites a client's value. With no flag, upstream
+3.9.0 documents the previous ACP behavior: trusted. This flag is distinct from
+tool permission rules in `permissions.yaml`.
 
 Two rules sit on the classification. An environment variable joins it only once
 it has been measured (`probing.md`), because `lib/cliOptions.nix` reads the
@@ -555,9 +563,11 @@ extracted flag.
 
 Workflows have no rollout entry since 3.1.0 and need no binary patch.
 `cli.workflows.enable` still requires the global `chat.enableWorkflows` setting;
-Home Manager implies it and devenv warns when it is absent. `codeToSpec`,
-`backgroundExecution` and `kvim` are friendly switches over restricted rollout
-names, with client-setting and launch prerequisites described in
+Home Manager implies it and devenv warns when it is absent. `codeToSpec` and
+`kvim` are friendly switches over restricted rollout names. The
+`backgroundExecution` switch is compatible with existing configuration, but
+requires no patch on 3.9.0: the embedded `background_execution` rollout is
+available to every user. See the client-setting and launch prerequisites in
 [`workflow-gating.md`](workflow-gating.md). Raw feature switches change
 availability only. Typed `cli.native.settings.chat.keybindings` declarations
 follow the extracted registry, which includes `quit` on 3.2.1. For example,
