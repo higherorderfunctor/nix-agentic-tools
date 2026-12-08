@@ -104,7 +104,7 @@
     },
     "client_id": {
       "default": "",
-      "description": "OAuth application client ID. Required when authenticating with OAuth\nagainst a self-managed GitLab instance.",
+      "description": "OAuth application client ID for a self-managed or Dedicated instance.\nDefaults to glab's built-in application, if the instance has it.",
       "envVars": ["GITLAB_CLIENT_ID"],
       "fallback": false,
       "keyring": false,
@@ -486,6 +486,17 @@
       "fallback": false,
       "keyring": false,
       "name": "oauth2_expiry_date",
+      "scope": "per-host",
+      "type": "string",
+      "userSettable": false
+    },
+    "oauth2_issuing_client_id": {
+      "default": "",
+      "description": "CLI-managed client ID of the OAuth application that issued the stored token.",
+      "envVars": ["OAUTH2_ISSUING_CLIENT_ID"],
+      "fallback": false,
+      "keyring": false,
+      "name": "oauth2_issuing_client_id",
       "scope": "per-host",
       "type": "string",
       "userSettable": false
