@@ -16,11 +16,14 @@
         key = "cli.flags.--address.kind";
         value = "string";
       }
-      # A name holding a dot, which `children` splits on and drops; `expect`
-      # still reaches it by its exact path.
       {
-        key = "cli.flags.--server.tls-cert-file.kind";
+        key = "cli.flags.--server-tls-cert-file.kind";
         value = "string";
+      }
+      # The fact key is flat; argv still needs the original name.
+      {
+        key = "cli.flags.--server-tls-cert-file.name";
+        value = "--server.tls-cert-file";
       }
     ];
     package = self.ciPackages.${pkgs.stdenv.hostPlatform.system}.mcp-grafana;

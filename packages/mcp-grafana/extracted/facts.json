@@ -14,6 +14,11 @@
     "systems": ["x86_64-linux"],
     "type": "string"
   },
+  "cli.flags.<name>.name": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "string"
+  },
   "cli.flags.<name>.usage": {
     "source": "static",
     "systems": ["x86_64-linux"],
