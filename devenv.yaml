@@ -39,7 +39,7 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   nix-update:
-    url: github:Mic92/nix-update/598f78593c204e5bde3d5c8c9067a0af24bc9428
+    url: github:Mic92/nix-update/0d3518ba7d16f9a3e168573e72d07ad61751431b
     inputs:
       nixpkgs:
         follows: nixpkgs
