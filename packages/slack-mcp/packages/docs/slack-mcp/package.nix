@@ -5,9 +5,9 @@
   ...
 }: let
   inherit (pkgs) lib;
-  snapshotDate = "2026-11-25";
-  contentHash = "sha256-rFnzUsUaZ8CwEdgocZiKKCiGM0rrHKScvSHXstXWsbI=";
-  hash = "sha256-IM9+6s78Z08UOnc2IelsiPc9t3BWr/Sk8+l8rdSNr7w=";
+  snapshotDate = "2026-12-08";
+  contentHash = "sha256-6fIJOGVHPdEzGmXeHgEYfGLZ8KnqInqH2skjIJJpvM0=";
+  hash = "sha256-NuNR+sqnCKhqGePg5Qe4a8UWYDqAw5tcngkvafNHQro=";
   snapshot = (webDocsLib {inherit pkgs;}).mkSnapshot {
     name = "slack-mcp-documentation";
     inherit contentHash hash snapshotDate;
