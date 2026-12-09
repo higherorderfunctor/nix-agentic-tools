@@ -1,6 +1,6 @@
 {
-  "version": "0.174.0",
-  "buildCommit": "2d42293d1d32079068f1e4ed8aa70fdbf146ec01",
+  "version": "0.175.0",
+  "buildCommit": "e238de1bcd1053af0d24da373a37391f5dd4df63",
   "librustyV8": {
     "version": "152.2.0",
     "archive": {
@@ -16,7 +16,7 @@
       "x86_64-linux": "sha256-Pk1f7Nvg+YpgF+adfKglGad/sDLF615M2+zdPi7FGdU="
     }
   },
-  "srcHash": "sha256-JkvW9yFohZqonbZNXoyEdsf7Sg1fEH7s1EmZZTN+l90=",
+  "srcHash": "sha256-LKMtupZo+jW1wm+xZQYoWH6YUeEil71sVrdVUQDe1fo=",
   "rustToolchainChannel": "1.99.1",
-  "cargoHash": "sha256-5xsIONz9mIts27e/116pwa2e+zsQnvFSW6zQsFcJYwk="
+  "cargoHash": "sha256-djG9FMcOASdj817K+L/IXQdiMhFHh0NJZaE/TrnmnjU="
 }
