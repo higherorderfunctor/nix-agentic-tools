@@ -12,7 +12,7 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   git-hooks:
-    url: github:cachix/git-hooks.nix/26f3f17f0d64137a569aa30ad953a59ab6662be2
+    url: github:cachix/git-hooks.nix/98ad280009bf252197b1ea9f47830b1792c48659
     inputs:
       nixpkgs:
         follows: nixpkgs
