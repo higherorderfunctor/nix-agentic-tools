@@ -5,9 +5,9 @@
   ...
 }: let
   inherit (pkgs) lib;
-  snapshotDate = "2026-12-08";
-  contentHash = "sha256-qr3YCXNMWAg37/guMu8WG2SfwJE6cCUabIBkT2WHUKk=";
-  hash = "sha256-GEUM3Fj5L9XSjqsRVwuv35Z8AczMune348ZM0KWk8xE=";
+  snapshotDate = "2026-12-09";
+  contentHash = "sha256-qFS4SIapf/F75q+KiMwn+K+/8qX+9PmjJlSPgiAsShA=";
+  hash = "sha256-169JRFI/5HSYLwR2jzUu1QJgyS5LDwtCxEgmF6nbaiY=";
 in
   (webDocsLib {inherit pkgs;}).mkSnapshot {
     name = "kimchi-docs";
