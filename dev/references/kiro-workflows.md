@@ -360,10 +360,15 @@ general rule when it is a conditional one. **Declared inputs are substituted
 BEFORE the template test**, not after:
 
 ```js
-const effectivePath = inputs !== void 0 ? resolveDeclaredInputRefs(rawPath, inputs) : rawPath;
+const effectivePath =
+  inputs !== void 0 ? resolveDeclaredInputRefs(rawPath, inputs) : rawPath;
 const firstRef = effectivePath.indexOf("{{");
-if (firstRef === 0) { continue; }                 // still templated -> skipped
-if (firstRef === -1) { /* literal -> resolve, isWithinAllowedRoots, throw */ }
+if (firstRef === 0) {
+  continue;
+} // still templated -> skipped
+if (firstRef === -1) {
+  /* literal -> resolve, isWithinAllowedRoots, throw */
+}
 /* otherwise: the literal-prefix test this section infers */
 ```
 
