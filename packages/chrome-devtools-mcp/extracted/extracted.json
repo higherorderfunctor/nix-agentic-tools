@@ -198,9 +198,8 @@
           "type": "string"
         },
         "devtoolsComments": {
-          "default": false,
-          "describe": "Whether to enable DevTools comments tools. Internal WIP feature.",
-          "hidden": true,
+          "default": true,
+          "describe": "Whether to enable DevTools comments tools. Use --no-devtools-comments to disable.",
           "reloadable": true,
           "type": "boolean"
         },
