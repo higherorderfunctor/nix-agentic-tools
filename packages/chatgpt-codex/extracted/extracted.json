@@ -201,14 +201,6 @@
           { "names": ["--help", "-h"], "valueName": null }
         ]
       },
-      "codex apply": {
-        "flags": [
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--help", "-h"], "valueName": null }
-        ]
-      },
       "codex archive": {
         "flags": [
           { "names": ["--remote"], "valueName": "ADDR" },
@@ -232,64 +224,6 @@
           { "names": ["--add-dir"], "valueName": "DIR" },
           { "names": ["--strict-config"], "valueName": null },
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--help", "-h"], "valueName": null }
-        ]
-      },
-      "codex cloud": {
-        "flags": [
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--help", "-h"], "valueName": null },
-          { "names": ["--version", "-V"], "valueName": null }
-        ]
-      },
-      "codex cloud apply": {
-        "flags": [
-          { "names": ["--attempt"], "valueName": "N" },
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--help", "-h"], "valueName": null }
-        ]
-      },
-      "codex cloud diff": {
-        "flags": [
-          { "names": ["--attempt"], "valueName": "N" },
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--help", "-h"], "valueName": null }
-        ]
-      },
-      "codex cloud exec": {
-        "flags": [
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--env"], "valueName": "ENV_ID" },
-          { "names": ["--attempts"], "valueName": "ATTEMPTS" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--branch"], "valueName": "BRANCH" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--help", "-h"], "valueName": null }
-        ]
-      },
-      "codex cloud list": {
-        "flags": [
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--env"], "valueName": "ENV_ID" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--limit"], "valueName": "N" },
-          { "names": ["--cursor"], "valueName": "CURSOR" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--json"], "valueName": null },
-          { "names": ["--help", "-h"], "valueName": null }
-        ]
-      },
-      "codex cloud status": {
-        "flags": [
-          { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
           { "names": ["--help", "-h"], "valueName": null }
         ]
       },
@@ -389,6 +323,8 @@
           { "names": ["--config", "-c"], "valueName": "key=value" },
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--cloud"], "valueName": null },
+          { "names": ["--env"], "valueName": "ENV_ID" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -428,6 +364,8 @@
           { "names": ["--image", "-i"], "valueName": "FILE" },
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--cloud"], "valueName": null },
+          { "names": ["--env"], "valueName": "ENV_ID" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -459,6 +397,8 @@
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--disable"], "valueName": "FEATURE" },
           { "names": ["--image", "-i"], "valueName": "FILE" },
+          { "names": ["--cloud"], "valueName": null },
+          { "names": ["--env"], "valueName": "ENV_ID" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -490,8 +430,10 @@
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--commit"], "valueName": "SHA" },
           { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--remote"], "valueName": "ADDR" },
+          { "names": ["--cloud"], "valueName": null },
           { "names": ["--title"], "valueName": "TITLE" },
+          { "names": ["--env"], "valueName": "ENV_ID" },
+          { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
           { "names": ["--model", "-m"], "valueName": "MODEL" },
@@ -1274,6 +1216,7 @@
     { "maturity": "stable", "name": "mcp_connection_sharing" },
     { "maturity": "stable", "name": "mcp_lazy_stdio_startup" },
     { "maturity": "stable", "name": "mcp_oauth_refresh_coordination" },
+    { "maturity": "under development", "name": "mcp_refresh_reason_telemetry" },
     { "maturity": "stable", "name": "mcp_shared_repl_cwd" },
     { "maturity": "under development", "name": "mcp_tool_list_changed" },
     { "maturity": "stable", "name": "memories" },
@@ -1296,6 +1239,8 @@
     { "maturity": "under development", "name": "output_token_replay" },
     { "maturity": "under development", "name": "per_environment_context" },
     { "maturity": "removed", "name": "personality" },
+    { "maturity": "stable", "name": "pets" },
+    { "maturity": "stable", "name": "pets_creation" },
     { "maturity": "removed", "name": "plugin_discovery_prefetch" },
     { "maturity": "removed", "name": "plugin_hooks" },
     { "maturity": "stable", "name": "plugin_sharing" },
