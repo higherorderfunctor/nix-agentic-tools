@@ -13,12 +13,12 @@
   });
   vu = packageLib;
 
-  rev = "4345fc8d8870fd8f0772417f2ebe319c0a818e5b";
+  rev = "750069686db0e2d8506305805f39e2c59309c9d0";
   src = fetchFromGitHub {
     owner = "kagisearch";
     repo = "kagimcp";
     inherit rev;
-    hash = "sha256-kuwQAv1df2fUrCK9qc1wLzgCeSIGbLqvf7hIdYXlvQc=";
+    hash = "sha256-PKgdsaztRgqNy01888JtZt/d8BKw27ysDEuzvBK/ACw=";
   };
 in
   python313Packages.buildPythonApplication {
