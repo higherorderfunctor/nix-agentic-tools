@@ -109,10 +109,11 @@
         "---\r\nname: a\r\n---\r\n\r\n# Page\r\n"
         (rewriteFormatter "md" "---\nname: a\n---\n\n# Page\n")
         "---\nname: a\n---\n\n# Page\n")
-      # A thematic break must not switch on YAML parsing.
+      # Keep the frontmatter-like opener as input: the guard must distinguish
+      # it from YAML even when the formatter rewrites the thematic break.
       (parseMarkdown "frontmatter-thematic-break-is-not-a-header"
         "---\n\n#   Title\n\nbody\n"
-        treefmtConfig "---\n\n# Title\n\nbody\n")
+        treefmtConfig "***\n\n# Title\n\nbody\n")
       # Checking raw header bytes would reject the equivalent quote rewrite.
       (parseMarkdown "frontmatter-whole-file-format"
         "---\nname: 'a'\n---\n\n#   Page\n"
