@@ -1,6 +1,6 @@
 # CLIProxyAPI client-key allowlist
 
-> **Last verified:** 2026-12-07 — re-checked on CPA 8.1.18; lazy Antigravity
+> **Last verified:** 2026-12-09 — re-checked on CPA 8.1.19; lazy Antigravity
 > refresh is refused beside an allowlist. Loading rejects duplicate client keys
 > and startup exits 1 on refusal. Hot reload can briefly serve a retired config
 > credential under newly widened rules, so rotation that also widens access
@@ -46,8 +46,8 @@ relative to `<stateDir>/auth`. Named upstream credentials require `oauth.vendor`
 and `oauth.account` (a redact reference), lowering to an `accounts` rule through
 the existing secret renderer. An account rule matches only OAuth with a nonempty
 native `AccountInfo()` email, compared case-sensitively after trimming both
-values. CPA v8.1.18's
-[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.18/sdk/cliproxy/auth/types.go#L960-L991)
+values. CPA v8.1.19's
+[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.19/sdk/cliproxy/auth/types.go#L960-L991)
 reads `Metadata.email`, with a service-account `client_email` fallback. An
 account with no matching login selects nothing; several matching logins remain
 eligible. `accounts` combined with `kind = "apikey"` matches nothing. A config
@@ -232,9 +232,9 @@ Manager and devenv.
 ## Bumping CPA
 
 The package applies `patches/key-allowlist.patch`,
-`patches/zhipuai-tool-shims.patch`, `patches/passthrough-provider.patch`, and
-`patches/home-codex-terminal-stream.patch` in that order. Extraction and the Go
-checks read the same patched source.
+`patches/zhipuai-tool-shims.patch`, and `patches/passthrough-provider.patch` in
+that order. Extraction and the Go checks read that patched source.
+`cliproxyapi-tool-shims` also applies two check-only patches.
 
 Fetch the version from `sources.json` into scratch and verify its unpacked NAR
 hash. Check each patch with `patch --dry-run -p1 --fuzz=0`, then apply it before

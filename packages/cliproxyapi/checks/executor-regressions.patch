@@ -1,79 +1,112 @@
-Keep the current Home WebSocket attempt alive to deliver a terminal Codex error
-after output has reached the client. Connection invalidation still ends the
-selection and cancels other attempts, using the turn-specific cleanup introduced
-by upstream f73e66ac2a0d783c829e7c4fc2683206376a5fd4 for transport loss.
+Preserve the downstream Home terminal delivery and second completion assertions.
+Exercise upstream Antigravity signature failover through both eligible and
+ineligible credential pools using the existing real executor fixture.
 
-Upstream 0956c97c7c8e6e81112989f64b63981ab68e1c52 detects cancellation even after
-reading a bootstrap frame, exposing that the terminal-error path ends the
-delivering attempt before forwarding its error. Drop this patch once upstream
-preserves the delivering attempt on these terminal frames.
-
-diff --git a/internal/runtime/executor/codex_websockets_session.go b/internal/runtime/executor/codex_websockets_session.go
---- a/internal/runtime/executor/codex_websockets_session.go
-+++ b/internal/runtime/executor/codex_websockets_session.go
-@@ -1075,14 +1075,14 @@
- }
- 
- func (e *CodexWebsocketsExecutor) invalidateUpstreamConn(sess *codexWebsocketSession, conn *websocket.Conn, reason string, err error) {
--	e.invalidateUpstreamConnWithNotify(sess, conn, reason, err, true)
-+	e.invalidateUpstreamConnWithNotify(sess, conn, reason, err, true, false)
- }
- 
- func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithoutDisconnectNotify(sess *codexWebsocketSession, conn *websocket.Conn, reason string, err error) {
--	e.invalidateUpstreamConnWithNotify(sess, conn, reason, err, false)
--}
--
--func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWebsocketSession, conn *websocket.Conn, reason string, err error, notify bool) {
-+	e.invalidateUpstreamConnWithNotify(sess, conn, reason, err, false, false)
-+}
-+
-+func (e *CodexWebsocketsExecutor) invalidateUpstreamConnWithNotify(sess *codexWebsocketSession, conn *websocket.Conn, reason string, err error, notify, preserveTurn bool) {
- 	if sess == nil || conn == nil {
- 		return
+diff --git a/internal/runtime/executor/antigravity_failover_e2e_test.go b/internal/runtime/executor/antigravity_failover_e2e_test.go
+--- a/internal/runtime/executor/antigravity_failover_e2e_test.go
++++ b/internal/runtime/executor/antigravity_failover_e2e_test.go
+@@ -23,6 +23,7 @@
+ 	"github.com/router-for-me/CLIProxyAPI/v8/internal/signature/signaturetest"
+ 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+ 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
++	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+ 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+ 	"google.golang.org/protobuf/encoding/protowire"
+ )
+@@ -839,10 +840,21 @@
  	}
-@@ -1126,8 +1126,8 @@
- 		}
- 	}
- 	if lifecycle != nil {
--		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && cliproxyexecutor.IsUpstreamWebsocketTurnError(err) {
--			// The lost turn's attempt must survive to deliver its error to the client.
-+		if owner, ok := lifecycle.(interface{ EndWebsocketTurn(context.Context, string) }); ok && (preserveTurn || cliproxyexecutor.IsUpstreamWebsocketTurnError(err)) {
-+			// Keep only the delivering attempt alive until it can forward the error.
- 			owner.EndWebsocketTurn(turnContext, reason)
- 		} else {
- 			lifecycle.End(reason)
-diff --git a/internal/runtime/executor/codex_websockets_stream.go b/internal/runtime/executor/codex_websockets_stream.go
---- a/internal/runtime/executor/codex_websockets_stream.go
-+++ b/internal/runtime/executor/codex_websockets_stream.go
-@@ -747,10 +747,11 @@
- 				// The disconnect notification makes the downstream handler close the client and
- 				// cancel the request context, so it must follow delivery of the error to the
- 				// conductor; otherwise the cancellation can drop the error and its cooldown.
--				// When no payload chunk has been emitted yet, the conductor may still fail over
--				// to another credential on the same downstream websocket, so do not notify disconnect.
-+				// After payload delivery, preserve the active Home attempt so it can deliver the
-+				// terminal error. Before that point the conductor can still fail over.
- 				if sess != nil {
--					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "upstream_error", wsErr)
-+					preserveTurn := emittedPayload && cliproxyexecutor.DownstreamWebsocket(ctx)
-+					e.invalidateUpstreamConnWithNotify(sess, conn, "upstream_error", wsErr, false, preserveTurn)
- 					sess.clearActive(conn, readCh)
- 					unlockStreamSession()
+ 
+ 	for _, fam := range families {
+-		for _, streamMode := range []bool{false, true} {
++		for _, tc := range []struct {
++			stream bool
++			scope  string
++		}{
++			{stream: false}, {stream: true},
++			{stream: false, scope: "both"}, {stream: true, scope: "both"},
++			{stream: false, scope: "first"}, {stream: true, scope: "first"},
++		} {
++			streamMode := tc.stream
+ 			modeName := "non_stream"
+ 			if streamMode {
+ 				modeName = "stream"
++			}
++			if tc.scope != "" {
++				modeName += "_allowlist_" + tc.scope
+ 			}
+ 			t.Run(fam.name+"_"+modeName, func(t *testing.T) {
+ 				cache.ClearAntigravityCredentialSignatures()
+@@ -888,12 +900,27 @@
+ 				t.Cleanup(selector.Stop)
+ 				mgr := cliproxyauth.NewManager(nil, selector, nil)
+ 				mgr.SetRetryConfig(3, 30*time.Second, 0)
+-				mgr.SetConfig(cfg)
+ 				mgr.RegisterExecutor(NewAntigravityExecutor(cfg))
+ 
+ 				idSuffix := fam.name + "-" + modeName
+ 				authA := newRegisteredAntigravityAuth(srvA.URL, "auth-8943-a-"+idSuffix, "proj-8943-a", "rt-8943-a")
+ 				authB := newRegisteredAntigravityAuth(srvB.URL, "auth-8943-b-"+idSuffix, "proj-8943-b", "rt-8943-b")
++				ctx := t.Context()
++				if tc.scope != "" {
++					ids := []string{authA.ID}
++					if tc.scope == "both" {
++						ids = append(ids, authB.ID)
++					}
++					const key = "scoped-antigravity-test-key"
++					cfg.KeyAllowlist = []config.KeyAllowlist{{
++						APIKey: key,
++						Credentials: []config.KeyAllowlistCredential{{
++							Provider: "antigravity", Kind: "oauth", IDs: ids,
++						}},
++					}}
++					ctx = coreusage.WithAPIKey(ctx, key)
++				}
++				mgr.SetConfig(cfg)
+ 				registeredA, errRegA := mgr.Register(t.Context(), authA)
+ 				if errRegA != nil {
+ 					t.Fatalf("register authA: %v", errRegA)
+@@ -908,7 +935,7 @@
+ 				// Turn 1 establishes LCP session binding on Account A.
+ 				callerScope := "caller-8943-" + idSuffix
+ 				turn1Payload := []byte(`{"request":{"contents":[{"role":"user","parts":[{"text":"turn 1 alpha"}]}]}}`)
+-				if _, err1 := mgr.Execute(t.Context(), []string{"antigravity"}, cliproxyexecutor.Request{
++				if _, err1 := mgr.Execute(ctx, []string{"antigravity"}, cliproxyexecutor.Request{
+ 					Model:   fam.model,
+ 					Payload: turn1Payload,
+ 				}, cliproxyexecutor.Options{
+@@ -939,9 +966,9 @@
  				}
-@@ -778,7 +779,8 @@
- 				// Publish the downstream disconnect only after an in-stream error was delivered,
- 				// see the upstream error branch above.
- 				if sess != nil {
--					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "terminal_failure", streamErr)
-+					preserveTurn := emittedPayload && cliproxyexecutor.DownstreamWebsocket(ctx)
-+					e.invalidateUpstreamConnWithNotify(sess, conn, "terminal_failure", streamErr, false, preserveTurn)
- 					sess.clearActive(conn, readCh)
- 					unlockStreamSession()
+ 				var err2 error
+ 				if !streamMode {
+-					_, err2 = mgr.Execute(t.Context(), []string{"antigravity"}, req2, opts2)
++					_, err2 = mgr.Execute(ctx, []string{"antigravity"}, req2, opts2)
+ 				} else {
+-					res, errStream := mgr.ExecuteStream(t.Context(), []string{"antigravity"}, req2, opts2)
++					res, errStream := mgr.ExecuteStream(ctx, []string{"antigravity"}, req2, opts2)
+ 					if errStream != nil {
+ 						err2 = errStream
+ 					} else {
+@@ -951,6 +978,16 @@
+ 							}
+ 						}
+ 					}
++				}
++				if tc.scope == "first" {
++					var status interface{ StatusCode() int }
++					if !errors.As(err2, &status) || status.StatusCode() != http.StatusTooManyRequests {
++						t.Fatalf("Turn 2 error = %v, want the original HTTP 429", err2)
++					}
++					if aCalls.Load() != 2 || bCalls.Load() != 0 {
++						t.Fatalf("after scoped Turn 2: aCalls=%d bCalls=%d, want 2 and 0", aCalls.Load(), bCalls.Load())
++					}
++					return
  				}
+ 				if err2 != nil {
+ 					t.Fatalf("Turn 2 error = %v, want mid-request failover success on Account B", err2)
 diff --git a/internal/runtime/executor/home_codex_terminal_test.go b/internal/runtime/executor/home_codex_terminal_test.go
 --- a/internal/runtime/executor/home_codex_terminal_test.go
 +++ b/internal/runtime/executor/home_codex_terminal_test.go
-@@ -2,12 +2,14 @@
+@@ -2,6 +2,7 @@
  
  import (
  	"context"
@@ -81,14 +114,15 @@ diff --git a/internal/runtime/executor/home_codex_terminal_test.go b/internal/ru
  	"net/http"
  	"net/http/httptest"
  	"sync/atomic"
- 	"testing"
+@@ -9,6 +10,7 @@
+ 	"time"
  
  	"github.com/MoeForge/moego/json"
 +	"github.com/MoeForge/moego/ojson"
  	"github.com/gorilla/websocket"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
  	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-@@ -29,8 +31,19 @@
+@@ -30,8 +32,19 @@
  func (*terminalCodexHomeDispatcher) AbortAmbiguousDispatch() {}
  
  func TestHomeCodexTerminalStreamFailureUsesFreshDispatchOnNextRequest(t *testing.T) {
@@ -108,7 +142,7 @@ diff --git a/internal/runtime/executor/home_codex_terminal_test.go b/internal/ru
  	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
  		conn, errUpgrade := upgrader.Upgrade(w, r, nil)
  		if errUpgrade != nil {
-@@ -43,7 +56,12 @@
+@@ -44,7 +57,12 @@
  		}
  		if connections.Add(1) == 1 {
  			_ = conn.WriteJSON(map[string]any{"type": "response.created", "response": map[string]any{"id": "response-1"}})
@@ -122,7 +156,7 @@ diff --git a/internal/runtime/executor/home_codex_terminal_test.go b/internal/ru
  		} else {
  			_ = conn.WriteJSON(map[string]any{"type": "response.completed", "response": map[string]any{"id": "response-2", "output": []any{}}})
  		}
-@@ -69,13 +87,21 @@
+@@ -70,13 +88,21 @@
  	manager.PublishHomeDispatch(dispatcher, executionregistry.New(), 1)
  	manager.RegisterExecutor(NewCodexWebsocketsExecutor(&config.Config{}))
  
@@ -146,7 +180,7 @@ diff --git a/internal/runtime/executor/home_codex_terminal_test.go b/internal/ru
  		},
  	}
  	request := cliproxyexecutor.Request{Model: "gpt-5-codex", Payload: []byte(`{"model":"gpt-5-codex","input":[]}`)}
-@@ -84,14 +110,45 @@
+@@ -85,14 +111,45 @@
  	if errFirst != nil {
  		t.Fatalf("first ExecuteStream() error = %v", errFirst)
  	}
@@ -194,10 +228,12 @@ diff --git a/internal/runtime/executor/home_codex_terminal_test.go b/internal/ru
  	}
  	if got := dispatcher.calls.Load(); got != 2 {
  		t.Fatalf("Home RPOP calls = %d, want 2 after terminal failure", got)
-@@ -99,6 +156,4 @@
+@@ -100,8 +157,6 @@
  	if got := connections.Load(); got != 2 {
  		t.Fatalf("websocket connections = %d, want 2", got)
  	}
 -
 -	manager.CloseExecutionSession("terminal-home-session")
  }
+ 
+ func TestHomeCodexTerminalStreamFailureDeliversErrorWithoutRetry(t *testing.T) {
