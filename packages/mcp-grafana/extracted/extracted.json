@@ -1,0 +1,516 @@
+{
+  "cli": {
+    "flags": {
+      "--address": {
+        "default": "\"localhost:8000\"",
+        "kind": "string",
+        "usage": "The host and port to start the sse server on"
+      },
+      "--allow-cross-origin-redirects": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Allow Grafana HTTP clients to follow redirects to a different scheme, host, or port. Falls back to GRAFANA_ALLOW_CROSS_ORIGIN_REDIRECTS. This can expose Grafana credentials to the redirect target."
+      },
+      "--allow-grafana-url-override": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Enable X-Grafana-URL selection for HTTP/SSE requests. Falls back to GRAFANA_ALLOW_URL_OVERRIDE. Without --allowed-grafana-urls, callers may target any HTTP(S) URL reachable by this server."
+      },
+      "--allowed-grafana-urls": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Optional comma-separated exact Grafana base URLs allowed when --allow-grafana-url-override is enabled. Falls back to GRAFANA_ALLOWED_URLS."
+      },
+      "--allowed-hosts": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Comma-separated allowlist of Host header values for the HTTP/SSE transports. Defaults to loopback variants of --address. Use \"*\" to disable Host validation (only safe behind a trusted reverse proxy that validates Host)."
+      },
+      "--allowed-origins": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Comma-separated allowlist of Origin header values for the HTTP/SSE transports. Empty (the default) rejects any request that carries an Origin header — appropriate for non-browser MCP clients. Use \"*\" to disable validation."
+      },
+      "--base-path": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Base path for the sse or streamable-http server. /healthz and /metrics are always served at the root, not under this prefix"
+      },
+      "--config": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Path to a YAML file that selects tools. Tool flags that are set explicitly override the file, except --enable-write-tools and --enable-query, which add to its allow list. Overrides the GRAFANA_MCP_CONFIG environment variable."
+      },
+      "--dashboard-schema": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Set to 'v2' to make update_dashboard reject a classic v1 (panels[]) body that would create a new dashboard, when the connected Grafana serves dashboard schema v2. The error carries a minimal v2 body to retry with. Existing v1 dashboards stay editable, and a Grafana without v2 is unaffected. Empty (default) changes nothing. Falls back to the GRAFANA_DASHBOARD_SCHEMA environment variable when the flag is not set."
+      },
+      "--debug": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Enable debug mode for the Grafana transport"
+      },
+      "--disable-admin": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable admin tools"
+      },
+      "--disable-agento11y": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Agent Observability tools"
+      },
+      "--disable-alerting": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable alerting tools"
+      },
+      "--disable-annotations": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable annotation tools"
+      },
+      "--disable-api": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable API tools"
+      },
+      "--disable-asserts": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable asserts tools"
+      },
+      "--disable-assistant": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Grafana Assistant tools"
+      },
+      "--disable-athena": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Deprecated: use --disable-sql instead"
+      },
+      "--disable-azuremonitor": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Azure Monitor tools"
+      },
+      "--disable-clickhouse": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Deprecated: use --disable-sql instead"
+      },
+      "--disable-cloudlogging": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Google Cloud Logging tools"
+      },
+      "--disable-cloudwatch": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable CloudWatch tools"
+      },
+      "--disable-config": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable config-generation tools"
+      },
+      "--disable-dashboard": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable dashboard tools"
+      },
+      "--disable-datasource": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable datasource tools"
+      },
+      "--disable-dbo11y": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Database Observability tools"
+      },
+      "--disable-docs": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable documentation tools"
+      },
+      "--disable-dsquery": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable the query_datasource source of render_grafana_app"
+      },
+      "--disable-elasticsearch": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable elasticsearch and opensearch tools"
+      },
+      "--disable-examples": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable query examples tools"
+      },
+      "--disable-folder": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable folder tools"
+      },
+      "--disable-graphite": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Graphite tools"
+      },
+      "--disable-incident": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable incident tools"
+      },
+      "--disable-influxdb": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable InfluxDB tools"
+      },
+      "--disable-loki": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable loki tools"
+      },
+      "--disable-navigation": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable navigation tools"
+      },
+      "--disable-notebooks": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable notebook tools"
+      },
+      "--disable-oncall": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable oncall tools"
+      },
+      "--disable-plugin": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable plugin tools"
+      },
+      "--disable-prometheus": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable prometheus tools"
+      },
+      "--disable-provisioning": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable provisioning tools"
+      },
+      "--disable-proxied": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Deprecated: use --disable-tempo instead"
+      },
+      "--disable-pyroscope": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable pyroscope tools"
+      },
+      "--disable-query": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable query tools (tools that execute a query against a datasource, e.g. query_prometheus, query_loki_logs, run_panel_query). Metadata and discovery tools stay available."
+      },
+      "--disable-quickwit": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable quickwit tools"
+      },
+      "--disable-rendering": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable rendering tools (panel/dashboard image export)"
+      },
+      "--disable-runpanelquery": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable run panel query tools"
+      },
+      "--disable-search": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable search tools"
+      },
+      "--disable-snapshot": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable snapshot tools"
+      },
+      "--disable-snowflake": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Deprecated: use --disable-sql instead"
+      },
+      "--disable-sql": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable SQL tools (ClickHouse, Snowflake, Athena, MySQL, PostgreSQL, MSSQL, BigQuery)"
+      },
+      "--disable-tempo": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable Tempo tracing tools"
+      },
+      "--disable-user": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable user info tools"
+      },
+      "--disable-write": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable write tools (create/update operations)"
+      },
+      "--disable-xray": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Disable AWS X-Ray tools"
+      },
+      "--dynamic-multi-org": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Allow tool calls to select a Grafana organization per call via an optional orgId argument (org is otherwise fixed at connection startup). Adds an orgId argument to every tool's schema."
+      },
+      "--enable-query": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Keep the raw-SQL query tools (query_sql, query_influxdb) registered even under --disable-write, and keep query_datasource, a source of render_grafana_app, available. They pass the query through unfiltered, so they can mutate data if the datasource credentials permit it; use this when those credentials are known to be read-only. Has no effect if --disable-query is also set. For the raw-SQL tools it is equivalent to --enable-write-tools=query_sql,query_influxdb; kept as a shorthand for that common case."
+      },
+      "--enable-write-tools": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Comma separated list of individual tool names to keep registered even under --disable-write, for tools whose write behavior is scoped enough to opt back in independently. For a tool with a read-only variant, it keeps the full one. Has no effect on a tool whose whole category is disabled, and --disable-query still removes query tools."
+      },
+      "--enabled-tools": {
+        "default": "defaultEnabledTools",
+        "kind": "string",
+        "usage": "A comma separated list of tools enabled for this server. Can be overwritten entirely or by disabling specific components, e.g. --disable-search."
+      },
+      "--endpoint-path": {
+        "default": "\"/mcp\"",
+        "kind": "string",
+        "usage": "Endpoint path for the streamable-http server, appended to --base-path"
+      },
+      "--grafana-timeout": {
+        "default": "0",
+        "kind": "duration",
+        "usage": "Time limit for requests made by the Grafana client. Accepts Go duration strings, e.g. 10s, 500ms. Unset, it is 30s."
+      },
+      "--healthz-address": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Separate address for /healthz (e.g., :8080). If empty, /healthz is served on the main HTTP server. A side listener is not wrapped by Host/Origin validation, matching --metrics-address."
+      },
+      "--include-args-in-spans": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Include tool call arguments in OpenTelemetry spans. Only enable in non-production environments or when arguments are known not to contain PII."
+      },
+      "--instructions-append": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Text appended to the server instructions returned to MCP clients on initialize, so every connecting agent sees it."
+      },
+      "--log-level": {
+        "default": "\"info\"",
+        "kind": "string",
+        "usage": "Log level (debug, info, warn, error)"
+      },
+      "--log-tool-calls": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Log one info line per tool call with the caller's Grafana user (from /api/user, cached per credential for 5m), tool name, datasource UID, result, identity_status and duration. Tool arguments are never logged. Falls back to GRAFANA_LOG_TOOL_CALLS."
+      },
+      "--loki-enforced-matchers": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "LogQL label matchers AND-ed into every native-Loki query to restrict readable streams (e.g. `namespace!~\"vault|payments\"`). Queries that cannot be parsed are rejected. Requires --disable-api to be effective, otherwise it can be bypassed via the raw datasource proxy."
+      },
+      "--loki-guardrail-max-bytes": {
+        "default": "100<<30",
+        "kind": "int",
+        "usage": "Maximum bytes a single query_loki_logs call may scan, estimated via Loki's index/stats API before running the query (query_loki_patterns is checked for selector and time range only, since patterns are served by the pattern ingesters). 0 disables the byte-budget check. Only applies when the guardrail is not 'off'. Falls back to the GRAFANA_LOKI_GUARDRAIL_MAX_BYTES environment variable when the flag is not set."
+      },
+      "--loki-guardrail-max-range": {
+        "default": "24*time.Hour",
+        "kind": "duration",
+        "usage": "Maximum effective time range for a single query_loki_logs or query_loki_patterns call, including range-vector durations like [30d]. Accepts Go duration strings, e.g. 24h. 0 disables the range check. Only applies when the guardrail is not 'off'. Falls back to the GRAFANA_LOKI_GUARDRAIL_MAX_RANGE environment variable when the flag is not set."
+      },
+      "--loki-guardrail-mode": {
+        "default": "mcpgrafana.LokiGuardrailOff",
+        "kind": "string",
+        "usage": "Loki query cost guardrail mode for query_loki_logs and query_loki_patterns: 'off' (default), 'shadow' (evaluate and log queries that would be blocked, but let them run; still pays the index/stats round trip, including for queries a static check already blocks), or 'enforce' (reject blocked queries with rewrite guidance). Falls back to the GRAFANA_LOKI_GUARDRAIL_MODE environment variable when the flag is not set."
+      },
+      "--loki-guardrail-on-estimate-failure": {
+        "default": "mcpgrafana.LokiGuardrailFailureAllow",
+        "kind": "string",
+        "usage": "What the Loki guardrail does when it cannot assess a query (no stream selector it understands, or the index/stats estimate failed): 'allow' (default) runs the query, 'block' rejects it in enforce mode. Only applies when the guardrail is not 'off'. Falls back to the GRAFANA_LOKI_GUARDRAIL_ON_ESTIMATE_FAILURE environment variable when the flag is not set."
+      },
+      "--loki-label-enumeration-fallback": {
+        "default": "tools.LabelEnumFallbackReject",
+        "kind": "string",
+        "usage": "Behaviour of list_loki_label_names/list_loki_label_values when --loki-enforced-matchers cannot scope them (purely-negative matchers only): 'reject' (fail closed) or 'unfiltered' (allow unscoped enumeration of label metadata; never exposes log lines)."
+      },
+      "--max-loki-log-limit": {
+        "default": "tools.MaxLokiLogLimit",
+        "kind": "int",
+        "usage": "Maximum number of log lines returned per query_loki_logs call"
+      },
+      "--metrics": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Enable Prometheus metrics endpoint"
+      },
+      "--metrics-address": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Separate address for metrics server (e.g., :9090). If empty, metrics are served on the main server at /metrics"
+      },
+      "--prometheus-enforced-matchers": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "PromQL label matchers AND-ed into every native-Prometheus query to restrict readable series (e.g. `namespace!~\"vault|payments\"`). Queries that cannot be parsed are rejected. Requires --disable-api to be effective, otherwise it can be bypassed via the raw datasource proxy."
+      },
+      "--prometheus-guardrail-cardinality-cache-ttl": {
+        "default": "10*time.Minute",
+        "kind": "duration",
+        "usage": "TTL for Prometheus TSDB cardinality snapshots. 0 uses the default 10m. Falls back to GRAFANA_PROMETHEUS_GUARDRAIL_CARDINALITY_CACHE_TTL."
+      },
+      "--prometheus-guardrail-cardinality-scope-labels": {
+        "default": "\"job,instance,namespace,pod,service,cluster\"",
+        "kind": "string",
+        "usage": "Comma-separated labels whose non-empty exact matchers satisfy the cardinality policy. Empty uses the default job,instance,namespace,pod,service,cluster. Falls back to GRAFANA_PROMETHEUS_GUARDRAIL_CARDINALITY_SCOPE_LABELS."
+      },
+      "--prometheus-guardrail-max-metric-cardinality": {
+        "default": "0",
+        "kind": "int",
+        "usage": "Require an exact scope-label matcher for known metrics above this TSDB series count. 0 disables this best-effort heuristic (default); only active when the guardrail is not 'off'. Falls back to GRAFANA_PROMETHEUS_GUARDRAIL_MAX_METRIC_CARDINALITY."
+      },
+      "--prometheus-guardrail-max-points": {
+        "default": "11000",
+        "kind": "int",
+        "usage": "Maximum points per series a PromQL range query may request, computed from its time range and step. 0 disables the points check. Only applies when the guardrail is not 'off'. Falls back to the GRAFANA_PROMETHEUS_GUARDRAIL_MAX_POINTS environment variable when the flag is not set."
+      },
+      "--prometheus-guardrail-max-range": {
+        "default": "192*time.Hour",
+        "kind": "duration",
+        "usage": "Maximum effective time range for a single PromQL query: its time range plus the longest range vector or subquery window in the expression. Accepts Go duration strings, e.g. 192h. 0 disables the range check. Only applies when the guardrail is not 'off'. Falls back to the GRAFANA_PROMETHEUS_GUARDRAIL_MAX_RANGE environment variable when the flag is not set."
+      },
+      "--prometheus-guardrail-mode": {
+        "default": "mcpgrafana.PrometheusGuardrailOff",
+        "kind": "string",
+        "usage": "Prometheus query guardrail mode for query_prometheus, query_prometheus_histogram and the Prometheus queries of run_panel_query: 'off' (default), 'shadow' (evaluate and log queries that would be blocked, but let them run), or 'enforce' (reject blocked queries with rewrite guidance). Falls back to the GRAFANA_PROMETHEUS_GUARDRAIL_MODE environment variable when the flag is not set."
+      },
+      "--prometheus-guardrail-require-selective-labels": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Require a non-empty positive label constraint beyond the metric name in each PromQL vector selector. Blanket regexes and negative matchers do not provide scope. Independent of range and points limits; only applies when the guardrail is not 'off'. Falls back to GRAFANA_PROMETHEUS_GUARDRAIL_REQUIRE_SELECTIVE_LABELS when the flag is not set."
+      },
+      "--require-user-credentials": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Per-user mode for streamable-http: every call must carry its own Grafana credential (X-Grafana-Service-Account-Token, basic auth, or a forwarded Authorization, Cookie or --user-identity-headers header) or it is rejected with 401, and the server refuses to start if a shared credential is configured (GRAFANA_SERVICE_ACCOUNT_TOKEN, GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE, GRAFANA_API_KEY, GRAFANA_USERNAME, GRAFANA_PASSWORD, a credential or forwarded header in GRAFANA_EXTRA_HEADERS, userinfo in GRAFANA_URL, or --tls-cert-file/--tls-key-file). Falls back to GRAFANA_REQUIRE_USER_CREDENTIALS."
+      },
+      "--server-auth-header": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Header callers send the --server-auth-token in. Falls back to the MCP_GRAFANA_SERVER_AUTH_HEADER environment variable, then to Authorization. Any header other than Authorization takes the raw token or \"Bearer <token>\", and must not be listed in GRAFANA_FORWARD_HEADERS."
+      },
+      "--server-auth-token": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Bearer token that callers must present in the Authorization header to use the HTTP/SSE transports. Falls back to the MCP_GRAFANA_SERVER_TOKEN environment variable. When set, unauthenticated requests are rejected with 401. Has no effect on the stdio transport."
+      },
+      "--server-name": {
+        "default": "defaultServerName",
+        "kind": "string",
+        "usage": "Server name used in the MCP handshake and OTel service.name. Overrides GRAFANA_MCP_SERVER_NAME env var."
+      },
+      "--server.tls-cert-file": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Path to TLS certificate file for server HTTPS (required for TLS)"
+      },
+      "--server.tls-key-file": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Path to TLS private key file for server HTTPS (required for TLS)"
+      },
+      "--session-idle-timeout-minutes": {
+        "default": "30",
+        "kind": "int",
+        "usage": "Deprecated: the official go-sdk manages sessions internally. This flag is ignored."
+      },
+      "--slow-request-log-level": {
+        "default": "\"warn\"",
+        "kind": "string",
+        "usage": "Log level for slow-request events. One of \"info\" or \"warn\". Default \"warn\"."
+      },
+      "--slow-request-threshold": {
+        "default": "0",
+        "kind": "duration",
+        "usage": "Log an event when any MCP request (tool invocation, list, resource read, etc.) takes longer than this threshold. Accepts Go duration strings, e.g. 500ms, 5s. Default 0 disables slow-request logging."
+      },
+      "--sse-keepalive": {
+        "default": "0",
+        "kind": "duration",
+        "usage": "Interval between ping requests sent to each SSE client, so reverse proxies and load balancers do not close an idle event stream (and the session with it). Set it below the proxy's idle timeout, e.g. 30s behind ingress-nginx's default 60s proxy-read-timeout. A client is disconnected after 3 pings in a row go unanswered for half the interval each. Accepts Go duration strings, minimum 1s. 0 (the default) disables pings. Only applies to --transport sse."
+      },
+      "--t": {
+        "default": "\"stdio\"",
+        "kind": "string",
+        "usage": "Transport type (stdio, sse or streamable-http)"
+      },
+      "--tls-ca-file": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Path to TLS CA certificate file for server verification"
+      },
+      "--tls-cert-file": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Path to TLS certificate file for client authentication"
+      },
+      "--tls-key-file": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Path to TLS private key file for client authentication"
+      },
+      "--tls-skip-verify": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Skip TLS certificate verification (insecure)"
+      },
+      "--transport": {
+        "default": "\"stdio\"",
+        "kind": "string",
+        "usage": "Transport type (stdio, sse or streamable-http)"
+      },
+      "--usage-stats": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Anonymous usage statistics reporting: 'enabled', 'disabled', or 'log' to print the report that would be sent to stderr and send nothing. Overrides the GRAFANA_USAGE_STATS environment variable, which in turn overrides DO_NOT_TRACK; any unrecognised value disables reporting. See https://grafana.com/docs/grafana/latest/developer-resources/mcp/anonymous-usage-statistics/"
+      },
+      "--user-identity-headers": {
+        "default": "\"\"",
+        "kind": "string",
+        "usage": "Comma-separated forwarded headers that identify the Grafana user in --require-user-credentials mode, such as the auth proxy header X-WEBAUTH-USER. Each must also be in GRAFANA_FORWARD_HEADERS. Authorization and Cookie always count. Falls back to GRAFANA_USER_IDENTITY_HEADERS."
+      },
+      "--version": {
+        "default": "false",
+        "kind": "bool",
+        "usage": "Print the version and exit"
+      }
+    }
+  }
+}

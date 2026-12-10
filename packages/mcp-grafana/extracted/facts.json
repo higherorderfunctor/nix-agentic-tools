@@ -1,0 +1,27 @@
+{
+  "cli.flags": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "object"
+  },
+  "cli.flags.<name>.default": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "string"
+  },
+  "cli.flags.<name>.kind": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "string"
+  },
+  "cli.flags.<name>.name": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "string"
+  },
+  "cli.flags.<name>.usage": {
+    "source": "static",
+    "systems": ["x86_64-linux"],
+    "type": "string"
+  }
+}
