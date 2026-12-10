@@ -709,7 +709,7 @@ def string_list(value: JsonValue) -> TypeGuard[list[str]]:
 
 
 def validate_request(manifest: JsonValue, context: JsonValue, roles: Sequence[str]) -> tuple[list[RequestError], list[ReaderRegistration], Manifest | None]:
-    """Collect request errors; only expose the manifest view after its checks pass."""
+    """Return errors and readers; the manifest view requires valid roles from argv and a valid manifest, not a valid launch context."""
     errors: list[RequestError] = []
     name_lists: dict[str, list[str]] = {}
     readers: list[ReaderRegistration] = []
@@ -734,7 +734,7 @@ def validate_request(manifest: JsonValue, context: JsonValue, roles: Sequence[st
             refuse(path, f"unknown {noun}; allowed: {allowed(names)}")
 
     def shape(path: str, node: JsonValue, schema: object) -> None:
-        """Check required launch fields in declaration order, retaining extra metadata."""
+        """Check every annotated key as required before invoking Readers; use field schemas without optional keys and retain extra metadata."""
         if is_typeddict(schema):
             if not isinstance(node, dict):
                 refuse(path, f"{CONFIGURATION_FAULT}must be an object")
@@ -861,7 +861,7 @@ def validate_request(manifest: JsonValue, context: JsonValue, roles: Sequence[st
                 refuse(f"manifest.pickerEntries[{index}].command", f"{CONFIGURATION_FAULT}must be a non-empty string")
         if not errors:
             # All required fields, routes and picker protocols have passed their checks.
-            validated_manifest = cast(Manifest, cast(object, manifest))
+            validated_manifest = cast(Manifest, manifest)
     if context is None:
         return errors, readers, validated_manifest
     if not isinstance(context, dict):
