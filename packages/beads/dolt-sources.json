@@ -1,8 +1,8 @@
 {
-  "version": "2.8.1",
+  "version": "2.8.2",
   "src": {
-    "url": "https://github.com/dolthub/dolt/archive/v2.8.1.tar.gz",
-    "hash": "sha256-OKFzpPVydkSpHzMy9LOznATaZeeVngdmNhuUcGi6lts="
+    "url": "https://github.com/dolthub/dolt/archive/v2.8.2.tar.gz",
+    "hash": "sha256-cFadEp5hk/y9R+UrXb0SVxuMrUX9GiyO5t4kpQqgnE0="
   },
   "goFloor": "1.27.3",
   "vendorHash": "sha256-w/qhp0ujyIQYVfWxiw4Jka/Un4HE56MhVp96s4qi0ys="
