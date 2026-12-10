@@ -17,7 +17,7 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   go-overlay:
-    url: github:purpleclay/go-overlay/07fcc80b2ad1484bf1cee87779d1bad1d4efeb93
+    url: github:purpleclay/go-overlay/3420b95df892fcc89b79502080d45034165fdcb4
     inputs:
       nixpkgs:
         follows: nixpkgs
