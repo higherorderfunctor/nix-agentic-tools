@@ -2826,6 +2826,22 @@
       "type": "string"
     },
     "oauth.providers.devin.sensitive-words[]": { "type": "string" },
+    "oauth.providers.google-ultra": {
+      "description": "GoogleUltra configures provider-wide Google AI Ultra OAuth credentials and client attribution.",
+      "type": "object"
+    },
+    "oauth.providers.google-ultra.client-id": {
+      "description": "ClientID is the Google OAuth client ID configured by the user for Google AI Ultra sign-in.",
+      "type": "string"
+    },
+    "oauth.providers.google-ultra.client-secret": {
+      "description": "ClientSecret is the Google OAuth client secret configured by the user for Google AI Ultra sign-in.",
+      "type": "string"
+    },
+    "oauth.providers.google-ultra.client-version": {
+      "description": "ClientVersion is the client attribution version sent in x-goog-api-client and User-Agent headers.",
+      "type": "string"
+    },
     "oauth.request-scoped-errors": {
       "description": "OAuthRequestScopedErrors defines per-provider request-scoped error rules applied to OAuth/file-backed auth entries.\nSupported channels include vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, copilot, and OAuth plugin provider keys.\n\nNOTE: This applies only to OAuth credentials and does not affect per-credential request-scoped-errors under *-api-key.",
       "type": "map"

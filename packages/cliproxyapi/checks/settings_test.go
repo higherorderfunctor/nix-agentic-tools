@@ -74,6 +74,12 @@ func TestNatLoad(t *testing.T) {
 		if len(cfg.CodexKey) != 1 || cfg.CodexKey[0].DisableImageGeneration == nil || *cfg.CodexKey[0].DisableImageGeneration != DisableImageGenerationOff {
 			t.Fatalf("load %d: Codex key did not override the group image generation mode", load)
 		}
+		if cfg.GoogleUltra.ClientID != "sample-client-id" || cfg.GoogleUltra.ClientVersion != "sample-client/1.0" {
+			t.Fatalf("load %d: Google AI Ultra client ID or version changed", load)
+		}
+		if want := os.Getenv("NAT_GOOGLE_ULTRA_CLIENT_SECRET"); want == "" || cfg.GoogleUltra.ClientSecret != want {
+			t.Fatalf("load %d: Google AI Ultra client secret was not substituted", load)
+		}
 		after, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

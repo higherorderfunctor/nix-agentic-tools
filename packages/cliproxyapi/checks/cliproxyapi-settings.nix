@@ -59,6 +59,10 @@
     "oauth.providers.codex.live-media-relay.ice-servers[].urls[]" = "stun:127.0.0.1";
     "oauth.providers.codex.live-media-relay.public-ip" = "127.0.0.1";
     "oauth.providers.codex.live-media-relay.udp-port-max" = 2;
+    # The client ID and attribution version are public configuration. The
+    # owner annotation makes the client secret a redact reference.
+    "oauth.providers.google-ultra.client-id" = "sample-client-id";
+    "oauth.providers.google-ultra.client-version" = "sample-client/1.0";
     # config/payload_replace.go: target.paths excludes the role selectors, so
     # one rule sets each kind of target
     "requests.payload.replace" = map payloadReplaceRule [
@@ -104,6 +108,7 @@
     .config
     .settings;
   rendered = cliproxyapi.render typed;
+  ultraSecret = "CLIPROXYAPI_OAUTH_PROVIDERS_GOOGLE_ULTRA_CLIENT_SECRET";
   # YAML-significant characters and a literal placeholder survive substitution
   # and the native loader's writable-file rewrite.
   dummy = name:
@@ -113,6 +118,7 @@
 in {
   checks.cliproxyapi-settings = (extractedLib {inherit pkgs;}).goTest {
     env.NAT_PROXY_URL = dummy "CLIPROXYAPI_REQUESTS_PROXY_URL";
+    env.NAT_GOOGLE_ULTRA_CLIENT_SECRET = assert builtins.hasAttr ultraSecret rendered.secrets; dummy ultraSecret;
     sources = {
       "nat_config.yaml" = pkgs.writeText "cliproxyapi-settings-sample.yaml" (fill (lib.mapAttrs (name: _: dummy name) rendered.secrets) rendered.content);
       "nat_load_test.go" = ./settings_test.go;

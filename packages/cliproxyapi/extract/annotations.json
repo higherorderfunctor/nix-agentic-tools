@@ -30,6 +30,9 @@
     "oauth.providers.codex.live-media-relay.ice-servers[].credential": {
       "secret": "A TURN server credential."
     },
+    "oauth.providers.google-ultra.client-secret": {
+      "secret": "The OAuth client secret CPA uses for Google AI Ultra token exchange and refresh."
+    },
     "requests.proxy-url": {
       "secret": "A proxy URL, which can carry a user and password (socks5://user:pass@host:port)."
     },

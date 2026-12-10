@@ -1,10 +1,10 @@
 # CLIProxyAPI typed settings
 
-> **Last verified:** 2026-12-09 — 1137 config nodes, including the patched
+> **Last verified:** 2026-12-10 — 1141 config nodes, including the patched
 > `access.key-allowlist`, give the settings type through
 > `lib/extracted/options.nix`, with refinements and module assertions on the
 > allowlist; the clean render passes native v8 validation and loads through CPA
-> 8.1.19's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
+> 8.1.20's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
 > renders it at start, defaults its listener to loopback, turns off the
 > unprompted fetches the pinned CPA has a switch for, types `server.tls.key` as
 > a secret file, and derives named client keys' `access.api-keys` and
@@ -20,9 +20,16 @@ generated from `config`'s reconciled entries (`extract/rules.nix`), so a path
 the extraction adds or drops moves the type with the next regeneration; the
 shared rules are in `dev/fragments/extracted/typed-settings.md`.
 
+## Google AI Ultra
+
+CPA enables Google AI Ultra login and inference when
+`oauth.providers.google-ultra` has `client-id`, `client-version`, and
+`client-secret`. Declare the secret as a redact reference in typed settings. The
+client ID and attribution version are ordinary strings.
+
 ## Local key-value storage
 
-[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.19/config.example.yaml#L107-L129)
+[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.20/config.example.yaml#L107-L129)
 defaults to synchronizing each write. Use `sync-mode = "batch"` to group
 concurrent writes while still syncing each batch. `"periodic"` reduces disk
 writes but can lose recent data or require rebuilding the local cache after a
