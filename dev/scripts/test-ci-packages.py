@@ -71,7 +71,7 @@ class ExtractedSelectionTest(unittest.TestCase):
             "chatgpt-codex", "chrome-devtools-mcp", "claude-code", "cliproxyapi",
             "cpa-manager-plus",
             "git-absorb", "git-branchless", "git-revise", "glab", "kimchi",
-            "kiro-cli", "semble", "slack-mcp",
+            "kiro-cli", "ms-365-mcp", "semble", "slack-mcp",
         ])
         self.assertEqual(extracted.derivations(self.root, "x86_64-linux", names_only=True), owners)
 

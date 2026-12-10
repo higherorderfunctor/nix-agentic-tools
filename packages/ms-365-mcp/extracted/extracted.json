@@ -1,0 +1,300 @@
+{
+  "cli": {
+    "options": {
+      "--allow-unauthenticated-discovery": {
+        "description": "In HTTP mode, allow MCP discovery requests (server/discover, initialize, tools/list, prompts/list, resources/list, ping) without a bearer token, so a gateway can enumerate the tool catalog before any user has authenticated. Non-discovery requests (e.g. tools/call) still require a token. Off by default.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--allowed-scopes": {
+        "description": "Limit exposed tools to Graph scopes covered by this whitespace-separated allowlist",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--app-mode": {
+        "description": "Use application permissions with no signed-in user. stdio only. Needs one credential: MS365_MCP_CLIENT_SECRET, MS365_MCP_CLIENT_CERTIFICATE_PATH or MS365_MCP_FEDERATED_TOKEN_FILE (with your own app registration and MS365_MCP_TENANT_ID), or MS365_MCP_MANAGED_IDENTITY on an Azure host. Only tools that work with application permissions are offered.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--attachment-host": {
+        "description": "Interface the --attachment-port listener binds (IPv4, IPv6 or hostname). Defaults to whatever --http bound, which with a wildcard --http means both ports answer on every interface — so a peer allowed onto the network to fetch attachments can also reach /mcp. Bind this to the address the fetcher uses and --http to a different one to make that unreachable rather than merely un-advertised. Requires --attachment-port. Equivalent env var: MS365_MCP_ATTACHMENT_HOST.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--attachment-port": {
+        "description": "HTTP mode only. Serve the attachment download route on its own listener on this port instead of on the MCP app, so a caller that can fetch attachments cannot also reach /mcp. Requires --enable-attachment-urls, and MS365_MCP_ATTACHMENT_URL_BASE must name this port. A separate port only isolates the two surfaces if they also bind separate interfaces — see --attachment-host. Equivalent env var: MS365_MCP_ATTACHMENT_PORT.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--auth-browser": {
+        "description": "Use browser-based interactive OAuth flow instead of device code for stdio mode. Opens system browser with localhost callback for seamless sign-in.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--blob-output": {
+        "description": "File download tools (get-mail-message-mime, get-shared-mailbox-message-mime, get-mail-attachment-content, get-shared-mailbox-attachment-content) answer an MCP EmbeddedResource with the file instead of base64 JSON in a text block. Off by default.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--cloud": {
+        "description": "Microsoft cloud environment: global (default), china (21Vianet) or gcc-high (US Government GCC High)",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--default-timezone": {
+        "description": "IANA time zone (e.g. Europe/Zurich) that calendar tools return times in when a call has no timezone parameter. Without it, they return UTC. Equivalent env var: MS365_MCP_DEFAULT_TIMEZONE.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--discovery": {
+        "description": "Enable runtime tool discovery and loading (experimental feature)",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--eager-tools": {
+        "description": "With --discovery, also expose these comma-separated exact Graph or utility tool names directly. All enabled tools remain discoverable. Env: MS365_MCP_EAGER_TOOLS.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--enable-attachment-urls": {
+        "description": "HTTP mode only. Let get-download-url mint a short-TTL, single-use URL served by this server for Graph byte resources that expose no pre-authenticated URL of their own (mail and event attachments, meeting recordings, other $value endpoints), and a short one for OneDrive/SharePoint files too; get-upload-url then also takes drive folders. Also adds get-download-url to any --preset that lacks it (except teams-write). Requires MS365_MCP_ATTACHMENT_URL_BASE; MS365_MCP_ATTACHMENT_URL_KEY (or _KEY_FILE) is optional and adds an HMAC signature for fetchers that verify one",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--enable-auth-tools": {
+        "description": "Enable login/logout tools when using HTTP mode (disabled by default in HTTP mode)",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--enable-dynamic-registration": {
+        "description": "Turn on OAuth Dynamic Client Registration in HTTP mode (off by default; the MCP spec deprecated it in favour of Client ID Metadata Documents). Needed by clients that only support DCR, such as Open WebUI. Equivalent env var: MS365_MCP_ENABLE_DCR=true.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--enable-mcp-apps": {
+        "description": "(experimental) Show an interactive MCP Apps view for the tools that have one, in hosts that support MCP Apps: a OneDrive/SharePoint file browser for folder listings, and a mail draft review with attachment metadata and Send for complete drafts. Other hosts ignore it. No effect with --toon. Equivalent env var: MS365_MCP_ENABLE_MCP_APPS=true.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--enabled-tools": {
+        "description": "Filter tools using regex pattern (e.g., \"excel|contact\" to enable Excel and Contact tools)",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--enabled-tools-file": {
+        "description": "Filter tools using a file with one regex per line (same semantics as --enabled-tools; blank lines and whole-line # comments ignored). Overrides --enabled-tools; overridden by --preset. Equivalent env var: ENABLED_TOOLS_FILE.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--expected-home-account-id": {
+        "description": "Require local MSAL authentication to use this exact MSAL homeAccountId",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--expected-username": {
+        "description": "Require local MSAL authentication to use this Microsoft account username",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--extra-scopes": {
+        "description": "Append additional Graph scopes (whitespace-separated) to the token request, beyond those derived from enabled tools. Use with your own app registration (MS365_MCP_CLIENT_ID/SECRET) to request scopes the default app does not declare, then call the endpoints via graph-batch.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--force-work-scopes": {
+        "description": "Backwards compatibility alias for --org-mode (deprecated)",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--help": {
+        "description": "display help for command",
+        "negated": false,
+        "short": "-h",
+        "value": "none"
+      },
+      "--http": {
+        "description": "Use Streamable HTTP transport instead of stdio. Format: [host:]port (e.g., \"localhost:3000\", \":3000\", \"3000\"). Default: all interfaces on port 3000",
+        "negated": false,
+        "short": null,
+        "value": "optional"
+      },
+      "--http-local-file-tools": {
+        "description": "In HTTP mode, also register the local file tools: download-bytes-to-file, which writes files on the server as the server's user, and upload-attachment-from-file, which reads files from the MS365_MCP_UPLOAD_DIRS directories when that is set. Anyone who can reach the port can use them, so enable only on a single-user machine. Refused unless --http binds a loopback host with no --public-url and no --trust-proxy-auth.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--list-accounts": {
+        "description": "List all cached accounts",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--list-permissions": {
+        "description": "List all required Graph API permissions and exit",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--list-presets": {
+        "description": "List all available presets and exit",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--login": {
+        "description": "Login to Microsoft account",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--logout": {
+        "description": "Log out and clear saved credentials",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--message-signoff-prefix": {
+        "description": "Signoff prepended to outgoing messages (Teams sends, replies and edits; mail sends and drafts) so recipients can tell they were agent-sent, e.g. 🤖 (default: none). Equivalent env var: MS365_MCP_MESSAGE_SIGNOFF_PREFIX.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--message-signoff-suffix": {
+        "description": "Signoff appended to outgoing messages (default: none). Equivalent env var: MS365_MCP_MESSAGE_SIGNOFF_SUFFIX.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--no-client-metadata-documents": {
+        "description": "Turn off OAuth Client ID Metadata Documents in HTTP mode: they are no longer advertised, and https client_ids are passed through like any other. For servers that cannot reach the client's host directly (proxy-only or allowlisted egress); Claude then falls back to Dynamic Client Registration, so turn that on too. Equivalent env var: MS365_MCP_DISABLE_CIMD=true.",
+        "negated": true,
+        "short": null,
+        "value": "none"
+      },
+      "--no-dynamic-registration": {
+        "description": "Keep OAuth Dynamic Client Registration off, even when --enable-dynamic-registration or MS365_MCP_ENABLE_DCR is set. Equivalent env var: MS365_MCP_DISABLE_DCR=true.",
+        "negated": true,
+        "short": null,
+        "value": "none"
+      },
+      "--no-message-signoff": {
+        "description": "Disable both message signoffs, overriding the env vars.",
+        "negated": true,
+        "short": null,
+        "value": "none"
+      },
+      "--obo": {
+        "description": "Enable On-Behalf-Of token exchange in HTTP mode. Exchanges the incoming bearer token for a Graph API token using the OBO flow. Requires MS365_MCP_CLIENT_SECRET.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--org-mode": {
+        "description": "Enable organization/work mode from start (includes Teams, SharePoint, etc.)",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--preset": {
+        "description": "Use preset tool categories (comma-separated). Available: mail, calendar, files, personal, work, excel, contacts, tasks, onenote, search, users, outlook, onedrive, teams, teams-write, all",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--public-url": {
+        "description": "Public base URL (e.g. https://mcp.example.com) used for every advertised OAuth endpoint when running behind a reverse proxy, path included.",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--read-only": {
+        "description": "Start server in read-only mode, disabling write operations",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--remove-account": {
+        "description": "Remove a specific account by ID",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--select-account": {
+        "description": "Select a specific account by ID",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--strict-params": {
+        "description": "Reject tool calls that contain unrecognized parameters instead of silently dropping them. Off by default. Equivalent env var: MS365_MCP_STRICT_PARAMS=true.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--toon": {
+        "description": "(experimental) Enable TOON output format for 30-60% token reduction",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--trust-proxy-auth": {
+        "description": "In HTTP mode, skip the built-in Bearer-token check on /mcp and ignore any forwarded Authorization header. All callers share the locally cached MSAL identity (same path stdio mode uses). Use only when an upstream reverse proxy has already authenticated the caller.",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--user-fields": {
+        "description": "Allow only these comma-separated Microsoft Graph fields in user profile responses (/users and /users/{id})",
+        "negated": false,
+        "short": null,
+        "value": "required"
+      },
+      "--verify-login": {
+        "description": "Verify login without starting the server",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "--version": {
+        "description": "output the version number",
+        "negated": false,
+        "short": "-V",
+        "value": "none"
+      },
+      "--work-mode": {
+        "description": "Alias for --org-mode",
+        "negated": false,
+        "short": null,
+        "value": "none"
+      },
+      "-v": {
+        "description": "Enable verbose logging",
+        "negated": false,
+        "short": "-v",
+        "value": "none"
+      }
+    }
+  }
+}
