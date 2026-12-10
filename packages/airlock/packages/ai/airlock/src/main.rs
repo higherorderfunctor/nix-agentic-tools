@@ -43,6 +43,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             };
             Ok(server::run(listen, selection)?)
         }
+        #[cfg(target_os = "linux")]
+        Command::ServeTransparent { config: path } => {
+            let config = Config::read_transparent(&path)?;
+            let listen = (config.listen.host, config.listen.port).into();
+            Ok(server::run_transparent(
+                listen,
+                config.interception_policy(&path)?,
+            )?)
+        }
         Command::Ca { command } => {
             let base = ca::RuntimeBase::from_environment()?;
             let path = match command {
