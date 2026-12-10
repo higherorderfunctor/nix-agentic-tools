@@ -1,6 +1,7 @@
 """Read registered budgets and print routing specifications; never launch delegates."""
 
 import argparse
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 import fnmatch
 from functools import cache
@@ -19,7 +20,7 @@ import sys
 import tempfile
 import time
 import uuid
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypeGuard, TypedDict, cast, get_args, get_origin, get_type_hints, is_typeddict
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, ValidationError, model_validator
 
@@ -27,13 +28,17 @@ from credential_usage.runner import (
     MissingReader,
     ReaderFailure,
     ReaderPolicy,
+    ReaderRegistration,
     capture_readers,
     reader_registrations,
     run_reader,
 )
 
+# Manifest policy is parsed once before any Reader or picker runs.
+Role = Literal["finder", "first-check", "investigator", "judge", "mechanical", "planner", "second-check", "writer"]
+Tier = Literal["frontier", "strong", "mid", "small"]
 # Tier is a floor, never evidence of semantic fit, trial status or independence.
-ROLE_TIERS = {
+ROLE_TIERS: dict[Role, set[Tier]] = {
     "finder": {"strong", "frontier"},
     "first-check": {"strong", "frontier"},
     "investigator": {"small", "mid", "strong", "frontier"},
@@ -43,9 +48,7 @@ ROLE_TIERS = {
     "second-check": {"strong", "frontier"},
     "writer": {"small", "mid", "strong", "frontier"},
 }
-# Manifest policy is parsed once before any Reader or picker runs.
-Role = Literal["finder", "first-check", "investigator", "judge", "mechanical", "planner", "second-check", "writer"]
-Tier = Literal["frontier", "strong", "mid", "small"]
+
 
 
 class PolicyModel(BaseModel):
@@ -81,9 +84,9 @@ class ReviewPolicy(PolicyModel):
     """Parsed manifest policy used for route filtering and saved-plan checks."""
 
     planCheck: PlanCheckPolicy = Field(default_factory=PlanCheckPolicy)
-    roles: dict[Role, RolePolicy] = Field(default_factory=dict)
+    roles: dict[Role, RolePolicy] = Field(default_factory=dict[Role, RolePolicy])
 
-    def tiers_for(self, role):
+    def tiers_for(self, role: Role) -> Collection[Tier]:
         """Return the configured tier floor for a role, or its package default."""
 
         return self.roles[role].tiers if role in self.roles else ROLE_TIERS[role]
@@ -606,64 +609,154 @@ def launch(route, context, requested, avoided, scale):
     return alternatives, exclusions
 
 
+type JsonValue = None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
+
+
+class RequestError(TypedDict):
+    """A request problem reported on stdout and stderr."""
+    path: str
+    message: str
+
+
+class RouteFamily(TypedDict):
+    """Family guidance used for tier filtering and picker prompts."""
+    avoidFor: str
+    defaultEffort: str | None
+    name: str
+    tier: str
+    useFor: str
+
+
+class RouteModel(TypedDict):
+    """Model selector resolved against observed launch evidence."""
+    isPattern: bool
+    value: str
+
+
+class RouteNode(TypedDict):
+    """Technique guidance copied into launch alternatives."""
+    command: str | None
+    kind: str
+    modelArg: str
+    notes: str
+
+
+class RouteTechnique(TypedDict):
+    """Manifest launch technique, including unmodified agent metadata."""
+    agent: dict[str, JsonValue] | None
+    model: RouteModel
+    name: str
+    node: RouteNode
+
+
+class RouteFields(TypedDict):
+    """Structural route fields checked independently of the registered pool."""
+    family: RouteFamily
+    target: str
+    techniques: list[RouteTechnique]
+
+
+class Route(RouteFields):
+    """A route validated against both the launch schema and pool inventory."""
+    pool: str | None
+
+
+class PickerFields(TypedDict):
+    """Required picker entry fields, checked before protocol settings."""
+    command: str
+    effort: str
+    family: str
+    model: str
+    pool: str | None
+    runtime: str
+    technique: str
+    toolFree: bool
+
+
+class PickerEntry(PickerFields):
+    """A picker command and its optional retry protocol."""
+    outputFormat: NotRequired[Literal["claude-json", "json"]]
+    resumeCommand: NotRequired[str | None]
+    sessionIdSource: NotRequired[Literal["codex-events", "generated"] | None]
+
+
+class Manifest(TypedDict):
+    """Validated view of the original manifest, retaining passthrough metadata."""
+    effortLevels: list[str]
+    familyNames: list[str]
+    manualRoutes: list[Route]
+    pickerEntries: list[PickerEntry]
+    poolFamilies: dict[str, list[str]]
+    readers: JsonValue
+    reviewPolicy: NotRequired[JsonValue]
+    routes: list[Route]
+    runtime: JsonValue
+    runtimes: JsonValue
+    sessionPool: str | None
+
+
 class InvalidRequest(ValueError):
     """Every problem found in the request, as schema-style path/message records."""
 
-    def __init__(self, errors):
+    def __init__(self, errors: list[RequestError]):
         super().__init__("; ".join(f"{error['path']}: {error['message']}" for error in errors))
         self.errors = errors
 
 
-MANIFEST_KEYS = ("effortLevels", "familyNames", "manualRoutes", "pickerEntries", "poolFamilies", "readers", "routes", "runtime", "runtimes", "sessionPool")
+def string_list(value: JsonValue) -> TypeGuard[list[str]]:
+    """Narrow manifest name inventories without changing their order or contents."""
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
-def validate_request(manifest, context, roles):
-    """Return request errors and the parsed registrations used by collection."""
-    errors, name_lists, readers = [], {}, []
+def validate_request(manifest: JsonValue, context: JsonValue, roles: Sequence[str]) -> tuple[list[RequestError], list[ReaderRegistration], Manifest | None]:
+    """Collect request errors; only expose the manifest view after its checks pass."""
+    errors: list[RequestError] = []
+    name_lists: dict[str, list[str]] = {}
+    readers: list[ReaderRegistration] = []
+    validated_manifest = None
 
-    def refuse(path, message):
+    def refuse(path: str, message: str) -> None:
         errors.append({"path": path, "message": message})
 
-    def allowed(values):
+    def allowed(values: Iterable[str]) -> str:
         return ", ".join(values)
 
-    def closed(path, node, keys):
-        for key in sorted(set(node) - set(keys)):
+    def closed(path: str, node: dict[str, JsonValue], keys: set[str]) -> None:
+        for key in sorted(set(node) - keys):
             refuse(f"{path}.{key}", f"unknown key; allowed: {allowed(sorted(keys))}")
 
-    def text(path, value):
+    def text(path: str, value: JsonValue) -> None:
         if not isinstance(value, str) or not value.strip():
             refuse(path, "must be a non-empty string")
 
-    def named(path, value, names, noun):
+    def named(path: str, value: JsonValue, names: Sequence[str], noun: str) -> None:
         if value not in names:
             refuse(path, f"unknown {noun}; allowed: {allowed(names)}")
 
-    def shape(path, node, schema):
-        # Refuse missing or malformed fields consumed by launch and the picker
-        # before budget Readers run; generated manifest metadata stays allowed.
-        if isinstance(schema, dict):
+    def shape(path: str, node: JsonValue, schema: object) -> None:
+        """Check required launch fields in declaration order, retaining extra metadata."""
+        if is_typeddict(schema):
             if not isinstance(node, dict):
                 refuse(path, f"{CONFIGURATION_FAULT}must be an object")
                 return
-            for key, child in schema.items():
+            for key, child in get_type_hints(schema).items():
                 if key not in node:
                     refuse(f"{path}.{key}", f"{CONFIGURATION_FAULT}required key is missing")
                 else:
                     shape(f"{path}.{key}", node[key], child)
-        elif isinstance(schema, list):
+        elif get_origin(schema) is list:
             if not isinstance(node, list):
                 refuse(path, f"{CONFIGURATION_FAULT}must be a list")
                 return
             for index, child in enumerate(node):
-                shape(f"{path}[{index}]", child, schema[0])
-        elif type(node) not in schema:
-            refuse(path, f"{CONFIGURATION_FAULT}must have type {' or '.join(kind.__name__ for kind in schema)}")
-
-    family_shape = {"avoidFor": (str,), "defaultEffort": (str, type(None)), "name": (str,), "tier": (str,), "useFor": (str,)}
-    technique_shape = {"agent": (dict, type(None)), "model": {"isPattern": (bool,), "value": (str,)}, "name": (str,), "node": {"command": (str, type(None)), "kind": (str,), "modelArg": (str,), "notes": (str,)}}
-    route_shape = {"family": family_shape, "target": (str,), "techniques": [technique_shape]}
-    picker_shape = {"command": (str,), "effort": (str,), "family": (str,), "model": (str,), "pool": (str, type(None)), "runtime": (str,), "technique": (str,), "toolFree": (bool,)}
+                shape(f"{path}[{index}]", child, get_args(schema)[0])
+        else:
+            # Agent dictionaries are opaque; check only their outer type.
+            kinds: tuple[type[object], ...] = (schema,) if isinstance(schema, type) else tuple(
+                get_origin(kind) or kind for kind in get_args(schema)
+            )
+            if type(node) not in kinds:
+                refuse(path, f"{CONFIGURATION_FAULT}must have type {' or '.join(kind.__name__ for kind in kinds)}")
 
     role_names = sorted(ROLE_TIERS)
     for index, role in enumerate(roles):
@@ -671,12 +764,12 @@ def validate_request(manifest, context, roles):
     if manifest is not None:
         if not isinstance(manifest, dict):
             refuse("manifest", f"{CONFIGURATION_FAULT}must be an object")
-            return errors, readers
-        missing = [key for key in MANIFEST_KEYS if key not in manifest]
+            return errors, readers, validated_manifest
+        missing = [key for key in sorted(Manifest.__required_keys__) if key not in manifest]
         for key in missing:
             refuse(f"manifest.{key}", f"{CONFIGURATION_FAULT}required key is missing")
         if missing:
-            return errors, readers
+            return errors, readers, validated_manifest
         try:
             readers = reader_registrations.validate_python(manifest["readers"])
         except ValidationError as error:
@@ -698,7 +791,7 @@ def validate_request(manifest, context, roles):
                 else:
                     message = "must be a string or null"
                 refuse(path, CONFIGURATION_FAULT + message)
-            return errors, readers
+            return errors, readers, validated_manifest
         pool_names = sorted(reader.name for reader in readers)
         session = manifest["sessionPool"]
         pool_fault = f"{CONFIGURATION_FAULT}unregistered pool %s; registered: {allowed(pool_names)}"
@@ -707,7 +800,7 @@ def validate_request(manifest, context, roles):
         # Scalar lists and non-string entries cannot drive sorting or name checks.
         for key in ("effortLevels", "familyNames"):
             values = manifest[key]
-            if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+            if not string_list(values):
                 refuse(f"manifest.{key}", f"{CONFIGURATION_FAULT}must be a list of strings")
             else:
                 name_lists[key] = values
@@ -720,17 +813,18 @@ def validate_request(manifest, context, roles):
                 if pool not in pool_names:
                     refuse(path, pool_fault % pool)
                 values = inventory.get(pool)
-                if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+                if not string_list(values):
                     refuse(path, f"{CONFIGURATION_FAULT}must be a list of strings for each registered pool")
                 elif "familyNames" in name_lists:
                     for value in values:
                         if value not in name_lists["familyNames"]:
                             refuse(path, f"{CONFIGURATION_FAULT}unknown configured family {value}")
         for kind in ("routes", "manualRoutes"):
-            if not isinstance(manifest[kind], list):
+            routes = manifest[kind]
+            if not isinstance(routes, list):
                 refuse(f"manifest.{kind}", f"{CONFIGURATION_FAULT}must be a list")
                 continue
-            for index, route in enumerate(manifest[kind]):
+            for index, route in enumerate(routes):
                 path = f"manifest.{kind}[{index}]"
                 if not isinstance(route, dict):
                     refuse(path, f"{CONFIGURATION_FAULT}must be an object")
@@ -739,9 +833,10 @@ def validate_request(manifest, context, roles):
                     refuse(f"{path}.pool", f"{CONFIGURATION_FAULT}required key is missing; null marks an unbound route")
                 elif route["pool"] is not None and route["pool"] not in pool_names:
                     refuse(f"{path}.pool", pool_fault % route["pool"])
-                shape(path, route, route_shape)
-        shape("manifest.pickerEntries", manifest["pickerEntries"], [picker_shape])
-        for index, entry in enumerate(manifest["pickerEntries"] if isinstance(manifest["pickerEntries"], list) else []):
+                shape(path, route, RouteFields)
+        entries = manifest["pickerEntries"]
+        shape("manifest.pickerEntries", entries, list[PickerFields])
+        for index, entry in enumerate(entries if isinstance(entries, list) else []):
             if not isinstance(entry, dict):
                 continue
             path = f"manifest.pickerEntries[{index}]"
@@ -754,20 +849,24 @@ def validate_request(manifest, context, roles):
                 refuse(f"{path}.resumeCommand", f"{CONFIGURATION_FAULT}must be a non-empty template binding <session-id>")
             if isinstance(resume, str) and (re.search(r"--continue|--last", resume) or (resume.startswith("claude ") and re.search(r"(?:^|\s)-c(?:\s|$)", resume))):
                 refuse(f"{path}.resumeCommand", f"{CONFIGURATION_FAULT}latest-session selectors are forbidden")
-            source_token = {"codex-events": "<events-file>", "generated": "<session-id>"}.get(entry.get("sessionIdSource")) if isinstance(entry.get("sessionIdSource"), str) else None
-            if source_token and (not isinstance(entry.get("command"), str) or source_token not in entry["command"]):
+            source, command = entry.get("sessionIdSource"), entry.get("command")
+            source_token = {"codex-events": "<events-file>", "generated": "<session-id>"}.get(source) if isinstance(source, str) else None
+            if source_token and (not isinstance(command, str) or source_token not in command):
                 refuse(f"{path}.command", f"{CONFIGURATION_FAULT}session ID source requires {source_token}")
             if resume is not None and entry.get("sessionIdSource") is None:
                 refuse(f"{path}.sessionIdSource", f"{CONFIGURATION_FAULT}resume requires a session ID source")
             if entry.get("pool") is not None and entry["pool"] not in pool_names:
                 refuse(f"manifest.pickerEntries[{index}].pool", pool_fault % entry["pool"])
-            if isinstance(entry.get("command"), str) and not entry["command"].strip():
+            if isinstance(command, str) and not command.strip():
                 refuse(f"manifest.pickerEntries[{index}].command", f"{CONFIGURATION_FAULT}must be a non-empty string")
+        if not errors:
+            # All required fields, routes and picker protocols have passed their checks.
+            validated_manifest = cast(Manifest, cast(object, manifest))
     if context is None:
-        return errors, readers
+        return errors, readers, validated_manifest
     if not isinstance(context, dict):
         refuse("launchContext", "must be an object")
-        return errors, readers
+        return errors, readers, validated_manifest
     families = sorted(name_lists["familyNames"]) if "familyNames" in name_lists else None
     efforts = name_lists.get("effortLevels")
     closed("launchContext", context, {"nonInteractive", "proposerFamily", "roles", "taskSummary", "techniques"})
@@ -817,7 +916,7 @@ def validate_request(manifest, context, roles):
             if efforts is not None and request.get("effort") is not None:
                 named(f"{path}.effort", request["effort"], efforts, "effort")
             closed(path, request, {"avoid", "effort", "exclude"})
-    return errors, readers
+    return errors, readers, validated_manifest
 
 
 def plan(manifest, context, roles, now, shell, run=run_reader, check=None):
@@ -826,13 +925,15 @@ def plan(manifest, context, roles, now, shell, run=run_reader, check=None):
     A saved check artifact, when supplied, is validated against this fresh result.
     """
 
-    errors, readers = validate_request(manifest, context, roles)
+    errors, readers, validated_manifest = validate_request(manifest, context, roles)
     try:
         policy = ReviewPolicy.model_validate(manifest.get("reviewPolicy", {}) if isinstance(manifest, dict) else {})
     except ValidationError as error:
         errors.extend({"path": "manifest.reviewPolicy." + ".".join(map(str, issue["loc"])), "message": CONFIGURATION_FAULT + issue["msg"]} for issue in error.errors())
     if errors:
         raise InvalidRequest(errors)
+    if validated_manifest is not None:
+        manifest = validated_manifest
     session = manifest["sessionPool"]
     pools = collect(readers, now, shell, run)
     warnings = ["provider-vendor identity is provisional; trial/maker independence remain caller assessments"] + pool_diagnostics(readers, pools)
@@ -1135,17 +1236,19 @@ class RoutingParser(argparse.ArgumentParser):
         raise ValueError(message)
 
 
-def load_json(path, name, fault=""):
+def load_json(path: str, name: str, fault: str = "") -> tuple[JsonValue, list[RequestError]]:
     """Return (document, errors); a file that cannot be read or parsed is one error at its name."""
     try:
-        return json.loads(Path(path).read_text()), []
+        # The standard decoder returns only JSON values when no hooks are supplied.
+        return cast(JsonValue, json.loads(Path(path).read_text())), []
     except json.JSONDecodeError as error:
         return None, [{"path": name, "message": f"{fault}{path}: line {error.lineno} col {error.colno}: {error.msg}"}]
     except (OSError, ValueError) as error:
         return None, [{"path": name, "message": f"{fault}{path}: {getattr(error, 'strerror', None) or error}"}]
 
 
-def invalid_request(errors):
+def invalid_request(errors: list[RequestError]) -> int:
+    """Print each validation problem in both CLI formats and return the usage exit code."""
     print(json.dumps({"errors": errors, "status": "invalid-request"}))
     for error in errors:
         print(f"delegate-routing-plan: {error['path']}: {error['message']}", file=sys.stderr)
@@ -1176,7 +1279,7 @@ def main():
             now_errors = [{"path": "argv.--now", "message": f"{args.now}: {error}"}]
     if manifest_errors or context_errors or saved_errors or now_errors:
         loaded = not manifest_errors
-        found, _ = validate_request(manifest if loaded else None, context if loaded and not context_errors else None, args.role)
+        found, _, _ = validate_request(manifest if loaded else None, context if loaded and not context_errors else None, args.role)
         return invalid_request(found + now_errors + saved_errors + manifest_errors + context_errors)
     try:
         check = (saved, Path(args.check_plan).resolve().parent, args.max_concurrency) if args.check_plan else None
