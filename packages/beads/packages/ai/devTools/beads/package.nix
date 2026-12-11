@@ -118,14 +118,26 @@ in
     src = fetchzip {inherit (beadsSources.src) url hash;};
     vendorHash = beadsSources.vendorHash or lib.fakeHash;
 
-    # Darwin's orphan-server cleanup test discovers processes with ps and
-    # resolves their working directories with lsof; neither is in stdenv PATH.
+    # The server-ownership checks inspect a real child process. Supply the
+    # platform's ps rather than relying on the build sandbox's PATH.
     nativeCheckInputs =
       (prev.nativeCheckInputs or [])
+      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [pkgs.procps]
       ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
         pkgs.darwin.ps
         pkgs.lsof
       ];
+
+    # Git executes these fixture hooks directly. Their shebangs are emitted
+    # during the tests, so patchShebangs cannot find them in the source tree.
+    # Use the build shell without changing the hooks installed by bd.
+    preCheck =
+      (prev.preCheck or "")
+      + ''
+        substituteInPlace cmd/bd/hook_index_env_test.go \
+          --replace-fail '#!/usr/bin/env sh' '#!${pkgs.runtimeShell}' \
+          --replace-fail '#!/bin/sh' '#!${pkgs.runtimeShell}'
+      '';
 
     # This test installs `#!/usr/bin/env sh` hooks and then asks git to execute
     # them while creating a worktree. The Nix build sandbox intentionally has
