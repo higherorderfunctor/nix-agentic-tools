@@ -70,35 +70,39 @@ diff --git a/src/semble/index/file_walker.py b/src/semble/index/file_walker.py
 +            if include:
 +                yield item
 diff --git a/src/semble/index/create.py b/src/semble/index/create.py
+index 5de4279..fe49c83 100644
 --- a/src/semble/index/create.py
 +++ b/src/semble/index/create.py
-@@ -63,2 +63,2 @@
--def _chunk_file(file_path: Path, indexed_path: str) -> _ChunkedFile | None:
-+def _chunk_file(file_path: Path, indexed_path: str, language: str | None) -> _ChunkedFile | None:
-     """Chunk a file and tokenize its chunks for BM25, or return None if it can't be read."""
-@@ -68,3 +68,3 @@
+@@ -58,3 +58,3 @@ def _warn_skipped_large(skipped_large: list[str]) -> None:
+
+-def _chunk_file(file_path: Path, indexed_path: str) -> list[Chunk] | None:
++def _chunk_file(file_path: Path, indexed_path: str, language: str | None) -> list[Chunk] | None:
+     """Chunk a file, or return None if it can't be read."""
+@@ -64,3 +64,3 @@ def _chunk_file(file_path: Path, indexed_path: str) -> list[Chunk] | None:
          return None
--    file_chunks = chunk_source(source, indexed_path, detect_language(file_path))
-+    file_chunks = chunk_source(source, indexed_path, language)
-     return file_chunks, [tokenize(enrich_for_bm25(chunk)) for chunk in file_chunks]
-@@ -86,2 +86,2 @@
--def _chunk_files(files: list[tuple[Path, str]]) -> Generator[_ChunkedFile | None, None, None]:
-+def _chunk_files(files: list[tuple[Path, str, str | None]]) -> Generator[_ChunkedFile | None, None, None]:
+-    return chunk_source(source, indexed_path, detect_language(file_path))
++    return chunk_source(source, indexed_path, language)
+
+@@ -80,3 +80,3 @@ def _init_worker() -> None:
+
+-def _chunk_files(files: list[tuple[Path, str]]) -> Generator[list[Chunk] | None, None, None]:
++def _chunk_files(files: list[tuple[Path, str, str | None]]) -> Generator[list[Chunk] | None, None, None]:
      """Chunk files in order, in SEMBLE_INDEX_WORKERS worker processes when there are enough files."""
-@@ -110,2 +110,3 @@
+@@ -109,2 +109,3 @@ def _stat_files(
      skipped_large: list[str],
 +    content: Sequence[str],
  ) -> list[tuple[Path, str, int, FileManifestEntry | None]]:
-@@ -113,3 +114,3 @@
+@@ -112,3 +113,3 @@ def _stat_files(
      files = []
 -    for file_path in walk_files(path, extensions):
 +    for file_path in walk_files(path, extensions, content=content):
          with contextlib.suppress(OSError):
-@@ -178,1 +179,2 @@
--    resolved_extensions = get_extensions(normalized)
-+    resolved_extensions = get_extensions(normalized)
+@@ -177,2 +178,3 @@ def create_index_from_path(
+     resolved_extensions = get_extensions(normalized)
 +    resolved_content = tuple(item.value for item in normalized)
-@@ -189,4 +191,4 @@
+
+@@ -187,5 +189,5 @@ def create_index_from_path(
+
 -    files = _stat_files(path, resolved_extensions, display_root, previous_manifest, skipped_large)
 +    files = _stat_files(path, resolved_extensions, display_root, previous_manifest, skipped_large, resolved_content)
      stale = [
@@ -106,22 +110,20 @@ diff --git a/src/semble/index/create.py b/src/semble/index/create.py
 +        (file_path, indexed_path, detect_language(file_path, path))
          for file_path, indexed_path, mtime_ns, previous_entry in files
 diff --git a/src/semble/cache.py b/src/semble/cache.py
+index 7cdf434..3719ea9 100644
 --- a/src/semble/cache.py
 +++ b/src/semble/cache.py
-@@ -105,4 +105,11 @@
+@@ -105,2 +105,5 @@ def _metadata_matches(metadata: dict, model_path: str, content: Sequence[Content
          version_ok = metadata.get("cache_version") == CACHE_FORMAT_VERSION
 +        customization_ok = metadata.get("nix_customization") == __import__(
 +            "semble.path_mappings", fromlist=["CUSTOMIZATION_FINGERPRINT"]
 +        ).CUSTOMIZATION_FINGERPRINT
          return (
--            metadata["model_path"] == model_path and set(content_type) == set(content) and chunk_size_ok and version_ok
-+            metadata["model_path"] == model_path
-+            and set(content_type) == set(content)
-+            and chunk_size_ok
-+            and version_ok
+@@ -111,2 +114,3 @@ def _metadata_matches(metadata: dict, model_path: str, content: Sequence[Content
+             and version_ok
 +            and customization_ok
          )
-@@ -147,3 +154,7 @@
+@@ -151,3 +155,7 @@ def get_validated_cache(path: str, model_path: str | None, content: Sequence[Con
      current_files = []
 -    for file_path in walk_files(path_as_path, extensions=extensions):
 +    for file_path in walk_files(
