@@ -23,6 +23,11 @@
     "access.key-allowlist[].credentials[].kind" = "oauth";
     "api-keys.claude[].keys[].cloak.entrypoint" = "cli";
     "api-keys.claude[].keys[].cloak.mode" = "uncloak";
+    "api-keys.claude[].keys[].cloak.caller-system-as-reminder" = false;
+    "upstream.claude.cloak.caller-system-as-reminder" = true;
+    "upstream.meta.connection-pool.enabled" = true;
+    "upstream.meta.connection-pool.idle-conn-timeout" = "45s";
+    "upstream.meta.connection-pool.max-idle-conns-per-host" = 3;
     config-version = 8;
     # config/passthrough.go: HTTP(S) base, upstream path and object-key paths
     "api-keys.passthrough[].base-url" = "https://upstream.example";

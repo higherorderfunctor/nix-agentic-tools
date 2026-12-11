@@ -105,6 +105,10 @@
       "description": "CacheUserID controls whether Claude user_id values are cached per API key.\nWhen false, a fresh random user_id is generated for every request.",
       "type": "bool"
     },
+    "api-keys.claude[].keys[].cloak.caller-system-as-reminder": {
+      "description": "CallerSystemAsReminder optionally overrides upstream.claude.cloak.caller-system-as-reminder\nfor this credential. When true, cloaked caller system prompts are prepended to the first user\nmessage as <system-reminder> blocks instead of a mid-conversation role=system turn.",
+      "type": "bool"
+    },
     "api-keys.claude[].keys[].cloak.entrypoint": {
       "description": "Entrypoint selects the cloaked Claude Code flavor: \"cli\" (default) or \"sdk-cli\".\nOverrides upstream.claude.cloak.entrypoint for this credential.",
       "type": "string"
@@ -3620,6 +3624,10 @@
       "description": "CacheTTL selects the default prompt cache TTL for cloaked requests: \"5m\", \"1h\", or empty (default).\nMirrors native CLAUDE_CODE_PROMPT_CACHE_TTL.",
       "type": "string"
     },
+    "upstream.claude.cloak.caller-system-as-reminder": {
+      "description": "CallerSystemAsReminder places cloaked caller system prompts inside the first user message\nas <system-reminder> blocks instead of a mid-conversation role=system turn.\nThis keeps the first-turn prefix stable for prompt caching across turns 1 and 2.",
+      "type": "bool"
+    },
     "upstream.claude.cloak.entrypoint": {
       "description": "Entrypoint selects the cloaked Claude Code flavor: \"cli\" (default) or \"sdk-cli\".\nSwitching this keeps the identity prompt, cc_entrypoint billing tag, User-Agent suffix,\nand entrypoint-specific Anthropic-Beta headers aligned.",
       "type": "string"
@@ -3735,6 +3743,29 @@
       "description": "WebsocketCompression controls upstream and downstream permessage-deflate; unset means enabled.",
       "template": "Enable permessage-deflate compression on Codex WebSocket connections\n(upstream and downstream) after negotiation. Default: true.",
       "type": "bool"
+    },
+    "upstream.meta": {
+      "description": "Meta configures provider-wide Meta (Muse Code) request behavior.",
+      "type": "object"
+    },
+    "upstream.meta.connection-pool": {
+      "description": "ConnectionPool controls upstream HTTP/1.1 connection pooling across all Meta OAuth\nand meta-api-key credentials, matching the official Muse Code CLI transport.",
+      "template": "Upstream HTTP/1.1 keep-alive connection pool for all Meta OAuth and meta-api-key credentials,\nmatching the official Muse Code CLI wire transport (ALPN=[http/1.1], HTTP/1.1).\nDefaults to enabled: false (short-lived HTTP/1.1 connections).",
+      "type": "object"
+    },
+    "upstream.meta.connection-pool.enabled": {
+      "description": "Enabled controls whether upstream connection pooling is active for all Meta credentials.\nDefaults to false (short-lived HTTP/1.1 connections). Set to true to enable credential-scoped pooling.",
+      "type": "bool"
+    },
+    "upstream.meta.connection-pool.idle-conn-timeout": {
+      "description": "IdleConnTimeout specifies how long an idle connection stays in the pool before expiring.\nDefaults to \"60s\" (10s safety margin below Meta edge's observed ~70s idle disconnect).",
+      "template": "default 60s (under Meta edge ~70s idle close), capped at 600s",
+      "type": "string"
+    },
+    "upstream.meta.connection-pool.max-idle-conns-per-host": {
+      "description": "MaxIdleConnsPerHost specifies the maximum number of idle connections to retain per host per credential lane.\nDefaults to 2. Zero or negative values disable idle pooling (short-lived connection mode).",
+      "template": "default 2, capped at 100 (<= 0 disables idle pooling)",
+      "type": "int"
     },
     "upstream.xai": {
       "description": "XAI configures provider-wide xAI request behavior.",

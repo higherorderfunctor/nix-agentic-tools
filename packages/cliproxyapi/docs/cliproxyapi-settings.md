@@ -1,10 +1,10 @@
 # CLIProxyAPI typed settings
 
-> **Last verified:** 2026-12-10 — 1141 config nodes, including the patched
+> **Last verified:** 2026-12-11 — 1148 config nodes, including the patched
 > `access.key-allowlist`, give the settings type through
 > `lib/extracted/options.nix`, with refinements and module assertions on the
 > allowlist; the clean render passes native v8 validation and loads through CPA
-> 8.1.20's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
+> 8.1.21's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
 > renders it at start, defaults its listener to loopback, turns off the
 > unprompted fetches the pinned CPA has a switch for, types `server.tls.key` as
 > a secret file, and derives named client keys' `access.api-keys` and
@@ -27,9 +27,22 @@ CPA enables Google AI Ultra login and inference when
 `client-secret`. Declare the secret as a redact reference in typed settings. The
 client ID and attribution version are ordinary strings.
 
+## Meta connections
+
+Meta uses HTTP/1.1. Set `upstream.meta.connection-pool.enabled` to `true` to
+reuse idle connections within each credential lane. When enabled, the default
+idle timeout is `"60s"` and the default maximum is two idle connections per host
+per lane. An explicit zero or negative maximum disables idle pooling.
+
+## Claude caller system prompts
+
+`upstream.claude.cloak.caller-system-as-reminder` moves cloaked caller system
+prompts into the first user message to stabilize the prompt cache prefix. An
+explicit value on a Claude API key takes precedence over the default.
+
 ## Local key-value storage
 
-[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.20/config.example.yaml#L107-L129)
+[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.21/config.example.yaml#L107-L129)
 defaults to synchronizing each write. Use `sync-mode = "batch"` to group
 concurrent writes while still syncing each batch. `"periodic"` reduces disk
 writes but can lose recent data or require rebuilding the local cache after a
