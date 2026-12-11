@@ -1,9 +1,9 @@
 {
-  "version": "2.106.1",
+  "version": "2.107.0",
   "src": {
-    "url": "https://github.com/cli/cli/archive/v2.106.1.tar.gz",
-    "hash": "sha256-suLzzy113dLBd5S4V1UDJUnNSVNCmqN4DvxEZSaf40I="
+    "url": "https://github.com/cli/cli/archive/v2.107.0.tar.gz",
+    "hash": "sha256-YH9UQ+XDLNwYvcLvH+lNRwVBLsyLUFvadzJoTvr135M="
   },
-  "goFloor": "1.27.4",
-  "vendorHash": "sha256-Be3ziofiKo2ZrsM0bpb310DrbQhELDTY+R4qdpbHBUo="
+  "goFloor": "1.27.5",
+  "vendorHash": "sha256-D3ENR85VD6Q+3zBOA1M4TCuierFeXBgLmnuuVhRthH4="
 }
