@@ -1,11 +1,11 @@
 {
-  "version": "1.0.124",
+  "version": "1.0.125",
   "aarch64-darwin": {
-    "url": "https://github.com/github/copilot-cli/releases/download/v1.0.124/copilot-darwin-arm64.tar.gz",
-    "hash": "sha256-TCyTEFk/2jYKEzKImek99LJ16uFRSa780KPb+VumqUk="
+    "url": "https://github.com/github/copilot-cli/releases/download/v1.0.125/copilot-darwin-arm64.tar.gz",
+    "hash": "sha256-mlFq0/eC7mi8nhjWuF6HrEJTxTy/LocVSp2nUFY7PBs="
   },
   "x86_64-linux": {
-    "url": "https://github.com/github/copilot-cli/releases/download/v1.0.124/copilot-linux-x64.tar.gz",
-    "hash": "sha256-FE1cJXZMFO5LQ86CHaUHiVLhJr4VvNxcy2fRPwSi4IA="
+    "url": "https://github.com/github/copilot-cli/releases/download/v1.0.125/copilot-linux-x64.tar.gz",
+    "hash": "sha256-RuO/vJ14PaTHATpJzZlSij8CqlSWuk57/OY5fT8nQOU="
   }
 }
