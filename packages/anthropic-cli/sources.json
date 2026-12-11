@@ -1,9 +1,9 @@
 {
-  "version": "2.18.0",
+  "version": "2.19.0",
   "src": {
-    "url": "https://github.com/anthropics/anthropic-cli/archive/v2.18.0.tar.gz",
-    "hash": "sha256-Dn38lU9k+UeqJld564oiNzylBpiFtt4Gy9qrOw3gH/4="
+    "url": "https://github.com/anthropics/anthropic-cli/archive/v2.19.0.tar.gz",
+    "hash": "sha256-0aj9RSZabQO5pDBQ4YLbGxDE9mxlTxzjy2bamZBll2g="
   },
   "goFloor": "1.26.11",
-  "vendorHash": "sha256-xz62lj3BUD492a9m6R2d0NAozH8YYr4OCUzyWGeOCBE="
+  "vendorHash": "sha256-GQ4gWtYM3l1hYgRbQ4saCWFDySDdNb9C1OvHWT7dBWc="
 }
