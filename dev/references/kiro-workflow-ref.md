@@ -1479,8 +1479,12 @@ First, `firstRef === 0` is **not** the only skip. The template-later branch
 carries two more, and both are silent:
 
 ```js
-if (lastSep === -1) { continue; }              // literal head has no separator
-if (!path17.isAbsolute(prefix)) { continue; }  // the literal prefix is relative
+if (lastSep === -1) {
+  continue;
+} // literal head has no separator
+if (!path17.isAbsolute(prefix)) {
+  continue;
+} // the literal prefix is relative
 ```
 
 So `foo{{x}}/bar` is unchecked because its prefix is relative, not because of
