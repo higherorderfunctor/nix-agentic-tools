@@ -4,9 +4,9 @@
   webDocsLib,
   ...
 }: let
-  snapshotDate = "2026-12-02";
-  contentHash = "sha256-wO+oHPOybf2UgkXZuCoJQaOLkF+ixnf8DRPGOCTBfow=";
-  hash = "sha256-5h/61+9jc2Mj0TP6ijIRfyLZCdnbyoKz3XkFJ1XLRXg=";
+  snapshotDate = "2026-12-11";
+  contentHash = "sha256-slK9PSCVc8SsLZmpjBQmKfxXSt6eQU9UTeQRNVP/qBY=";
+  hash = "sha256-EbeNcluNT+T+Y+rjWo593G75Y7UKxYlIyRkP8GV5bNU=";
   python = pkgs.python3.withPackages (packages: [packages.markdown-it-py]);
 in
   (webDocsLib {inherit pkgs;}).mkSnapshot {
