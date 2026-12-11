@@ -1087,16 +1087,19 @@
       "name": "code_mode_only_strict_3p_tools"
     },
     { "maturity": "under development", "name": "code_mode_prewarm" },
+    { "maturity": "under development", "name": "code_mode_schema_composition" },
     { "maturity": "removed", "name": "code_mode_tool_description_first" },
     { "maturity": "under development", "name": "code_mode_tool_search" },
     { "maturity": "under development", "name": "codex_apps_mcp_2026_07_28" },
     { "maturity": "removed", "name": "codex_git_commit" },
     { "maturity": "removed", "name": "collaboration_modes" },
-    { "maturity": "removed", "name": "command_sessions_world_state" },
+    { "maturity": "stable", "name": "command_sessions_world_state" },
     { "maturity": "under development", "name": "compact_filesystem_context" },
     { "maturity": "stable", "name": "compaction_image_budget" },
+    { "maturity": "under development", "name": "compress_skill_paths" },
     { "maturity": "stable", "name": "computer_use" },
     { "maturity": "stable", "name": "concurrent_reasoning_summaries" },
+    { "maturity": "under development", "name": "config_tools" },
     {
       "maturity": "under development",
       "name": "connector_tool_result_passthrough"
@@ -1114,6 +1117,10 @@
       "maturity": "under development",
       "name": "default_mode_request_user_input"
     },
+    { "maturity": "stable", "name": "defer_async_user_messaging" },
+    { "maturity": "under development", "name": "defer_current_time_tool" },
+    { "maturity": "under development", "name": "defer_environment_context" },
+    { "maturity": "stable", "name": "defer_goal_tools" },
     { "maturity": "under development", "name": "defer_image_generation" },
     { "maturity": "under development", "name": "defer_mailbox_preemption" },
     { "maturity": "under development", "name": "deferred_executor" },
@@ -1141,6 +1148,7 @@
     { "maturity": "stable", "name": "gcp_setup_wizard" },
     { "maturity": "stable", "name": "goals" },
     { "maturity": "stable", "name": "guardian_approval" },
+    { "maturity": "under development", "name": "guardian_audio_transcription" },
     {
       "maturity": "under development",
       "name": "guardian_conversation_history_tools"
@@ -1186,6 +1194,7 @@
     },
     { "maturity": "under development", "name": "guardianv3" },
     { "maturity": "under development", "name": "guardianv3.shadow_enabled" },
+    { "maturity": "stable", "name": "hide_model_catalog_in_context" },
     { "maturity": "stable", "name": "hooks" },
     { "maturity": "removed", "name": "image_detail_original" },
     { "maturity": "stable", "name": "image_generation" },
@@ -1221,7 +1230,8 @@
     { "maturity": "under development", "name": "mcp_tool_list_changed" },
     { "maturity": "stable", "name": "memories" },
     { "maturity": "stable", "name": "mentions_v2" },
-    { "maturity": "under development", "name": "model_catalog_in_context" },
+    { "maturity": "stable", "name": "model_catalog_in_context" },
+    { "maturity": "stable", "name": "model_catalog_lookup" },
     { "maturity": "deprecated", "name": "multi_agent" },
     { "maturity": "removed", "name": "multi_agent_mode" },
     { "maturity": "stable", "name": "multi_agent_v2" },
@@ -1235,7 +1245,11 @@
       "maturity": "under development",
       "name": "omit_app_server_notification_media"
     },
-    { "maturity": "under development", "name": "omit_skill_descriptions" },
+    { "maturity": "stable", "name": "omit_skill_descriptions" },
+    {
+      "maturity": "under development",
+      "name": "omit_tool_namespace_descriptions"
+    },
     { "maturity": "under development", "name": "output_token_replay" },
     { "maturity": "under development", "name": "per_environment_context" },
     { "maturity": "removed", "name": "personality" },
@@ -1314,8 +1328,9 @@
     { "maturity": "stable", "name": "tool_suggest" },
     { "maturity": "removed", "name": "transcript_v2" },
     { "maturity": "removed", "name": "tui_app_server" },
+    { "maturity": "under development", "name": "tui_dots" },
     { "maturity": "experimental", "name": "tui_extensions_statusline" },
-    { "maturity": "under development", "name": "tui_multi_backend" },
+    { "maturity": "experimental", "name": "tui_multi_backend" },
     { "maturity": "stable", "name": "tui_workspace" },
     { "maturity": "stable", "name": "ultrafast_mode" },
     { "maturity": "removed", "name": "unavailable_dummy_tools" },
