@@ -299,19 +299,23 @@ in {
       cases = {
         backgroundExecution = {
           feature = "background_execution";
+          patchesPackage = false;
           setting = null;
         };
         codeToSpec = {
           feature = "c2s";
+          patchesPackage = true;
           setting = "enableC2s";
         };
         kvim = {
           feature = "kvim";
+          patchesPackage = true;
           setting = null;
         };
         # 3.1.0 removed the workflows rollout: the setting is the only gate.
         workflows = {
           feature = null;
+          patchesPackage = false;
           setting = "enableWorkflows";
         };
       };
@@ -331,7 +335,7 @@ in {
         raw = runner.evaluate (lib.recursiveUpdate base {
           ai.kiro.cli.features.${case.feature}.enable = true;
         });
-        gated = case.feature != null;
+        hasFeature = case.feature != null;
         plain = runner.evaluate base;
         setting =
           if case.setting == null
@@ -351,15 +355,21 @@ in {
         });
       in
         (
-          # A switch without a rollout feature leaves the stock package alone.
-          if !gated
-          then soleSame (kiroWrappedDrvs (runner.packages selected)) (kiroWrappedDrvs (runner.packages plain))
-          else
+          !hasFeature
+          || (
             selected.config.ai.kiro.cli.features.${case.feature}.enable
             && soleSame (kiroWrappedDrvs (runner.packages selected)) (kiroWrappedDrvs (runner.packages raw))
-            # These three features all require a patch in the pinned release.
-            && soleFork (kiroWrappedDrvs (runner.packages selected)) (kiroWrappedDrvs (runner.packages plain))
+          )
         )
+        # A public rollout and a settings-only switch leave the stock package
+        # alone; a switch over a restricted rollout still requires a patch.
+        && (
+          if case.patchesPackage
+          then soleFork
+          else soleSame
+        )
+        (kiroWrappedDrvs (runner.packages selected))
+        (kiroWrappedDrvs (runner.packages plain))
         && (
           if case.setting == null
           then selected.config.ai.kiro.cli.native.settings.chat.enableC2s == null && selected.config.ai.kiro.cli.native.settings.chat.enableWorkflows == null
@@ -368,7 +378,7 @@ in {
           else setting == null && !(selected.config.ai.kiro.files ? ".kiro/settings/cli.json")
         )
         && (
-          !gated
+          !hasFeature
           || lib.any (item:
             !item.assertion
             && item.message == "ai.kiro.cli.${name}.enable is on but ai.kiro.cli.features.${case.feature}.enable is explicitly false")
@@ -833,44 +843,64 @@ in {
 
     module-kiro-rollout-coalesces-features = mkTest "kiro-rollout-coalesces-features" (let
       check = evaluate: packages: let
-        base.ai.kiro = {
-          cli.enable = true;
-        };
+        base.ai.kiro.cli.enable = true;
         drvOf = cli: kiroWrappedDrvs (packages (evaluate (lib.recursiveUpdate base {ai.kiro.cli = cli;})));
-      in
-        soleSame (drvOf {features.background_execution.enable = true;})
-        (drvOf {package = pkgs.ai.kiro-cli.withRolloutFeatures ["background_execution"];})
-        && soleSame (drvOf {}) (drvOf {features.test.enable = true;})
-        && soleFork (drvOf {features.background_execution.enable = true;}) (drvOf {
+        single = drvOf {features.kvim.enable = true;};
+        both = drvOf {
           features = {
-            background_execution.enable = true;
+            c2s.enable = true;
             kvim.enable = true;
           };
-        });
+        };
+      in
+        checkRows "rollout package selection" {
+          "a restricted feature selects the equivalent package variant" =
+            soleSame single (drvOf {package = pkgs.ai.kiro-cli.withRolloutFeatures ["kvim"];});
+          "a second restricted feature changes the package and both coalesce" =
+            soleFork single both
+            && soleSame both (drvOf {package = pkgs.ai.kiro-cli.withRolloutFeatures ["kvim" "c2s"];});
+          "public features keep the stock package" = soleSame (drvOf {}) (drvOf {
+            features = {
+              background_execution.enable = true;
+              test.enable = true;
+            };
+          });
+          "a public feature does not alter the selected patch" = soleSame single (drvOf {
+            features = {
+              background_execution.enable = true;
+              kvim.enable = true;
+            };
+          });
+        };
     in
       check evalHm (ev: ev.config.home.packages)
       && check evalDevenv (ev: ev.config.packages));
 
-    # A `package` without the overlay's passthru cannot be patched. Assert the
-    # failure is the NAMED one rather than a bare "attribute missing" pointing
-    # into factory internals.
-    module-kiro-rollout-rejects-package-without-passthru = mkTest "kiro-rollout-rejects-package-without-passthru" (
-      let
-        ev = evalHm {
-          ai.kiro = {
-            cli = {
+    # A custom package without the overlay's passthru may still use generally
+    # available features. A restricted rollout must fail by the named
+    # assertion, not by an attribute lookup inside the factory.
+    module-kiro-rollout-rejects-package-without-passthru = mkTest "kiro-rollout-rejects-package-without-passthru" (let
+      check = evaluate: let
+        rolloutAssertions = feature:
+          lib.filter (item: lib.hasInfix "passthru.withRolloutFeatures" item.message)
+          (evaluate {
+            ai.kiro.cli = {
               enable = true;
               package = pkgs.hello;
-              features.background_execution.enable = true;
+              features.${feature}.enable = true;
             };
-          };
-        };
-        asserts =
-          builtins.filter (a: lib.hasInfix "withRolloutFeatures" a.message)
-          ev.config.assertions;
+          }).config.assertions;
+        restricted = rolloutAssertions "kvim";
+        public = rolloutAssertions "background_execution";
       in
-        asserts != [] && (builtins.head asserts).assertion == false
-    );
+        checkRows "custom package rollout support" {
+          "restricted rollout refuses a package without patch support" =
+            builtins.length restricted == 1 && !(builtins.head restricted).assertion;
+          "public rollout needs no patch support" =
+            builtins.length public == 1 && (builtins.head public).assertion;
+        };
+    in
+      lib.all check [evalHm evalDevenv]);
 
     # The FHS compatibility wrapper remains the default. Opting out makes the
     # launcher exec the overlay's pinned payload rather than the FHS package.
@@ -1060,20 +1090,26 @@ in {
 
     module-kiro-package-null-names-friendly-feature = mkTest "kiro-package-null-names-friendly-feature" (let
       check = evaluate: let
-        ev = evaluate {
-          ai.kiro = {
-            cli.enable = true;
-            cli = {
-              backgroundExecution.enable = true;
+        warnings = name:
+          (evaluate {
+            ai.kiro.cli = {
+              enable = true;
               package = null;
+              ${name}.enable = true;
             };
-          };
-        };
+          }).config.warnings;
+        packageWarnings = name: lib.filter (lib.hasPrefix "ai.kiro.cli.package is null") (warnings name);
+        restricted = packageWarnings "kvim";
       in
-        lib.any (message:
-          lib.hasInfix "ai.kiro.cli.backgroundExecution.enable" message
-          && !(lib.hasInfix "ai.kiro.cli.features.background_execution.enable" message))
-        ev.config.warnings;
+        checkRows "friendly names in package warnings" {
+          "a restricted rollout warns using the friendly name only" =
+            builtins.length restricted
+            == 1
+            && lib.hasInfix "ai.kiro.cli.kvim.enable" (builtins.head restricted)
+            && !lib.hasInfix "ai.kiro.cli.features.kvim.enable" (builtins.head restricted);
+          "public background execution does not need the managed wrapper" =
+            packageWarnings "backgroundExecution" == [];
+        };
     in
       lib.all check [evalHm evalDevenv]);
 

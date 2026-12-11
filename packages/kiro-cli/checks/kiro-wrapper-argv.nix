@@ -204,6 +204,12 @@
         '--v3|acp|--authMethod=cli|--agent-engine=v3'                     "$O" acp --authMethod=cli
       expect "caller's acp --auth-method value is not doubled" \
         '--v3|acp|--auth-method|cli|--agent-engine=v3'                    "$O" acp --auth-method cli
+      expect "ACP client's untrusted workspace decision is passed unchanged" \
+        '--v3|acp|--workspace-trust|untrusted|--agent-engine=v3|--auth-method=client' \
+        "$O" acp --workspace-trust untrusted
+      expect "ACP client's trusted workspace decision is passed unchanged" \
+        '--v3|acp|--workspace-trust=trusted|--agent-engine=v3|--auth-method=client' \
+        "$O" acp --workspace-trust=trusted
       # A caller's chat --mode wins, even though `mode = spec`
       # is configured: no second --mode is added.
       expect "caller's --mode value wins over the configured spec" \
@@ -259,12 +265,12 @@
       # that value: `--agent chat` names an agent.
       expect "a dangling --agent is not rewritten" '--v3|--agent'         "$O" --agent
 
-      # ── no trust flag reaches any argv ──────────────────────────────────────
+      # ── the wrapper never supplies a trust flag ──────────────────────────────────────
       # Under v3 tool trust is permissions.yaml alone (kiro-kas-dispatch); the
       # bare-launch parser rejects `--trust-tools` and `acp --agent-engine=v3`
       # conflicts with it, so a reintroduced injection breaks those launches.
       # Even with every option set, the launcher must not name a trust flag or a Kiro home.
-      for forbidden in --trust KIRO_HOME KIRO_DATA_DIR; do
+      for forbidden in --trust --workspace-trust KIRO_HOME KIRO_DATA_DIR; do
         if grep -qF -- "$forbidden" "$(readlink -f "$O")"; then
           bad "configured launcher script carries $forbidden"
         else

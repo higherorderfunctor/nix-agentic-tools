@@ -13,7 +13,7 @@
       kiroPackage = pkgs.ai.kiro-cli;
       selectedKiroPackage = (kiroPackage.withBundlePatches {
         replace = ["relativeFileCheckPaths"];
-      }).withRolloutFeatures ["background_execution"];
+      }).withRolloutFeatures ["kvim"];
     in
       pkgs.runCommandLocal "kiro-fhs-contract-check" {} ''
         set -euETo pipefail

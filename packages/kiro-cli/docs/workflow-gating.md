@@ -44,10 +44,15 @@ fails an assertion on both backends.
 
 | `ai.kiro.cli` switch         | Raw rollout feature    | Additional requirement                                                                 |
 | ---------------------------- | ---------------------- | -------------------------------------------------------------------------------------- |
-| `backgroundExecution.enable` | `background_execution` | No client setting.                                                                     |
+| `backgroundExecution.enable` | `background_execution` | Generally available in 3.9.0; no binary patch or client setting.                       |
 | `codeToSpec.enable`          | `c2s`                  | Global `chat.enableC2s`; Home Manager implies it, while devenv warns if it is missing. |
 | `kvim.enable`                | `kvim`                 | `nvim` on PATH; no editor package is installed automatically.                          |
 | `workflows.enable`           | none (3.1.0)           | Global `chat.enableWorkflows`; the rollout entry no longer exists.                     |
+
+The 3.9.0 payload's `background_execution` rollout has 100% treatment and no
+segment or channel restriction. Keep or remove an existing
+`backgroundExecution.enable = true` without changing package selection on this
+pin. Leaving it off does not disable upstream availability.
 
 Kiro 3.1.0 makes the local sandbox available without a rollout (per-run
 `--sandbox` still applies), and this package does not deliver its `sandbox.json`

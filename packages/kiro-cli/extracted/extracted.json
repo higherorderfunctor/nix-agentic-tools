@@ -2,16 +2,16 @@
   "agents": {
     "workflow": {
       "creator": {
-        "end": 7100278,
+        "end": 7108174,
         "kind": "StringLiteral",
         "sha256": "7a994e34f791d297d7914edc3955959a314db3ea2dc3950647c648aaeaf44b63",
-        "start": 7084491
+        "start": 7092387
       },
       "planner": {
-        "end": 7002926,
+        "end": 7010822,
         "kind": "NoSubstitutionTemplateLiteral",
         "sha256": "6196446a6bf9c801f3281e29730271c8b1c7762e7761a18f15f7db0c51d62c25",
-        "start": 6988621
+        "start": 6996517
       }
     }
   },
@@ -109,6 +109,15 @@
               "short": "-v",
               "takesValue": false,
               "valueName": null
+            },
+            "--workspace-trust": {
+              "aliases": [],
+              "count": false,
+              "long": "--workspace-trust",
+              "possibleValues": ["trusted", "untrusted"],
+              "short": null,
+              "takesValue": true,
+              "valueName": "TRUST"
             }
           },
           "chat": {
@@ -560,6 +569,7 @@
     "memory_import",
     "release_help_docs",
     "review",
+    "shared_model_picker",
     "test",
     "test_internal_only",
     "test_nightly_only",
@@ -582,6 +592,7 @@
     "memory_import": { "patchable": true, "unmatchedSites": 0 },
     "release_help_docs": { "patchable": true, "unmatchedSites": 0 },
     "review": { "patchable": true, "unmatchedSites": 0 },
+    "shared_model_picker": { "patchable": true, "unmatchedSites": 0 },
     "test": { "patchable": true, "unmatchedSites": 0 },
     "test_internal_only": { "patchable": true, "unmatchedSites": 0 },
     "test_nightly_only": { "patchable": true, "unmatchedSites": 0 },
@@ -589,7 +600,7 @@
     "trust_classifier_shadow": { "patchable": true, "unmatchedSites": 0 }
   },
   "rolloutStates": {
-    "background_execution": { "segment": "internal", "treatment_percent": 100 },
+    "background_execution": { "treatment_percent": 100 },
     "c2s": {
       "channel": "nightly",
       "segment": "internal",
@@ -628,6 +639,7 @@
       "segment": "internal",
       "treatment_percent": 0
     },
+    "shared_model_picker": { "treatment_percent": 100 },
     "test": { "treatment_percent": 100 },
     "test_internal_only": { "segment": "internal", "treatment_percent": 100 },
     "test_nightly_only": {
@@ -687,6 +699,7 @@
     "chat.memories.sortDirection",
     "chat.modelDefaults",
     "chat.modelPicker.hiddenModels",
+    "chat.modelPicker.hiddenModelsCopied",
     "chat.modelPicker.lastUsed",
     "chat.modelPicker.sortBy",
     "chat.notificationMethod",
@@ -743,10 +756,10 @@
   ],
   "workflow": {
     "orchestration": {
-      "end": 16809004,
+      "end": 16987306,
       "kind": "StringLiteral",
       "sha256": "b36d68d1f51caafc95ac5109c1d379b0c459704855e741b5fcf00f5019f4d58a",
-      "start": 16798603
+      "start": 16976905
     }
   },
   "workspaceOverridableSettings": [
