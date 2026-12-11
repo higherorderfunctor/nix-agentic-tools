@@ -31,14 +31,36 @@
     sorted (advertises protocol ++ lib.optionals (family == "chat") (advertises "generate-content")))
   nativeProtocols);
   expectedPlacement = id: lib.findFirst (family: lib.elem id expectedGo.${family}) null (builtins.attrNames expectedGo);
+  # Select capacity fixtures from the extracted inventory, not pinned release ids.
+  shared = lib.head (lib.intersectLists zhipuai.models expectedGo.chat);
+  sharedLimit = go.${shared}.limit.context;
+  inputCapped = lib.head (lib.filter (id: let
+    limit = go.${id}.limit or {};
+  in
+    limit ? input && limit ? context && limit.input < limit.context)
+  eligible);
+  # Independent maker expectations expose namespace drift and invented makers.
+  # Routed models without canonical_id expect their hand-written maker (a
+  # placeholder for stealth models); any other such model is expected as null.
+  expectedMaker = id:
+    if id == "iceman-contributor-free"
+    then "iceman"
+    else if go.${id} ? canonical_id
+    then lib.head (lib.splitString "/" go.${id}.canonical_id)
+    else if id == "step-5"
+    then "stepfun"
+    else null;
+  # Exclude known Go makers, including the maker behind the cross-vendor overlap.
+  sharedMaker = expectedMaker shared;
+  excluded = [sharedMaker] ++ lib.take 2 (sorted (lib.filter (maker: maker != null && maker != sharedMaker) (map expectedMaker eligible)));
   # Synthetic secrets use the same references as production instance options.
   redact = import ../../../lib/redact {inherit lib;};
   # Production fixtures exercise vendor construction, lowering and typed settings on both backends.
   fixture.ai.cliproxyapi.instances.main = {
-    credentials = lib.genAttrs ["opencode-go" "zhipuai"] (vendor: {
+    credentials = lib.recursiveUpdate (lib.genAttrs ["opencode-go" "zhipuai"] (vendor: {
       inherit vendor;
       apiKey.key = redact.file "/run/secrets/catalog-${vendor}";
-    });
+    })) {opencode-go.excludeMakers = excluded;};
     enable = true;
     settings.config-version = 8;
   };
@@ -85,6 +107,18 @@
       inherit invalid;
       valid = withGemini;
     };
+  # An input-only limit is not a total context capacity.
+  inputOnly = manual.lower pkgs {
+    go = {
+      vendor = null;
+      apiKey =
+        (manual.opencodeGo {chat = shaped.chat // {limit.input = 192000;};})
+        // {
+          key = redact.file "/run/secrets/catalog-go";
+          priority = null;
+        };
+    };
+  };
   # These standalone cases need neither module backend.
   catalogShapes = {
     "conflicting base URLs accepted" = refusesShape (shaped // {other = native "chat-completions" "https://elsewhere.example/v1";});
@@ -102,6 +136,8 @@
     "Gemini exception applied to an unrelated model id" = refusesGemini (shaped // {other = gemini;});
     "Gemini pair accepted despite a missing interactions URL" = refusesGemini (shaped // {gemini-4-argon.api = gemini.api // {interactions = {};};});
     "Gemini pair skips validation of the unused interactions URL" = refusesGemini (shaped // {gemini-4-argon.api = gemini.api // {interactions.base_url = "not a url";};});
+    "input-only Go model publishes a context limit" =
+      (lib.head inputOnly.openai-compatibility).models == [{name = "chat";}];
     "interactions alone accepted" = refusesGemini (shaped // {gemini-4-argon.api = {inherit (gemini.api) interactions;};});
     "messages URL without /v1 accepted" = refusesShape (shaped // {anthropic = native "messages" "https://go.example/anthropic";});
     "missing base_url accepted" = refusesShape (shaped // {bare.api.responses = {};});
@@ -151,17 +187,6 @@
   chosen = lib.head (lib.filter (id: !(go.${id}.api ? generate-content)) eligible);
   # Select by input data rather than pinning a removable release model id.
   chosenZhipuai = lib.head zhipuai.models;
-  # Independent maker expectations expose namespace drift and invented makers.
-  # Routed models without canonical_id expect their hand-written maker (a
-  # placeholder for stealth models); any other such model is expected as null.
-  expectedMaker = id:
-    if id == "iceman-contributor-free"
-    then "iceman"
-    else if go.${id} ? canonical_id
-    then lib.head (lib.splitString "/" go.${id}.canonical_id)
-    else if id == "step-5"
-    then "stepfun"
-    else null;
   # Each backend exercises complete defaults, list overrides and vendor-scoped served spellings.
   checks = lib.mapAttrs (backendName: evaluate:
     harness.mkTest "cliproxyapi-catalog-${backendName}" (let
@@ -221,9 +246,13 @@
         }
       ];
       overridden = render overrideResult;
-      # Exclude two known makers taken from the extracted Go facts, so no maker name or model id is pinned.
-      excluded = lib.take 2 (sorted (lib.filter (maker: maker != null) (map expectedMaker eligible)));
-      filteredGo = render (evaluate [fixture {ai.cliproxyapi.instances.main.credentials.opencode-go.excludeMakers = excluded;}]);
+      withoutExclusions = changes:
+        render (evaluate [
+          fixture
+          {ai.cliproxyapi.instances.main.credentials.opencode-go.excludeMakers = lib.mkForce [];}
+          {ai.cliproxyapi.instances.main.credentials = changes;}
+        ]);
+      allGo = withoutExclusions {};
       expectedFilteredGo = lib.filterAttrs (_: ids: ids != []) (lib.mapAttrs (_: lib.filter (id: !(lib.elem (expectedMaker id) excluded))) expectedGo);
       # Synthetic explicit offers exercise alias scope, canonical precedence and unknown maker preservation.
       explicit = exclusions:
@@ -416,6 +445,39 @@
           };
         }
       ]);
+      credentialRows = value: api: credential:
+        lib.concatMap (entry: entry.models) (blocks value families.${api} credential);
+      modelRows = value: api: credential: id:
+        lib.filter (model: model.name == id) (credentialRows value api credential);
+      sharedRows = value: {
+        goChat = modelRows value "chat" "opencode-go" shared;
+        zaiAnthropic = modelRows value "anthropic" "zhipuai" shared;
+        zaiChat = modelRows value "chat" "zhipuai" shared;
+      };
+      capacityRow = name: limit: [
+        {
+          inherit name;
+          max-context-length = limit;
+        }
+      ];
+      allShared = limit: lib.genAttrs ["goChat" "zaiAnthropic" "zaiChat"] (_: capacityRow shared limit);
+      withZaiLimit = limit:
+        withoutExclusions {
+          zhipuai.apiKey.apis.anthropic = {
+            inherit (zhipuai.apis.anthropic) base-url;
+            modelContextLengths.${shared} = limit;
+          };
+        };
+      inputCappedApi = expectedPlacement inputCapped;
+      unknownGo = "fixture-unknown";
+      explicitGoCapacity = modelContextLengths:
+        withoutExclusions {
+          opencode-go.apiKey.apis.${inputCappedApi} = {
+            inherit modelContextLengths;
+            base-url = expectedUrl inputCappedApi;
+            models = [inputCapped unknownGo];
+          };
+        };
       expectedNarrowGo = {${expectedPlacement chosen} = [chosen];};
       cases = {
         "ambiguous exclusion alias accepted without exclusive" = harness.rejectsChange (spelling: (exclusionAlias spelling).config.ai.cliproxyapi.instances.main.credentials.filtered.apiKey.apis.chat) {
@@ -457,6 +519,24 @@
               provider = "openai-compatible-filtered";
             }
           ];
+        # Only Go supplies known defaults, so a shared default still equals its Go fact.
+        "Go defaults lose extracted total context on native API rows" = lib.all (api: let
+          rows = credentialRows allGo api "opencode-go";
+        in
+          lib.any (model: model ? max-context-length) rows
+          && lib.all (model: (model.max-context-length or null) == (go.${model.name}.limit.context or null)) rows)
+        (builtins.attrNames families);
+        "Go explicit API list publishes the input cap or guesses unknown context" = let
+          rendered = explicitGoCapacity {};
+        in
+          modelRows rendered inputCappedApi "opencode-go" inputCapped
+          == capacityRow inputCapped go.${inputCapped}.limit.context
+          && modelRows rendered inputCappedApi "opencode-go" unknownGo == [{name = unknownGo;}];
+        "Go explicit capacity loses to vendor default" = let
+          override = go.${inputCapped}.limit.context + 1;
+          rendered = explicitGoCapacity {${inputCapped} = override;};
+        in
+          modelRows rendered inputCappedApi "opencode-go" inputCapped == capacityRow inputCapped override;
         "lost owner mapping or wrong or invented maker" =
           lib.all (id: let
             identity = catalog.models.${id};
@@ -464,8 +544,8 @@
             identity.maker == expectedMaker id && sorted result.config.ai.cliproxyapi.servedModels.opencode-go.${id} == sorted ([id] ++ lib.optional ((go.${id}.canonical_id or null) != null) go.${id}.canonical_id))
           eligible
           && lib.all (id: catalog.models.${id}.maker == "zhipuai") zhipuai.models;
-        "lost model or wrong native API in rendered defaults" = offers settings "opencode-go" == expectedGo && offers settings "zhipuai" == expectedZhipuai;
-        "maker exclusion ignored or native APIs changed" = offers filteredGo "opencode-go" == expectedFilteredGo;
+        "lost model or wrong native API in rendered defaults" = offers allGo "opencode-go" == expectedGo && offers settings "zhipuai" == expectedZhipuai;
+        "maker exclusion ignored or native APIs changed" = offers settings "opencode-go" == expectedFilteredGo;
         "maker-wide vendor accepted before finite constructor" = lib.all refusesMakerOffer ["opencode-go" "zhipuai"];
         "model accepts a non-ASCII trailing space" = refusesEdge "fixture-model ";
         "model accepts a printable-space leading edge" = refusesEdge " fixture-model";
@@ -481,6 +561,9 @@
         in
           lib.all (api: (block rendered families.${api} "zhipuai").models == [{name = chosenZhipuai;}]) (builtins.attrNames zhipuai.apis);
         "session header missing from API block" = lib.all (api: (block result.config.ai.cliproxyapi.instances.main.settings families.${api} "opencode-go").headers.x-opencode-session == manual.literalHeader pkgs "$CPA-SESSION-ID") (builtins.attrNames expectedGo);
+        "shared rows keep the higher Go limit" = sharedRows (withZaiLimit (sharedLimit - 1)) == allShared (sharedLimit - 1);
+        "shared rows keep the higher Z.ai limit" = sharedRows (withZaiLimit (sharedLimit + 1)) == allShared sharedLimit;
+        "shared rows leave the Z.ai limit unset without exclusions" = sharedRows allGo == allShared sharedLimit;
         "standalone constructor diverges from module defaults" = manual.vendors == constructed.vendors;
         "unknown maker exclusion accepted before rendering" = harness.rejectsChange readExclusions {
           expected = ["anthropic"];
@@ -489,6 +572,13 @@
         };
         "unknown Zhipuai identity reaches vendor transport defaults" = refusesUnknownIdentity "zhipuai" (apiKey: apiKey.models) chosenZhipuai;
         "unmeasured Go alias drops canonical id fallback" = offers unmeasuredGoAlias "opencode-go" == expectedNarrowGo;
+        "unshared Z.ai rows gain a limit despite Go maker exclusions" =
+          sharedRows settings
+          == {
+            goChat = [];
+            zaiAnthropic = [{name = shared;}];
+            zaiChat = [{name = shared;}];
+          };
         "vendor tool defaults lost" = (block settings "claude" "zhipuai").tool-aliases == {ToolSearch = "ToolSearch_";} && (block settings "openai-compatibility" "zhipuai").codex-shell-arg-cleanup && lib.all (api: let value = block settings families.${api} "opencode-go"; in !(value ? tool-aliases) && !(value ? codex-shell-arg-cleanup)) (builtins.attrNames expectedGo);
         "z.ai Coding Plan identities missing or offered by default" =
           lib.all (id: catalog.models.${id}.maker == "zhipuai" && !(lib.elem id catalog.vendors.zhipuai.models)) zhipuai.codingPlanOnly;
