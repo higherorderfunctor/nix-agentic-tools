@@ -8,8 +8,10 @@
       "im:write",
       "mpim:write"
     ],
+    "Create/update a to-do": ["todos:write"],
     "Get reactions": ["reactions:read"],
     "List channel members": ["channels:read", "groups:read", "mpim:read"],
+    "List to-dos": ["todos:read"],
     "List user channels": [
       "channels:read",
       "groups:read",
