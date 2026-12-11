@@ -1,10 +1,10 @@
 # CLIProxyAPI typed settings
 
-> **Last verified:** 2026-12-03 — 1130 config nodes, including the patched
+> **Last verified:** 2026-12-11 — 1148 config nodes, including the patched
 > `access.key-allowlist`, give the settings type through
 > `lib/extracted/options.nix`, with refinements and module assertions on the
 > allowlist; the clean render passes native v8 validation and loads through CPA
-> 8.1.14's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
+> 8.1.21's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
 > renders it at start, defaults its listener to loopback, turns off the
 > unprompted fetches the pinned CPA has a switch for, types `server.tls.key` as
 > a secret file, and derives named client keys' `access.api-keys` and
@@ -19,6 +19,37 @@
 generated from `config`'s reconciled entries (`extract/rules.nix`), so a path
 the extraction adds or drops moves the type with the next regeneration; the
 shared rules are in `dev/fragments/extracted/typed-settings.md`.
+
+## Google AI Ultra
+
+CPA enables Google AI Ultra login and inference when
+`oauth.providers.google-ultra` has `client-id`, `client-version`, and
+`client-secret`. Declare the secret as a redact reference in typed settings. The
+client ID and attribution version are ordinary strings.
+
+## Meta connections
+
+Meta uses HTTP/1.1. Set `upstream.meta.connection-pool.enabled` to `true` to
+reuse idle connections within each credential lane. When enabled, the default
+idle timeout is `"60s"` and the default maximum is two idle connections per host
+per lane. An explicit zero or negative maximum disables idle pooling.
+
+## Claude caller system prompts
+
+`upstream.claude.cloak.caller-system-as-reminder` moves cloaked caller system
+prompts into the first user message to stabilize the prompt cache prefix. An
+explicit value on a Claude API key takes precedence over the default.
+
+## Local key-value storage
+
+[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.21/config.example.yaml#L107-L129)
+defaults to synchronizing each write. Use `sync-mode = "batch"` to group
+concurrent writes while still syncing each batch. `"periodic"` reduces disk
+writes but can lose recent data or require rebuilding the local cache after a
+crash. Its `sync-interval` defaults to `"5s"` and must be at least `"100ms"`.
+`ttl-refresh-threshold` defaults to `0` (refresh every hit); a value such as
+`0.5` skips refresh while at least half the requested lifetime remains. Home
+mode ignores these local storage settings.
 
 ## Instances
 
@@ -204,7 +235,11 @@ in the allowlist patch:
 
 The duration refinement checks grammar only; positivity, numeric bounds and
 overflow remain native validation. `multimedia.disable-image-generation` keeps
-the extracted `any` type, including native string aliases such as `"off"`.
+the extracted `any` type, including native string aliases such as `"off"`. Codex
+API-key groups and individual keys can override it with
+`disable-image-generation`. A key override takes precedence over its group.
+Omitting both uses the global value. The native loader rejects the override on
+other provider families.
 
 `access.key-allowlist` itself has no refinement. Its elements hold the secret
 `api-key`, and the generator refuses a refinement row on a node with a secret

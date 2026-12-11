@@ -56,6 +56,11 @@
         refine = {types, ...}: redact.types.maybeRedacted types.nonEmptyStr;
       };
       "client.codex.web-search-result-cache.ttl" = duration;
+      # MetaConfig.Validate accepts an empty value for the runtime default.
+      "upstream.meta.connection-pool.idle-conn-timeout" = {
+        type = "string";
+        refine = {types, ...}: types.either (types.enum [""]) types.duration;
+      };
       # The v8 loader refuses any other value (internal/config/config_v8.go,
       # flattenV8: "unsupported config-version (expected 8)").
       config-version = {

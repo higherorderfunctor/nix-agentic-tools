@@ -21,6 +21,7 @@
           # busy CI runner exceeds. This raises those two limits to 200 ms; the
           # allocation and count assertions beside them stay as written.
           ./ci-timing.patch
+          ./executor-regressions.patch
         ];
       };
     };

@@ -97,8 +97,16 @@
       "description": "Cloak configures request cloaking for non-Claude-Code clients.",
       "type": "object"
     },
+    "api-keys.claude[].keys[].cloak.cache-ttl": {
+      "description": "CacheTTL selects the default prompt cache TTL for cloaked requests: \"5m\", \"1h\", or empty (default).\nOverrides upstream.claude.cloak.cache-ttl for this credential.",
+      "type": "string"
+    },
     "api-keys.claude[].keys[].cloak.cache-user-id": {
       "description": "CacheUserID controls whether Claude user_id values are cached per API key.\nWhen false, a fresh random user_id is generated for every request.",
+      "type": "bool"
+    },
+    "api-keys.claude[].keys[].cloak.caller-system-as-reminder": {
+      "description": "CallerSystemAsReminder optionally overrides upstream.claude.cloak.caller-system-as-reminder\nfor this credential. When true, cloaked caller system prompts are prepended to the first user\nmessage as <system-reminder> blocks instead of a mid-conversation role=system turn.",
       "type": "bool"
     },
     "api-keys.claude[].keys[].cloak.entrypoint": {
@@ -438,6 +446,10 @@
       "description": "DisableCooling overrides the global cooling policy for this credential when set.\nTrue disables auth/model cooldowns; false explicitly enables them.",
       "type": "bool"
     },
+    "api-keys.codex[].disable-image-generation": {
+      "description": "DisableImageGeneration optionally overrides the global multimedia.disable-image-generation\nfor this credential (false, true, \"chat\", or \"passthrough\"). Omitted inherits the global value.",
+      "type": "any"
+    },
     "api-keys.codex[].excluded-models": {
       "description": "ExcludedModels lists model IDs that should be excluded for this provider.",
       "type": "list"
@@ -481,6 +493,10 @@
     "api-keys.codex[].keys[].disable-cooling": {
       "description": "DisableCooling overrides the global cooling policy for this credential when set.\nTrue disables auth/model cooldowns; false explicitly enables them.",
       "type": "bool"
+    },
+    "api-keys.codex[].keys[].disable-image-generation": {
+      "description": "DisableImageGeneration optionally overrides the global multimedia.disable-image-generation\nfor this credential (false, true, \"chat\", or \"passthrough\"). Omitted inherits the global value.",
+      "type": "any"
     },
     "api-keys.codex[].keys[].excluded-models": {
       "description": "ExcludedModels lists model IDs that should be excluded for this provider.",
@@ -2814,6 +2830,22 @@
       "type": "string"
     },
     "oauth.providers.devin.sensitive-words[]": { "type": "string" },
+    "oauth.providers.google-ultra": {
+      "description": "GoogleUltra configures provider-wide Google AI Ultra OAuth credentials and client attribution.",
+      "type": "object"
+    },
+    "oauth.providers.google-ultra.client-id": {
+      "description": "ClientID is the Google OAuth client ID configured by the user for Google AI Ultra sign-in.",
+      "type": "string"
+    },
+    "oauth.providers.google-ultra.client-secret": {
+      "description": "ClientSecret is the Google OAuth client secret configured by the user for Google AI Ultra sign-in.",
+      "type": "string"
+    },
+    "oauth.providers.google-ultra.client-version": {
+      "description": "ClientVersion is the client attribution version sent in x-goog-api-client and User-Agent headers.",
+      "type": "string"
+    },
     "oauth.request-scoped-errors": {
       "description": "OAuthRequestScopedErrors defines per-provider request-scoped error rules applied to OAuth/file-backed auth entries.\nSupported channels include vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, copilot, and OAuth plugin provider keys.\n\nNOTE: This applies only to OAuth credentials and does not affect per-credential request-scoped-errors under *-api-key.",
       "type": "map"
@@ -3485,7 +3517,7 @@
     },
     "server.kv-store": {
       "description": "KVStore configures the local bbolt key-value store.",
-      "template": "Local persistent KV store settings (bbolt) and global cache retention defaults.\nLocal bbolt persistence (disabled/path) is ignored when Home mode is enabled.",
+      "template": "Local persistent KV store settings (bbolt) and global cache retention defaults.\nLocal bbolt settings (disabled/path/sync-mode/sync-interval/ttl-refresh-threshold)\nare ignored when Home mode is enabled.",
       "type": "object"
     },
     "server.kv-store.disabled": {
@@ -3498,10 +3530,25 @@
       "template": "File path for the bbolt database (default: \"<auth-dir>/kv.db\" when empty).",
       "type": "string"
     },
+    "server.kv-store.sync-interval": {
+      "description": "SyncInterval controls how frequently dirty writes are synced to disk when\nSyncMode is \"periodic\" (Go duration string, minimum \"100ms\", default \"5s\").",
+      "template": "Periodic db.Sync interval when sync-mode is \"periodic\" (Go duration string, minimum \"100ms\"; default: \"5s\").",
+      "type": "string"
+    },
+    "server.kv-store.sync-mode": {
+      "description": "SyncMode controls how local bbolt write transactions synchronize to disk:\n\"sync\" (default: per-transaction db.Update with fsync),\n\"batch\" (coalesce concurrent writes via db.Batch with fsync), or\n\"periodic\" (NoSync + NoFreelistSync with periodic dirty db.Sync and sync on shutdown).",
+      "template": "Disk synchronization mode for local bbolt writes (default: \"sync\"):\n- \"sync\": commit each write via its own fsync'd db.Update (strictest durability, highest fsync rate).\n- \"batch\": coalesce concurrent writes via fsync'd db.Batch (crash-safe durability, fewer fsyncs under concurrency).\n- \"periodic\": open bbolt with NoSync/NoFreelistSync, flush dirty writes via db.Sync every sync-interval\nand on graceful shutdown (lowest fsync/CoW write amplification; abrupt host crash/power loss may require deleting kv.db).",
+      "type": "string"
+    },
     "server.kv-store.thought-signature-ttl": {
       "description": "ThoughtSignatureTTL specifies how long cached thought signatures and\nAntigravity thought-signature ownership leases remain valid (Go duration\nstring with whole-second precision, minimum \"1s\", e.g. \"24h\", \"168h\", \"720h\";\ndefaults to 168h / 7 days).",
       "template": "Global TTL for cached thought signatures and Antigravity thought-signature ownership leases\n(Go duration string with whole-second precision, minimum \"1s\", e.g. \"24h\", \"168h\", \"720h\"; default: \"168h\").\nApplies to both persistent KV (local bbolt / Home KV) and in-memory fallback.",
       "type": "string"
+    },
+    "server.kv-store.ttl-refresh-threshold": {
+      "description": "TTLRefreshThreshold skips redundant sliding-TTL rewrites in local bbolt\nwhile a key's remaining TTL is still at or above this fraction of the\nrequested TTL. Range: 0 (default: disabled, refresh on every hit) or (0, 1)\n(e.g., 0.5 skips rewrites until remaining TTL drops below 50% of the full TTL).",
+      "template": "Skip redundant sliding-TTL rewrites (KVExpire and same-value CAS lease renewals) in local bbolt while\nremaining TTL is at or above this fraction of the requested TTL.\nRange: 0 (default: disabled, refresh on every hit) or (0, 1) (e.g. 0.5 skips rewrites until < 50% TTL remains).",
+      "type": "number"
     },
     "server.max-request-body-bytes": {
       "description": "MaxRequestBodyBytes limits the size (in bytes) of incoming HTTP request bodies.\nValues <= 0 disable the limit (default).",
@@ -3572,6 +3619,14 @@
     "upstream.claude.cloak": {
       "description": "Cloak configures provider-wide defaults for cloaked Claude requests\n(such as entrypoint flavor and optional top-level system-prompt prefix).\nPer-credential auth attributes and per-key cloak blocks override these values.",
       "type": "object"
+    },
+    "upstream.claude.cloak.cache-ttl": {
+      "description": "CacheTTL selects the default prompt cache TTL for cloaked requests: \"5m\", \"1h\", or empty (default).\nMirrors native CLAUDE_CODE_PROMPT_CACHE_TTL.",
+      "type": "string"
+    },
+    "upstream.claude.cloak.caller-system-as-reminder": {
+      "description": "CallerSystemAsReminder places cloaked caller system prompts inside the first user message\nas <system-reminder> blocks instead of a mid-conversation role=system turn.\nThis keeps the first-turn prefix stable for prompt caching across turns 1 and 2.",
+      "type": "bool"
     },
     "upstream.claude.cloak.entrypoint": {
       "description": "Entrypoint selects the cloaked Claude Code flavor: \"cli\" (default) or \"sdk-cli\".\nSwitching this keeps the identity prompt, cc_entrypoint billing tag, User-Agent suffix,\nand entrypoint-specific Anthropic-Beta headers aligned.",
@@ -3688,6 +3743,29 @@
       "description": "WebsocketCompression controls upstream and downstream permessage-deflate; unset means enabled.",
       "template": "Enable permessage-deflate compression on Codex WebSocket connections\n(upstream and downstream) after negotiation. Default: true.",
       "type": "bool"
+    },
+    "upstream.meta": {
+      "description": "Meta configures provider-wide Meta (Muse Code) request behavior.",
+      "type": "object"
+    },
+    "upstream.meta.connection-pool": {
+      "description": "ConnectionPool controls upstream HTTP/1.1 connection pooling across all Meta OAuth\nand meta-api-key credentials, matching the official Muse Code CLI transport.",
+      "template": "Upstream HTTP/1.1 keep-alive connection pool for all Meta OAuth and meta-api-key credentials,\nmatching the official Muse Code CLI wire transport (ALPN=[http/1.1], HTTP/1.1).\nDefaults to enabled: false (short-lived HTTP/1.1 connections).",
+      "type": "object"
+    },
+    "upstream.meta.connection-pool.enabled": {
+      "description": "Enabled controls whether upstream connection pooling is active for all Meta credentials.\nDefaults to false (short-lived HTTP/1.1 connections). Set to true to enable credential-scoped pooling.",
+      "type": "bool"
+    },
+    "upstream.meta.connection-pool.idle-conn-timeout": {
+      "description": "IdleConnTimeout specifies how long an idle connection stays in the pool before expiring.\nDefaults to \"60s\" (10s safety margin below Meta edge's observed ~70s idle disconnect).",
+      "template": "default 60s (under Meta edge ~70s idle close), capped at 600s",
+      "type": "string"
+    },
+    "upstream.meta.connection-pool.max-idle-conns-per-host": {
+      "description": "MaxIdleConnsPerHost specifies the maximum number of idle connections to retain per host per credential lane.\nDefaults to 2. Zero or negative values disable idle pooling (short-lived connection mode).",
+      "template": "default 2, capped at 100 (<= 0 disables idle pooling)",
+      "type": "int"
     },
     "upstream.xai": {
       "description": "XAI configures provider-wide xAI request behavior.",
