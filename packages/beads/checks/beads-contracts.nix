@@ -278,11 +278,6 @@
         "stealth active config" \
         "no-git-ops: true" \
         "$(grep -Ev '^[[:space:]]*(#|$)' "$stealth/repo/.beads/config.yaml")"
-      expect_eq \
-        "stealth no-git-ops value and provenance" \
-        "true|config.yaml" \
-        "$(run_bd "$stealth" "$stealth/repo" "$stealth/repo/.beads" config show --json \
-          | jq -r '.[] | select(.key == "no-git-ops") | [.value, .source] | join("|")')"
       git -C "$stealth/repo" config --local --list | sort > "$stealth/config.after"
       cp "$stealth/config.before" "$stealth/config.expected"
       printf 'beads.role=maintainer\n' >> "$stealth/config.expected"
@@ -321,6 +316,14 @@
       EXCLUDES
       diff -u "$stealth/exclude.expected" "$stealth/repo/.git/info/exclude" \
         || fail "stealth exclude mutation changed"
+
+      # Reading configuration can acquire the embedded-store gate. Check
+      # init's footprint before this independent CLI probe creates its lock.
+      expect_eq \
+        "stealth no-git-ops value and provenance" \
+        "true|config.yaml" \
+        "$(run_bd "$stealth" "$stealth/repo" "$stealth/repo/.beads" config show --json \
+          | jq -r '.[] | select(.key == "no-git-ops") | [.value, .source] | join("|")')"
 
       # Unset discovery follows the common Git directory into linked worktrees.
       # An explicit BEADS_DIR is authoritative, including when the target is
