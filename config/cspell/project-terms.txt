@@ -305,6 +305,7 @@ kirocrew
 kirodotdev
 kiroignore
 klauspost
+kmux
 kvim
 ldflags
 libasound

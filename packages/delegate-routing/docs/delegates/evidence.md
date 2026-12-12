@@ -53,14 +53,14 @@ The 3.9.0 pin survey ran the old index: 14 MATCH, 53 MISMATCH, 12 SKIP.
 Suppressing the new session-title turn changed that to 24 MATCH, 43 MISMATCH, 12
 SKIP. The title request was consuming the first scripted reply; `pr-hl-compact`
 and `pr-acp-compact` now opt in to measure title and compaction. The refreshed
-index lists 69 runnable cases and 3 skips (`codex:R5`, `codex:R6`, `codex:R8`).
+index lists 71 runnable cases and 3 skips (`codex:R5`, `codex:R6`, `codex:R8`).
 These are inventory counts, not full-run results. `R5` and `R6` need new
 measurements at this pin; `R8` indexes the prompt cases.
 
-The `pr-*` and `mx-*` families capture prompt reach and control offline in
-headless chat and ACP. The mock can show what the client sends and how the
-client handles a reply; it cannot show what a live backend honors. The bundle
-pin check is `codex:R1`; it does not execute the old bundle functions.
+The `pr-*` and `mx-*` families capture prompt reach, tool specs and control
+offline in headless chat and ACP. The mock can show what the client sends and
+how the client handles a reply; it cannot show what a live backend honors. The
+bundle pin check is `codex:R1`; it does not execute the old bundle functions.
 
 Claude evidence uses the pinned x86_64-linux `claude-code` build. The pin moved
 from 2.1.291 to 2.1.292 with #2288. The cases added for the open unknowns
@@ -140,7 +140,7 @@ independent investigators) and `judge:` (re-runs that settled disagreements).
 | Codex   | Rollout files; binary `--help` / schema output                  | V                                      | `codex:M1`                                                          |
 | Codex   | Pinned source AST, vendor unit tests                            | A, I                                   | `codex:R0`, `judge:J2`                                              |
 | Codex   | TUI under tmux; shared daemon over a Unix WebSocket             | V                                      | `codex:T1`, `codex:L2.daemon-detach`                                |
-| Kiro    | Wire / recorder capture of the pinned binary                    | V                                      | `mx-hl-steer`, `mx-ups`                                             |
+| Kiro    | Wire / recorder capture of the pinned binary                    | V                                      | `mx-hl-steer`, `mx-introspect`, `mx-kmux`, `mx-ups`                 |
 | Kiro    | ACP driver (v3; v2 engine (not used by this config))            | V                                      | `claude:k-cancel`, `judge:k-wfctl`                                  |
 | Kiro    | Historical bundle-function replay (2.28.0 only); no current run | U at 3.9.0                             | `codex:R5`                                                          |
 | Kiro    | Historical AST selectors; current binary strings and help       | U for old selectors; G strings; V help | `codex:R6`, `codex:R7`, `codex:R1`                                  |

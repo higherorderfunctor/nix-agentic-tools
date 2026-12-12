@@ -173,16 +173,20 @@ drive auto-compaction.
 
 ### Prompt-surface and delegate-control captures (`mx-*`)
 
-`./mx-replay.sh [id]` checks one case or all cases under `cases/mx-*/`. It
-writes `summary.txt` beside the wire and ACP captures and prints `ok` or `FAIL`
-for each assertion. `mx-sysfield` simulates the account flag with
-`CAP_FEATURES`. `kas-trust` is the static half of `mx-trust`: it reads the
-bundle instead of running the binary. `mx-wfcap` and `mx-sesscap` hold every
-scripted answer (`delay` with `reuse`) and count what is in flight at once with
-`inflight.py`.
+`./mx-replay.sh [id]` checks one case or all registered `mx-*` cases. It writes
+`summary.txt` beside the wire and ACP captures and prints `ok` or `FAIL` for
+each assertion. `mx-sysfield` simulates the account flag with `CAP_FEATURES`.
+`kas-trust` is the static half of `mx-trust`: it reads the bundle instead of
+running the binary. `mx-wfcap` and `mx-sesscap` hold every scripted answer
+(`delay` with `reuse`) and count what is in flight at once with `inflight.py`.
+`mx-kmux` and `mx-introspect` enable the Default v2 profile inside KAS so the
+offline fixture offers deferred tools. Both keep workflows off and inspect the
+request, not the model’s answer.
 
 | Case id         | Command                                                                                                                            | Shows                                                                                                                                                           | Expected excerpt                                                                                                                                  |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| mx-introspect   | `./mx-replay.sh mx-introspect`                                                                                                     | Workflows-off headless and ACP offer pinned direct and deferred tool inventories, without a model, agent or effort lister                                       | `ok … headless: direct and deferred inventories match`; `ok … acp: direct and deferred inventories match`; no `FAIL`                              |
+| mx-kmux         | `./mx-replay.sh mx-kmux`                                                                                                           | Workflows-off headless and ACP offer the same complete tool specs with `KIRO_ENABLED_FEATURES=[]` and `["kmux"]`                                                | `ok … headless: identical nonempty tool specs`; `ok … acp: identical nonempty tool specs`; no `FAIL`                                              |
 | mx-hl-steer     | `./mx-replay.sh mx-hl-steer`                                                                                                       | headless: `fileMatch` joins the message carrying a matching read; nested `AGENTS.md` is fileMatch; `auto` through `load_resource`                               | `ok … WS_FM_SENTINEL:cur USER_SENTINEL_1:h2`; `ok … NESTED_AGENTS_MD_SENTINEL:cur`; `absent: WS_STEERING_MANUAL_SENTINEL`; no `FAIL`              |
 | mx-hl-manual    | `./mx-replay.sh mx-hl-manual`                                                                                                      | `/<name>` injects `manual` steering into that turn                                                                                                              | `ok … hits: WS_STEERING_MANUAL_SENTINEL:cur USER_SENTINEL_1:cur`; no `FAIL`                                                                       |
 | mx-acp-steer    | `./mx-replay.sh mx-acp-steer`                                                                                                      | ACP: file `fileMatch` and one-shot `manual`; inline `manual`/`fileMatch` entries never injected                                                                 | `ok … WS_STEERING_MANUAL_SENTINEL:h10`; `absent: ^#.*(ACP_MANUAL_SENTINEL`; no `FAIL`                                                             |
