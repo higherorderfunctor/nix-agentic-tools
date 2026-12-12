@@ -65,6 +65,21 @@
     piTui = piTuiPackage;
     typebox = typeboxPackage;
   };
+  # The kimchi-bridge files Kimchi can load (extract/bridge-closure.mjs):
+  # `tree` for the CodeQL database, `files` for scan.mjs.
+  bridgeClosure =
+    pkgs.runCommand "kimchi-bridge-closure-${sources.version}" {
+      nativeBuildInputs = [pkgs.nodejs];
+    } ''
+      set -euETo pipefail
+      shopt -s inherit_errexit 2>/dev/null || :
+      mkdir -p "$out/tree"
+      node ${../../../extract/bridge-closure.mjs} \
+        ${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js \
+        ${kimchiBridgePackage} "$out/files"
+      cd ${kimchiBridgePackage}
+      xargs -a "$out/files" cp --parents --no-preserve=mode -t "$out/tree" package.json
+    '';
   externalizeExtensions = import ../../../lib/externalizeExtensions.nix {inherit externalizedExtensions lib;};
 
   # Extend upstream's dependency-owned patch before either pnpm consumer sees
@@ -99,7 +114,7 @@
     engine = pkgs.ai.devTools.codeql.codeql-javascript;
     inherit (extractionSources) kimchi;
     # TypeBox 1.3.27 supplies pi declarations to extract.mjs; Kimchi runs 1.3.7.
-    dependencies = builtins.attrValues (builtins.removeAttrs extractionSources ["kimchi" "kimchiBridge" "typebox"]);
+    dependencies = ["${bridgeClosure}/tree"] ++ builtins.attrValues (builtins.removeAttrs extractionSources ["kimchi" "kimchiBridge" "typebox"]);
     inherit patchedDependencies pkgs;
     inherit (sources) version;
   };
@@ -141,10 +156,12 @@
     } ''
       set -euETo pipefail
       shopt -s inherit_errexit 2>/dev/null || :
-      # scan.mjs verifies both tree pins with `nix hash path`, which needs
+      # scan.mjs verifies the three tree pins with `nix hash path`, which needs
       # no store or daemon but is an experimental command.
       export NIX_CONFIG="experimental-features = nix-command"
       ${pkgs.nodejs}/bin/node ${egressScanner}/scan.mjs \
+        --bridge ${kimchiBridgePackage} \
+        --bridge-files ${bridgeClosure}/files \
         --tree ${extractionSources.kimchi} \
         --pi ${extractionSources.pi} \
         --sources ${scannerPins} \

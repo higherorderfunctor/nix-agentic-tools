@@ -15,6 +15,33 @@
   };
 in {
   checks = lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+    # extract/bridge-closure.mjs over the fixture trees in
+    # ./fixtures/bridge-closure. `reachable` must list exactly the files its
+    # export entry imports, leaving `src/cli.ts` out; each `fail-*` tree must
+    # fail with the line of its `expected-failures`.
+    kimchi-bridge-closure = let
+      fixtures = ./fixtures/bridge-closure;
+      typescript = "${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js";
+    in
+      pkgs.runCommand "kimchi-bridge-closure" {nativeBuildInputs = [pkgs.nodejs];} ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        closure() { node ${../extract/bridge-closure.mjs} ${typescript} "${fixtures}/$1" "$TMPDIR/$1.files"; }
+        closure reachable
+        cmp ${fixtures}/reachable/expected-files "$TMPDIR/reachable.files"
+        for case in fail-dynamic fail-unresolved; do
+          if output=$(closure "$case" 2>&1); then
+            echo "kimchi-bridge-closure: $case: the closure accepted the tree" >&2
+            exit 1
+          fi
+          case "$output" in
+            *"$(< ${fixtures}/$case/expected-failures)"*) ;;
+            *) echo "$output" >&2; echo "kimchi-bridge-closure: $case: the failure does not say what the fixture expects" >&2; exit 1 ;;
+          esac
+        done
+        cp "$TMPDIR/reachable.files" "$out"
+      '';
+
     # `runQueries` and the one-query pack under ../ql/smoke. The query counts
     # each file's process.env reads by name. The patched adapter's
     # KIMCHI_MANAGES_MCP_PROJECT_TRUST row proves the source root and patch step.
