@@ -405,7 +405,9 @@ write_catalog() {
 	return 1
 }
 
-# Compare names, descriptions and schemas with and without the kmux opt-in variable.
+# Compare names, descriptions and schemas with and without the kmux opt-in variable. kmux is a TUI mode: the KAS
+# engine bundle headless and ACP run has no kmux site, so neither can activate it. This pins only that the
+# variable leaves both catalogs unchanged; activation is observable in the TUI alone.
 case_mx-kmux() {
 	local mode without
 	for mode in headless acp; do
@@ -423,6 +425,34 @@ case_mx-kmux() {
 	done
 }
 
+# Negative control: the same capture with a commented deferred list_models entry must fail the inventory.
+reject_added_lister() {
+	local mode=$1
+	if python3 -I - "$S" "$run_dir/wire.jsonl" "$mode" <<'PY_LISTER'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from catalog import check_inventory, read_catalog
+
+catalog = read_catalog(Path(sys.argv[2]))
+spec = catalog["load_resource"]["toolSpecification"]
+heading = "## Resource Type: Tools\n"
+spec["description"] = spec["description"].replace(heading, heading + '- id: "tool::list_models" # control\n', 1)
+try:
+    check_inventory(catalog, sys.argv[3])
+except ValueError as error:
+    sys.exit(0 if "unexpected=['list_models']" in str(error) else f"wrong rejection: {error}")
+sys.exit("an added deferred lister passed")
+PY_LISTER
+	then
+		printf '   ok    %s: added deferred lister rejected\n' "$mode"
+	else
+		printf '   FAIL  %s: added deferred lister not rejected\n' "$mode"
+		fails=$((fails + 1))
+	fi
+}
+
 # Exact inventories reject even deferred list-model, list-agent or list-effort tools.
 case_mx-introspect() {
 	local mode
@@ -430,6 +460,7 @@ case_mx-introspect() {
 		capture_catalog "$id" "$mode" off
 		if write_catalog "$mode" "$mode"; then
 			printf '   ok    %s: direct and deferred inventories match\n' "$mode"
+			reject_added_lister "$mode"
 		fi
 	done
 }
@@ -450,7 +481,7 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as capture:
     frames = (json.loads(line.split(" << ", 1)[1]) for line in capture if " << " in line)
     replies = {frame["id"]: frame["result"] for frame in frames if "id" in frame and "result" in frame}
-choices = "low,medium,high,xhigh,max"
+choices = ["low", "medium", "high", "xhigh", "max"]
 session_model = "claude-haiku-4.5"
 catalog_default_model = "claude-sonnet-4"
 rows = (
@@ -476,7 +507,7 @@ def row_error(request_id, model, current):
         return "unexpected effortLevel option" if effort else None
     if not effort or effort.get("type") != "select":
         return "missing effortLevel select"
-    advertised = ",".join(option["value"] for option in effort["options"])
+    advertised = [option["value"] for option in effort["options"]]
     if advertised != choices:
         return f"unexpected effort choices {advertised}"
     if effort["currentValue"] != current:
@@ -493,7 +524,7 @@ for request_id, (label, model, current) in enumerate(rows, 2):
     elif current is None:
         print(f"   ok    {label}: model={model} effortLevel=absent")
     else:
-        print(f"   ok    {label}: model={model} effortLevel={current} choices={choices}")
+        print(f"   ok    {label}: model={model} effortLevel={current} choices={','.join(choices)}")
 PY_EFFORT
 		)
 		printf '%s\n' "$report"

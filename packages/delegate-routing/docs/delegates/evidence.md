@@ -42,11 +42,12 @@ The 3.9.0 pin survey ran the old index: 14 MATCH, 53 MISMATCH, 12 SKIP.
 Suppressing the new session-title turn changed that to 24 MATCH, 43 MISMATCH, 12
 SKIP. The title request was consuming the first scripted reply; `pr-hl-compact`
 and `pr-acp-compact` now opt in to measure title and compaction. The refreshed
-index listed 71 runnable cases and 3 skips. The v1/v2 engine cases, the bundle
-and string probes `judge:send-dir` and `codex:R7`, and the skipped `codex:R5`
-and `codex:R6` were then retired; `codex:R8`, which indexes the prompt cases,
-stays skipped. `run.py --list --only 'kiro/*'` prints the current inventory; it
-lists cases, not full-run results.
+index listed 69 runnable cases and 3 skips; `mx-effort`, `mx-introspect` and
+`mx-kmux` made it 72. The v1/v2 engine cases, the bundle and string probes
+`judge:send-dir` and `codex:R7`, and the skipped `codex:R5` and `codex:R6` were
+then retired; `codex:R8`, which indexes the prompt cases, stays skipped.
+`run.py --list --only 'kiro/*'` prints the current inventory; it lists cases,
+not full-run results.
 
 The `pr-*` and `mx-*` families capture prompt reach, tool specs and control
 offline in headless chat and ACP. The mock can show what the client sends and
@@ -142,21 +143,25 @@ independent investigators) and `judge:` (re-runs that settled disagreements).
 
 ### Kiro 3.9.0 live tool survey
 
-These are observations from the earlier survey at KAS 0.66.153, not the offline
-replay:
+These are observations from an account-backed survey at KAS 0.66.153, not the
+offline replay. Its captures are account output and are not published. Each run
+used the pinned kiro-cli with a fresh `HOME` and the engine's request dump
+(`KIRO_DUMP_REQUESTS=1`, `KIRO_DUMP_REQUESTS_DIR`), which writes every model
+request's tool specs; rerunning these steps with a signed-in account reproduces
+them:
 
-- `wire-tools.txt`: `d-tui-k0` and `d-tui-k1` had the same direct tools; only
+- Tool specs, TUI `--v3 --tui` with workflows off: `KIRO_ENABLED_FEATURES=[]`
+  (`d-tui-k0`) and `["kmux"]` (`d-tui-k1`) had the same direct tools; only
   `d-tui-k1` listed `skill::kiro-themes`. `d-tui-themes` (only `themes_v2`
   enabled) matched `d-tui-k1` byte for byte in the `load_resource` description.
   `d-tui-kmux-open` still offered the same tools after `/kmux` opened the tab
   bar.
-- `tui-palette-kmux-off.txt` and `tui-palette-kmux-on.txt`: both palettes listed
-  `/model`, `/effort`, `/tools` and `/agent`; only the on palette listed `/kmux`
-  and `/kiro-themes`.
-- `model-ids.txt`: `chat --list-models -f json` printed 24 model IDs with no
-  model request. `acp-config-options.txt`: `session/new` and
-  `session/set_config_option` returned `configOptions` over ACP, including
-  `model` and `effortLevel` for the concrete model session.
+- Slash palette in the same TUI runs: kmux off and on both listed `/model`,
+  `/effort`, `/tools` and `/agent`; only kmux on listed `/kmux` and
+  `/kiro-themes`.
+- `chat --list-models -f json` printed 24 model IDs with no model request. Over
+  ACP, `session/new` and `session/set_config_option` returned `configOptions`,
+  including `model` and `effortLevel` for the concrete model session.
 
 ### Kiro ACP effort replay
 

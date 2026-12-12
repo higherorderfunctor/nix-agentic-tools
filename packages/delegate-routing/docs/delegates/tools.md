@@ -201,10 +201,11 @@ Workflow steps get file steering, not ACP inline steering (`pr-acp-wf`).
 **kmux.** With the Default v2 profile in the v3 engine and workflows off,
 headless and ACP each sent identical tool names, descriptions and schemas with
 `KIRO_ENABLED_FEATURES=[]` and `KIRO_ENABLED_FEATURES='["kmux"]'` (V,
-`mx-kmux`). That verifies the wire comparison, not that either launcher
-activated kmux (U; a launcher-side flag read or activation marker would settle
-it). The earlier [3.9.0 TUI survey](evidence.md#kiro-390-live-tool-survey) did
-verify activation: `/kmux` appeared in the palette and opened the tab bar
+`mx-kmux`). kmux is a TUI mode: the KAS 0.66.153 engine bundle that both
+launchers run (`acp-server.js`) has no `kmux` site (G), so neither can activate
+it and the case pins only that the variable leaves their catalogs unchanged. The
+earlier [3.9.0 TUI survey](evidence.md#kiro-390-live-tool-survey) did verify
+activation: `/kmux` appeared in the palette and opened the tab bar
 (`d-tui-kmux-open`). The wire gained `skill::kiro-themes`, and the themes-only
 run matched the kmux-on `load_resource` description. Split panes and multi-tab
 behavior remain U.
