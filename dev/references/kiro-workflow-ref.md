@@ -52,14 +52,20 @@ A workflow is one JSON (or YAML) object (3.9 bundle):
 { name, description?, inputs?, modelId?, effortLevel?, steps[] }
 ```
 
-| node       | required                                                                                  | optional                                                                                                                      |
-| ---------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `step`     | `id`, `agent`, `prompt`                                                                   | `artifacts`, `captureOutput` (default true), `completion`, `modelId`, `effortLevel`, `onModelNotOffered: "inherit"`           |
-| `sequence` | `id`, `steps`                                                                             |                                                                                                                               |
-| `parallel` | `id`, `branches`, `joinPolicy` (`all`, `allSettled`, `any`)                               |                                                                                                                               |
-| `repeat`   | `id`, `steps`, `maxIterations` (1–1000), `onMaxIterations` (`abort`, `continue`, `pause`) | one of `stopCondition`, `stopWhen`                                                                                            |
-| `watch`    | `id`, `handler`                                                                           | `config`, `idleTimeoutSec`                                                                                                    |
-| `include`  | `id`, `path`                                                                              | `inputs`; the creator's save expands it to a `sequence` with ids prefixed `<include id>/` (unverified in a hand-written file) |
+| node       | required                                                                                  | optional                                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `step`     | `id`, `agent`, `prompt`                                                                   | `artifacts`, `captureOutput` (default true), `completion`, `modelId`, `effortLevel`, `onModelNotOffered: "inherit"` |
+| `sequence` | `id`, `steps`                                                                             |                                                                                                                     |
+| `parallel` | `id`, `branches`, `joinPolicy` (`all`, `allSettled`, `any`)                               |                                                                                                                     |
+| `repeat`   | `id`, `steps`, `maxIterations` (1–1000), `onMaxIterations` (`abort`, `continue`, `pause`) | one of `stopCondition`, `stopWhen`                                                                                  |
+| `watch`    | `id`, `handler`                                                                           | `config`, `idleTimeoutSec`                                                                                          |
+| `include`  | `id`, `path`                                                                              | `inputs`; expands to a `sequence` with ids prefixed `<include id>/`                                                 |
+
+An `include` expands when the definition loads, before schema validation, both
+on the creator's save and when you launch a hand-written recipe file
+(`loadRecipeFileWorkflow` calls `expandWorkflowIncludes`, then `Wf.safeParse`).
+A bad include fails the launch with "has invalid include nodes" (3.9 bundle,
+read statically, not run).
 
 Limits the validator enforces (3.9 bundle): 50 `step` nodes (wrappers are free,
 included steps count), nesting depth 8, unique ids, and at most one of
@@ -207,7 +213,7 @@ A watcher is a `watch` inside a `repeat` whose `stopWhen` is
       "type": "watch",
       "id": "wait",
       "handler": "github-pr",
-      "config": { "prRef": "/repo/.agents/tasks/run/pr.json" }
+      "config": { "url": "https://github.com/<owner>/<repo>/pull/<number>" }
     },
     {
       "type": "step",
@@ -218,6 +224,14 @@ A watcher is a `watch` inside a `repeat` whose `stopWhen` is
   ]
 }
 ```
+
+`github-pr` needs `url` or `prRef` in `config`. `url` is the PR's URL or its
+bare number. For a PR the run itself opens, use `prRef`: a path, absolute or
+workspace-relative, to a JSON file whose top-level `url` is the PR's URL,
+written by an earlier step, for example "after `gh pr create`, write
+`{\"url\": \"<PR url>\"}` to /repo/.agents/tasks/run/pr.json". A missing file,
+an empty `url`, or a path outside the workspace roots fails the poll before `gh`
+runs, so none of them reads as `idle` (3.9 bundle, read statically, not run).
 
 Each iteration blocks in the watch until it reports activity, runs the step with
 that payload, then loops. `terminal-state` ends the loop after that iteration.
@@ -261,14 +275,16 @@ set -euETo pipefail
 shopt -s inherit_errexit 2>/dev/null || :
 
 report="$(jq -r '.config.report')"   # the engine's JSON arrives on stdin
-if ! jq -e '
-  (.verdict == "APPROVED" or .verdict == "CHANGES_REQUESTED")
-  and (.findings | type == "array")
-  and (.reviewDoc | type == "string")' "$report" >/dev/null; then
-  printf '%s does not match the review gate shape\n' "$report" >&2
-  exit 2
-fi
-jq -c '{outcome: "terminal-state", cursor: null, payload: .verdict}' "$report"
+# One parse: the value that passes the shape check is the value emitted.
+jq -c '
+  def text: type == "string" and length > 0;
+  if (.verdict == "APPROVED" or .verdict == "CHANGES_REQUESTED")
+     and (.reviewDoc | text and startswith("/"))
+     and (.findings | type == "array"
+          and all(.[]; type == "object" and (.file | text) and (.issue | text)))
+     and (.verdict == "APPROVED" or (.findings | length > 0))
+  then {outcome: "terminal-state", cursor: null, payload: .verdict}
+  else error("does not match the review gate shape") end' "$report" || exit 2
 ```
 
 ```json
@@ -295,7 +311,7 @@ jq -c '{outcome: "terminal-state", cursor: null, payload: .verdict}' "$report"
       "type": "step",
       "id": "review",
       "agent": "semantic_reviewer",
-      "prompt": "Review the diff. Write /repo/.agents/tasks/x/review.json as {\"verdict\": \"APPROVED\" | \"CHANGES_REQUESTED\", \"findings\": [...], \"reviewDoc\": \"<path>\"}. Convey your verdict only by writing that file. When you finish, always call send_message with severity success."
+      "prompt": "Review the diff. Write your full review to an absolute path, then write /repo/.agents/tasks/x/review.json as {\"verdict\": \"APPROVED\" | \"CHANGES_REQUESTED\", \"findings\": [{\"file\": \"<path>\", \"issue\": \"<what to change>\"}], \"reviewDoc\": \"<that absolute path>\"}, with at least one finding when you request changes. Convey your verdict only by writing that file. When you finish, always call send_message with severity success."
     },
     {
       "type": "watch",
@@ -355,11 +371,12 @@ finished, not that the work succeeded, so check the outcome yourself (§8).
 | `extend_repeat`     | grant `additionalIterations` to a `repeat` paused on `maxIterations`, and resume                                                                                 |
 | `replace_remaining` | replace every step after the current one, from a `workflowPrompt` or a `generated://` `workflowRef`                                                              |
 
-A plain resume of a `repeat` paused on `maxIterations` pauses again; use
-`extend_repeat`. ACP hosts have the same verbs under `_kiro/workflow/*`, and
-`_kiro/workflow/resume` accepts `extendRepeat: {nodeId, additionalIterations}`.
-Pause, resume and `_kiro/workflow/cancel` are measured on 3.9; cancelling the
-parent turn leaves runs going.
+To continue a `repeat` paused on `maxIterations`, use `extend_repeat`. A plain
+resume paused it again on 2.16.0; that is unverified on 3.9. ACP hosts have the
+same verbs under `_kiro/workflow/*`, and `_kiro/workflow/resume` accepts
+`extendRepeat: {nodeId, additionalIterations}` (3.9 bundle). Pause, resume and
+`_kiro/workflow/cancel` are measured on 3.9 over ACP. Cancelling the parent turn
+leaves runs going.
 
 `replace_remaining` reached only the top-level `steps[]` on 2.16.0: when the
 whole workflow was one `sequence`, the "replacement" was appended instead
@@ -367,16 +384,24 @@ whole workflow was one `sequence`, the "replacement" was appended instead
 
 ## 8. Worked example: drain a goal across parallel shards
 
-Each branch is a `repeat` that does one item per iteration and stops when its
-own state file says `drained`. The prompt carries the whole read-modify-write
-protocol, so every iteration is a fresh session that needs no memory of the last
-one:
+A `plan` step splits the goal into tasks and assigns each to one shard before
+the fan-out, so no task is done twice or skipped. Each branch is then a `repeat`
+that does one of its tasks per iteration and stops when its own state file says
+`drained`. The prompt carries the whole read-modify-write protocol, so every
+iteration is a fresh session that needs no memory of the last one. A `verify`
+step after the join checks the combined result:
 
 ```json
 {
   "name": "drain",
   "inputs": { "goal": "prompt" },
   "steps": [
+    {
+      "type": "step",
+      "id": "plan",
+      "agent": "wf-coder",
+      "prompt": "Goal: {{goal}}\n\nSplit the goal into tasks. Write /repo/.agents/drain/tasks.json as {\"tasks\": [{\"id\": \"t01\", \"shard\": 1, \"files\": [\"/repo/...\"]}]}: every task names the files it edits, shards 1 to 5 take tasks round-robin, and no file belongs to two shards. Change nothing else.\n\nWhen you finish, call send_message with severity success."
+    },
     {
       "type": "parallel",
       "id": "drain",
@@ -400,11 +425,17 @@ one:
               "id": "shard-01-item",
               "agent": "wf-coder",
               "effortLevel": "low",
-              "prompt": "Goal: {{goal}}\n\nYou are draining shard 01 of 5. Your state file is /repo/.agents/drain/shard-01.json, a JSON object {\"items\": [{\"id\": \"...\", \"done\": false}], \"drained\": false}.\n\nIf it does not exist, create it: split your share of the goal into items, each with \"done\": false, and set \"drained\": false.\n\nIf it exists, take the FIRST item whose \"done\" is false, complete just that item, then write the file back with it marked \"done\": true. Set \"drained\": true only when no item with \"done\": false remains.\n\nWrite NOTHING outside /repo/.agents/drain/shard-01.json. Four other branches drain their own shard files at the same time.\n\nWhen you finish, call send_message with severity success."
+              "prompt": "Goal: {{goal}}\n\nYou are shard 1 of 5. Your tasks are the entries of /repo/.agents/drain/tasks.json with \"shard\": 1. Your state file is /repo/.agents/drain/shard-01.json, a JSON object {\"items\": [{\"id\": \"t01\", \"done\": false}], \"drained\": false}.\n\nIf the state file does not exist, create it with one item per task of yours, each \"done\": false, and \"drained\": false.\n\nIf it exists, take the FIRST item whose \"done\" is false, do that task by editing only the files it lists, then write the state file back with the item marked \"done\": true. Set \"drained\": true only when no item with \"done\": false remains.\n\nWrite only your tasks' files and your own state file. Never edit tasks.json; four other shards work at the same time.\n\nWhen you finish, call send_message with severity success."
             }
           ]
         }
       ]
+    },
+    {
+      "type": "step",
+      "id": "verify",
+      "agent": "wf-coder",
+      "prompt": "Goal: {{goal}}\n\nRead /repo/.agents/drain/tasks.json and every /repo/.agents/drain/shard-*.json. Every task id must appear in exactly one shard file, in its assigned shard, marked done. Then check that the goal is met in /repo. Change nothing.\n\nIf both hold, call send_message with severity success. Otherwise call it with severity error, naming each missing or unfinished task id and each unmet part of the goal."
     }
   ]
 }
@@ -416,6 +447,13 @@ over a list.
 
 Why each setting is what it is:
 
+- **`plan` before the fan-out** gives the shards one task list and disjoint
+  files. Without it five agents each guess their "share" of the goal, and the
+  shards overlap or leave gaps while each reports `drained`.
+- **`verify` after the join** is the only check of the combined result; a
+  shard's `drained` says only that its own list is done. Delete
+  `/repo/.agents/drain/` before each run, or old state files stop the shards at
+  once (§5).
 - **`allSettled`** keeps one failing shard from killing the others. The run
   still ends `failed`, and a step after the join does not run under `all` or
   `allSettled` (2.16.0, `kiro-workflows.md` §7.7). `any` aborts the losers
