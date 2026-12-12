@@ -3,7 +3,7 @@ set -euETo pipefail
 shopt -s inherit_errexit 2>/dev/null || :
 # Prompt-surface and delegate-control replays (mx-* cases) for the v3 engine: file-match / manual / auto
 # steering, host prompt fields, output style, agent resources, userPromptSubmit exit codes, mode and wf-*
-# prompts, unanswered permissions, workflow-step permissions, child transcripts, user_input and resume snapshots.
+# prompts, permissions, child transcripts, resume snapshots and model-facing tool catalogs.
 # usage: KIRO_PKG=<store path> [PROBE_OUT=<dir>] mx-replay.sh [id ...]   (no id = all)
 # Each id runs wire2.sh into <out>/<id>/kiro/<case>/run, writes summary.txt there (reach.py and wiresum.py
 # lines, unique tool results, ACP call/prompt/sh/wait results, permission and userInput frames) and checks it:
@@ -368,9 +368,50 @@ case_mx-sesscap() {
 	refute 'new S[0-9]+ .*"error"'
 }
 
+# Capture one workflows-off root turn and write complete specs for the catalog cases.
+capture_catalog() {
+	local case_id=$1 mode=$2 kmux=$3 features='[]'
+	shift 3
+	local args=("${HL[@]}" "Catalog probe") driver=none
+	if [[ $kmux == on ]]; then features='["kmux"]'; fi
+	if [[ $mode == acp ]]; then
+		args=("${ACP3[@]}")
+		# Reuse only the single-prompt script, not the shadow case's HOME overlay.
+		driver="$S/cases/pr-acp-shadow/script.json"
+	fi
+	run "$case_id-$mode-$kmux" mx-catalog '' "SETTINGS={\"chat.enableWorkflows\":false}" \
+		"CASE_ENV=KIRO_ENABLED_FEATURES=$features KIRO_FEATURE_VIBE_TO_DEFAULT_V2_ROUTING_ENABLED=true" "SCRIPT=$driver" -- "${args[@]}"
+	python3 "$S/tools.py" "$run_dir/wire.jsonl" "$@" >"$run_dir/tools.json"
+}
+
+# The opt-in must not change names, descriptions or schemas within either launcher.
+case_mx-kmux() {
+	local mode without
+	for mode in headless acp; do
+		capture_catalog "$id" "$mode" off
+		without="$run_dir/tools.json"
+		capture_catalog "$id" "$mode" on
+		if cmp -s "$without" "$run_dir/tools.json"; then
+			printf '   ok    %s: identical nonempty tool specs\n' "$mode"
+		else
+			printf '   FAIL  %s: tool specs differ with kmux enabled\n' "$mode"
+			fails=$((fails + 1))
+		fi
+	done
+}
+
+# Exact inventories reject even deferred list-model, list-agent or list-effort tools.
+case_mx-introspect() {
+	local mode
+	for mode in headless acp; do
+		capture_catalog "$id" "$mode" off "$mode"
+		printf '   ok    %s: direct and deferred inventories match\n' "$mode"
+	done
+}
+
 all=(mx-hl-steer mx-hl-manual mx-acp-steer mx-host mx-hl-style mx-res mx-ups mx-modes mx-wfagents
 	mx-perm-ignore mx-wf-perm mx-child-hist mx-child-uinput mx-resume mx-wf-snap mx-sysfield mx-trust mx-wfcap
-	mx-sesscap)
+	mx-sesscap mx-introspect mx-kmux)
 ids=("$@")
 if ((${#ids[@]} == 0)); then ids=("${all[@]}"); fi
 for id in "${ids[@]}"; do "case_$id"; done

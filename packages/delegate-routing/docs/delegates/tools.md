@@ -199,6 +199,23 @@ measured cases. A host can still use workflow RPCs with model tools off. A
 `load_resource` can load resources such as `steering::ws-auto` (`mx-hl-steer`).
 Workflow steps get file steering, not ACP inline steering (`pr-acp-wf`).
 
+**kmux.** At this pin, forcing `KIRO_ENABLED_FEATURES='["kmux"]'` instead of
+`[]` did not change any tool descriptions, schemas or names in headless or ACP
+(V, `mx-kmux`, compared within each launcher). Both cases use the Default v2
+profile in the v3 engine with workflows off. Earlier 3.9.0 TUI wire captures,
+not this replay, found that kmux adds the deferred `skill::kiro-themes` resource
+through `themes_v2`. The themes-only TUI capture had the same `load_resource`
+description as kmux-on. `/kmux` itself is a TUI command, not a model tool; tab
+and split-pane behavior is U beyond opening the tab bar.
+
+**Introspection.** Neither workflows-off catalog offers a direct or deferred
+tool that lists models, agents or effort levels (V, `mx-introspect`). The
+`invoke_sub_agent` description names agents; `introspect` is an agent, not a
+listing tool. `chat --list-models` and ACP session `configOptions` belong to the
+CLI and host, respectively. The earlier TUI measurement showed `/model`,
+`/effort`, `/tools` and `/agent` in the user command palette, not the model's
+catalog.
+
 Headless chat requested with Classic (v1) and without `-a` falls back to v2
 (`claude:g-v1-deleg`, V). Use a named agent with `invoke_sub_agent`; the former
 inline-agent argument is not in the schema (`codex:R3`).
