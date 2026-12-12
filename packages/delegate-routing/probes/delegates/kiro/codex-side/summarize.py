@@ -37,7 +37,10 @@ print(json.dumps({n:{'requests':len(v['requests']),'tools':v['toolNames'],'error
 
 for name in ['v3-nested', 'v3-headless']:
  assert len(out[name]['requests']) == 5, (name, out[name]['requests'])
- assert any(r['modelId']=='claude-haiku-4.5' and 'GRAND_TASK' in r['content'] for r in out[name]['requests'])
+ root, child, grandchild, child_return, root_return = out[name]['requests']
+ assert len({r['conversationId'] for r in (root, child, grandchild)}) == 3, name
+ assert child_return['conversationId'] == child['conversationId'] and root_return['conversationId'] == root['conversationId'], name
+ assert grandchild['modelId'] == 'claude-haiku-4.5' and 'GRAND_TASK' in grandchild['content'], name
  wire=(S/'runs'/name/'wire.jsonl').read_text()
  assert 'GRAND_RESULT' in wire and 'CHILD_RESULT' in wire, name
 for name in out:
