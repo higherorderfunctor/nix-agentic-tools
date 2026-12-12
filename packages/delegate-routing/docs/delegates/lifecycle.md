@@ -116,10 +116,17 @@ The Nix wrapper runs the TUI with `--no-daemon`.
 | Prompts | Permissions and `user_input` under parent session (V; `claude:k-perm`, `mx-child-uinput`). Headless `-a` proceeds without selecting an option | Headless denies an untrusted step shell; `-a` runs it. ACP asks on the step's own session (V; `mx-wf-perm`)                                       | Headless rejects unless trusted (V; `claude:h2-trustdel`)                                                               | `request_permission` callback (V; `mx-perm-ignore`)                                                           |
 | Output  | Child finishes with text (V; `codex:R3`); no `subagent_response` tool in measured child (V; `mx-child-hist`)                                  | Outputs, artifacts and step sessions (V; `codex:R4`)                                                                                              | Consolidated text (V; `claude:h2-all`)                                                                                  | Export includes `sub-executions/<agentSubtaskId>.jsonl`; history RPC returned empty (V; `mx-child-hist`)      |
 
-Headless resume and ACP load both keep the main prompt snapshot (`mx-resume`).
+Headless chat exposes status events as JSON Lines
+(`--output-format stream-json`) and accepts `--resume` and `--resume-id`
+(`codex:R1`, V help). Terminating the process is the host's cancellation path
+(I); child cleanup is unverified. Untrusted tool calls are refused rather than
+prompting (`claude:h2-trustdel`, `mx-wf-perm`, V). Headless `--resume` and ACP
+load both keep the main prompt snapshot (`mx-resume`, V).
+
 The TUI ran, but this map does not extend headless or ACP lifecycle marks to its
-controls. Classic falls back to v2 (`claude:g-v1-deleg`), and `serve` exits with
-a removal message (`mx-serve`). Cloud and the separate Crew CLI stay out of
+controls. Headless chat requested with Classic (v1) falls back to v2
+(`claude:g-v1-deleg`, V). `kiro-cli serve --help` says `serve` was removed and
+points hosts to stdio ACP (G). Cloud and the separate Crew CLI stay out of
 scope.
 
 To settle the U rows, capture the addressed child, running step or affected turn
