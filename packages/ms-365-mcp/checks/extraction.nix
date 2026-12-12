@@ -49,8 +49,9 @@ in {
   checks =
     {
       ms-365-help-fixtures = let
-        # The parser's whole output for `help`, one row per line. The description
-        # of `--no-dynamic-registration` wraps onto a line that starts with another flag.
+        # The `cli.options` table the parser must return for `help`, every field
+        # of every row. Both sides are compared one row per line, so a failure's
+        # diff names the rows that differ.
         expected = pkgs.writeText "ms-365-mcp-server-help-expected.json" ''
           {
             "--help": {"description": "display help for command", "negated": false, "short": "-h", "value": "none"},
@@ -68,8 +69,7 @@ in {
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :
           "$python" -I ${../extract/cli.py} < ${pkgs.writeText "ms-365-mcp-server-help.txt" help} > actual.json
-          rows='to_entries | sort_by(.key)[]'
-          diff -u <("$jq" -cS "$rows" ${expected}) <("$jq" -cS ".cli.options | $rows" actual.json) >&2 \
+          diff -u <("$jq" -cS 'to_entries | sort_by(.key)[]' ${expected}) <("$jq" -cS '.cli.options | to_entries | sort_by(.key)[]' actual.json) >&2 \
             || { echo "FAIL: parsed rows differ from the expected table (diff above)" >&2; exit 1; }
           if "$python" -I ${../extract/cli.py} < ${pkgs.writeText "ms-365-mcp-server-help-unclassifiable.txt" unclassifiable} > unclassifiable.json 2> unclassifiable.err; then
             echo "FAIL: a line that is not an option was skipped: $("$jq" -c '.cli.options | keys' unclassifiable.json)" >&2
@@ -92,6 +92,10 @@ in {
         {
           key = "cli.options.--http.value";
           value = "optional";
+        }
+        {
+          key = "permissions.outlook";
+          contains = "Mail.Send";
         }
       ];
     };

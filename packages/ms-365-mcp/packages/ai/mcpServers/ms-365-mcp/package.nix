@@ -170,14 +170,26 @@ in
     passthru =
       package.passthru
       // {
-        # The option table the built server prints with `--help`. The owner's
-        # drift check compares it with the committed sidecar, and CI regenerates
-        # the sidecar from it. The logger creates its log directory under HOME
-        # at load, and the sandbox's HOME is not writable.
-        extracted = pkgs.runCommand "ms-365-mcp-extracted.json" {} ''
+        # What the built server says about itself: the option table it prints
+        # with `--help`, and the Graph permissions each preset it lists with
+        # `--list-presets` needs, as `--list-permissions --preset` reports them.
+        # The owner's drift check compares it with the committed sidecar, and CI
+        # regenerates the sidecar from it. The logger creates its log directory
+        # under HOME at load, and the sandbox's HOME is not writable. A failed
+        # command, an empty preset list or a permissions field that is not a
+        # list of strings stops the build instead of leaving a hole.
+        extracted = pkgs.runCommand "ms-365-mcp-extracted.json" {nativeBuildInputs = [pkgs.jq];} ''
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :
-          HOME=$TMPDIR ${package}/bin/${bin} --help | ${pkgs.python3}/bin/python3 -I ${../../../../extract/cli.py} > "$out"
+          export HOME=$TMPDIR
+          server=${package}/bin/${bin}
+          "$server" --help | ${pkgs.python3}/bin/python3 -I ${../../../../extract/cli.py} > cli.json
+          "$server" --list-presets | jq -er '.presets | map(.name) | if length > 0 then .[] else error("no preset listed") end' > presets.txt
+          while read -r preset; do
+            "$server" --list-permissions --preset "$preset" \
+              | jq -e --arg preset "$preset" '{($preset): (.effectivePermissions | if type == "array" and all(type == "string") then . else error("effectivePermissions is not a list of strings") end)}'
+          done < presets.txt | jq -s 'add' > permissions.json
+          jq -S -s '.[0] + {permissions: .[1]}' cli.json permissions.json > "$out"
         '';
       };
   }

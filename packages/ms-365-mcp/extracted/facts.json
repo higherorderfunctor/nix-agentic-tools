@@ -8,5 +8,10 @@
     "source": "host-run",
     "systems": ["x86_64-linux"],
     "type": "string"
+  },
+  "permissions.<name>": {
+    "source": "host-run",
+    "systems": ["x86_64-linux"],
+    "type": "set"
   }
 }

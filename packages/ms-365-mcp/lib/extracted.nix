@@ -11,7 +11,8 @@
 # checks/factory-eval.nix reads `report`, `reportOf` and `settingNames`.
 {lib}: let
   facts = import ../../../lib/extracted/facts.nix {inherit lib;};
-  options = facts.children (facts.load {dir = ../extracted;}).aggregate "cli.options.<name>";
+  inherit (facts.load {dir = ../extracted;}) aggregate;
+  options = facts.children aggregate "cli.options.<name>";
 
   excluded = reason: {inherit reason;};
   # A typed setting, named after its long flag as commander names it: without
@@ -148,6 +149,10 @@
   };
 in {
   inherit reportOf settingNames settingsToArgs;
+
+  # `{<preset> = [<Graph permission>]}`: what each preset the server lists asks
+  # a signed-in user to consent to, for an instance's default scopes.
+  permissions = facts.children aggregate "permissions.<name>";
 
   settingsOptions = generated.options;
 
