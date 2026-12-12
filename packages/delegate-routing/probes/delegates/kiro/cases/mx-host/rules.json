@@ -1,7 +1,7 @@
 [
   {
     "match": "MAIN_KICKOFF",
-    "not": ["<response_requirement>", "CHILD_DONE_SENTINEL"],
+    "not": ["<response_requirement>"],
     "events": [
       {
         "toolUseId": "tu_c",
