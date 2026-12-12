@@ -3,7 +3,7 @@ set -euETo pipefail
 shopt -s inherit_errexit 2>/dev/null || :
 # Prompt-surface and delegate-control replays (mx-* cases) for the v3 engine: file-match / manual / auto
 # steering, host prompt fields, output style, agent resources, userPromptSubmit exit codes, mode and wf-*
-# prompts, permissions, child transcripts, resume snapshots and model-facing tool catalogs.
+# prompts, permissions, child transcripts, resume snapshots, ACP effort options and model-facing tool catalogs.
 # usage: KIRO_PKG=<store path> [PROBE_OUT=<dir>] mx-replay.sh [id ...]   (no id = all)
 # Each id runs wire2.sh into <out>/<id>/kiro/<case>/run, writes summary.txt there (reach.py and wiresum.py
 # lines, unique tool results, ACP call/prompt/sh/wait results, permission and userInput frames) and checks it:
@@ -368,33 +368,44 @@ case_mx-sesscap() {
 	refute 'new S[0-9]+ .*"error"'
 }
 
-# Capture one workflows-off root turn and write complete specs for the catalog cases.
+# Capture one workflows-off root turn for the catalog cases.
 capture_catalog() {
 	local case_id=$1 mode=$2 kmux=$3 features='[]'
-	shift 3
 	local args=("${HL[@]}" "Catalog probe") driver=none
 	if [[ $kmux == on ]]; then features='["kmux"]'; fi
 	if [[ $mode == acp ]]; then
 		args=("${ACP3[@]}")
-		# Reuse only the single-prompt script, not the shadow case's HOME overlay.
-		driver="$S/cases/pr-acp-shadow/script.json"
+		driver=
 	fi
-	run "$case_id-$mode-$kmux" mx-catalog '' "SETTINGS={\"chat.enableWorkflows\":false}" \
+	run "$case_id-$mode-$kmux" mx-catalog '' 'SETTINGS={"chat.enableWorkflows":false}' \
 		"CASE_ENV=KIRO_ENABLED_FEATURES=$features KIRO_FEATURE_VIBE_TO_DEFAULT_V2_ROUTING_ENABLED=true" "SCRIPT=$driver" -- "${args[@]}"
-	python3 "$S/tools.py" "$run_dir/wire.jsonl" "$@" >"$run_dir/tools.json"
 }
 
-# The opt-in must not change names, descriptions or schemas within either launcher.
+# Write the normalized catalog; count a rejected capture without skipping later runs.
+write_catalog() {
+	local label=$1
+	shift
+	if python3 "$S/catalog.py" "$run_dir/wire.jsonl" "$@" >"$run_dir/tools.json"; then
+		return 0
+	fi
+	printf '   FAIL  %s: catalog rejected\n' "$label"
+	fails=$((fails + 1))
+	return 1
+}
+
+# Compare names, descriptions and schemas with and without the kmux opt-in variable.
 case_mx-kmux() {
 	local mode without
 	for mode in headless acp; do
 		capture_catalog "$id" "$mode" off
-		without="$run_dir/tools.json"
+		without=
+		if write_catalog "$mode kmux off"; then without="$run_dir/tools.json"; fi
 		capture_catalog "$id" "$mode" on
+		if ! write_catalog "$mode kmux opt-in" || [[ -z $without ]]; then continue; fi
 		if cmp -s "$without" "$run_dir/tools.json"; then
 			printf '   ok    %s: identical nonempty tool specs\n' "$mode"
 		else
-			printf '   FAIL  %s: tool specs differ with kmux enabled\n' "$mode"
+			printf '   FAIL  %s: tool specs differ with the kmux opt-in\n' "$mode"
 			fails=$((fails + 1))
 		fi
 	done
@@ -404,14 +415,56 @@ case_mx-kmux() {
 case_mx-introspect() {
 	local mode
 	for mode in headless acp; do
-		capture_catalog "$id" "$mode" off "$mode"
-		printf '   ok    %s: direct and deferred inventories match\n' "$mode"
+		capture_catalog "$id" "$mode" off
+		if write_catalog "$mode" "$mode"; then
+			printf '   ok    %s: direct and deferred inventories match\n' "$mode"
+		fi
+	done
+}
+
+# Check complete ACP option responses; acpctl.py truncates its human-readable stdout.
+case_mx-effort() {
+	local fixture auto
+	for fixture in mx-effort mx-effort-auto; do
+		auto=0
+		if [[ $fixture == mx-effort-auto ]]; then auto=1; fi
+		run "$fixture" "$fixture" no-model-requests "CAP_AUTO_MODEL=$auto" -- "${ACP3[@]}"
+		python3 -I - "$run_dir/acp.log" "$auto" <<'PY_EFFORT'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as capture:
+    frames = (json.loads(line.split(" << ", 1)[1]) for line in capture if " << " in line)
+    replies = {frame["id"]: frame["result"] for frame in frames if "id" in frame and "result" in frame}
+choices = "low,medium,high,xhigh,max"
+concrete_model = "claude-haiku-4.5"
+rows = (
+    [("auto session/new", "auto", None), ("auto template", "auto", None)]
+    if sys.argv[2] == "1" else
+    [("concrete session/new", concrete_model, "high"), ("concrete template", "claude-sonnet-4", "high"),
+     ("setter", concrete_model, "low"), ("readback after unknown key", concrete_model, "low")]
+)
+assert replies.get(2, {}).get("sessionId"), "session/new did not return a session"
+for request_id, (label, model, current) in enumerate(rows, 2):
+    options = {option["id"]: option for option in replies[request_id]["configOptions"]}
+    assert options["model"]["currentValue"] == model, f"{label}: expected model={model}"
+    effort = options.get("effortLevel")
+    if current is None:
+        assert "effortLevel" not in options, f"{label}: unexpected effortLevel option"
+        print(f"{label}: model={model} effortLevel=absent")
+        continue
+    assert effort and effort["type"] == "select", f"{label}: missing effortLevel select"
+    advertised = ",".join(option["value"] for option in effort["options"])
+    assert advertised == choices, f"{label}: unexpected effort choices {advertised}"
+    assert effort["currentValue"] == current, f"{label}: expected effortLevel={current}, got {effort['currentValue']}"
+    print(f"{label}: model={model} effortLevel={current} choices={advertised}")
+PY_EFFORT
 	done
 }
 
 all=(mx-hl-steer mx-hl-manual mx-acp-steer mx-host mx-hl-style mx-res mx-ups mx-modes mx-wfagents
 	mx-perm-ignore mx-wf-perm mx-child-hist mx-child-uinput mx-resume mx-wf-snap mx-sysfield mx-trust mx-wfcap
-	mx-sesscap mx-introspect mx-kmux)
+	mx-sesscap mx-effort mx-introspect mx-kmux)
 ids=("$@")
 if ((${#ids[@]} == 0)); then ids=("${all[@]}"); fi
 for id in "${ids[@]}"; do "case_$id"; done
