@@ -15,7 +15,7 @@
       "ignored": "Kimchi persists ACP thinking levels by model in the user config"
     },
     "prReporting": {
-      "ignored": "Kimchi records the user's answer to its pull-request cost-reporting prompt here; the default is to leave it for Kimchi to write"
+      "ignored": "Kimchi writes the user's answer to its pull-request cost-reporting prompt here; left to Kimchi"
     },
     "prReportingSync": {
       "ignored": "synchronization metadata Kimchi writes beside each pull-request cost-reporting choice; not a user setting"

@@ -244,7 +244,7 @@
           ${runExtractor ''"$kimchi"'' ''"$TMPDIR/baseline.json"'' ''"$pi"''}
           ${runExtractor ''"$TMPDIR/config-inline-local-source"'' ''"$TMPDIR/config-inline-local.json"'' ''"$pi"''}
           ${pkgs.jq}/bin/jq -e --slurpfile baseline "$TMPDIR/baseline.json" \
-            '(.config.keys | keys) - ($baseline[0].config.keys | keys) == ["modelEffortDefaultsProbe"]' \
+            '(.config.keys | keys) == (($baseline[0].config.keys | keys) + ["modelEffortDefaultsProbe"] | sort)' \
             "$TMPDIR/config-inline-local.json" > /dev/null
           echo 'config-inline-local (exit 0): the local initializer read exactly the probed key' >> "$TMPDIR/proof"
           ${runExtractor ''"$TMPDIR/config-readjson-key-source"'' ''"$TMPDIR/config-readjson-key.json"'' ''"$pi"''}

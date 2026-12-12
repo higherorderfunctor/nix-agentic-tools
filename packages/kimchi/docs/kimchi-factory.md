@@ -147,8 +147,9 @@ harness one. It counts a read of one named key into a local
 (`readConfigObject(path)?.webFetch`), counts `readJson` like `readConfigObject`,
 and binds a read in a branch of a conditional; a read used as the conditional's
 condition is refused. It skips the legacy consent mirror at
-`pr-cost-reporting/state.json`, matched by its whole path ending, because that
-file is runtime state and any other `state.json` stays unattributable. The
+`pr-cost-reporting/state.json`, matched when the last two arguments of its
+`join(...)` call are `"pr-cost-reporting"` and `"state.json"`, because that file
+is runtime state and any other `state.json` stays unattributable. The
 config.json shapes of `teleport`, `gitTokens`, `webFetch` and the `surveys`
 record have no declared type, so they are written by hand and pinned both ways
 to their readers' runtime guards (`readTeleportCompactHintEnabled`,

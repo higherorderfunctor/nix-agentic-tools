@@ -1,10 +1,10 @@
 ## Kimchi egress report
 
-> **Last verified:** 2026-11-05 — the producer-boundary fixture checks guard
+> **Last verified:** 2026-12-12 — the producer-boundary fixture checks guard
 > joins, explicit absence and preservation of legacy report fields. Scripts in
 > `packages/kimchi/extract/egress/` consume `egressScan`, `environment`,
 > `network`, `regionRegistry`, `requestGuards` and `resourceDefinitions` through
-> `lib.extracted`. The extraction runs `scan.mjs` 2.0.0 on the original pinned
+> `lib.extracted`. The extraction runs `scan.mjs` 2.1.0 on the original pinned
 > Kimchi and pi trees. QL compilation, fixture results and complete release
 > regeneration remain CI checks; PR CI regenerates the facts and report
 > together.

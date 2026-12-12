@@ -573,9 +573,11 @@ function discoverConfigKeys(sourceFile, checker, ts) {
   const parsedSymbols = new Map();
   const found = { config: new Set(), harness: new Set() };
   // Decides whether `property` (the parent of the reader call `read`) is a
-  // direct optional read of one statically named key, passed to a call or
-  // assigned to a local, so the whole config object never escapes. Other
-  // shapes fall through to `boundSymbol`. Caller: the read-call visitor below.
+  // direct optional read of one statically named key, made by the file's own
+  // top-level reader function and passed to a call or used as a variable
+  // declaration's initializer, so the whole config object never escapes.
+  // Other shapes, plain assignment included, fall through to `boundSymbol`.
+  // Caller: the read-call visitor below.
   function isInlineSingleRead(called, property, read) {
     if (!ts.isIdentifier(called) || called.text !== "readConfigObject")
       return false;
