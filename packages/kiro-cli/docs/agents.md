@@ -39,8 +39,7 @@ fields such as `mcpServers`, `permissions`, and `hooks`, plus a `resources` list
 containing knowledge-base records. There is no JSON-in-YAML fallback.
 
 The accepted frontmatter keys come from KAS's
-`CustomAgentFileFrontMatterSchema`, documented in
-`docs/plans/kiro-v3-research-raw/phase2/f14-frontmatter.md`: `name`,
+`CustomAgentFileFrontMatterSchema` (read from the KAS 3.9.0 bundle): `name`,
 `description`, `tools`, `excludedTools`, `model`, `effortLevel`,
 `includeMcpJson`, `includePowers`, `mcpServers`, `resources`, `permissions`,
 `welcomeMessage`, `dispatchKind`, and `hooks`.

@@ -199,7 +199,6 @@ Two traps when reading it:
 The enum consumer census is the cheap regression check — count
 `inclusion === "<value>"` per mode. At 0.46.1 it is `always` 4, `fileMatch` 1,
 `manual` 2, `auto` 1, with zero `switch` dispatch on `inclusion`. That is
-byte-identical to the census taken against KAS 2.15.1 in
-[`f15-doc-loading.md`](../../../docs/plans/kiro-v3-research-raw/phase2/f15-doc-loading.md),
-so the enum has been stable across six CLI releases. A count that differs means
-a consumer moved and the mode table above needs re-deriving.
+byte-identical to the census taken against KAS 2.15.1, so the enum has been
+stable across six CLI releases. A count that differs means a consumer moved and
+the mode table above needs re-deriving.

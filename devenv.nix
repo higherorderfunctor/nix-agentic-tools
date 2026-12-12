@@ -98,9 +98,9 @@ in {
       prefetch-npm-deps
       statix
     ]
-    # Fixture interpreters — `fixtures/kiro-primitives` is operator-run and
-    # no flake check executes those suites: no workflow or check references the
-    # suites, and devenv.nix itself never invokes either interpreter (the
+    # Probe interpreters — the `dev/probes/` and delegate-routing probe scripts
+    # are operator-run and no flake check executes them: no workflow or check
+    # references them, and devenv.nix itself never invokes either interpreter (the
     # generate tasks and the enterTest assertions use interpolated
     # store paths, per the isCI note above). Same reasoning and same gate as the
     # LSP servers below, kept as its own list so the rationale stays attached to

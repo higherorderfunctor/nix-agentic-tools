@@ -24,8 +24,6 @@
     "config/cspell",
     "devenv.yaml",
     "docs/**",
-    "fixtures/kiro-primitives/evidence/**",
-    "fixtures/kiro-primitives/records/**",
     "packages/*/*sources*.json",
     "packages/*/extracted/extracted.json",
     "packages/delegate-routing/docs/delegates/vendor-prompts/**",
