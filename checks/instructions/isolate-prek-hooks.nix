@@ -29,15 +29,15 @@ in {
       exec prek run --config=.pre-commit-config.yaml -- "$@"
       HOOK
       chmod 0755 "$hooks_dir/pre-commit"
-      # Older prek quoted the config path, which may contain spaces.
+      # prek's own exec shape; older prek quoted a path that may hold spaces.
       cat > "$hooks_dir/commit-msg" <<'HOOK'
       #!${pkgs.dash}/bin/dash
-      exec prek run --config="/old checkout/.pre-commit-config.yaml" -- "$@"
+      exec "$PREK" hook-impl --config="/old checkout/.pre-commit-config.yaml" -- "$@"
       HOOK
       # Mentions prek and passes its own --config, but is not a prek hook.
       cat > "$hooks_dir/post-commit" <<'HOOK'
       # runs alongside prek
-      exec lint-project --config=lint.yaml -- "$@"
+      exec lint-project --profile PREK --config=lint.yaml -- "$@"
       HOOK
       chmod 0755 "$hooks_dir/post-commit"
       cp "$hooks_dir/post-commit" post-commit.before
@@ -52,7 +52,7 @@ in {
         exit 1
       fi
 
-      if ! grep -Fxq 'exec prek run --config="$_devenv_config" -- "$@"' "$hooks_dir/commit-msg"; then
+      if ! grep -Fxq 'exec "$PREK" hook-impl --config="$_devenv_config" -- "$@"' "$hooks_dir/commit-msg"; then
         echo "quoted config path containing a space was not rewritten" >&2
         exit 1
       fi
