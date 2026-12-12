@@ -50,7 +50,7 @@
       role = "validator";
       # config/cspell/cspell.json `ignorePaths` is the one skip list: cspell
       # honours it for files prek passes explicitly. It skips generated files,
-      # verbatim third-party text (patches, kiro-primitives evidence) and docs.
+      # verbatim third-party text (patches) and docs.
       hook = {
         enable = true;
         # prek batches filenames in parallel; ignorePaths can exclude an entire
@@ -87,9 +87,6 @@
         name = "markdown-table-cells";
         entry = lib.getExe (import ../lib/markdown/table-cells.nix {inherit pkgs;}).package;
         files = "\\.md$";
-        # Same file set the other markdown scanners walk, for the reason
-        # checks/markdown/markdown-scan.nix exists: one exclusion list, not three.
-        excludes = ["^docs/plans/kiro-v3-research-raw/"];
         stages = ["pre-commit"];
       };
       ci.backend = "git-hooks";

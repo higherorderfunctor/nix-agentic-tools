@@ -529,9 +529,8 @@ both module backends preserve it. Stdio native spellings and limits:
   Values above 2147483647 ms warn and are omitted because the adapter clamps
   tool timers to that bound. Tool progress restarts the adapter timer.
 - Kiro: `timeout`; values above 600000 warn and are omitted rather than clamped.
-  See the MCP wire-field audit in
-  `docs/plans/kiro-v3-research-raw/phase2/f14-frontmatter.md`. Current binary
-  timer/reset semantics remain unverified.
+  KAS itself would clamp a larger value to 600000 ms. Current binary timer/reset
+  semantics remain unverified.
 
 These are client request/tool-call limits, not a portable wall-clock or
 startup-only guarantee. Existing HTTP rendering is unchanged.

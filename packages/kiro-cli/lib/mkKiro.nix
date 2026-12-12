@@ -11,7 +11,7 @@
   pkgs,
   ...
 }: let
-  # docs/plans/kiro-v3-research-raw/phase2/f14-frontmatter.md: timeout is milliseconds, capped at 600000.
+  # KAS resolves an MCP `timeout` in milliseconds as min(timeout, 600000), default 60000.
   supportsStdioTimeout = server:
     (server.url or null)
     != null

@@ -1123,8 +1123,7 @@ Kiro workflow step sessions skip the reminder so a delegated step does not
 receive another invitation to delegate (measured on kiro-cli 2.31.1 with
 `--v3`). The hook reads its session ID from stdin and checks the session's
 `_meta.kiro.workflow` object under `$HOME/.kiro/sessions`; the engine uses
-`HOME`, independently of the client's `KIRO_HOME` (see
-`fixtures/kiro-primitives/carried-negatives.md`, C-1). Root sessions retain the
+`HOME`, independently of the client's `KIRO_HOME`. Root sessions retain the
 exact reminder; missing or unreadable session data fails open to that same
 output.
 

@@ -2,9 +2,9 @@
 """Create an offline-only Kiro HOME from scratch; never read a credential store.
 
 The auth_kv/state table layout is from SQLite .schema only. The token key and
-access_token/expires_at fields are also named by fixtures/kiro-primitives/
-harness/acp-host.py; BuilderIdToken fields are in the pinned native binary's
-strings (crates/chat-cli-v2/src/auth/builder_id.rs). No real row is needed.
+BuilderIdToken fields (access_token, expires_at) are in the pinned native
+binary's strings (crates/chat-cli-v2/src/auth/builder_id.rs). No real row is
+needed.
 
 Baseline preconditions: workflows are not enabled or unlocked here, and no
 agent engine or default agent is selected. Each case's launch flags select its
@@ -85,8 +85,8 @@ def create_home(home):
             }),
         ))
         # The native KAS auth callback resolves this profile before returning
-        # the token. Native AuthProfile strings name profile_name; acp-host.py
-        # names the state key and arn. Despite BLOB affinity, Kiro reads TEXT.
+        # the token. The native binary's strings name the state key and
+        # profile_name. Despite BLOB affinity, Kiro reads TEXT.
         con.execute("INSERT INTO state VALUES (?, ?)", (
             "api.codewhisperer.profile", json.dumps({
                 "arn": "arn:aws:codewhisperer:us-east-1:000000000000:profile/FAKE_OFFLINE_PROBE",

@@ -42,17 +42,6 @@
     "node_modules/**"
     "result/**"
     "result-*/**"
-    # Verbatim research snapshot preserved for semantic retrieval (see
-    # its README). The ungroomed sources carry mis-nested and
-    # newline-straddling code spans, and prettier's span-joining mangles
-    # identifiers when it repairs them (measured: `KIRO_KAS_NODE_PATH`
-    # came out `KIRO*KAS_NODE_PATH`), which breaks exact-identifier
-    # search — the directory's whole purpose. cspell already ignores
-    # `docs/**`; checks/markdown/markdown-scan.nix carries the matching scan
-    # exclusion for BOTH prose scanners (split-code-spans and
-    # doubled-words) — it used to live in checks/markdown/split-code-spans.nix
-    # and moved when the second scanner started sharing the file set.
-    "docs/plans/kiro-v3-research-raw/**"
     # Steering probe fixtures whose YAML SHAPE is the experiment. Two of
     # them carry a multi-line flow sequence that kiro's frontmatter parser
     # rejects — the rejection is the finding — and prettier normalizes both
