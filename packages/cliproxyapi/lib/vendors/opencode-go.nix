@@ -105,17 +105,16 @@
     models = null;
     toolAliases = {};
   };
-in {
   # Merged identities select vendor metadata; no transport facts leave this owner.
-  construct = servedModels: merged:
+  constructFrom = offers: servedModels: merged:
     opencodeGo (lib.listToAttrs (map (id: let
       spellings = [id] ++ (servedModels.${id} or []);
-      exact = lib.filter (name: lib.elem name spellings) (builtins.attrNames extracted);
-      canonical = lib.filter (name: lib.elem (extracted.${name}.canonical_id or null) spellings) (builtins.attrNames extracted);
+      exact = lib.filter (name: lib.elem name spellings) (builtins.attrNames offers);
+      canonical = lib.filter (name: lib.elem (offers.${name}.canonical_id or null) spellings) (builtins.attrNames offers);
       # Two differently priced offers can share a canonical identity. Prefer
       # the exact id, then an exact served name, then an unambiguous canonical alias.
       candidates =
-        if extracted ? ${id}
+        if offers ? ${id}
         then [id]
         else if exact != []
         then exact
@@ -128,10 +127,12 @@ in {
       else let
         upstream = lib.head candidates;
       in
-        lib.nameValuePair upstream extracted.${upstream})
+        lib.nameValuePair upstream offers.${upstream})
     merged.vendors.opencode-go.models));
+in {
+  construct = constructFrom extracted;
   # Static definitions are read by modules/catalog.nix and standalone construction.
   inherit catalog servedModels;
   # checks/catalog.nix supplies synthetic catalogs to exercise maker resolution and placement refusals.
-  inherit identitiesOf opencodeGo;
+  inherit constructFrom identitiesOf opencodeGo;
 }

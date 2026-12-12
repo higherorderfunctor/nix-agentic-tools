@@ -98,20 +98,23 @@
       valid = shaped // {both = dual;};
       invalid = shaped // {both = invalid;};
     };
-  flash = "deepseek-v4.1-flash";
-  flashFast = "deepseek-v4.1-flash-fast";
-  flashCanonical = go.${flash}.canonical_id;
-  goChatOffers = spellings: ids: (goVendor.construct spellings {vendors.opencode-go.models = ids;}).apis.chat.models;
+  # Model offers may disappear upstream. Keep the observed collision shape
+  # without requiring either of the specific live offers to remain listed.
+  regular = "regular";
+  expedited = "regular-fast";
+  shared = "fixture-maker/shared";
+  coServed = lib.genAttrs [regular expedited] (_: shaped.chat // {canonical_id = shared;});
+  goChatOffers = spellings: ids: (goVendor.constructFrom coServed spellings {vendors.opencode-go.models = ids;}).apis.chat.models;
   # These standalone cases need neither module backend.
   catalogShapes = {
     "distinct Go offers collapse when they share a canonical id" =
-      goChatOffers goVendor.servedModels [flash flashFast] == [flash flashFast];
+      goChatOffers {${expedited} = [expedited shared];} [regular expedited] == [regular expedited];
     "exact Go offer alias loses to the shared canonical id" =
-      goChatOffers {fixture = [flashCanonical flashFast];} ["fixture"] == [flashFast];
+      goChatOffers {fixture = [shared expedited];} ["fixture"] == [expedited];
     "ambiguous Go canonical id chooses an offer without its served id" = harness.rejectsChange (spellings: goChatOffers spellings ["fixture"]) {
-      expected = [flashFast];
-      valid.fixture = [flashFast];
-      invalid.fixture = [flashCanonical];
+      expected = [expedited];
+      valid.fixture = [expedited];
+      invalid.fixture = [shared];
     };
     "conflicting base URLs accepted" = refusesShape (shaped // {other = native "chat-completions" "https://elsewhere.example/v1";});
     "dual offer selects the recommended messages route" =

@@ -96,14 +96,6 @@
       tier = "strong";
       useFor = "bounded implementation; tests drafted against explicit behavior; image-assisted repository tasks";
     };
-    "go-deepseek-v4.1-flash-fast" = {
-      avoidFor = "routine work that would drain the smaller pool; sole judging; work that requires measured latency";
-      defaultEffort = "high";
-      effort = "Go advertises low, high and max plus a reasoning switch. Try high for bounded implementation and low for mechanical work.";
-      match = "deepseek-v4.1-flash-fast";
-      tier = "strong";
-      useFor = "provisional: bounded coding and image-assisted investigation with checks, when the fast offer's price and smaller pool fit";
-    };
     go-gemini-4-argon = {
       avoidFor = "routine cheap work; trusting full 1M recall; output over 65K tokens through Go";
       defaultEffort = "medium";
