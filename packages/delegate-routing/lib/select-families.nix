@@ -36,7 +36,7 @@ in {
   inherit automatic flatten select;
 
   # Rendered skills and acceptance inventory share this view. Kiro workflows
-  # replace the main session’s invoke tool regardless of technique overrides.
+  # replace the main session's invoke tool regardless of technique overrides.
   effectiveTechniques = config: let
     cli = config.ai.kiro.cli or {};
     portable = config.ai.programs.delegate-routing;

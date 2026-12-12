@@ -157,7 +157,7 @@ in {
       kind = "subagent";
       # docs/delegates/system-prompt.md: pr-hl-invoke, pr-acp-invoke.
       modes = ["headless" "acp"];
-      notes = "available in headless and ACP main sessions with workflows off; interactive invocation is unverified; registered agents can set their own model and effort";
+      notes = "available in headless and ACP main sessions; interactive invocation is unverified; registered agents can set their own model and effort";
       pinsEffort = false;
       pinsModel = false;
     };

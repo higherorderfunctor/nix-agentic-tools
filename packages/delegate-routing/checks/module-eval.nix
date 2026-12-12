@@ -238,8 +238,12 @@
     techniqueRow = text: technique: lib.findFirst (lib.hasPrefix "| `${technique}` ") "" (lib.splitString "\n" text);
     techniqueColumns = text: technique: map lib.trim (lib.splitString "|" (techniqueRow text technique));
     techniqueCells = text: technique: lib.sublist 1 5 (techniqueColumns text technique);
-    # Keep a missing row reportable as a named check failure.
-    ownSubagents = text: technique: lib.concatStrings (lib.sublist 6 1 (techniqueColumns text technique));
+    ownSubagents = text: technique: let
+      columns = techniqueColumns text technique;
+    in
+      if builtins.length columns <= 6
+      then null
+      else builtins.elemAt columns 6;
     ruleText = value: value.config.ai.claude.rules.delegate-routing-router.text;
     ordered = text: names: let
       headings = lib.filter (line: lib.hasPrefix "### " line) (lib.splitString "\n" text);
