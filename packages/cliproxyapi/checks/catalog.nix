@@ -98,8 +98,21 @@
       valid = shaped // {both = dual;};
       invalid = shaped // {both = invalid;};
     };
+  flash = "deepseek-v4.1-flash";
+  flashFast = "deepseek-v4.1-flash-fast";
+  flashCanonical = go.${flash}.canonical_id;
+  goChatOffers = spellings: ids: (goVendor.construct spellings {vendors.opencode-go.models = ids;}).apis.chat.models;
   # These standalone cases need neither module backend.
   catalogShapes = {
+    "distinct Go offers collapse when they share a canonical id" =
+      goChatOffers goVendor.servedModels [flash flashFast] == [flash flashFast];
+    "exact Go offer alias loses to the shared canonical id" =
+      goChatOffers {fixture = [flashCanonical flashFast];} ["fixture"] == [flashFast];
+    "ambiguous Go canonical id chooses an offer without its served id" = harness.rejectsChange (spellings: goChatOffers spellings ["fixture"]) {
+      expected = [flashFast];
+      valid.fixture = [flashFast];
+      invalid.fixture = [flashCanonical];
+    };
     "conflicting base URLs accepted" = refusesShape (shaped // {other = native "chat-completions" "https://elsewhere.example/v1";});
     "dual offer selects the recommended messages route" =
       readApis (shaped // {both = dual // {recommended_api = "messages";};})
@@ -114,8 +127,8 @@
         api = dual.api // {chat-completions = {};};
         recommended_api = "messages";
       });
-    # Fails if the disclosed-maker fallback outranks an upstream canonical_id.
-    "disclosed maker overrides a canonical namespace" =
+    # The maker must come from the canonical ID, independent of the serving vendor.
+    "serving vendor overrides a canonical namespace" =
       lib.mapAttrs (_: identity: identity.maker) (goVendor.identitiesOf {
         step-5 = {
           canonical_id = "canonical-maker/step-5";
@@ -136,9 +149,11 @@
     "missing canonical_id given a maker" =
       lib.mapAttrs (_: identity: identity.maker) (goVendor.identitiesOf {
         stealth.owned_by = "opencode";
+        step-5.owned_by = "opencode";
       })
       == {
         stealth = null;
+        step-5 = null;
       };
     "non-chat models contribute identities or served spellings" = lib.all (id:
       !(goVendor.catalog.models ? ${id}) && !(goVendor.servedModels ? ${id}))
@@ -182,15 +197,12 @@
   # Select by input data rather than pinning a removable release model id.
   chosenZhipuai = lib.head zhipuai.models;
   # Independent maker expectations expose namespace drift and invented makers.
-  # Routed models without canonical_id expect their hand-written maker (a
-  # placeholder for stealth models); any other such model is expected as null.
+  # An undisclosed maker has a placeholder only when explicitly named here.
   expectedMaker = id:
     if id == "iceman-contributor-free"
     then "iceman"
     else if go.${id} ? canonical_id
     then lib.head (lib.splitString "/" go.${id}.canonical_id)
-    else if id == "step-5"
-    then "stepfun"
     else null;
   # Each backend exercises complete defaults, list overrides and vendor-scoped served spellings.
   checks = lib.mapAttrs (backendName: evaluate:

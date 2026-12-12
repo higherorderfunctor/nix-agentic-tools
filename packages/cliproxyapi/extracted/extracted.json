@@ -3988,6 +3988,92 @@
         "release_date": "2026-10-17",
         "type": "chat"
       },
+      "deepseek-v4.1-flash-fast": {
+        "api": {
+          "chat-completions": {
+            "base_url": "https://opencode.ai/inference/go/openai/v1",
+            "capabilities": {
+              "tools": {
+                "async": false,
+                "choice": ["auto", "none", "required", "tool"],
+                "updates": []
+              }
+            },
+            "compatibility": { "reasoning_field": "reasoning_content" },
+            "sdk": {
+              "aisdk": "@ai-sdk/openai-compatible",
+              "opencodeai": "@opencode/ai/providers/openai-compatible"
+            }
+          }
+        },
+        "canonical_id": "deepseek/deepseek-v4.1-flash-1017",
+        "capabilities": {
+          "cache": { "implicit": true },
+          "effort_updates": false,
+          "reasoning": {
+            "effort": ["low", "high", "max"],
+            "supported": true,
+            "toggle": true
+          },
+          "structured_output": true,
+          "system_updates": true,
+          "temperature": true,
+          "tools": { "supported": true },
+          "top_k": true,
+          "top_p": true
+        },
+        "cost": {
+          "multipliers": [
+            {
+              "factor": 2,
+              "when": {
+                "any": [
+                  {
+                    "all": [
+                      { "utc_hours": { "gte": "01:00" } },
+                      { "utc_hours": { "lt": "04:00" } }
+                    ]
+                  },
+                  {
+                    "all": [
+                      { "utc_hours": { "gte": "06:00" } },
+                      { "utc_hours": { "lt": "10:00" } }
+                    ]
+                  }
+                ],
+                "utc_days": { "in": ["mon", "tue", "wed", "thu", "fri"] }
+              }
+            }
+          ],
+          "text": {
+            "input": { "cache": { "read": 0.006 }, "price": 0.3 },
+            "output": { "price": 1.2 }
+          }
+        },
+        "description": "October 17 update of DeepSeek V4.1 Flash with improved reasoning, coding, agentic tasks, and visual understanding",
+        "family": "deepseek-flash",
+        "id": "deepseek-v4.1-flash-fast",
+        "knowledge": "2025-05",
+        "last_updated": "2026-12-12",
+        "limit": { "context": 1000000, "output": 384000 },
+        "modalities": {
+          "input": [
+            "text",
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp"
+          ],
+          "output": ["text"]
+        },
+        "name": "DeepSeek V4.1 Flash Fast",
+        "object": "model",
+        "open_weights": true,
+        "owned_by": "opencode",
+        "recommended_api": "chat-completions",
+        "release_date": "2026-12-12",
+        "type": "chat"
+      },
       "gemini-4-argon": {
         "api": {
           "generate-content": {
@@ -6039,6 +6125,7 @@
         "claude-haiku-5-5": 15,
         "deepseek-v4-pro": 15,
         "deepseek-v4.1-flash": 100,
+        "deepseek-v4.1-flash-fast": 20,
         "gemini-4-argon": 15,
         "gemini-decision-1": 10,
         "gemini-embedding-2": 10,
@@ -6078,6 +6165,7 @@
         "claude-haiku-5-5": 60,
         "deepseek-v4-pro": 60,
         "deepseek-v4.1-flash": 200,
+        "deepseek-v4.1-flash-fast": 80,
         "gemini-4-argon": 60,
         "gemini-decision-1": 40,
         "gemini-embedding-2": 40,
@@ -6117,6 +6205,7 @@
         "claude-haiku-5-5": 20,
         "deepseek-v4-pro": 20,
         "deepseek-v4.1-flash": 105,
+        "deepseek-v4.1-flash-fast": 25,
         "gemini-4-argon": 20,
         "gemini-decision-1": 15,
         "gemini-embedding-2": 15,

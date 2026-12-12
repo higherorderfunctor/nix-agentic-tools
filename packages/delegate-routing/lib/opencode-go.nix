@@ -96,6 +96,14 @@
       tier = "strong";
       useFor = "bounded implementation; tests drafted against explicit behavior; image-assisted repository tasks";
     };
+    "go-deepseek-v4.1-flash-fast" = {
+      avoidFor = "routine work that would drain the smaller pool; sole judging; work that requires measured latency";
+      defaultEffort = "high";
+      effort = "Go advertises low, high and max plus a reasoning switch. Try high for bounded implementation and low for mechanical work.";
+      match = "deepseek-v4.1-flash-fast";
+      tier = "strong";
+      useFor = "provisional: bounded coding and image-assisted investigation with checks, when the fast offer's price and smaller pool fit";
+    };
     go-gemini-4-argon = {
       avoidFor = "routine cheap work; trusting full 1M recall; output over 65K tokens through Go";
       defaultEffort = "medium";
@@ -112,14 +120,6 @@
       tier = "strong";
       useFor = "agentic knowledge work; coding with acceptance checks; an alternate-vendor implementer";
     };
-    go-hy3 = {
-      avoidFor = "image input; sole judging; hardest architecture or long unattended runs";
-      defaultEffort = "high";
-      effort = "none, low or high; vendor recommends high for coding";
-      match = "hy3";
-      tier = "mid";
-      useFor = "provisional: bounded code writing and text agent tasks with verification";
-    };
     go-hy4 = {
       avoidFor = "sole judging; latency-sensitive work; hardest unattended runs";
       defaultEffort = "high";
@@ -135,14 +135,6 @@
       match = "hy4-flash";
       tier = "small";
       useFor = "provisional: search, extraction, summaries, simple tool tasks, and image-assisted reading with checks";
-    };
-    go-hy4-preview = {
-      avoidFor = "hardest autonomous terminal work; latency-sensitive tasks; sole judging";
-      defaultEffort = "high";
-      effort = "none or high; high for coding";
-      match = "hy4-preview";
-      tier = "mid";
-      useFor = "provisional: bounded coding, migrations, tests and web apps with review";
     };
     go-iceman-contributor-free = {
       avoidFor = "long autonomous tool loops; sole judging; inputs that must not be used for training";
@@ -218,6 +210,15 @@
       tier = "mid";
       useFor = "provisional: bounded coding and tool-assisted implementation with executable checks; image-assisted investigation with review";
     };
+    # Fit from Meta's Muse Ember 1.1 release and the pinned Go offer.
+    "go-muse-ember-1.1-free" = {
+      avoidFor = "sole judging; work that depends on temporary free capacity; data that cannot be retained for 30 days";
+      defaultEffort = null;
+      effort = "Go advertises minimal, low, medium, high, xhigh and max. Try medium for bounded work; Go lists no default.";
+      match = "muse-ember-1.1-free";
+      tier = "mid";
+      useFor = "provisional: bounded agent and coding tasks with checks; image- and PDF-assisted reading in supported regions";
+    };
     # The research groups 1.2 and 1.3: same role, effort ladder and training terms.
     go-muse-spark-contributor = {
       avoidFor = "content that must stay out of training; sole judging; trusting full-window recall";
@@ -262,10 +263,19 @@
     go-step-5 = {
       avoidFor = "sole judging, unverified technical conclusions, or long unattended runs";
       defaultEffort = null;
-      effort = "leave unset. Go advertises reasoning support without listing effort levels.";
+      effort = "Go advertises low, medium, high, xhigh and max. Leave unset to use the provider default, or try medium for bounded tasks.";
       match = "step-5";
       tier = "strong";
       useFor = "provisional: bounded coding and professional analysis with acceptance checks, including tasks using images or video";
+    };
+    # Fit from the Savant release and the pinned Go offer.
+    "go-subq-savant-1.4-free" = {
+      avoidFor = "sole judging; relying on full-window recall; work that depends on temporary free capacity; data incompatible with retention or abuse review";
+      defaultEffort = "high";
+      effort = "Go advertises low, high and max, with high as its default.";
+      match = "subq-savant-1.4-free";
+      tier = "mid";
+      useFor = "provisional: retrieval and synthesis across large documents or repositories with source checks; bounded coding with executable tests";
     };
   };
 
