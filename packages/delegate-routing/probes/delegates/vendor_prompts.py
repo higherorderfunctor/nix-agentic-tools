@@ -9,6 +9,7 @@ stable placeholders and writes docs/delegates/vendor-prompts/<harness>.md.
 
 Harnesses: claude, codex, kimchi, kiro. Scratch goes to a fresh
 /var/tmp/vp-<harness>.XXXXXX dir that is removed afterwards; set VP_KEEP=1 to keep it.
+For Kiro, PROBE_OUT can supply the parent directory instead of /var/tmp.
 CLAUDE_BIN, CODEX_PKG, KIMCHI_PKG and KIRO_PKG skip the nix builds.
 """
 
@@ -212,46 +213,60 @@ def codex(work):
 
 
 def kiro(work):
+    """Capture w-v3 in scratch and render the main turn for the vendor prompt page."""
     case, user = "w-v3", "hello USER_SENTINEL_1"
     pkg, version = pinned("kiro-cli.unwrapped")
-    env = dict(os.environ, PROBE_OUT=str(work), KIRO_PKG=str(pkg), T="90")
+    env = dict(PATH=os.environ["PATH"], PROBE_OUT=str(work), KIRO_PKG=str(pkg), T="90")
     argv = ["chat", "--v3", "--no-interactive", "-a", user]
     run_quiet([HERE / "kiro" / "wire2.sh", case, "--", *argv], env)
     run = work / "kiro" / case / "run"
-    rows = [json.loads(line) for line in (run / "wire.jsonl").read_text().splitlines()]
-    req = next(r for r in rows if r.get("target") == "KiroRuntimeService.GenerateAssistantResponse" and "body" in r)
-    body = json.loads(req["body"]) if isinstance(req["body"], str) else req["body"]
-    kas = re.search(r"KAS/(\S+)", req["headers"]["x-amz-user-agent"]).group(1)
-    state = body["conversationState"]
+    main = []
+    for line in (run / "wire.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        if row.get("target") != "KiroRuntimeService.GenerateAssistantResponse" or "body" not in row:
+            continue
+        body = json.loads(row["body"])
+        if body.get("agentMode") == "session-title":
+            continue
+        state = body["conversationState"]
+        current = state["currentMessage"]["userInputMessage"]["content"]
+        if user in current:
+            main.append((row["headers"]["x-amz-user-agent"], state, current))
+    if len(main) != 1:
+        sys.exit(f"kiro: expected one w-v3 main request with the user text, found {len(main)}")
+    user_agent, state, current = main[0]
+    kas = re.search(r"KAS/(\S+)", user_agent).group(1)
     h0 = state["history"][0]["userInputMessage"]["content"]
     ack = state["history"][1]["assistantResponseMessage"]["content"]
-    current = state["currentMessage"]["userInputMessage"]["content"]
     at = h0.index("You are Kiro")
     rules, base = h0[:at], h0[at:]
     # Each steering file arrives in a vendor wrapper; keep the first global and the first
     # workspace one, with the fixture file's name and body replaced by placeholders.
     wrappers = {}
-    for m in re.finditer(r"## Included Rules \((.+?)\) \[(\w+)\]\n.*?</user-rule>", rules, re.S):
+    heading = r"^### ([^\n]+?) \[(\w+)\]\n\n<user-rule id=\1>.*?</user-rule>"
+    for m in re.finditer(heading, rules, re.M | re.S):
         name, scope = m.groups()
-        text = m.group(0).replace(f"({name})", "(<name>)").replace(f"id={name}>", "id=<name>>")
+        text = m.group(0).replace(f"### {name} ", "### <name> ", 1).replace(f"id={name}>", "id=<name>>")
         wrappers.setdefault(scope, re.sub(r"\b[A-Z_]+_SENTINEL\b", "<file body>", text))
     if sorted(wrappers) != ["Global", "Workspace"]:
         sys.exit(f"kiro: steering wrappers found: {sorted(wrappers)}")
-    before, sep, after = current.partition(user)
-    if not sep:
-        sys.exit("kiro: user text not found in currentMessage")
+    before, after = current.split(user)
+    if not (ack.strip() and before.strip()):
+        sys.exit("kiro: missing w-v3 acknowledgement or current-message prefix")
     extra = [
         (r"Date: [A-Z][a-z]+ \d{1,2}, \d{4}", "Date: <date>"),
         (r"Day of Week: [A-Za-z]+", "Day of Week: <weekday>"),
     ]
     parts = [
+        ("history[0] included-rules preamble", re.split(r"(?m)^### ", rules, maxsplit=1)[0].rstrip()),
         ("history[0] steering wrapper, global (`~/.kiro/steering`)", wrappers["Global"]),
         ("history[0] steering wrapper, workspace (`.kiro/steering`, AGENTS.md)", wrappers["Workspace"]),
         ("history[0] KAS base", base),
         ("history[1] (assistant)", ack),
         ("currentMessage before the user text", before),
-        ("currentMessage after the user text", after),
     ]
+    if after:
+        parts.append(("currentMessage after the user text", after))
     blocks = []
     for label, text in parts:
         text = scrub(text, str(run), extra)
@@ -266,11 +281,11 @@ def kiro(work):
         f"capture case: `{case}` (headless main session, the binary's default agent)",
     ]
     notes = [
-        "The vendor text of the first `GenerateAssistantResponse` request. KAS sends no"
+        "The vendor text of the main `GenerateAssistantResponse` request, not a title turn. KAS sends no"
         " system field: the base prompt is the tail of the synthetic first user turn"
         " (`history[0]`), after one wrapper per steering file, and the vendor's"
         " acknowledgement is `history[1]`. The current user message wraps the user's text"
-        " in a session-context prefix and an editor-context suffix. Placeholders:"
+        " with a session-context prefix. Placeholders:"
         " `<work>` stands for the run directory, whose `home` and `ws` are the run's HOME"
         " and workspace; `<date>` and `<weekday>` for the run date; `<name>` and"
         " `<file body>` for the steering file's name and text.",
@@ -330,7 +345,8 @@ def main(argv):
         sys.exit(f"unknown harness: {', '.join(unknown)} (known: {', '.join(sorted(HARNESSES))})")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for name in names:
-        work = Path(tempfile.mkdtemp(prefix=f"vp-{name}.", dir="/var/tmp"))
+        scratch = os.environ.get("PROBE_OUT", "/var/tmp") if name == "kiro" else "/var/tmp"
+        work = Path(tempfile.mkdtemp(prefix=f"vp-{name}.", dir=scratch))
         try:
             text = HARNESSES[name](work)
         finally:
