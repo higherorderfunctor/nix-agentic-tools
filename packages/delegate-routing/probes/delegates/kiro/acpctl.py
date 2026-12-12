@@ -9,8 +9,7 @@ STRICT='set -euETo pipefail\nshopt -s inherit_errexit 2>/dev/null || :\n'
 # "$SID" in params is replaced by the session id, "$CWD" by the working directory. Every frame is logged to $ACP_LOG with a relative timestamp.
 # Permission action "ignore" never answers the request. "replies":{"<method>":<result>|"ignore"} answers other
 # agent->client requests (default {}). A prompt step may carry "meta" (session/prompt _meta). {"op":"sh","cmd":..}
-# runs a shell command in the cwd (the run's ws) between steps. "permissionVia":"respond" answers a permission
-# request with a _kiro/permission/respond request instead of a JSON-RPC reply (the `serve` mux discards those).
+# runs a shell command in the cwd (the run's ws) between steps.
 # {"op":"new","as":"NAME"} opens another session (same params as the first) and saves its id; a prompt step's
 # optional "session" names the session to prompt (default $SID). Any step with "repeat":N runs N copies with "$I"
 # replaced by 1..N everywhere in the step, save keys included.
@@ -45,9 +44,6 @@ def rd():
                     kind='allow' if act=='allow' else 'reject'
                     pick=next((o['optionId'] for o in opts if str(o.get('kind','')).startswith(kind)),None) or (opts[0]['optionId'] if opts else kind)
                     res={"outcome":{"outcome":"selected","optionId":pick}}
-                    if script.get('permissionVia')=='respond':
-                        tc=((m.get('params') or {}).get('toolCall') or {}).get('toolCallId')
-                        send({"jsonrpc":"2.0","id":f"pr-{m['id']}","method":"_kiro/permission/respond","params":{"toolCallId":tc,"optionId":pick}}); continue
             send({"jsonrpc":"2.0","id":m['id'],"result":res})
 threading.Thread(target=rd,daemon=True).start()
 nid=[0]

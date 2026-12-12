@@ -588,6 +588,10 @@ in {
               assertion = node.kind != "external" || node.command != null;
               message = "${techniquePath}.command is required for an external technique.";
             }
+            {
+              assertion = runtime != "kiro" || name != "orchestrate_subagent";
+              message = "${techniquePath}: Kiro CLI 3.9.0 removed this tool; use invoke_sub_agent or run_workflow.";
+            }
           ])
           techniques.${runtime}))
       supportedRuntimes;

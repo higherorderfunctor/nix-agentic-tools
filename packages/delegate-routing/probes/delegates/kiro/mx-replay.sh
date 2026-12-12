@@ -30,7 +30,7 @@ summarize() {
 			printf 'no wire capture\n'
 		fi
 		grep -E -A3 '^ *[0-9.]+ (new|call|prompt|wait|sh|notify) |^Error: A UserPromptSubmit hook blocked this prompt\.' "$r/out.txt" || :
-		if [[ -f $r/acp.log ]]; then grep -E 'request_permission|"_kiro/userInput"|_kiro/permission/respond|## ' "$r/acp.log" || :; fi
+		if [[ -f $r/acp.log ]]; then grep -E 'request_permission|"_kiro/userInput"|## ' "$r/acp.log" || :; fi
 	} >"$r/summary.txt"
 	sum="$r/summary.txt"
 }
@@ -109,8 +109,8 @@ case_mx-host() {
 	refute '^#.*HOST_'
 	expect "^#1 .*$CONCISE:cur USER_SENTINEL_1:cur$"
 	expect '^#2 .*hits: CHILD_TASK:cur$'
-	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
-	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
+	expect "^#4 .*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
+	expect "^#5 .*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
 }
 
 # headless: cli.json chat.outputStyle sets the same per-turn instruction; an unknown id is silently default

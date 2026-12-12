@@ -1,48 +1,73 @@
-import json,pathlib
-# codex:R9 — summarizes <work>/runs/* of offline.py into <work>/wire-summary.json and checks tool delivery and host controls.
-# usage: python3 summarize.py <work>
-import sys
-S=pathlib.Path(sys.argv[1])
-out={}
-for name in ['v3-controls','v3-deny','v3-headless','v3-nested','v3-pause','v3-workflow','v3-workflow-ungated']:
- R=S/'runs'/name; requests=[]; schemas={}
- for line in (R/'wire.jsonl').read_text().splitlines():
-  x=json.loads(line)
-  if 'GenerateAssistantResponse' not in x['target']:continue
-  c=json.loads(x['body'])['conversationState'];m=c['currentMessage']['userInputMessage']
-  requests.append({'conversationId':c['conversationId'],'modelId':m.get('modelId'),'content':m.get('content',''),'rule':x['rule'],'toolResults':m.get('userInputMessageContext',{}).get('toolResults',[]),'tools':[t['toolSpecification']['name'] for t in m.get('userInputMessageContext',{}).get('tools',[])]})
-  for t in m.get('userInputMessageContext',{}).get('tools',[]):
-   spec=t['toolSpecification'];schemas.setdefault(spec['name'],spec)
- events=[]
- if (R/'acp.jsonl').exists():
-  events=[json.loads(l[3:]) for l in (R/'acp.jsonl').read_text().splitlines() if l.startswith('<< ')]
- results=[x for x in events if 'result' in x and x.get('id') is not None]
- errors=[x for x in events if 'error' in x]
- out[name]={'requests':requests,'toolNames':sorted(schemas),'schemas':{k:v for k,v in schemas.items() if 'agent' in k or 'workflow' in k or 'message' in k},'results':results,'errors':errors,'exit':json.loads((R/'exit.json').read_text())}
-(S/'wire-summary.json').write_text(json.dumps(out,indent=2))
-assert any(x.get('result',{}).get('stopReason')=='cancelled' for x in out['v3-controls']['results'])
-assert any(x.get('result',{}).get('state',{}).get('capturedOutputs',{}).get('one')=='WORKFLOW_RETRY_DONE' for x in out['v3-workflow']['results'])
-assert any(x.get('result',{}).get('_meta',{}).get('workflowsEnabled') is False for x in out['v3-workflow-ungated']['results'])
-assert any(x.get('result',{}).get('workflowId') for x in out['v3-workflow-ungated']['results'])
-pause_results=out['v3-pause']['results']
-assert any(x.get('result',{}).get('state',{}).get('status')=='paused' for x in pause_results)
-assert any(x.get('result',{}).get('state',{}).get('status')=='completed' for x in pause_results)
-paused=next(x['result']['state'] for x in pause_results if x.get('result',{}).get('state',{}).get('status')=='paused')
-completed=next(x['result']['state'] for x in pause_results if x.get('result',{}).get('state',{}).get('status')=='completed')
-assert paused['root']['children'][0]['sessionId']==completed['root']['children'][0]['sessionId']
+"""Check offline.py runs for codex:R3 (nesting, cancel, consent) and codex:R4 (workflows).
 
-for name in ['v3-nested', 'v3-headless']:
- assert len(out[name]['requests']) == 5, (name, out[name]['requests'])
- root, child, grandchild, child_return, root_return = out[name]['requests']
- assert len({r['conversationId'] for r in (root, child, grandchild)}) == 3, name
- assert child_return['conversationId'] == child['conversationId'] and root_return['conversationId'] == root['conversationId'], name
- assert grandchild['modelId'] == 'claude-haiku-4.5' and 'GRAND_TASK' in grandchild['content'], name
- for request, tool_id, result in [(child_return, 'nested', 'GRAND_RESULT'), (root_return, 'worker', 'CHILD_RESULT')]:
-  assert request['toolResults'] == [{'toolUseId':tool_id,'content':[{'text':result}],'status':'success'}], (name, request)
-for name in out:
- assert out[name]['exit']['exit']==0, (name, out[name]['exit'])
+usage: python3 summarize.py <work> <case>...
+Reads <work>/runs/<case>/{wire.jsonl,acp.jsonl,exit.json}, writes runs/<case>/summary.json,
+asserts that case's expectations and prints `<case>: ok`. Any failed assertion exits non-zero.
+"""
+import json, pathlib, sys
 
-assert len(out['v3-deny']['requests']) == 2
-assert len({r['conversationId'] for r in out['v3-deny']['requests']}) == 1
-assert 'ROOT_TASK' in out['v3-deny']['requests'][0]['content']
-print(json.dumps({n:{'requests':len(v['requests']),'tools':v['toolNames'],'errors':[x['error']['code'] for x in v['errors']],'processExit':v['exit']['exit']} for n,v in out.items()},indent=2))
+REJECTED = [{'toolUseId': 'spawn', 'content': [{'text': 'The user rejected this tool call.'}], 'status': 'error'}]
+
+
+def summarize(run):
+    requests = []
+    for line in (run / 'wire.jsonl').read_text().splitlines():
+        row = json.loads(line)
+        if 'GenerateAssistantResponse' not in row['target']: continue
+        state = json.loads(row['body'])['conversationState']; message = state['currentMessage']['userInputMessage']
+        context = message.get('userInputMessageContext', {})
+        requests.append({'conversationId': state['conversationId'], 'modelId': message.get('modelId'), 'content': message.get('content', ''), 'toolResults': context.get('toolResults', [])})
+    acp = run / 'acp.jsonl'
+    events = [json.loads(l[3:]) for l in acp.read_text().splitlines() if l.startswith('<< ')] if acp.exists() else []
+    return {'requests': requests, 'results': [e['result'] for e in events if 'result' in e and e.get('id') is not None],
+            'permissions': [e['params']['toolCall'] for e in events if e.get('method') == 'session/request_permission'],
+            'exit': json.loads((run / 'exit.json').read_text())['exit']}
+
+
+def nested(s):
+    """Root, worker and grandchild are distinct conversations, and each result returns to its own caller."""
+    assert len(s['requests']) == 5, s['requests']
+    root, child, grandchild, child_return, root_return = s['requests']
+    assert len({r['conversationId'] for r in (root, child, grandchild)}) == 3
+    assert child_return['conversationId'] == child['conversationId'] and root_return['conversationId'] == root['conversationId']
+    assert grandchild['modelId'] == 'claude-haiku-4.5' and 'GRAND_TASK' in grandchild['content']
+    for request, tool_id, result in [(child_return, 'nested', 'GRAND_RESULT'), (root_return, 'worker', 'CHILD_RESULT')]:
+        assert request['toolResults'] == [{'toolUseId': tool_id, 'content': [{'text': result}], 'status': 'success'}], request
+
+
+def denied(s):
+    """The host is asked once for the worker; after rejection only the root conversation reaches the model."""
+    assert [p['title'] for p in s['permissions']] == ['Sub-agent: worker'], s['permissions']
+    assert len(s['requests']) == 2 and len({r['conversationId'] for r in s['requests']}) == 1, s['requests']
+    assert 'ROOT_TASK' in s['requests'][0]['content'] and s['requests'][1]['toolResults'] == REJECTED, s['requests']
+
+
+def paused(s):
+    """Pause then resume completes the run on the paused step's session."""
+    states = {r['state']['status']: r['state'] for r in s['results'] if 'status' in r.get('state', {})}
+    assert states['paused']['root']['children'][0]['sessionId'] == states['completed']['root']['children'][0]['sessionId']
+
+
+def cancelled(s):
+    assert any(r.get('stopReason') == 'cancelled' for r in s['results']), s['results']
+
+
+def retried(s):
+    assert any(r.get('state', {}).get('capturedOutputs', {}).get('one') == 'WORKFLOW_RETRY_DONE' for r in s['results']), s['results']
+
+
+def ungated(s):
+    """A workflow still starts when the session reports workflows disabled."""
+    assert any(r.get('_meta', {}).get('workflowsEnabled') is False for r in s['results']), s['results']
+    assert any(r.get('workflowId') for r in s['results']), s['results']
+
+
+CHECKS = {'v3-controls': cancelled, 'v3-deny': denied, 'v3-headless': nested, 'v3-nested': nested,
+          'v3-pause': paused, 'v3-workflow': retried, 'v3-workflow-ungated': ungated}
+work, names = pathlib.Path(sys.argv[1]), sys.argv[2:] or sys.exit(f'name cases: {" ".join(CHECKS)}')
+for name in names:
+    summary = summarize(work / 'runs' / name)
+    (work / 'runs' / name / 'summary.json').write_text(json.dumps(summary, indent=2))
+    assert summary['exit'] == 0, (name, summary['exit'])
+    CHECKS[name](summary)
+    print(f'{name}: ok')

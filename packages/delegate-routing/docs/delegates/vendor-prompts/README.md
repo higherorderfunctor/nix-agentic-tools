@@ -12,4 +12,6 @@ names its pinned version, launcher and capture case.
 | [kiro.md](./kiro.md)     | Kiro CLI (v3)   |
 
 Regenerate with
-`python3 packages/delegate-routing/probes/delegates/vendor_prompts.py`.
+`python3 packages/delegate-routing/probes/delegates/vendor_prompts.py`. Kiro
+needs a prebuilt pin and never builds one:
+`KIRO_PKG=<kiro-cli.unwrapped store path> python3 packages/delegate-routing/probes/delegates/vendor_prompts.py kiro`.
