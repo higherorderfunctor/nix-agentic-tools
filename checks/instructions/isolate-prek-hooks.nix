@@ -26,10 +26,19 @@ in {
       cat > "$hooks_dir/pre-commit" <<'HOOK'
       #!${pkgs.dash}/bin/dash
       set -eu
-      exec prek run --config=.pre-commit-config.yaml "$@"
+      exec prek run --config=.pre-commit-config.yaml -- "$@"
       HOOK
       chmod 0755 "$hooks_dir/pre-commit"
-      echo 'non-prek hook fixture' > "$hooks_dir/post-commit"
+      # Older prek quoted the config path, which may contain spaces.
+      cat > "$hooks_dir/commit-msg" <<'HOOK'
+      #!${pkgs.dash}/bin/dash
+      exec prek run --config="/old checkout/.pre-commit-config.yaml" -- "$@"
+      HOOK
+      # Mentions prek and passes its own --config, but is not a prek hook.
+      cat > "$hooks_dir/post-commit" <<'HOOK'
+      # runs alongside prek
+      exec lint-project --config=lint.yaml -- "$@"
+      HOOK
       chmod 0755 "$hooks_dir/post-commit"
       cp "$hooks_dir/post-commit" post-commit.before
 
@@ -40,6 +49,11 @@ in {
       fi
       if [ "$(stat --format=%a "$hooks_dir/pre-commit")" != 755 ]; then
         echo "rewriting pre-commit did not preserve mode 0755" >&2
+        exit 1
+      fi
+
+      if ! grep -Fxq 'exec prek run --config="$_devenv_config" -- "$@"' "$hooks_dir/commit-msg"; then
+        echo "quoted config path containing a space was not rewritten" >&2
         exit 1
       fi
 
@@ -82,7 +96,7 @@ in {
       # even if Git exports a GIT_DIR that would make it look like this repo.
       while read -r launch git_dir config regression; do
         rm -f "$PREK_CAPTURE"
-        if ! run_hook "$launch" "$git_dir" || ! printf 'PREK_HOME=%s\nrun\n--config=%s\n' \
+        if ! run_hook "$launch" "$git_dir" || ! printf 'PREK_HOME=%s\nrun\n--config=%s\n--\n' \
           "$root/worktree/.devenv/state/prek" "$root/$config/.pre-commit-config.yaml" \
           | diff -u - "$PREK_CAPTURE"; then
           echo "$regression: wrong hook state or config (launch=$launch GIT_DIR=$git_dir)" >&2
