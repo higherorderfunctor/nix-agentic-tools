@@ -3,17 +3,21 @@
 // is not part of mcp-grafana. In-package, so it reads the files the platform
 // builds. The output comes from lib/extracted/go/nat_shared_test.go.
 //
-// TestNatExtract writes cli.flags to $NAT_EXTRACT_OUT: one node per flag
-// registered on the default set. Facts use dots as path separators, so keys
-// replace dots with hyphens. Each record keeps the exact --name for argv,
-// its kind, the default as the source spells it, and the usage string.
+// TestNatExtract writes two nodes to $NAT_EXTRACT_OUT. cli.flags holds one
+// node per flag the server registers on the default set. cli.dependencyFlags
+// holds one per flag a dependency registers there at init, which the server
+// binary accepts too. Facts use dots as path separators, so
+// keys replace dots with hyphens. Each record keeps the exact --name for argv,
+// its kind, the default and the usage string. A server flag's default is
+// spelled as in the source; a dependency flag's is the text -h prints.
 //
 // Go's type checker reads the package, so a usage built from this package's
 // constants or an imported package's is recorded as its value, where --help
 // prints the source text. A registration the walk cannot read is refused,
 // never skipped: a skipped one would leave the typed settings silently short
 // of a flag. The smallest source of each shape runs through the same two
-// steps first, so each refusal is shown to fire.
+// steps first, so each refusal is shown to fire. The built server's -h,
+// at $NAT_BINARY, must then list exactly the extracted flags.
 package main
 
 import (
@@ -28,6 +32,7 @@ import (
 	"go/types"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -266,10 +271,47 @@ add("on", "", "usage")`,
 	failures:    []string{"ignored.go: build constraints exclude a non-test Go file"},
 }}
 
-// Runs each shape through the same two steps as the real package and holds it
-// to its flags and its refusals.
-func checkShapes(t *testing.T) {
-	t.Helper()
+// The flag names the binary at $NAT_BINARY lists in its -h output. Package
+// flag prints each flag on a line that starts "  -name"; continuation lines
+// start with spaces and a tab.
+func binaryFlagNames(t *testing.T) map[string]bool {
+	binary := os.Getenv("NAT_BINARY")
+	if binary == "" {
+		t.Fatal("NAT_BINARY names no server binary")
+	}
+	help, err := exec.Command(binary, "-h").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s -h: %v\n%s", binary, err, help)
+	}
+	names := map[string]bool{}
+	for _, line := range strings.Split(string(help), "\n") {
+		if rest, isFlag := strings.CutPrefix(line, "  -"); isFlag && rest != "" {
+			names[strings.Fields(rest)[0]] = true
+		}
+	}
+	if len(names) == 0 {
+		t.Fatalf("%s -h lists no flags:\n%s", binary, help)
+	}
+	return names
+}
+
+// The record of a flag a dependency registers at init: its kind comes from
+// the type of its value, since each registering function of package flag is
+// named after that type, and its default is the text -h prints.
+func dependencyFlag(f *flag.Flag) (flagRegistration, bool) {
+	getter, isGetter := f.Value.(flag.Getter)
+	if !isGetter {
+		return flagRegistration{}, false
+	}
+	typeName := fmt.Sprintf("%T", getter.Get())
+	typeName = typeName[strings.LastIndex(typeName, ".")+1:]
+	kind, known := flagKinds[strings.ToUpper(typeName[:1])+typeName[1:]]
+	return flagRegistration{Default: f.DefValue, Kind: kind, Name: "--" + f.Name, Usage: f.Usage}, known
+}
+
+func TestNatExtract(t *testing.T) {
+	// Run each shape through the same two steps as the real package first and
+	// hold it to its flags and its refusals; t.Failed below then blocks natWrite.
 	for _, shape := range shapes {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "case.go"), []byte(fmt.Sprintf(shapeWrapper, shape.source)), 0o644); err != nil {
@@ -293,10 +335,6 @@ func checkShapes(t *testing.T) {
 			t.Errorf("%s:\n\trefusals %q, want %q\n\tflags %v, want %v", shape.name, refusals, shape.refusals, flags, shape.flags)
 		}
 	}
-}
-
-func TestNatExtract(t *testing.T) {
-	checkShapes(t)
 	fset := token.NewFileSet()
 	files, info, failures := checkPackage(fset, ".")
 	if len(failures) > 0 {
@@ -306,15 +344,43 @@ func TestNatExtract(t *testing.T) {
 	if len(refusals) > 0 {
 		t.Fatalf("cmd/mcp-grafana registers flags in shapes this extractor cannot read:\n%s", strings.Join(refusals, "\n"))
 	}
-	// Dependencies have already run their init functions against CommandLine.
-	flag.CommandLine.VisitAll(func(f *flag.Flag) {
-		argvName := "--" + f.Name
-		if !strings.HasPrefix(f.Name, "test.") && flags[flagFactKey(argvName)].Name != argvName {
-			t.Errorf("flag %s is registered at init but missing from extraction", argvName)
+	// The server registers most flags inside main(), which a test never runs,
+	// so the binary's own -h is the set the extraction must match. A flag the
+	// walk did not see is a dependency's only if the test binary's init
+	// registered it too.
+	inBinary := binaryFlagNames(t)
+	walked := map[string]bool{}
+	for _, registration := range flags {
+		walked[registration.Name] = true
+		if !inBinary[strings.TrimPrefix(registration.Name, "--")] {
+			t.Errorf("flag %s is extracted but missing from the binary", registration.Name)
 		}
-	})
+	}
+	dependencyFlags := map[string]flagRegistration{}
+	for _, name := range slices.Sorted(maps.Keys(inBinary)) {
+		argvName := "--" + name
+		if walked[argvName] {
+			continue
+		}
+		f := flag.Lookup(name)
+		if f == nil {
+			t.Errorf("flag %s is in the binary but missing from extraction", argvName)
+			continue
+		}
+		registration, known := dependencyFlag(f)
+		if !known {
+			t.Errorf("flag %s is registered at init with a value of type %T this extractor does not read", argvName, f.Value)
+			continue
+		}
+		key := flagFactKey(argvName)
+		if previous, seen := dependencyFlags[key]; seen {
+			t.Errorf("%s and %s share the fact key %s", argvName, previous.Name, key)
+			continue
+		}
+		dependencyFlags[key] = registration
+	}
 	if t.Failed() {
 		return
 	}
-	natWrite(t, map[string]any{"cli": map[string]any{"flags": flags}})
+	natWrite(t, map[string]any{"cli": map[string]any{"dependencyFlags": dependencyFlags, "flags": flags}})
 }

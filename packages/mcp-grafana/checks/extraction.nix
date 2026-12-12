@@ -11,6 +11,11 @@
     dir = ../extracted;
     name = "mcp-grafana";
     needs = [
+      # A dependency's init flag the binary accepts, kept apart from the server's.
+      {
+        key = "cli.dependencyFlags.--standalone.kind";
+        value = "bool";
+      }
       # The shape main() registers in: a function, not a Var twin.
       {
         key = "cli.flags.--address.kind";

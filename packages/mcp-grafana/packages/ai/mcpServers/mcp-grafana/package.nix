@@ -83,6 +83,8 @@
         inherit (goUpdate) fixGoFloor fixVendorHash;
         inherit goFloor;
         extracted = extraction.goTestExtract {
+          # The test compares the extraction with the flags this binary lists.
+          env.NAT_BINARY = "${package}/bin/${pname}";
           inherit package;
           packagePath = "cmd/mcp-grafana";
           testFile = ../../../../extract/options_test.go;
