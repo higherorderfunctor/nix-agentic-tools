@@ -244,11 +244,13 @@ in {
     }
     // lib.optionalAttrs (!isCI) {
       # ── Commit-hook config resolution (no-cascade) ───────────────────
-      # devenv's git-hooks install bakes an ABSOLUTE --config into the
-      # prek-generated hooks (pre-commit, commit-msg), pointing at
-      # whichever checkout last entered the shell. The hooks dir is
+      # devenv's git-hooks install bakes a --config into the prek-generated
+      # hooks (pre-commit, commit-msg): prek <0.6 wrote the ABSOLUTE path of
+      # whichever checkout last entered the shell, and prek 0.6 writes a bare
+      # relative path that resolves in the committing worktree, which a fresh
+      # linked worktree lacks. The hooks dir is
       # SHARED across every worktree of a clone (one core.hooksPath into
-      # the common .git), so it is last-writer-wins: entering worktree
+      # the common .git), so the older absolute form was last-writer-wins: entering worktree
       # B's shell rewrites the hook A commits through, and A then
       # validates against B's config. This is the cross-worktree
       # no-cascade gap.
