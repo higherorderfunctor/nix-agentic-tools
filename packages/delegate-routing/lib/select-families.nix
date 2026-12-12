@@ -35,8 +35,8 @@
 in {
   inherit automatic flatten select;
 
-  # Rendered skills and acceptance inventory share this view. An explicit
-  # technique enable cannot advertise a workflow the CLI config disables.
+  # Rendered skills and acceptance inventory share this view. Kiro workflows
+  # replace the main session’s invoke tool regardless of technique overrides.
   effectiveTechniques = config: let
     cli = config.ai.kiro.cli or {};
     portable = config.ai.programs.delegate-routing;
@@ -56,6 +56,7 @@ in {
         // {
           enable =
             node.enable
+            && (runtime != "kiro" || name != "invoke_sub_agent" || !workflowAvailable)
             && (runtime != "kiro" || name != "run_workflow" || workflowAvailable)
             && (runtime != "claude" || name != "Agent with generated agent file" || agentFilesAvailable);
         })

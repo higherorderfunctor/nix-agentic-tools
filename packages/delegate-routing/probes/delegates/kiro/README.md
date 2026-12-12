@@ -206,6 +206,19 @@ and count what is in flight at once with `inflight.py`.
 | mx-wfcap        | `./mx-replay.sh mx-wfcap`                                                                                                          | 20 host `_kiro/workflow/new` + `invoke` runs in one session: all running at once, all 20 step requests in flight together, all complete (no run cap at 20)     | `marker=WFCAP_STEP requests=20 peak_inflight=20`; `ok … workflow/list runs=20 running=20`; `ok … workflow/list runs=20 completed=20`; no `FAIL` |
 | mx-sesscap      | `./mx-replay.sh mx-sesscap`                                                                                                        | one `acp` process: 20 more `session/new` succeed; 20 prompts, one per session, all in flight together across 20 conversations (no session or prompt cap at 20) | `marker=SESSCAP_PROMPT requests=20 peak_inflight=20`; `ok … conversations=20`; `ok … end_turn=20`; no `FAIL`                                    |
 
+### Replay changes in Kiro 3.9.0
+
+- `claude:k-pins` drops `CHILD_INLINE` (inline agents are gone). `CHILD_PINNED`
+  and `CHILD_CUSTOM` still use Haiku/low and Sonnet/high.
+- `codex:R3` drops `v3-inline` and `v3-inline-ignored`: the former now reports
+  `Agent 'anonymous' not found in registry` even with the old flag. In
+  `v3-nested` and `v3-headless`, a registered worker starts a distinct
+  grandchild conversation. Text replaces `subagent_response`, returning
+  `GRAND_RESULT` to the worker and `CHILD_RESULT` to the root. The affected
+  `mx-*` children also finish with text.
+- `mx-hl-steer` used to get `WS_AUTO_SENTINEL` via `disclose_context` (`dc_a`);
+  it now gets it via `load_resource` (`lr_a`) for `steering::ws-auto`.
+
 ### Shared rules
 
 The a2 and h2 families use `rules/<family>.json` as their base. Identical

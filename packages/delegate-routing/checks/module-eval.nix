@@ -231,19 +231,15 @@
     disabledNode = skill {ai.programs.delegate-routing.runtimes.claude.techniques.Agent.enable = false;};
     modifiedNode = skill {ai.programs.delegate-routing.runtimes.codex.techniques."codex exec".command = "CUSTOM CODEX COMMAND";};
     ownSubagentsOverride = skill {ai.programs.delegate-routing.runtimes.codex.techniques."codex exec".runsOwnSubagents = "CUSTOM OWN SUBAGENTS";};
-    kiroWorkflows = change {ai.kiro.cli.workflows.enable = true;};
-    # Family Launch cells name techniques, so match the technique table's own
-    # row shape rather than any line mentioning the technique.
+    kiroWorkflows = workflowChange {};
+    kiroWorkflowSkill = readSkill kiroWorkflows "kiro";
+    workflowChange = config: change (lib.recursiveUpdate {ai.kiro.cli.workflows.enable = true;} config);
+    # Match the table row, not family launch cells that mention the technique.
     techniqueRow = text: technique: lib.findFirst (lib.hasPrefix "| `${technique}` ") "" (lib.splitString "\n" text);
-    # Technique, kind, pins model, pins effort and modes, without table padding.
-    techniqueCells = text: technique: lib.sublist 1 5 (map lib.trim (lib.splitString "|" (techniqueRow text technique)));
-    # The "Runs own subagents" cell, which follows Modes.
-    ownSubagents = text: technique: let
-      row = techniqueRow text technique;
-    in
-      if row == ""
-      then null
-      else lib.trim (builtins.elemAt (lib.splitString "|" row) 6);
+    techniqueColumns = text: technique: map lib.trim (lib.splitString "|" (techniqueRow text technique));
+    techniqueCells = text: technique: lib.sublist 1 5 (techniqueColumns text technique);
+    # Keep a missing row reportable as a named check failure.
+    ownSubagents = text: technique: lib.concatStrings (lib.sublist 6 1 (techniqueColumns text technique));
     ruleText = value: value.config.ai.claude.rules.delegate-routing-router.text;
     ordered = text: names: let
       headings = lib.filter (line: lib.hasPrefix "### " line) (lib.splitString "\n" text);
@@ -1482,7 +1478,6 @@
     );
     # Kiro workflow reach and its prerequisite settings must track the native workflow switch.
     "module-delegate-routing-${name}-kiro-workflows" = mkTest "delegate-routing-${name}-kiro-workflows" (let
-      enabledSkill = readSkill kiroWorkflows "kiro";
       edit = result: result.config.ai.kiro.cli.prompts.allowWorktreeCreation or null;
       expectedEdit = {
         enable = true;
@@ -1495,7 +1490,6 @@
       worktrees = result: result.config.ai.kiro.normalized.worktrees.enable;
       tweaksOn = result: relativePaths result && worktrees result && edit result == expectedEdit;
       tweaksOff = result: !relativePaths result && !worktrees result && result.config.ai.kiro.cli.prompts == {};
-      workflowChange = config: change (lib.recursiveUpdate {ai.kiro.cli.workflows.enable = true;} config);
       skipEdit.prompts.allowWorktreeCreation.enable = false;
       cliWrapper = result:
         kiroWrappedDrvs (
@@ -1547,7 +1541,7 @@
         "turning off relative paths leaves the routing edit on" = !relativePaths creatorDisabled && edit creatorDisabled == expectedEdit;
       }
       && !(lib.hasInfix "`run_workflow`" (readSkill (change {ai.programs.delegate-routing.runtimes.kiro.techniques.run_workflow.enable = true;}) "kiro"))
-      && lib.hasInfix "kiro: `run_workflow` with modelId the highest id matching `claude-opus-*`" enabledSkill
+      && lib.hasInfix "kiro: `run_workflow` with modelId the highest id matching `claude-opus-*`" kiroWorkflowSkill
       && hidden {ai.kiro.cli.native.settings.chat.enableWorkflows = false;}
       && hidden {ai.programs.delegate-routing.runtimes.kiro.techniques.run_workflow.enable = false;}
       && !(lib.hasInfix "`run_workflow`" (readSkill kiroWorkflows "claude")));
@@ -1980,10 +1974,11 @@
       && lib.hasInfix "kimchi -p --mode json --no-session --model <id> --thinking <level>" claude
       && !(lib.hasInfix "`/workflow`" claude)
       && checkRows "delegate-routing ${name} Kiro techniques" {
+        "enabled workflows hide invoke from the main session" = techniqueRow kiroWorkflowSkill "invoke_sub_agent" == "";
         "headless CLI keeps its own subagents" = ownSubagents kiro "kiro-cli chat" == "supported (headless)";
         "invoke keeps headless and ACP routing" = techniqueCells kiro "invoke_sub_agent" == ["`invoke_sub_agent`" "subagent" "false" "false" "headless+acp"];
         "removed orchestration is not selectable" = !(builtins.hasAttr "orchestrate_subagent" result.config.ai.programs.delegate-routing.runtimes.kiro.techniques);
-        "workflow keeps all modes and pins when enabled" = techniqueCells (readSkill kiroWorkflows "kiro") "run_workflow" == ["`run_workflow`" "workflow" "true" "true" "interactive+headless+acp"];
+        "workflow keeps all modes and pins when enabled" = techniqueCells kiroWorkflowSkill "run_workflow" == ["`run_workflow`" "workflow" "true" "true" "interactive+headless+acp"];
       }
       && lib.hasInfix "| Runs own subagents" claude
       && ownSubagents ownSubagentsOverride "codex exec" == "CUSTOM OWN SUBAGENTS"
