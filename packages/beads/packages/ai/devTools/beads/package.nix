@@ -134,9 +134,13 @@ in
     preCheck =
       (prev.preCheck or "")
       + ''
+        (
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
         substituteInPlace cmd/bd/hook_index_env_test.go \
           --replace-fail '#!/usr/bin/env sh' '#!${pkgs.runtimeShell}' \
           --replace-fail '#!/bin/sh' '#!${pkgs.runtimeShell}'
+        )
       '';
 
     # This test installs `#!/usr/bin/env sh` hooks and then asks git to execute

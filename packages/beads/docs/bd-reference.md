@@ -77,17 +77,19 @@ design-doc corpus than an issue tracker (see `dolt-git-remotes.md`).
   `TestInstallHooksBeads_WorktreeAccess`), a third on Darwin
   (`TestCleanupMergeArtifacts_CommandInjectionPrevention`), and the recipe sets
   `__darwinAllowLocalNetworking`. `[upstream]`
-- **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.3.1** from a
+- **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.4.0** from a
   source sidecar and thinly overrides the nixpkgs recipe from this flake's own
   nixpkgs (a consumer's only under `follows`), with its Go compiler from the
   locked go-overlay (`mkGoToolchain`) matching the derived `go.mod` floor (the
   higher `go` or `toolchain` directive). The sidecar owns the source hash,
-  vendor hash, and `go.mod` floor (**1.26.7**); the stable-release update script
+  vendor hash, and `go.mod` floor (**1.27.4**); the stable-release update script
   follows GitHub's `releases/latest` redirect and excludes prereleases. A
   sibling sidecar pins the exact Dolt exposed as `passthru.dolt`; two
   independent child updaters run behind the one Beads update target, so either
-  release moves on the same branch and PR. Darwin check inputs include `ps` and
-  `lsof` for upstream's orphan-server cleanup test. `[measured package @1.3.1]`
+  release moves on the same branch and PR. Check inputs supply `ps` on both
+  platforms (Linux `procps`, Darwin `ps`) for upstream's server-ownership tests,
+  plus `lsof` on Darwin for its orphan-server cleanup test.
+  `[measured package @1.4.0]`
 - **Upstream flake (1.2.2 observation)**: pins `nixos-25.11`, requires
   `buildGo126Module`, exposes `beads-unwrapped` via `overlays.default` with a
   documented `vendorHash` override recipe. Its wrapper adds shell completions
@@ -192,19 +194,20 @@ already current, so that pair exercised no destructive migration or
 post-migration bootstrap.
 
 The cross-version assertions were removed when both pins converged on 1.2.2. The
-repository now pins 1.3.1 while nixpkgs remains at 1.2.2, but the check does not
+repository now pins 1.4.0 while nixpkgs remains at 1.2.2, but the check does not
 exercise that pair. The older results remain dated observations about
-1.0.3/1.2.2. What the check asserts on a database the packaged client created
-itself is the recorded schema label and the `Schema already at v66` migration
-state. Both `migrate --inspect --json` and `migrate schema --json` still emit
-plain text in the packaged 1.3.1 binary, so those assertions use the flagless
-forms.
+1.0.3/1.2.2. On a database the packaged client created itself, the check reads
+both migrate commands as JSON. `migrate --inspect --json` must report an
+existing database whose recorded schema label is the packaged release, with no
+warnings. `migrate schema --json` must report `status` `current`, zero applied
+migrations, and latest version 74, so a schema bump or a migration that runs on
+a fresh database fails the check.
 
 The operational conclusion is unchanged and does not depend on the skew: one
 pinned `bd` package is authoritative, and rollback requires a pre-upgrade
 `bd backup` or recoverable remote ref plus the previous binary. Supporting an
 unattended upgrade or rollback remains gated by #995.
-`[measured contract @1.3.1/2.4.0]` for the self-created assertions;
+`[measured contract @1.4.0/2.8.2]` for the self-created assertions;
 `[historical @1.0.3/1.2.2]` for the skew observations.
 
 ## Config surface
