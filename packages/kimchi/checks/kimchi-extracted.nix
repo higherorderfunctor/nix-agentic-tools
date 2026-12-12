@@ -9,6 +9,7 @@
   checks = let
     inherit (pkgs.stdenv.hostPlatform) system;
     inherit (extractedLib {inherit pkgs;}) mkOwnerCheck;
+    typescriptModule = import ../lib/typescript.nix pkgs;
     package = self.ciPackages.${system}.kimchi;
     inherit (package.passthru) extractionSources extractionSourceUrls;
     extractor = ../extract/extract.mjs;
@@ -26,7 +27,7 @@
         --pi-package ${pi} \
         --pi-tui-package ${extractionSources.piTui} \
         --typebox-package ${extractionSources.typebox} \
-        --typescript ${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js
+        --typescript ${typescriptModule}
     '';
   in
     mkOwnerCheck {

@@ -16,6 +16,7 @@
   sources = builtins.fromJSON (builtins.readFile ../../../sources.json);
   sourcesFile = repoPath ../../../sources.json;
   extraction = sources.extraction or (throw "kimchi: missing extraction source pins");
+  typescriptModule = import ../../../lib/typescript.nix pkgs;
   goFloor = sources.goFloor or packageLib.goFloorUnknown;
   goModPath = "tools/proxy-helper/go.mod";
 
@@ -75,7 +76,7 @@
       shopt -s inherit_errexit 2>/dev/null || :
       mkdir -p "$out/tree"
       node ${../../../extract/bridge-closure.mjs} \
-        ${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js \
+        ${typescriptModule} \
         ${kimchiBridgePackage} "$out/files"
       cd ${kimchiBridgePackage}
       xargs -a "$out/files" cp --parents --no-preserve=mode -t "$out/tree" package.json
@@ -124,7 +125,7 @@
   # The `environment` surface (../../../extract/environment.nix) and the
   # `network` fact come from the database; extract.mjs reads declarations
   # from patchedSource. scan.mjs adds egressScan over the original pinned
-  # Kimchi and pi trees below. The engine runs on x86_64-linux only, which is the
+  # Kimchi, bridge-closure and pi trees below. The engine runs on x86_64-linux only, which is the
   # one system every facts.json row declares, so the raw exists on that
   # system alone.
   codeqlFacts = {
@@ -165,7 +166,7 @@
         --tree ${extractionSources.kimchi} \
         --pi ${extractionSources.pi} \
         --sources ${scannerPins} \
-        --typescript ${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js \
+        --typescript ${typescriptModule} \
         --out egress-scan.json
       ${pkgs.yq-go}/bin/yq -o=json '.' ${kimchiSource}/pnpm-lock.yaml > kimchi-lock.json
       ${pkgs.nodejs}/bin/node ${../../../extract/extract.mjs} \
@@ -180,7 +181,7 @@
         --pi-package ${piPackage} \
         --pi-tui-package ${piTuiPackage} \
         --typebox-package ${typeboxPackage} \
-        --typescript ${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js \
+        --typescript ${typescriptModule} \
         | ${pkgs.jq}/bin/jq -S ${lib.concatStrings (lib.mapAttrsToList (name: fact: "--slurpfile ${name} ${fact} ") codeqlFacts)}--slurpfile egressScan egress-scan.json '. + ($ARGS.named | map_values(.[0]))' > "$out"
     '';
 

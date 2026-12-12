@@ -49,8 +49,10 @@
         dest="$out/${nodeModules}/$(jq -er .name "$tree/package.json")"
         mkdir -p "$dest" # bare-commands: ok (runCommand builder PATH)
         # kimchi-bridge ships TypeScript sources, not dist.
-        code="$tree/dist"
-        [ -d "$code" ] || code="$tree/src"
+        case "$dest" in
+          */@getkimchi/kimchi-bridge) code="$tree/src" ;;
+          *) code="$tree/dist" ;;
+        esac
         cp -R --no-preserve=mode "$code" "$tree/package.json" "$dest/" # bare-commands: ok (runCommand builder PATH)
         # pi-mcp-adapter exports root TypeScript modules, which import its
         # other root sources; docs, examples and skills are not runtime code.

@@ -21,7 +21,7 @@ in {
     # fail with the line of its `expected-failures`.
     kimchi-bridge-closure = let
       fixtures = ./fixtures/bridge-closure;
-      typescript = "${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js";
+      typescript = import ../lib/typescript.nix pkgs;
     in
       pkgs.runCommand "kimchi-bridge-closure" {nativeBuildInputs = [pkgs.nodejs];} ''
         set -euETo pipefail
