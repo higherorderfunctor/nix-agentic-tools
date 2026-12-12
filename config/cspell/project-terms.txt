@@ -25,7 +25,6 @@ forall
 GHOSTTY
 globalconfig
 gmtime
-gnupatch
 GOARCH
 GOTOOLCHAIN
 GOWORK
@@ -50,6 +49,7 @@ ONLN
 OPENROUTER
 osascript
 PATHEXT
+gnupatch
 Patchelf
 pluginhost
 pnpmfile
