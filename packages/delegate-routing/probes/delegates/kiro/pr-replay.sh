@@ -21,16 +21,17 @@ WF=(SETTINGS='{"chat.enableWorkflows":true}')
 fails=0
 sum=""
 
-# run <id> <case> [VAR=value ...] -- <kiro-cli args...>
+# run <id> <case> [EXIT=<status>] [VAR=value ...] -- <kiro-cli args...>
+# EXIT is the wire2.sh status the case expects (default 0); the other VAR=value pairs go to wire2.sh's environment.
 run() {
-	local id=$1 case=$2 envs=()
+	local id=$1 case=$2 envs=() want=0 rc=0
 	shift 2
 	while [[ $1 != -- ]]; do
-		envs+=("$1")
+		if [[ $1 == EXIT=* ]]; then want=${1#EXIT=}; else envs+=("$1"); fi
 		shift
 	done
 	shift
-	env "${envs[@]}" PROBE_OUT="$out/$id" "$S/wire2.sh" "$case" -- "$@" >/dev/null
+	env "${envs[@]}" PROBE_OUT="$out/$id" "$S/wire2.sh" "$case" -- "$@" >/dev/null || rc=$?
 	local r="$out/$id/kiro/$case/run"
 	sum="$r/summary.txt"
 	printf '== %s  %s\n' "$id" "$sum"
@@ -42,6 +43,15 @@ run() {
 		if [[ -f $r/acp.log ]]; then grep -E '^ *[0-9.]+ (call|prompt) ' "$r/out.txt" || :; fi
 	} >"$sum"
 	expect '^requests=[1-9][0-9]*$'
+	expect_exit "$want" "$rc"
+}
+
+# expect_exit <want> <got>: wire2.sh's status, kiro-cli's own or 124 when its timeout expired
+expect_exit() {
+	if [[ $2 == "$1" ]]; then printf '   ok    exit=%s\n' "$2"; else
+		printf '   FAIL  exit=%s, expected %s\n' "$2" "$1"
+		fails=$((fails + 1))
+	fi
 }
 
 expect() {

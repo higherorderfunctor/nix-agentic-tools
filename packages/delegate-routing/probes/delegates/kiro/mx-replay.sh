@@ -35,24 +35,34 @@ summarize() {
 	sum="$r/summary.txt"
 }
 
-# run <id> <case> <comma-separated markers> [VAR=value ...] -- <kiro-cli args...>
+# run <id> <case> <comma-separated markers> [EXIT=<status>] [VAR=value ...] -- <kiro-cli args...>
+# EXIT is the wire2.sh status the case expects (default 0); the other VAR=value pairs go to wire2.sh's environment.
 run() {
-	local id=$1 case=$2 marks=$3 envs=()
+	local id=$1 case=$2 marks=$3 envs=() want=0 rc=0
 	shift 3
 	while [[ $1 != -- ]]; do
-		envs+=("$1")
+		if [[ $1 == EXIT=* ]]; then want=${1#EXIT=}; else envs+=("$1"); fi
 		shift
 	done
 	shift
-	env "${envs[@]}" PROBE_OUT="$out/$id" "$S/wire2.sh" "$case" -- "$@" >/dev/null
+	env "${envs[@]}" PROBE_OUT="$out/$id" "$S/wire2.sh" "$case" -- "$@" >/dev/null || rc=$?
 	run_dir="$out/$id/kiro/$case/run"
 	IFS=, read -r -a MK <<<"$marks"
 	summarize "$run_dir" "${MK[@]}"
 	printf '== %s  %s\n' "$id" "$sum"
+	expect_exit "$want" "$rc"
 	if [[ $marks != no-model-requests ]]; then
 		expect '^requests=[1-9][0-9]*$'
 	else
 		refute '^requests=[1-9][0-9]*$'
+	fi
+}
+
+# expect_exit <want> <got>: wire2.sh's status, kiro-cli's own or 124 when its timeout expired
+expect_exit() {
+	if [[ $2 == "$1" ]]; then printf '   ok    exit=%s\n' "$2"; else
+		printf '   FAIL  exit=%s, expected %s\n' "$2" "$1"
+		fails=$((fails + 1))
 	fi
 }
 
@@ -109,8 +119,8 @@ case_mx-host() {
 	refute '^#.*HOST_'
 	expect "^#1 .*$CONCISE:cur USER_SENTINEL_1:cur$"
 	expect '^#2 .*hits: CHILD_TASK:cur$'
-	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
-	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
+	expect "^#4 .*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
+	expect "^#5 .*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
 }
 
 # headless: cli.json chat.outputStyle sets the same per-turn instruction; an unknown id is silently default
@@ -154,7 +164,7 @@ case_mx-ups() {
 		refute "UPS${n}_STDERR_SENTINEL"
 	done
 	local blocked='A UserPromptSubmit hook blocked this prompt[.].*UserPromptBlockedError'
-	run mx-ups-hl2 mx-ups no-model-requests SCRIPT=none T=60 -- "${HL[@]}" -a --agent ups2 "hello USER_SENTINEL_1"
+	run mx-ups-hl2 mx-ups no-model-requests EXIT=1 SCRIPT=none T=60 -- "${HL[@]}" -a --agent ups2 "hello USER_SENTINEL_1"
 	expect "^Error: $blocked"
 	run mx-ups-acp2 mx-ups no-model-requests SCRIPT="$S/cases/mx-ups/script-ups2.json" T=90 -- "${ACP3[@]}"
 	for n in 3 4; do expect "prompt .*\"id\": $n, \"error\": \{\"code\": -32000,.*$blocked"; done
@@ -268,20 +278,22 @@ snap_bump() { sed -i 's/_V1_/_V2_/' "$1/ws/.kiro/steering/snap.md" "$1/home/.kir
 # do not change the resumed main prompt, but do reach newly invoked children
 case_mx-resume() {
 	run mx-resume-acp mx-resume "$SNAP" T=90 -- "${ACP3[@]}"
-	local r=$run_dir old
+	local r=$run_dir old rc=0
 	old=$(grep -o -m1 '"id": "sess_[^"]*"' "$r/out.txt" | grep -o 'sess_[^"]*' || :)
 	snap_bump "$r"
 	sed "s/@OLD@/$old/g" "$S/cases/mx-resume/script-load.json" >"$r/script-load.json"
-	KEEP=1 SCRIPT="$r/script-load.json" PROBE_OUT="$out/mx-resume-acp" T=120 "$S/wire2.sh" mx-resume -- "${ACP3[@]}" >/dev/null
+	KEEP=1 SCRIPT="$r/script-load.json" PROBE_OUT="$out/mx-resume-acp" T=120 "$S/wire2.sh" mx-resume -- "${ACP3[@]}" >/dev/null || rc=$?
+	expect_exit 0 "$rc"
 	IFS=, read -r -a MK <<<"$SNAP"
 	summarize "$r" "${MK[@]}"
 	expect '^#4 .*hist=6 .*SNAP_STEER_V1_SENTINEL:h0@618 SNAP_INLINE_V1_SENTINEL:h0@819 SNAP_AGENT_V1_SENTINEL:h0@861 .*USER_SENTINEL_2:cur$'
 	expect '^#5 .*hits: SNAP_STEER_V2_SENTINEL:h0@618 SNAP_INLINE_V2_SENTINEL:h0@819 CHILD_TASK:cur$'
 	refute '^#.*_V2_SENTINEL.*USER_SENTINEL_2:(cur|h[0-9]+)$'
 	run mx-resume-hl mx-resume "$SNAP" SCRIPT=none T=90 -- "${HL[@]}" -a --agent snapag "MAIN_KICKOFF USER_SENTINEL_1"
-	r=$run_dir
+	r=$run_dir rc=0
 	snap_bump "$r"
-	KEEP=1 SCRIPT=none PROBE_OUT="$out/mx-resume-hl" T=90 "$S/wire2.sh" mx-resume -- "${HL[@]}" -a --resume "RESUMED USER_SENTINEL_2" >/dev/null
+	KEEP=1 SCRIPT=none PROBE_OUT="$out/mx-resume-hl" T=90 "$S/wire2.sh" mx-resume -- "${HL[@]}" -a --resume "RESUMED USER_SENTINEL_2" >/dev/null || rc=$?
+	expect_exit 0 "$rc"
 	summarize "$r" "${MK[@]}"
 	expect '^#4 .*hist=6 .*SNAP_STEER_V1_SENTINEL:h0@618 SNAP_AGENT_V1_SENTINEL:h0@759 .*USER_SENTINEL_2:cur$'
 	expect '^#5 .*hits: SNAP_STEER_V2_SENTINEL:h0@618 CHILD_TASK:cur$'

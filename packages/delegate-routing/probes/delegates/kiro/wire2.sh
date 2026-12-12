@@ -10,6 +10,7 @@ shopt -s inherit_errexit 2>/dev/null || :
 # Writes <work>/<case>/run/{wire.jsonl,out.txt,acp.log,acp.err,chat.log,home,tmp,ws} and prints the run directory;
 # run/tmp is the process's TMPDIR, so files Kiro exports stay inside the run.
 # Diagnostics and out.txt go to stderr. Work = $PROBE_OUT/kiro or a fresh temp dir. Binary: pinned kiro-cli unwrapped (KIRO_PKG required).
+# Exits with the status of kiro-cli or its ACP driver (124 when T expires), so callers see a failed or stalled run.
 # KEEP=1 reuses an existing run (home, ws, appended wire.jsonl) for a second process; SCRIPT=<file> replaces
 # cases/<case>/script.json as the ACP driver script and SCRIPT=none runs without a driver.
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -77,3 +78,4 @@ exit "$r"' _ "$@" || rc=$?
 printf 'rc=%s run=%s\n' "$rc" "$R" >&2
 if [[ -f $R/out.txt ]]; then cat "$R/out.txt" >&2; fi
 printf '%s\n' "$R"
+exit "$rc"
