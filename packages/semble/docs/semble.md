@@ -424,15 +424,18 @@ snapshot remains verbatim for provenance.
 ## Upstream template review gate
 
 The `templates`, `instructions` and `mcpTools` facts in
-`packages/semble/extracted/` record the four pinned agent templates, the
-installer block, and a JSON-RPC `tools/list` response through the package's
-single `passthru.extracted` derivation. The four agent templates retain
-human-reviewed hash pins. The installer prose is no longer a reviewed hash
-dependency: a mechanical provenance assertion instead requires its embedded
-`semble[mcp]==<version>` fallback to match the packaged version. The exact MCP
-surface is reviewed separately, and every tool and argument named by the
-committed MCP prompt must remain present. Module evaluation reads only committed
-files and does not introduce IFD.
+`packages/semble/extracted/` record the four pinned agent templates, the two
+bodies upstream renders into them, the installer block, and a JSON-RPC
+`tools/list` response through the package's single `passthru.extracted`
+derivation. Each agent template is frontmatter plus a `{body}` slot that
+upstream fills with `body_cli.md` or `body_mcp.md`, so the templates and both
+bodies retain human-reviewed hash pins. The extractor installs into an empty
+home without the MCP server, so the installer block is the CLI guidance. Its
+prose is no longer a reviewed hash dependency: a mechanical provenance assertion
+instead requires its embedded `semble[mcp]==<version>` fallback to match the
+packaged version. The exact MCP surface is reviewed separately, and every tool
+and argument named by the committed MCP prompt must remain present. Module
+evaluation reads only committed files and does not introduce IFD.
 
 ## Language knowledge facts
 

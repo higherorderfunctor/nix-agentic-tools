@@ -8,7 +8,7 @@
     reviewed = import ../lib/templateCoverage.nix;
     records = import ../lib/integrations.nix;
     snapshot = import ../lib/extracted.nix {inherit lib;};
-    expectedNames = ["claude.md" "codex.toml" "copilot.md" "kiro.md"];
+    expectedNames = ["body_cli.md" "body_mcp.md" "claude.md" "codex.toml" "copilot.md" "kiro.md"];
 
     hash = builtins.hashString "sha256";
     reviewedTemplateNames = builtins.attrNames reviewed.templates;

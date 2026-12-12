@@ -40,6 +40,8 @@ in {
     ${pkgs.jq}/bin/jq -n \
       --arg version "${semble.version}" \
       --rawfile instructions "$instructions_file" \
+      --rawfile bodyCli "$agent_dir/body_cli.md" \
+      --rawfile bodyMcp "$agent_dir/body_mcp.md" \
       --rawfile claude "$agent_dir/claude.md" \
       --rawfile codex "$agent_dir/codex.toml" \
       --rawfile copilot "$agent_dir/copilot.md" \
@@ -50,6 +52,8 @@ in {
         instructions: $instructions,
         mcpTools: $mcpTools[0],
         templates: {
+          "body_cli.md": $bodyCli,
+          "body_mcp.md": $bodyMcp,
           "claude.md": $claude,
           "codex.toml": $codex,
           "copilot.md": $copilot,
