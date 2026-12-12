@@ -49,38 +49,28 @@ in {
   checks =
     {
       ms-365-help-fixtures = let
-        # One row per field a reader relies on, each a shape the parser can get
-        # wrong on its own. The description of `--no-dynamic-registration` wraps
-        # onto a line that starts with another flag.
-        expected = {
-          "--http.description" = ''Use Streamable HTTP transport instead of stdio. Format: [host:]port (e.g., "localhost:3000", ":3000", "3000"). Default: all interfaces on port 3000'';
-          "--http.value" = "optional";
-          "--login.negated" = false;
-          "--login.short" = null;
-          "--login.value" = "none";
-          "--no-dynamic-registration.description" = ''Keep OAuth Dynamic Client Registration off, even when --enable-dynamic-registration or MS365_MCP_ENABLE_DCR is set. Equivalent env var: MS365_MCP_DISABLE_DCR=true.'';
-          "--no-message-signoff.negated" = true;
-          "--select-account.value" = "required";
-          "--version.short" = "-V";
-        };
-        expect = key: value: let
-          flag = lib.head (lib.splitString "." key);
-          field = lib.last (lib.splitString "." key);
-        in ''
-          flag=${lib.escapeShellArg flag} field=${lib.escapeShellArg field} expected=${lib.escapeShellArg (builtins.toJSON value)}
-          if ! "$jq" -e --arg flag "$flag" --arg field "$field" --argjson expected "$expected" '.cli.options[$flag][$field] == $expected' actual.json > /dev/null; then
-            echo "FAIL: $flag.$field is $("$jq" -c --arg flag "$flag" --arg field "$field" '.cli.options[$flag][$field]' actual.json), expected $expected" >&2
-            exit 1
-          fi
+        # The parser's whole output for `help`, one row per line. The description
+        # of `--no-dynamic-registration` wraps onto a line that starts with another flag.
+        expected = pkgs.writeText "ms-365-mcp-server-help-expected.json" ''
+          {
+            "--help": {"description": "display help for command", "negated": false, "short": "-h", "value": "none"},
+            "--http": {"description": "Use Streamable HTTP transport instead of stdio. Format: [host:]port (e.g., \"localhost:3000\", \":3000\", \"3000\"). Default: all interfaces on port 3000", "negated": false, "short": null, "value": "optional"},
+            "--login": {"description": "Login to Microsoft account", "negated": false, "short": null, "value": "none"},
+            "--no-dynamic-registration": {"description": "Keep OAuth Dynamic Client Registration off, even when --enable-dynamic-registration or MS365_MCP_ENABLE_DCR is set. Equivalent env var: MS365_MCP_DISABLE_DCR=true.", "negated": true, "short": null, "value": "none"},
+            "--no-message-signoff": {"description": "Disable both message signoffs, overriding the env vars.", "negated": true, "short": null, "value": "none"},
+            "--select-account": {"description": "Select a specific account by ID", "negated": false, "short": null, "value": "required"},
+            "--version": {"description": "output the version number", "negated": false, "short": "-V", "value": "none"},
+            "-v": {"description": "Enable verbose logging", "negated": false, "short": "-v", "value": "none"}
+          }
         '';
       in
         pkgs.runCommand "ms-365-help-fixtures" {inherit jq python;} ''
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :
           "$python" -I ${../extract/cli.py} < ${pkgs.writeText "ms-365-mcp-server-help.txt" help} > actual.json
-          ${lib.concatStrings (lib.mapAttrsToList expect expected)}
-          "$jq" -e '.cli.options | keys == ["--help", "--http", "--login", "--no-dynamic-registration", "--no-message-signoff", "--select-account", "--version", "-v"]' actual.json > /dev/null \
-            || { echo "FAIL: rows parsed: $("$jq" -c '.cli.options | keys' actual.json)" >&2; exit 1; }
+          rows='to_entries | sort_by(.key)[]'
+          diff -u <("$jq" -cS "$rows" ${expected}) <("$jq" -cS ".cli.options | $rows" actual.json) >&2 \
+            || { echo "FAIL: parsed rows differ from the expected table (diff above)" >&2; exit 1; }
           if "$python" -I ${../extract/cli.py} < ${pkgs.writeText "ms-365-mcp-server-help-unclassifiable.txt" unclassifiable} > unclassifiable.json 2> unclassifiable.err; then
             echo "FAIL: a line that is not an option was skipped: $("$jq" -c '.cli.options | keys' unclassifiable.json)" >&2
             exit 1
