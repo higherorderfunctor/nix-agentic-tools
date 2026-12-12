@@ -311,7 +311,7 @@ func natGuide(t *testing.T, path string) map[string]string {
 	inside := false
 	for _, line := range strings.Split(string(text), "\n") {
 		if strings.HasPrefix(line, "## ") {
-			inside = line == "## Environment Variables"
+			inside = line == "## Environment variables"
 			continue
 		}
 		if match := natRow.FindStringSubmatch(line); inside && match != nil {
