@@ -422,14 +422,16 @@ case_mx-introspect() {
 	done
 }
 
-# Check complete ACP option responses; acpctl.py truncates its human-readable stdout.
+# Check complete ACP option responses; acpctl.py truncates its human-readable stdout. The checker prints one
+# ok/FAIL line per expected reply instead of raising, so each failed row is named and counted in fails.
 case_mx-effort() {
-	local fixture auto
+	local fixture auto report failed
 	for fixture in mx-effort mx-effort-auto; do
 		auto=0
 		if [[ $fixture == mx-effort-auto ]]; then auto=1; fi
 		run "$fixture" "$fixture" no-model-requests "CAP_AUTO_MODEL=$auto" -- "${ACP3[@]}"
-		python3 -I - "$run_dir/acp.log" "$auto" <<'PY_EFFORT'
+		report=$(
+			python3 -I - "$run_dir/acp.log" "$auto" <<'PY_EFFORT'
 import json
 import sys
 
@@ -437,28 +439,54 @@ with open(sys.argv[1], encoding="utf-8") as capture:
     frames = (json.loads(line.split(" << ", 1)[1]) for line in capture if " << " in line)
     replies = {frame["id"]: frame["result"] for frame in frames if "id" in frame and "result" in frame}
 choices = "low,medium,high,xhigh,max"
-concrete_model = "claude-haiku-4.5"
+session_model = "claude-haiku-4.5"
+catalog_default_model = "claude-sonnet-4"
 rows = (
     [("auto session/new", "auto", None), ("auto template", "auto", None)]
     if sys.argv[2] == "1" else
-    [("concrete session/new", concrete_model, "high"), ("concrete template", "claude-sonnet-4", "high"),
-     ("setter", concrete_model, "low"), ("readback after unknown key", concrete_model, "low")]
+    [("concrete session/new", session_model, "high"),
+     ("catalog default template", catalog_default_model, "high"),
+     ("setter", session_model, "low"), ("readback after unknown key", session_model, "low")]
 )
-assert replies.get(2, {}).get("sessionId"), "session/new did not return a session"
-for request_id, (label, model, current) in enumerate(rows, 2):
-    options = {option["id"]: option for option in replies[request_id]["configOptions"]}
-    assert options["model"]["currentValue"] == model, f"{label}: expected model={model}"
+
+
+def row_error(request_id, model, current):
+    """Return why reply <request_id> breaks the expected model and effort, or None when it matches."""
+    reply = replies.get(request_id)
+    if reply is None or "configOptions" not in reply:
+        return f"no configOptions reply to request {request_id}"
+    options = {option["id"]: option for option in reply["configOptions"]}
+    actual_model = options.get("model", {}).get("currentValue")
+    if actual_model != model:
+        return f"expected model={model}, got {actual_model}"
     effort = options.get("effortLevel")
     if current is None:
-        assert "effortLevel" not in options, f"{label}: unexpected effortLevel option"
-        print(f"{label}: model={model} effortLevel=absent")
-        continue
-    assert effort and effort["type"] == "select", f"{label}: missing effortLevel select"
+        return "unexpected effortLevel option" if effort else None
+    if not effort or effort.get("type") != "select":
+        return "missing effortLevel select"
     advertised = ",".join(option["value"] for option in effort["options"])
-    assert advertised == choices, f"{label}: unexpected effort choices {advertised}"
-    assert effort["currentValue"] == current, f"{label}: expected effortLevel={current}, got {effort['currentValue']}"
-    print(f"{label}: model={model} effortLevel={current} choices={advertised}")
+    if advertised != choices:
+        return f"unexpected effort choices {advertised}"
+    if effort["currentValue"] != current:
+        return f"expected effortLevel={current}, got {effort['currentValue']}"
+    return None
+
+
+if not replies.get(2, {}).get("sessionId"):
+    print("   FAIL  session/new did not return a session")
+for request_id, (label, model, current) in enumerate(rows, 2):
+    error = row_error(request_id, model, current)
+    if error:
+        print(f"   FAIL  {label}: {error}")
+    elif current is None:
+        print(f"   ok    {label}: model={model} effortLevel=absent")
+    else:
+        print(f"   ok    {label}: model={model} effortLevel={current} choices={choices}")
 PY_EFFORT
+		)
+		printf '%s\n' "$report"
+		failed=$(grep -c '^   FAIL' <<<"$report" || :)
+		fails=$((fails + failed))
 	done
 }
 
