@@ -1,7 +1,7 @@
 {
-  "version": "1.14.10",
-  "srcHash": "sha256-Y4XvLwmps7gShM7nOqB9HRe4/Q3pv3DBQrJGEkt08kI=",
-  "npmDepsHash": "sha256-D2H6qly6W3+y27MBF6hYwKphIauCpQrhqvDfkT72oqQ=",
-  "goFloor": "1.26.10",
+  "version": "1.14.11",
+  "srcHash": "sha256-S27ETN99/Bsz3+jyYbbJHM+iOJ7tWovpjPfndnn0Mns=",
+  "npmDepsHash": "sha256-Q42s8Li6VTYF9yr94dKZjQJvEfyZZL1bMzKynUrMBy4=",
+  "goFloor": "1.26.11",
   "vendorHash": "sha256-2Ibgts+qV23Bxd8bojIr7J9xNbx7Z7Xw4KM2DpTp5TY="
 }
