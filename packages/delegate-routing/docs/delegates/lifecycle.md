@@ -112,7 +112,7 @@ The Nix wrapper runs the TUI with `--no-daemon`.
 | Update  | Whether a running child can be updated is U                                                                                                   | Update the plan while the run is active (V; `judge:k-wfctl`); exact node-boundary rules U                                                         | `set_config_option` accepted by v3 (V; `codex:R3`); running child reach U                                     |
 | Status  | Child events under parent session (V; `codex:R3`)                                                                                             | `list` / `inspect`, step sessions and node events (V; `codex:R4`)                                                                                 | `session/update` (V; `codex:R3`)                                                                              |
 | Resume  | New children after resume see current steering (V; `mx-resume`); resuming an old child independently is U                                     | Paused step reuses its session and prompt; next step renders fresh; retry opens a new step (V; `codex:R4`, `mx-wf-snap`)                          | Load replays persisted `history[0]` (V; `mx-resume`); fork semantics U                                        |
-| Timeout | `KIRO_SUBAGENT_DEADLINE_MS` stopped a stalled child (V; `claude:k-stall`); exact defaults and turn limits U                                   | Watch-node `idleTimeoutSec` (G); default and total timeout U                                                                                      | Unanswered permission request held beyond child deadline (V; `mx-perm-ignore`); general host deadline U       |
+| Timeout | `KIRO_SUBAGENT_DEADLINE_MS` stopped a stalled child (V; `claude:k-stall`); exact defaults and turn limits U                                   | Watch-node `idleTimeoutSec`, its default and total timeout U                                                                                      | Unanswered permission request held beyond child deadline (V; `mx-perm-ignore`); general host deadline U       |
 | Prompts | Permissions and `user_input` under parent session (V; `claude:k-perm`, `mx-child-uinput`). Headless `-a` proceeds without selecting an option | Headless denies an untrusted step shell; `-a` runs it. ACP asks on the step's own session (V; `mx-wf-perm`)                                       | `request_permission` callback (V; `mx-perm-ignore`)                                                           |
 | Output  | Child finishes with text (V; `codex:R3`); no `subagent_response` tool in measured child (V; `mx-child-hist`)                                  | Outputs, artifacts and step sessions (V; `codex:R4`)                                                                                              | Export includes `sub-executions/<agentSubtaskId>.jsonl`; history RPC returned empty (V; `mx-child-hist`)      |
 
@@ -125,8 +125,7 @@ The TUI ran, but this map does not extend headless or ACP lifecycle marks to its
 controls. Cloud and the separate Crew CLI stay out of scope.
 
 To settle the U rows, capture the addressed child, running step or affected turn
-before and after the requested action at this pin. The old bundle replay and AST
-selectors (`codex:R5`, `codex:R6`) do not settle current defaults or limits.
+before and after the requested action at this pin.
 
 ## Kimchi
 

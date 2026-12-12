@@ -38,29 +38,16 @@ some resumed sessions, flags, ACP clients and systems (`codex:R1`, V help).
 Runtime selection is U: compare the selected engine with and without `-a` in
 headless chat and across ACP client names without an engine override.
 
-Historical 2.28.0 baseline (not evidence for 3.9.0):
-
-Kiro evidence uses the pinned x86_64-linux unwrapped build. The native binary
-sha256 is `94c656bf317607ba1cca17e010e98fc5829d8e7c864f44bdedd8c4f4ad446c4d`;
-the KAS and TUI bundle hashes are checked by `bundles.py` (codex:R1). All
-indexed offline captures, bundle-function replays and AST/string probes were
-re-run at this pin; all 19 runnable older wire2 rows (`claude:*`, `judge:*`)
-replay as MATCH, and `judge:send-dir` checks the hash-verified bundle through
-`kas_sites.py` without `KIRO_BUNDLES`. `kiro/*` replays 67 MATCH, 0 MISMATCH, 12
-SKIP.
-
 The 3.9.0 pin survey ran the old index: 14 MATCH, 53 MISMATCH, 12 SKIP.
 Suppressing the new session-title turn changed that to 24 MATCH, 43 MISMATCH, 12
 SKIP. The title request was consuming the first scripted reply; `pr-hl-compact`
 and `pr-acp-compact` now opt in to measure title and compaction. The refreshed
-index lists 59 runnable cases and 3 skips (`codex:R5`, `codex:R6`, `codex:R8`).
-These are inventory counts, not full-run results. `R5` and `R6` need new
-measurements at this pin; `R8` indexes the prompt cases.
+index lists 56 runnable cases and 1 skip: `codex:R8` indexes the prompt cases.
+These are inventory counts, not full-run results.
 
 The `pr-*` and `mx-*` families capture prompt reach, tool specs and control
 offline in headless chat and ACP. The mock can show what the client sends and
-how the client handles a reply; it cannot show what a live backend honors. The
-bundle pin check is `codex:R1`; it does not execute the old bundle functions.
+how the client handles a reply; it cannot show what a live backend honors.
 
 Claude evidence uses the pinned x86_64-linux `claude-code` build. The pin moved
 from 2.1.291 to 2.1.292 with #2288. The cases added for the open unknowns
@@ -127,29 +114,28 @@ auto-review template equal too. Cloud execution is out of scope.
 Case ids carry the side that produced them: `claude:`, `codex:` (the two
 independent investigators) and `judge:` (re-runs that settled disagreements).
 
-| Harness | Method                                                          | Yields                                 | Example cases                                                       |
-| ------- | --------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------- |
-| Claude  | `-p` / stream-json / `mcp serve` against a local capture mock   | V                                      | `claude:ctl`, `claude:dmu_mcp_lifecycle`, `claude:dmu_mcp_wf_alone` |
-| Claude  | TUI under tmux against the capture mock                         | V                                      | prompt map K1, `claude:dmu_team_tui`                                |
-| Claude  | Extracted bundle-function replay                                | Vr                                     | `codex:prompt-functions` (carrier and isolated child)               |
-| Claude  | Transcript replay (`jq` over session JSONL)                     | V                                      | prompt map snapshot records                                         |
-| Claude  | AST / source read; help and binary grep                         | A, G                                   | `codex:A`, `codex:H`, `codex:P`                                     |
-| Claude  | Real hosts against the capture mock (Python, TS SDK; ACP)       | V                                      | `claude:sdk-py`, `claude:sdk-ts`, `claude:acp-adapter`              |
-| Codex   | Wire capture against a fake provider (`CODEX_HOME` scratch)     | V                                      | `codex:R4`, `claude:R14`                                            |
-| Codex   | `codex app-server` JSON-RPC driver                              | V                                      | `codex:L5.v2-restart`, `codex:R1.v2-interrupt-tree`                 |
-| Codex   | Rollout files; binary `--help` / schema output                  | V                                      | `codex:M1`                                                          |
-| Codex   | Pinned source AST, vendor unit tests                            | A, I                                   | `codex:R0`, `judge:J2`                                              |
-| Codex   | TUI under tmux; shared daemon over a Unix WebSocket             | V                                      | `codex:T1`, `codex:L2.daemon-detach`                                |
-| Kiro    | Wire / recorder capture of the pinned binary                    | V                                      | `mx-hl-steer`, `mx-introspect`, `mx-kmux`, `mx-ups`                 |
-| Kiro    | ACP driver (v3)                                                 | V                                      | `claude:k-cancel`, `judge:k-wfctl`                                  |
-| Kiro    | Historical bundle-function replay (2.28.0 only); no current run | U at 3.9.0                             | `codex:R5`                                                          |
-| Kiro    | Historical AST selectors; current binary strings and help       | U for old selectors; G strings; V help | `codex:R6`, `codex:R7`, `codex:R1`                                  |
-| Kiro    | `reach.py` offsets in offline main, child and workflow requests | V                                      | `pr-acp-invoke`, `mx-resume`, `w-v3`                                |
-| Kimchi  | `-p`, RPC and ACP runs against a fake model provider (`fake-a`) | V                                      | `claude:s1-fg-pins`, `claude:s2-rpc-bg`, `claude:a1-acp-cancel-fg`  |
-| Kimchi  | Workflow runs (in-session and background steps)                 | V                                      | `claude:w1-workflow`, `claude:w3b-workflow-cancel-late`             |
-| Kimchi  | Pinned v1.5.1 source read (file:line)                           | A                                      | `codex:N`, `codex:P`, `judge:J4`                                    |
-| Kimchi  | Resource / tool inventory                                       | V                                      | `claude:inv`                                                        |
-| Kimchi  | Full-wire prompt map (`live/prompt_map.py`, `sysprompt.py`)     | V                                      | `claude:sp-p01-print-all`, `claude:sp-p15-workflow-steps`           |
+| Harness | Method                                                          | Yields | Example cases                                                       |
+| ------- | --------------------------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| Claude  | `-p` / stream-json / `mcp serve` against a local capture mock   | V      | `claude:ctl`, `claude:dmu_mcp_lifecycle`, `claude:dmu_mcp_wf_alone` |
+| Claude  | TUI under tmux against the capture mock                         | V      | prompt map K1, `claude:dmu_team_tui`                                |
+| Claude  | Extracted bundle-function replay                                | Vr     | `codex:prompt-functions` (carrier and isolated child)               |
+| Claude  | Transcript replay (`jq` over session JSONL)                     | V      | prompt map snapshot records                                         |
+| Claude  | AST / source read; help and binary grep                         | A, G   | `codex:A`, `codex:H`, `codex:P`                                     |
+| Claude  | Real hosts against the capture mock (Python, TS SDK; ACP)       | V      | `claude:sdk-py`, `claude:sdk-ts`, `claude:acp-adapter`              |
+| Codex   | Wire capture against a fake provider (`CODEX_HOME` scratch)     | V      | `codex:R4`, `claude:R14`                                            |
+| Codex   | `codex app-server` JSON-RPC driver                              | V      | `codex:L5.v2-restart`, `codex:R1.v2-interrupt-tree`                 |
+| Codex   | Rollout files; binary `--help` / schema output                  | V      | `codex:M1`                                                          |
+| Codex   | Pinned source AST, vendor unit tests                            | A, I   | `codex:R0`, `judge:J2`                                              |
+| Codex   | TUI under tmux; shared daemon over a Unix WebSocket             | V      | `codex:T1`, `codex:L2.daemon-detach`                                |
+| Kiro    | Wire / recorder capture of the pinned binary                    | V      | `mx-hl-steer`, `mx-introspect`, `mx-kmux`, `mx-ups`                 |
+| Kiro    | ACP driver (v3)                                                 | V      | `claude:k-cancel`, `judge:k-wfctl`                                  |
+| Kiro    | CLI `--version` and `--help`                                    | V help | `codex:R1`                                                          |
+| Kiro    | `reach.py` offsets in offline main, child and workflow requests | V      | `pr-acp-invoke`, `mx-resume`, `w-v3`                                |
+| Kimchi  | `-p`, RPC and ACP runs against a fake model provider (`fake-a`) | V      | `claude:s1-fg-pins`, `claude:s2-rpc-bg`, `claude:a1-acp-cancel-fg`  |
+| Kimchi  | Workflow runs (in-session and background steps)                 | V      | `claude:w1-workflow`, `claude:w3b-workflow-cancel-late`             |
+| Kimchi  | Pinned v1.5.1 source read (file:line)                           | A      | `codex:N`, `codex:P`, `judge:J4`                                    |
+| Kimchi  | Resource / tool inventory                                       | V      | `claude:inv`                                                        |
+| Kimchi  | Full-wire prompt map (`live/prompt_map.py`, `sysprompt.py`)     | V      | `claude:sp-p01-print-all`, `claude:sp-p15-workflow-steps`           |
 
 ### Kiro 3.9.0 live tool survey
 
