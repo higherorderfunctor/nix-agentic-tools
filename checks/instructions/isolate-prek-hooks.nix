@@ -26,7 +26,8 @@ in {
       cat > "$hooks_dir/pre-commit" <<'HOOK'
       #!${pkgs.dash}/bin/dash
       set -eu
-      exec prek run --config=.pre-commit-config.yaml -- "$@"
+      PREK=prek
+      exec "$PREK" hook-impl --config=.pre-commit-config.yaml -- "$@"
       HOOK
       chmod 0755 "$hooks_dir/pre-commit"
       # prek's own exec shape; older prek quoted a path that may hold spaces.
@@ -96,7 +97,7 @@ in {
       # even if Git exports a GIT_DIR that would make it look like this repo.
       while read -r launch git_dir config regression; do
         rm -f "$PREK_CAPTURE"
-        if ! run_hook "$launch" "$git_dir" || ! printf 'PREK_HOME=%s\nrun\n--config=%s\n--\n' \
+        if ! run_hook "$launch" "$git_dir" || ! printf 'PREK_HOME=%s\nhook-impl\n--config=%s\n--\n' \
           "$root/worktree/.devenv/state/prek" "$root/$config/.pre-commit-config.yaml" \
           | diff -u - "$PREK_CAPTURE"; then
           echo "$regression: wrong hook state or config (launch=$launch GIT_DIR=$git_dir)" >&2
