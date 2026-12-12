@@ -44,7 +44,8 @@ for hook in "$hooks_dir"/*; do
 	tmp="$(mktemp "$hooks_dir/.devenv-hook.XXXXXX")"
 	trap 'rm -f "$tmp"' EXIT
 	# shellcheck disable=SC2016 # $_devenv_config is literal hook-time shell.
-	sed 's#--config="[^"]*"#--config="$_devenv_config"#' "$hook" |
+	# prek <0.6 quotes the config path; 0.6 writes it bare.
+	sed -E 's#--config=("[^"]*"|[^[:space:]]+)#--config="$_devenv_config"#' "$hook" |
 		{
 			in_guard=""
 			injected=""
