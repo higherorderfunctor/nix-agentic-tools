@@ -7,9 +7,8 @@ Runs each harness's existing OFFLINE capture case (no account, no quota), extrac
 the vendor-authored text the model receives, scrubs machine-specific values to
 stable placeholders and writes docs/delegates/vendor-prompts/<harness>.md.
 
-Harnesses: claude, codex, kimchi, kiro. Scratch goes to a fresh
-/var/tmp/vp-<harness>.XXXXXX dir that is removed afterwards; set VP_KEEP=1 to keep it.
-For Kiro, PROBE_OUT can supply the parent directory instead of /var/tmp.
+Harnesses: claude, codex, kimchi, kiro. Scratch goes to a fresh dir under
+PROBE_OUT (default /var/tmp) and is removed afterwards unless VP_KEEP=1.
 CLAUDE_BIN, CODEX_PKG, KIMCHI_PKG and KIRO_PKG skip the nix builds.
 """
 
@@ -225,7 +224,9 @@ def kiro(work):
         row = json.loads(line)
         if row.get("target") != "KiroRuntimeService.GenerateAssistantResponse" or "body" not in row:
             continue
-        body = json.loads(row["body"])
+        body = row["body"]
+        if isinstance(body, str):
+            body = json.loads(body)
         if body.get("agentMode") == "session-title":
             continue
         state = body["conversationState"]
@@ -250,7 +251,9 @@ def kiro(work):
         wrappers.setdefault(scope, re.sub(r"\b[A-Z_]+_SENTINEL\b", "<file body>", text))
     if sorted(wrappers) != ["Global", "Workspace"]:
         sys.exit(f"kiro: steering wrappers found: {sorted(wrappers)}")
-    before, after = current.split(user)
+    if current.count(user) != 1:
+        sys.exit("kiro: expected the user text exactly once in the w-v3 main request")
+    before, after = current.split(user, 1)
     if not (ack.strip() and before.strip()):
         sys.exit("kiro: missing w-v3 acknowledgement or current-message prefix")
     extra = [
@@ -344,8 +347,8 @@ def main(argv):
     if unknown:
         sys.exit(f"unknown harness: {', '.join(unknown)} (known: {', '.join(sorted(HARNESSES))})")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    scratch = os.environ.get("PROBE_OUT", "/var/tmp")
     for name in names:
-        scratch = os.environ.get("PROBE_OUT", "/var/tmp") if name == "kiro" else "/var/tmp"
         work = Path(tempfile.mkdtemp(prefix=f"vp-{name}.", dir=scratch))
         try:
             text = HARNESSES[name](work)

@@ -31,11 +31,11 @@ parts of the cell. `V help` proves syntax exposure only.
 | Kimchi      | Pi (patched)       | 0.85.1                 | `packages/kimchi/sources.json` (`extraction.pi*`) |
 | Kimchi      | kimchi-workflows   | 0.0.9 (rev `7a6765cc`) | `packages/kimchi/workflows-sources.json`          |
 
-Kiro engine context: this configuration selects v3/KAS. In the pin survey,
-headless `chat` chose v2 without `-a` and v3 with it; interactive chat help says
-v3 where available. ACP without an explicit engine chose v2 for client `probe`
-and v3 for `zed` and an unlisted client. Replay commands select the engine
-explicitly where the engine matters (`codex:R1` for help).
+This configuration selects v3/KAS. Replay commands select the engine explicitly
+where it matters. Interactive chat advertises v3 where available (`codex:R1`, V
+help). Default engine selection in headless and ACP is not covered by an indexed
+case (U). To verify it, compare the selected engine with and without `-a` in
+headless chat and across ACP client names without an engine override.
 
 Historical 2.28.0 baseline (not evidence for 3.9.0):
 

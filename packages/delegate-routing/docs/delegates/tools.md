@@ -199,10 +199,9 @@ measured cases. A host can still use workflow RPCs with model tools off. A
 `load_resource` can load resources such as `steering::ws-auto` (`mx-hl-steer`).
 Workflow steps get file steering, not ACP inline steering (`pr-acp-wf`).
 
-Classic selection is ignored (`claude:g-v1-deleg`). Use a named agent with
-`invoke_sub_agent`; the former inline-agent argument is not in the schema
-(`codex:R3`). The pin survey found the former orchestration tool unavailable in
-both headless and ACP, and the CLI directs `serve` users to stdio ACP.
+Headless chat requested with Classic (v1) falls back to v2 (`claude:g-v1-deleg`,
+V). Use a named agent with `invoke_sub_agent`; the former inline-agent argument
+is not in the schema (`codex:R3`).
 
 To settle U limits, drive registered children and workflows through their
 boundaries, including the first rejected request. The old `codex:R5` replay and
