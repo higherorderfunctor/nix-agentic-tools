@@ -46,9 +46,14 @@ in {
         topValue = portable.enable;
         cliValue = portable.runtimes.claude.enable or null;
       };
+    # Home Manager delivers the global setting, so its value decides. Devenv
+    # cannot read or write that global file; it trusts the friendly switch and
+    # warns at shell entry when the setting is absent.
+    workflowSetting = cli.native.settings.chat.enableWorkflows or null;
     workflowAvailable =
-      (cli.workflows.enable or false)
-      && (cli.native.settings.chat.enableWorkflows or null) != false;
+      if workflowSetting == null
+      then cli.workflows.enable or false
+      else workflowSetting;
   in
     lib.mapAttrs (runtime: settings:
       lib.mapAttrs (name: node:

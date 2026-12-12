@@ -7,7 +7,7 @@
   (`probes/delegates/kiro/wire2.sh`)
 - capture case: `w-v3` (headless main session, the binary's default agent)
 - regenerate:
-  `python3 packages/delegate-routing/probes/delegates/vendor_prompts.py`
+  `KIRO_PKG=<kiro-cli.unwrapped store path> python3 packages/delegate-routing/probes/delegates/vendor_prompts.py kiro`
 
 The vendor text of the main `GenerateAssistantResponse` request, not a title
 turn. KAS sends no system field: the base prompt is the tail of the synthetic

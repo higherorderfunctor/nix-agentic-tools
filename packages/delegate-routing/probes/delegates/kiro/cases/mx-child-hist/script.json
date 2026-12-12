@@ -28,7 +28,7 @@
     },
     {
       "op": "sh",
-      "cmd": "export_dir=$(dirname '$ZIP'); trap 'rm -rf -- \"$export_dir\"' EXIT; unzip -l '$ZIP' | grep -o 'sub-executions/.*' ; unzip -p '$ZIP' '*/sub-executions/*' | grep -o 'CHILD_DONE_SENTINEL' | uniq -c; find ../home/.kiro -path '*sub-executions*' -name '*.jsonl' | sed 's|.*/sessions/|sessions/|'"
+      "cmd": "tmp=$(cd ../tmp && pwd); case '$ZIP' in \"$tmp\"/*) ;; *) echo \"export outside the run TMPDIR: $ZIP\"; exit 1 ;; esac; unzip -l '$ZIP' | grep -o 'sub-executions/.*' ; unzip -p '$ZIP' '*/sub-executions/*' | grep -o 'CHILD_DONE_SENTINEL' | uniq -c; find ../home/.kiro -path '*sub-executions*' -name '*.jsonl' | sed 's|.*/sessions/|sessions/|'"
     }
   ]
 }

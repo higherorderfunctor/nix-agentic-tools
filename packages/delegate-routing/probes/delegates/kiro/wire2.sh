@@ -7,11 +7,11 @@ shopt -s inherit_errexit 2>/dev/null || :
 # models and GenerateAssistantResponse from cases/<case>/rules.json (else cases/x.rules.json).
 # When cases/<case>/script.json exists, acpctl.py drives the process over ACP stdio with it.
 # KIRO_BASE_HOME optionally supplies a fixture HOME; otherwise fixture_home.py creates a fake login.
-# Writes <work>/<case>/run/{wire.jsonl,out.txt,acp.log,acp.err,chat.log,home,ws} and prints the run directory;
+# Writes <work>/<case>/run/{wire.jsonl,out.txt,acp.log,acp.err,chat.log,home,tmp,ws} and prints the run directory;
+# run/tmp is the process's TMPDIR, so files Kiro exports stay inside the run.
 # Diagnostics and out.txt go to stderr. Work = $PROBE_OUT/kiro or a fresh temp dir. Binary: pinned kiro-cli unwrapped (KIRO_PKG required).
 # KEEP=1 reuses an existing run (home, ws, appended wire.jsonl) for a second process; SCRIPT=<file> replaces
-# cases/<case>/script.json as the ACP driver script and SCRIPT=none runs without a driver. WRAP="<cmd …>" is
-# inserted before the binary.
+# cases/<case>/script.json as the ACP driver script and SCRIPT=none runs without a driver.
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../common/pin.sh
@@ -24,7 +24,7 @@ C="$S/cases/$name"
 R="$(probe_workdir kiro)/$name/run"
 if [[ ${KEEP:-} != 1 || ! -d $R/home ]]; then
 	rm -rf "$R"
-	mkdir -p "$R/ws/p" "$R/ws/.kiro/agents"
+	mkdir -p "$R/tmp" "$R/ws/p" "$R/ws/.kiro/agents"
 	if [[ -n ${KIRO_BASE_HOME:-} ]]; then
 		cp -r "$KIRO_BASE_HOME" "$R/home"
 	else
@@ -58,7 +58,7 @@ cd "$R/ws"
 rc=0
 # The inner script is single-quoted on purpose: it runs in the new namespace with values passed as env.
 # shellcheck disable=SC2016
-R="$R" S="$S" U="$U" DRIVER="$driver" WRAP="${WRAP:-}" CASE_ENV="${CASE_ENV:-}" T="${T:-60}" unshare -rn bash -c '
+R="$R" S="$S" U="$U" DRIVER="$driver" CASE_ENV="${CASE_ENV:-}" T="${T:-60}" unshare -rn bash -c '
 set -euETo pipefail
 shopt -s inherit_errexit 2>/dev/null || :
 ip link set lo up
@@ -67,12 +67,11 @@ sp=$!
 sleep 0.5
 read -r -a case_env <<<"$CASE_ENV"
 read -r -a driver <<<"$DRIVER"
-read -r -a wrap <<<"$WRAP"
 r=0
-env -i PATH="$U:/usr/bin:/bin" HOME="$R/home" CFFIXED_USER_HOME="$R/home" XDG_CONFIG_HOME="$R/home/.config" \
+env -i PATH="$U:/usr/bin:/bin" HOME="$R/home" CFFIXED_USER_HOME="$R/home" TMPDIR="$R/tmp" XDG_CONFIG_HOME="$R/home/.config" \
   XDG_CACHE_HOME="$R/home/.cache" XDG_DATA_HOME="$R/home/.local/share" TERM=dumb KIRO_DISABLE_TELEMETRY=1 KIRO_DISABLE_SESSION_TITLE_LLM=true \
   ACP_LOG="$R/acp.log" ACP_STDERR="$R/acp.err" KIRO_LOG_LEVEL=debug KIRO_CHAT_LOG_FILE="$R/chat.log" "${case_env[@]}" \
-  timeout "$T" "${driver[@]}" "${wrap[@]}" "$U/kiro-cli" "$@" >"$R/out.txt" 2>&1 || r=$?
+  timeout "$T" "${driver[@]}" "$U/kiro-cli" "$@" >"$R/out.txt" 2>&1 || r=$?
 kill "$sp"
 exit "$r"' _ "$@" || rc=$?
 printf 'rc=%s run=%s\n' "$rc" "$R" >&2

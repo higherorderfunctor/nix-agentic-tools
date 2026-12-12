@@ -9,7 +9,8 @@ stable placeholders and writes docs/delegates/vendor-prompts/<harness>.md.
 
 Harnesses: claude, codex, kimchi, kiro. Scratch goes to a fresh dir under
 PROBE_OUT (default /var/tmp) and is removed afterwards unless VP_KEEP=1.
-CLAUDE_BIN, CODEX_PKG, KIMCHI_PKG and KIRO_PKG skip the nix builds.
+CLAUDE_BIN, CODEX_PKG and KIMCHI_PKG skip the nix builds. Kiro never builds:
+it requires KIRO_PKG, the prebuilt kiro-cli.unwrapped store path.
 """
 
 import datetime
@@ -29,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 PKG = HERE.parent.parent
 OUT_DIR = PKG / "docs" / "delegates" / "vendor-prompts"
 REGEN = "python3 packages/delegate-routing/probes/delegates/vendor_prompts.py"
+KIRO_REGEN = f"KIRO_PKG=<kiro-cli.unwrapped store path> {REGEN} kiro"
 
 sys.path.insert(0, str(HERE / "common"))
 import pin  # noqa: E402
@@ -98,9 +100,9 @@ def block(label, text):
     return f"### {label}\n\n{ignore}{f}text\n{text}\n{f}\n"
 
 
-def page(title, bullets, notes, blocks):
+def page(title, bullets, notes, blocks, regen=REGEN):
     """A vendor-prompt page: title, metadata bullets (regenerate last), notes, then the blocks."""
-    head = [f"# {title}", "", *(f"- {b}" for b in bullets), f"- regenerate: `{REGEN}`", ""]
+    head = [f"# {title}", "", *(f"- {b}" for b in bullets), f"- regenerate: `{regen}`", ""]
     for note in notes:
         head += [note, ""]
     return wrap(head) + "\n" + "\n".join(blocks)
@@ -108,7 +110,11 @@ def page(title, bullets, notes, blocks):
 
 def pinned(attr):
     """Store path and version of the repository-pinned package `attr`."""
-    pkg = pin.package(attr)
+    return versioned(pin.package(attr))
+
+
+def versioned(pkg):
+    """A store path and the version its name ends with."""
     return pkg, re.search(r"-(\d+\.\d+\.\d+)$", pkg.name).group(1)
 
 
@@ -214,7 +220,10 @@ def codex(work):
 def kiro(work):
     """Capture w-v3 in scratch and render the main turn for the vendor prompt page."""
     case, user = "w-v3", "hello USER_SENTINEL_1"
-    pkg, version = pinned("kiro-cli.unwrapped")
+    # wire2.sh refuses to run without a prebuilt pin, so the generator never builds one either.
+    if not os.environ.get("KIRO_PKG"):
+        sys.exit(f"kiro: set KIRO_PKG to the prebuilt kiro-cli.unwrapped store path: {KIRO_REGEN}")
+    pkg, version = versioned(Path(os.environ["KIRO_PKG"]))
     env = dict(PATH=os.environ["PATH"], PROBE_OUT=str(work), KIRO_PKG=str(pkg), T="90")
     argv = ["chat", "--v3", "--no-interactive", "-a", user]
     run_quiet([HERE / "kiro" / "wire2.sh", case, "--", *argv], env)
@@ -293,7 +302,7 @@ def kiro(work):
         " Not included: the fixture's steering bodies and the user text; the tool"
         " definitions. This capture carries no progress or hook-output blocks.",
     ]
-    return page("Kiro vendor base prompt", bullets, notes, blocks)
+    return page("Kiro vendor base prompt", bullets, notes, blocks, KIRO_REGEN)
 
 
 def kimchi(work):

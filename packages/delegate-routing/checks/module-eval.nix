@@ -233,6 +233,7 @@
     ownSubagentsOverride = skill {ai.programs.delegate-routing.runtimes.codex.techniques."codex exec".runsOwnSubagents = "CUSTOM OWN SUBAGENTS";};
     kiroWorkflows = workflowChange {};
     kiroWorkflowSkill = readSkill kiroWorkflows "kiro";
+    globalWorkflowSkill = readSkill (change {ai.kiro.cli.native.settings.chat.enableWorkflows = true;}) "kiro";
     workflowChange = config: change (lib.recursiveUpdate {ai.kiro.cli.workflows.enable = true;} config);
     # Match the table row, not family launch cells that mention the technique.
     techniqueRow = text: technique: lib.findFirst (lib.hasPrefix "| `${technique}` ") "" (lib.splitString "\n" text);
@@ -1981,9 +1982,26 @@
         "enabled workflows hide invoke from the main session" = techniqueRow kiroWorkflowSkill "invoke_sub_agent" == "";
         "headless CLI keeps its own subagents" = ownSubagents kiro "kiro-cli chat" == "supported (headless)";
         "invoke keeps headless and ACP routing" = techniqueCells kiro "invoke_sub_agent" == ["`invoke_sub_agent`" "subagent" "false" "false" "headless+acp"];
-        "removed orchestration is not selectable" = !(builtins.hasAttr "orchestrate_subagent" result.config.ai.programs.delegate-routing.runtimes.kiro.techniques);
+        "an explicit workflows-off setting keeps invoke" = techniqueRow (readSkill (workflowChange {ai.kiro.cli.native.settings.chat.enableWorkflows = false;}) "kiro") "invoke_sub_agent" != "";
+        "removed orchestration is neither a default nor an override" =
+          passes result
+          && failsWith (change {
+            ai.programs.delegate-routing.runtimes.kiro.techniques.orchestrate_subagent = {
+              kind = "subagent";
+              modes = ["acp"];
+              pinsEffort = false;
+              pinsModel = false;
+            };
+          }) "techniques.orchestrate_subagent: Kiro CLI 3.9.0 removed this tool";
         "workflow keeps all modes and pins when enabled" = techniqueCells kiroWorkflowSkill "run_workflow" == ["`run_workflow`" "workflow" "true" "true" "interactive+headless+acp"];
       }
+      # Only Home Manager delivers the global setting without the friendly switch.
+      && (name
+        != "hm"
+        || checkRows "delegate-routing hm Kiro global workflow setting" {
+          "the global setting alone hides invoke" = techniqueRow globalWorkflowSkill "invoke_sub_agent" == "";
+          "the global setting alone offers workflows" = techniqueRow globalWorkflowSkill "run_workflow" != "";
+        })
       && lib.hasInfix "| Runs own subagents" claude
       && ownSubagents ownSubagentsOverride "codex exec" == "CUSTOM OWN SUBAGENTS"
     );
