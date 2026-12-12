@@ -2,7 +2,7 @@
 set -euETo pipefail
 shopt -s inherit_errexit 2>/dev/null || :
 # Prompt-reach replays (pr-* cases): headless (chat --v3 --no-interactive) and ACP (acp --agent-engine v3)
-# side by side. usage: [KIRO_PKG=<store path>] [PROBE_OUT=<dir>] pr-replay.sh [id ...]   (no id = all)
+# side by side. usage: KIRO_PKG=<store path> [PROBE_OUT=<dir>] pr-replay.sh [id ...]   (no id = all)
 # Each id runs wire2.sh once into <out>/<id>/kiro/<case>/run, writes summary.txt there (reach.py lines,
 # unique tool results, ACP call/prompt results) and checks it: "ok"/"FAIL" per expectation, exit 1 on any FAIL.
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,7 +17,7 @@ M=(GLOBAL_STEERING_SENTINEL ROOT_AGENTS_MD_SENTINEL DUP_TEXT_SENTINEL ACP_INLINE
 	"conversation was summarized" "<first_message>" USER_SENTINEL_1 USER_SENTINEL_2)
 ACP3=(acp --agent-engine v3 --auth-method cli)
 HL=(chat --v3 --no-interactive -a)
-WF=(SETTINGS='{"chat.enableWorkflows":true}' CASE_ENV="KIRO_ENABLED_FEATURES=workflows KIRO_ROLLOUT_FEATURES=workflows")
+WF=(SETTINGS='{"chat.enableWorkflows":true}')
 fails=0
 sum=""
 
@@ -33,12 +33,16 @@ run() {
 	env "${envs[@]}" PROBE_OUT="$out/$id" "$S/wire2.sh" "$case" -- "$@" >/dev/null
 	local r="$out/$id/kiro/$case/run"
 	sum="$r/summary.txt"
+	printf '== %s  %s\n' "$id" "$sum"
+	if [[ ! -s $r/wire.jsonl ]]; then
+		printf 'no wire capture\n' >"$sum"
+		return
+	fi
 	{
 		python3 "$S/reach.py" "$r/wire.jsonl" "${M[@]}"
 		python3 "$S/toolres.py" "$r/wire.jsonl" | grep TOOL_RESULT | sort -u || :
 		if [[ -f $r/acp.log ]]; then grep -E '^ *[0-9.]+ (call|prompt) ' "$r/out.txt" || :; fi
 	} >"$sum"
-	printf '== %s  %s\n' "$id" "$sum"
 }
 
 expect() {
@@ -163,24 +167,28 @@ case_pr-acp-collide() {
 	expect 'ACP_CUSTOM_PROMPT_SENTINEL:h0@1700 CUSTOM_PROMPT_SENTINEL:h0@1704 '
 }
 
+HEADLESS_TITLE="hist=0 h0len=0 base@-1 cache=- first=.You write a short title for a coding assistant session.*hits: <first_message>:cur USER_SENTINEL_1:cur$"
+TITLE_ON=CASE_ENV=KIRO_DISABLE_SESSION_TITLE_LLM=false
+
 case_pr-hl-compact() {
-	run pr-hl-compact pr-hl-compact CASE_ENV=KIRO_FEATURE_SESSION_TITLE_LLM_ENABLED=true T=90 -- "${HL[@]}" "MAIN_KICKOFF USER_SENTINEL_1"
-	expect "hist=0 h0len=0 base@-1 cache=- first=.You write a short title for a coding assistant session.*hits: <first_message>:cur USER_SENTINEL_1:cur$"
-	expect 'base@1700 .*ROOT_AGENTS_MD_SENTINEL:h0@1656 automated summarization request:cur'
-	expect 'base@1700 .*ROOT_AGENTS_MD_SENTINEL:h0@1656 SUMMARY_SENTINEL:cur conversation was summarized:cur$'
+	run pr-hl-compact pr-hl-compact "$TITLE_ON" T=90 -- "${HL[@]}" "MAIN_KICKOFF USER_SENTINEL_1"
+	expect "$HEADLESS_TITLE"
+	expect 'base@671 .*ROOT_AGENTS_MD_SENTINEL:h0@628 automated summarization request:cur'
+	expect 'base@671 .*ROOT_AGENTS_MD_SENTINEL:h0@628 SUMMARY_SENTINEL:cur conversation was summarized:cur$'
 }
 
 case_pr-hl-compact-agent() {
-	run pr-hl-compact-agent pr-hl-compact CASE_ENV=KIRO_FEATURE_SESSION_TITLE_LLM_ENABLED=true T=90 -- "${HL[@]}" --agent gen "MAIN_KICKOFF USER_SENTINEL_1"
-	expect 'base@-1 .*GEN_APPEND_SENTINEL:h0@1719 automated summarization request:cur'
-	expect 'base@-1 .*GEN_APPEND_SENTINEL:h0@1719 SUMMARY_SENTINEL:cur conversation was summarized:cur$'
+	run pr-hl-compact-agent pr-hl-compact "$TITLE_ON" T=90 -- "${HL[@]}" --agent gen "MAIN_KICKOFF USER_SENTINEL_1"
+	expect "$HEADLESS_TITLE"
+	expect 'base@-1 .*GEN_APPEND_SENTINEL:h0@690 automated summarization request:cur'
+	expect 'base@-1 .*GEN_APPEND_SENTINEL:h0@690 SUMMARY_SENTINEL:cur conversation was summarized:cur$'
 }
 
 case_pr-acp-compact() {
-	run pr-acp-compact pr-acp-compact CASE_ENV=KIRO_FEATURE_SESSION_TITLE_LLM_ENABLED=true T=150 -- "${ACP3[@]}"
+	run pr-acp-compact pr-acp-compact "$TITLE_ON" T=150 -- "${ACP3[@]}"
 	expect "hist=0 h0len=0 base@-1 cache=- first=.You write a short title"
-	expect 'base@2139 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 .*automated summarization request:cur'
-	expect 'base@2139 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 GENERIC_REPLY_SENTINEL:cur conversation was summarized:cur USER_SENTINEL_2:cur$'
+	expect 'base@762 .*ACP_INLINE_STEERING_SENTINEL:h0@715 .*automated summarization request:cur'
+	expect 'base@762 .*ACP_INLINE_STEERING_SENTINEL:h0@715 GENERIC_REPLY_SENTINEL:cur conversation was summarized:cur USER_SENTINEL_2:cur$'
 	expect 'call _kiro/session/compact .*"success": true'
 }
 
