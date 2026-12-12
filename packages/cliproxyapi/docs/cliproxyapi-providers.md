@@ -180,19 +180,19 @@ offered list and changes rendered credential defaults.
 `ai.cliproxyapi.servedModels.<vendor>.<canonical-id>` maps each identity to
 exact served spellings, supplied by the vendor owner and extensible by
 consumers. OpenCode Go picks the extracted offer for a declared model in this
-order (`packages/cliproxyapi/lib/vendors/opencode-go.nix:111-121`):
+order (`constructFrom` in `packages/cliproxyapi/lib/vendors/opencode-go.nix`):
 
 1. An offer whose id equals the declared id.
 2. Offers whose id is a served spelling.
 3. Offers whose `canonical_id` is the declared id or a served spelling.
 
 The first step that finds anything decides. If it finds more than one offer, or
-no step finds any, construction fails (`:123-126`); the ambiguity error says to
-use an exact Go offer id. Several offers can share a canonical id, so a
-canonical alias works only while it names a single offer. Zhipuai serves the
-first spelling that appears in its extracted catalog, or the declared id for a
-custom identity. The full extracted Go catalog supplies credential defaults;
-explicit API and model overrides select what a consumer serves.
+no step finds any, construction fails; the ambiguity error says to use an exact
+Go offer id. Several offers can share a canonical id, so a canonical alias works
+only while it names a single offer. Zhipuai serves the first spelling that
+appears in its extracted catalog, or the declared id for a custom identity. The
+full extracted Go catalog supplies credential defaults; explicit API and model
+overrides select what a consumer serves.
 
 Set `excludeMakers` on an individual API-key credential to keep it off models
 served by other subscriptions, while retaining the vendor's evolving defaults:
