@@ -1,4 +1,4 @@
-import hashlib,json,pathlib
+import json,pathlib
 # codex:R9 — summarizes <work>/runs/* of offline.py into <work>/wire-summary.json and checks tool delivery and host controls.
 # usage: python3 summarize.py <work>
 import sys

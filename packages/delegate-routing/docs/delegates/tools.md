@@ -221,8 +221,7 @@ Use a named agent with `invoke_sub_agent`; the former inline-agent argument is
 not in the schema (`codex:R3`).
 
 To settle U limits, drive registered children and workflows through their
-boundaries, including the first rejected request. The old `codex:R5` replay and
-`codex:R6` selectors do not verify 3.9.0.
+boundaries, including the first rejected request.
 
 ## Kimchi
 
