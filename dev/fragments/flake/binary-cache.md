@@ -1,8 +1,9 @@
 ## Binary Cache Maintenance
 
-> **Last verified:** 2026-10-30 — at most four check bundles share the evaluator
-> manifest version and prefetch every installable before building with
-> `--keep-going`; `checks-eval` fails when it has jobs but no manifest version.
+> **Last verified:** 2026-12-12 — main pins retain public outputs; at most four
+> check bundles share the evaluator manifest version and prefetch every
+> installable before building with `--keep-going`; `checks-eval` fails when it
+> has jobs but no manifest version.
 
 When adding or removing flake inputs, check whether the input has a public
 Cachix cache. If so, add it to:
@@ -40,6 +41,43 @@ the package while selected supported runtimes keep CLI guidance. See
 `dev/fragments/pipeline/generation-architecture.md` for repository runtime
 opt-ins. The flake check above validates the package independently of shell
 opt-ins.
+
+### Main pins in Cachix
+
+Cachix evicts unpinned paths when the account is over its storage limit. On a
+push to main, `ci.yml`'s `cachix-main-pins` job keeps what main publishes: two
+pins, `main-x86_64-linux` and `main-aarch64-darwin`, each naming one text
+manifest whose direct references are that system's package outputs, Linux
+Hestia, and every fixed-output input of their build graphs (every `mkSnapshot`
+document included). Cachix retains each pin's whole runtime closure;
+`cache.nixos.org` paths stay external. Check-only inputs are outside it.
+
+Each package shard and `publish-hestia` write a `retention.json` receipt with
+`ci-packages.py retention`. `cachix-main.py` then requires receipts from this
+run and SHA for every system and shard, checks each snapshot path against its
+recipe, audits every closure against `PUBLICATION_DENY` (Kiro CLI, CodeQL) and
+the payloads denied derivations consume, and substitutes every path. It builds
+the manifest with `builtins.toFile` over `builtins.storePath` strings, because a
+plain text store add records no references, and requires
+`nix-store --query --references` to equal the inventory. Pins advance only while
+`origin/main` still equals the run's SHA, with `--keep-revisions 1`; paths only
+a superseded revision held fall back to ordinary eviction.
+
+The job and the docs updater only preview until the repository variable
+`CACHIX_MAIN_PINS_WRITE` is exactly `true`. In live mode a snapshot updater
+pushes its accepted bytes and pins them as `pending-docs-<hash>` before it
+rewrites the recipe; after main's pins read back, matching pending pins drop to
+`--keep-days 1`. Pending pins from closed proposals stay until the operator
+retires them.
+
+Before enabling writes, the operator proves once that the token can create pins:
+in a trusted manual job, POST
+`{"name":"retention-permission-probe","storePath":"<cached path>","artifacts":[],"keep":{"tag":"Days","contents":1}}`
+to `https://app.cachix.org/api/v1/cache/nix-agentic-tools/pin` with the masked
+token as Bearer auth, never on a command line, then compare `cachix pins get`
+output. A push or an anonymous read proves nothing about pin rights; on 401 or
+403 stay in preview. Also check a full preview's sizes against runner disk and
+account headroom.
 
 ### CI-only check cache
 

@@ -22,6 +22,7 @@
     "/CONTRIBUTING.md",
     "/README.md",
     "config/cspell",
+    "dev/scripts/fixtures/build-results/**",
     "devenv.yaml",
     "docs/**",
     "fixtures/kiro-primitives/evidence/**",

@@ -1,0 +1,389 @@
+{
+  "results": [
+    {
+      "attr": "agnix-lsp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/vd8a02ldsfa6wc3nrpaiapzxn2ybgwcq-agnix-0.66.0+5a586dd.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/z9wsq841vrk7saq1wraspkw8l21pd9km-agnix-0.66.0+5a586dd"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "aihubmix-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/1i8kvwind8da06q9gvxsw72x4ij0j6kd-aihubmix-mcp-1.1.0+save-to-file.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/liw04rvvhajiggqqnd9f9in7sc2ig847-aihubmix-mcp-1.1.0+save-to-file"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "anthropic-cli",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/1lpa5fhn1l6cmmsf3mxsk6d254xsq1m0-anthropic-cli-2.19.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/lf8jg8cf7582bxq16mj5954xkr5bdqhx-anthropic-cli-2.19.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "bruno",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/m2yyfq6ny076pirxwgwchngslpj3y69z-bruno-4.4.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/7k7p6mcw1ndvf82xxp0q14i4rrhfym5n-bruno-4.4.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "bun",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/j4g1ydv53jldzgs2wzvmpz6h6v1v04w6-bun-1.4.5.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/dbgkzn46f0b4qj01qad65jcl39czzkvj-bun-1.4.5"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "chatgpt-codex",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/63injvr27rwznyyid2l120jvx97aik2j-chatgpt-codex-0.177.1.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/smiqw62i6xnmmxblsk6y8bzddswar1gk-chatgpt-codex-0.177.1"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "claude-code",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/09aywndkh8shb3qmbc8hy4yl3ah5jgzx-claude-code-2.1.337.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/6q367shydclqg4p4n34gpwiy436f5z0g-claude-code-2.1.337"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "cliproxyapi-opencode-go-docs",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/lzrja4lnwj36bc7jx0g6g7gah8mxcxgj-cliproxyapi-opencode-go-docs-2026-12-12.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/3vrkwg0wkbb5vf8405s9jx5ryvlzw9yv-cliproxyapi-opencode-go-docs-2026-12-12"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "cloudflare-usage",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/rmxs2csym2hvh1sj2dddnv1gz02vr8lz-cloudflare-usage.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/di7b6xxyy8rxg61kr3n5sx8jvz483wc5-cloudflare-usage"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "context7-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/sa9fxwzf2j3migiqpqa4ajbsr5hvdazi-context7-mcp-4.9.9+bd79dd9.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/xwh7cqjqlawqa8hw6xrq67dsgb4pa0va-context7-mcp-4.9.9+bd79dd9"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "cpa-manager-plus",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/rf03f3c2s7n9lhldalav3kjm2d098m7w-cpa-manager-plus-1.14.10.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/rckv8mvfi3dvcjh5yn85njvk2i4xcqdy-cpa-manager-plus-1.14.10"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "dns-root-hints",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/dill8ijsgjzj3h38cygcvwm7vb6vpn2l-dns-root-hints-2026111201.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/krqr8p20zag39q2pxld47f99n69vxmah-dns-root-hints-2026111201"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "fblog",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/ckz58g7vx24jfir1gp20rj9r3vsjrzfm-fblog-4.17.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/v60836phyl7v8fyqcqv5w85qdb0dkics-fblog-4.17.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "git-absorb",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/9cqvid41p8179p3h2vqrm3l9b8xn6iyf-git-absorb-0.9.0+debdcd2.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/rg1ip6l5a5dbylm7nxcrkqmynyh4jmhp-git-absorb-0.9.0+debdcd2"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "git-intel-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/484qr4nr2ajd9cx12wykgp03j591kz48-git-intel-mcp-1.0.0+9f216ba.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/nl6q2jwhijkqbx06mqa4bn5bd24lqlqv-git-intel-mcp-1.0.0+9f216ba"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "github-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/zwlzz2zwr66af8x7i4w8b5357az9n9ni-github-mcp-server-0.33.0+4a307cb.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/ad992cbm3fyq14v6v0was1i19vkj3rq7-github-mcp-server-0.33.0+4a307cb"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "glab",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/x90vjpljdp9kcvmrqpiqaamg1wag66fn-glab-1.138.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/d9csk8lgqlb7ca6j0n5vyi76vf1nw9qj-glab-1.138.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kagi-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/6bjy2nrq5k28bf2l99imrkvshrq3jkzy-kagi-mcp-1.2.0+7500696.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/s05fvrvynhilc96rq9grgngi0kvp5vd4-kagi-mcp-1.2.0+7500696-dist",
+        "out": "/nix/store/586ahs9i8bayc2vcz93cq53km8a3jc60-kagi-mcp-1.2.0+7500696"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kimchi-docs",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/jb68ysac1h0hycvyq2il6csmnscpyn1f-kimchi-docs-2026-12-11.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/j4dsdh7zhisyfhfw1hv3p4nwr50qw1in-kimchi-docs-2026-12-11"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kiro-model-catalog",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/4jsdsynkh68jcbnc92kr80nj0ynq3ypd-kiro-model-catalog-1.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/cn5n1bygxd92wjchdpvzjm96cqm27xzh-kiro-model-catalog-1"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/dh972mmir3gi2nmxdq6j48sk0n5z7zwk-python3.14-mcp-2.3.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/4myjxh7dzdf5s4hls0y0dc10f2khlhvk-python3.14-mcp-2.3.0-dist",
+        "out": "/nix/store/vb2h4jgrsga2sgy4qizqwl18b7ih842j-python3.14-mcp-2.3.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "mcp-oauth",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/xpa9fb8lkaplfb65i0xahs8qlkas2lbf-mcp-oauth-0.1.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/dgq7xkk3x6kasxi552y5qb7bgqzf5mhl-mcp-oauth-0.1.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "microvm",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/hgf6wmrns98n7sn3z5nv139nyp8lrw8v-microvm.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/ja0nnylkjp042z4h7dphi9aiz39va9b5-microvm"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "oh-my-posh",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/5z9g16263xv7c4psrxch9rj8hj5y56s4-oh-my-posh-33.4.2.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/7a7lykawp8lys6ii8kavk96i5fkwfsra-oh-my-posh-33.4.2"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "oxlint",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/1h0lrybdd6c2xzpg1bqachl6j89qayr4-oxlint-1.97.0+2670d58.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/na8fb813csi173qsxzfgll2k3g4d83b4-oxlint-1.97.0+2670d58"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "pnpm_10",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/hbhy6rfb4z0h2w39y8kk35yb2v5fxw23-pnpm-10.34.10.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/rdv1gfys04bskisw9ihbjh4ppl9c5jjj-pnpm-10.34.10"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "pnpm_12",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/6l1n8zp4qx25wg6s23p1micvsf02w7f6-pnpm-12.29.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/1x1qm8j6snbp4kalsf15jpnf55dd8v0y-pnpm-12.29.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "rumdl",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/2jaqz8jw753dgvszr9n7gnnfc7dzprpm-rumdl-0.4.2.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/5njn0fmqa8z61axgqddp62gddvhlg0ng-rumdl-0.4.2"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kiro-cli",
+      "cacheStatus": "notBuilt",
+      "drvPath": "/nix/store/sn2g633zyqd85qf5wxd63pr5xah19vqg-kiro-cli-3.9.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/wygfyrcivfngh2h29xr2860rcn4bd7i1-kiro-cli-3.9.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "semble-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/5349kpzbg6wvsnz00n0xcsbb1nl55p6c-semble-0.9.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/6374jwi5m9n9h2q8p0ycbyisvrhji428-semble-0.9.0-dist",
+        "out": "/nix/store/2f0hw4jw4lr239q7s1nl7b9rpv9ch8zb-semble-0.9.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "stacked-workflows-content",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/0wak8097w03bls8bal2rfmxr42z6pspn-stacked-workflows-content.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/rmgmcgx6lwr0mdnpzwld67qjfiy4iqqp-stacked-workflows-content"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kiro-cli",
+      "duration": 54.349997832999975,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/wygfyrcivfngh2h29xr2860rcn4bd7i1-kiro-cli-3.9.0"
+      },
+      "success": true,
+      "type": "BUILD"
+    }
+  ]
+}

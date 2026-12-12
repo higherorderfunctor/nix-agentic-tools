@@ -165,6 +165,7 @@ current token-bearing producers all need the filter:
 | job                             | builds patched?                     | pushes?                  |
 | ------------------------------- | ----------------------------------- | ------------------------ |
 | `ci.yml` build-packages         | no — `ci-packages.py` exclusions    | token → **`pushFilter`** |
+| `ci.yml` cachix-main-pins       | no — substitutes only               | write mode → audit       |
 | `ci.yml` publish-hestia         | no — builds `ciHestia` only         | token → **`pushFilter`** |
 | `ci.yml` test                   | no                                  | no token                 |
 | `extracted-facts.yml` produce   | owner extraction closures           | token → **`pushFilter`** |

@@ -150,10 +150,15 @@ jobs:
         id: prepare
         timeout-minutes: ${{ fromJSON(steps.budget.outputs.minutes || '1') }}
         env:
+          # A docs snapshot updater adds its accepted bytes to the store and,
+          # when this is `true`, pushes and pins only that path before the
+          # recipe changes (lib/web-docs/snapshot.py `hand_off`).
+          CACHIX_MAIN_PINS_WRITE: ${{ vars.CACHIX_MAIN_PINS_WRITE }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KIRO_API_KEY:
             ${{ matrix.name == 'kiro-model-catalog' && secrets.KIRO_API_KEY ||
             '' }}
+          NAT_SNAPSHOT_HANDOFF: nix-agentic-tools
           NAT_UPDATE_WORKTREES_DIR: ${{ runner.temp }}/nat-update-worktrees
           UPDATE_TARGET_JSON: ${{ toJSON(matrix) }}
         run: |

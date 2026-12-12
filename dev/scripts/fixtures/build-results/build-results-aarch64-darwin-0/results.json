@@ -1,0 +1,392 @@
+{
+  "results": [
+    {
+      "attr": "agnix",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/vd8a02ldsfa6wc3nrpaiapzxn2ybgwcq-agnix-0.66.0+5a586dd.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/z9wsq841vrk7saq1wraspkw8l21pd9km-agnix-0.66.0+5a586dd"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "agnix-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/vd8a02ldsfa6wc3nrpaiapzxn2ybgwcq-agnix-0.66.0+5a586dd.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/z9wsq841vrk7saq1wraspkw8l21pd9km-agnix-0.66.0+5a586dd"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "airlock",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/3yligbafby019fikx66rjmfkkkx7p1i4-airlock-0.1.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/n605aa1rdmkbp8042f9qbi3apq03lbjl-airlock-0.1.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "beads",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/79cwlmwg97vdbglfdcw68k35969vpa6d-beads-1.3.4.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/z5gq7li395f20k27zhykgw6r84n54pji-beads-1.3.4"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "btop",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/0spksj0pdsh86c2in1psj77xqiaxmnch-btop-1.4.8.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/665dnsfq2cbl4chpppblay8lir5sy166-btop-1.4.8"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "catppuccin-btop",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/qihwdfanzlshxlxda333mjnz454f2r8s-catppuccin-btop-1.0.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/mhd3zpvy8pgw2ngfyvj4jxcqifdwjsqd-catppuccin-btop-1.0.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "chrome-devtools-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/hhp3m203ygrprkaqphp03hy16xlc72vs-chrome-devtools-mcp-1.16.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/si75j2ijvw03lasgl6fqwnxndazavxms-chrome-devtools-mcp-1.16.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "cliproxyapi",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/b6400r4jyg9q70nyyy1kr22r414fvzmq-cliproxyapi-8.1.21.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/71pkjm9547098svgpi5cijcg79g3z100-cliproxyapi-8.1.21"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "cliproxyapi-zhipuai-docs",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/bp8jwsii13pqc3c6w2h13824c5fgab75-cliproxyapi-zhipuai-docs-2026-12-11.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/9d8dh18n4327l3dw6825r5136mv75kx1-cliproxyapi-zhipuai-docs-2026-12-11"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "coding-standards",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/cn2574ha5yl2ga5z5gfk9nyn5sglfmjg-coding-standards.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/v9cfrd81rwhldwh3l9mj17yxdx9ava79-coding-standards"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "copilot-cli",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/lyf74piay8va9m2fnqisxk8k2x8fgx43-copilot-cli-1.0.125.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/mnyjhzvbhvxgndqi4ibxw6khdcgiqv4c-copilot-cli-1.0.125"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "delegate-routing-content",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/xnw5am3hjskwa8a6n4af6gcyr1g81gzn-delegate-routing-content.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/bvc3gfa87sahd3lp6iabjs47hbjwixcw-delegate-routing-content"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "effect-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/1k3nk9daf33akdsp12k7s9dkhvk7l7lm-effect-mcp-0.1.17+83a7683.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/gdrjkaxjifrj97ayb82ffjyycgsi4i22-effect-mcp-0.1.17+83a7683"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "gh",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/5wzcjwckwrknpgb16jymgfmf25cf55rj-gh-2.107.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/0sqf8pz02ba7sm5myaa29zg942k4rh8g-gh-2.107.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "git-branchless",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/cpy1adqad2agfqml5mqmfhf91ba27s5s-git-branchless.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/gpa7fg1f51xs0095b8cafq475hsybkl2-git-branchless"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "git-revise",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/6lnjnj0wlz7y333mxs8wjs5wa4b3077j-python3.14-git-revise-0.8.0+accaee4.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/y77v412hv2c0bkpnpcs6ijmwcx5xi1nx-python3.14-git-revise-0.8.0+accaee4-dist",
+        "out": "/nix/store/1ssry7acm608yv7ncdsc1rrqaszvjrp9-python3.14-git-revise-0.8.0+accaee4"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "gitlab-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/z8w9ffa8cqdmb8vk7950lmd5lqb76ms3-gitlab-mcp-3.1.2+282250f.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/ljjrhzghkhzdamymyrma5mjbbmv0vfxc-gitlab-mcp-3.1.2+282250f"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "iron-proxy",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/sjv78xqzxffv1q43f16n3jyhb13jnd5q-iron-proxy-0.64.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/h1m2s0qx7ssbwx0j4zyixy2crl2krwa5-iron-proxy-0.64.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kimchi",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/c7c8max0v2p22kz9x8b5xxpp31lz1sk3-kimchi-1.43.4.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/bjkv525bzhmfbxpkix4fk158njarkx15-kimchi-1.43.4"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kimchi-workflows",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/miz65fz8h5aykyb9fbhw952k0ipqsfyv-kimchi-workflows-0.0.13.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/34vng7r36a8wc2q9pdaqaqg583z4cyfq-kimchi-workflows-0.0.13"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "kiro-gateway",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/yfplfw4wxlr5cv0fsiynp4m8ymrp0waa-kiro-gateway-0.0.0+a5292ca.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/jk2fs9pk7qpyr81wnpa3q5c4gdbs2gh3-kiro-gateway-0.0.0+a5292ca"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "markdownlint-cli2",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/smq830pc6k2crb2jjq6lhy8dz7j5wkpx-markdownlint-cli2-0.24.2.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/vys2n7hwgl0n9ghcl3ck9k9cbs6dbhb5-markdownlint-cli2-0.24.2"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "mcp-language-server",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/nf47zm9z5wcbb6w3ymy449lyvi2ms96k-mcp-language-server-0.0.0+e439584.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/sxqmn23pj2mvab19xlv00zylfpj37xdk-mcp-language-server-0.0.0+e439584"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "mcp-proxy",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/zs23df85wijgjhm4ssqkpy1kpfh5fw7v-mcp-proxy-0.15.2+b669f07.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/ihh9y825ianmx7m9qn0hiijcz5z19qfl-mcp-proxy-0.15.2+b669f07-dist",
+        "out": "/nix/store/j5mlijyja6h0szibq56fmapg2srwx7vb-mcp-proxy-0.15.2+b669f07"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "nixos-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/fqrsfnxlg89jk65vf7vwpq9dchbh3w9z-mcp-nixos-3.1.2.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/k8kksxbvcg3q856ddrqdalkd80xaag0m-mcp-nixos-3.1.2-dist",
+        "out": "/nix/store/xbf54a8yz4mmz2km45bxdnm9460lbbk8-mcp-nixos-3.1.2"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "python-stack",
+      "cacheStatus": "local",
+      "drvPath": "/nix/store/3rca73l2hf9cq4nmw8i7rp1wqjnbcz4m-python3-3.14.10.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/8300vahrrhky5gal8kxgxgaqjc1rwwpv-python3-3.14.10"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "otel-tui",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/xryfwldcxh504s6rks8laqdrw3xsi590-otel-tui-0.7.6.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/adcmdc6rdrv37b9a0fdzqk1q1lr24miw-otel-tui-0.7.6"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "pipelock",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/yhj9n7ikyqs4dv7n78rbr8dkxyg76lig-pipelock-3.8.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/lph6g9zgavyr4z2q9jax917yiys9c5zh-pipelock-3.8.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "pnpm_11",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/ska8g8ysx45iqahd8faa1gkwj31w0r2s-pnpm-11.29.1.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/1zp6v7cafna06az8ml5qzl8jzjwhfi0f-pnpm-11.29.1"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "semble",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/5349kpzbg6wvsnz00n0xcsbb1nl55p6c-semble-0.9.0.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "dist": "/nix/store/6374jwi5m9n9h2q8p0ycbyisvrhji428-semble-0.9.0-dist",
+        "out": "/nix/store/2f0hw4jw4lr239q7s1nl7b9rpv9ch8zb-semble-0.9.0"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "slack-mcp",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/zc6lm5cj8flap2ynmi3gb6kn24gls9ax-slack-mcp-2026-12-08.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/8chg1xmkii8n0c9ha3xp1ix0qr2hid4q-slack-mcp-2026-12-08"
+      },
+      "success": true,
+      "type": "EVAL"
+    },
+    {
+      "attr": "tsgolint",
+      "cacheStatus": "cached",
+      "drvPath": "/nix/store/nma1vfj0gnx2vp2lmphp01p6px0j0h9m-tsgolint-0.25.0-unstable+fab7988.drv",
+      "duration": 0.0,
+      "error": null,
+      "outputs": {
+        "out": "/nix/store/n2dzi73slhj9sirf7ikag0p577icaabl-tsgolint-0.25.0-unstable+fab7988"
+      },
+      "success": true,
+      "type": "EVAL"
+    }
+  ]
+}
