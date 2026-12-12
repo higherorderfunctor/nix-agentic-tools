@@ -405,9 +405,8 @@ write_catalog() {
 	return 1
 }
 
-# Compare names, descriptions and schemas with and without the kmux opt-in variable. kmux is a TUI mode: the KAS
-# engine bundle headless and ACP run has no kmux site, so neither can activate it. This pins only that the
-# variable leaves both catalogs unchanged; activation is observable in the TUI alone.
+# Compare names, descriptions and schemas with and without the kmux opt-in variable. This pins only that the
+# variable leaves both catalogs unchanged, not whether either launcher activates kmux.
 case_mx-kmux() {
 	local mode without
 	for mode in headless acp; do
@@ -425,7 +424,7 @@ case_mx-kmux() {
 	done
 }
 
-# Negative control: the same capture with a commented deferred list_models entry must fail the inventory.
+# Negative control: the same capture with a padded, commented deferred list_models entry must fail the inventory.
 reject_added_lister() {
 	local mode=$1
 	if python3 -I - "$S" "$run_dir/wire.jsonl" "$mode" <<'PY_LISTER'
@@ -438,7 +437,7 @@ from catalog import check_inventory, read_catalog
 catalog = read_catalog(Path(sys.argv[2]))
 spec = catalog["load_resource"]["toolSpecification"]
 heading = "## Resource Type: Tools\n"
-spec["description"] = spec["description"].replace(heading, heading + '- id: "tool::list_models" # control\n', 1)
+spec["description"] = spec["description"].replace(heading, heading + '-  id: "tool::list_models" # control\n', 1)
 try:
     check_inventory(catalog, sys.argv[3])
 except ValueError as error:
@@ -498,6 +497,10 @@ def row_error(request_id, model, current):
     reply = replies.get(request_id)
     if reply is None or "configOptions" not in reply:
         return f"no configOptions reply to request {request_id}"
+    ids = [option["id"] for option in reply["configOptions"]]
+    duplicates = sorted({option_id for option_id in ids if ids.count(option_id) > 1})
+    if duplicates:
+        return f"duplicate config option ids {duplicates}"
     options = {option["id"]: option for option in reply["configOptions"]}
     actual_model = options.get("model", {}).get("currentValue")
     if actual_model != model:
