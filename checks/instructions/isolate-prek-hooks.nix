@@ -26,7 +26,7 @@ in {
       cat > "$hooks_dir/pre-commit" <<'HOOK'
       #!${pkgs.dash}/bin/dash
       set -eu
-      exec prek run --config="/stale/checkout/.pre-commit-config.yaml" "$@"
+      exec prek run --config=.pre-commit-config.yaml "$@"
       HOOK
       chmod 0755 "$hooks_dir/pre-commit"
       echo 'non-prek hook fixture' > "$hooks_dir/post-commit"
