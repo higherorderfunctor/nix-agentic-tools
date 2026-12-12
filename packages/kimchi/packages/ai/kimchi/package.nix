@@ -48,6 +48,7 @@
       yq -o=json '.patchedDependencies' ${kimchiSource}/pnpm-workspace.yaml \
         | jq -e 'if type == "object" and length > 0 then . else error("pnpm-workspace.yaml: patchedDependencies must be a non-empty mapping") end' > "$out"
     '';
+  kimchiBridgePackage = fetchExtraction extraction.kimchiBridgeSource;
   piAgentCorePackage = fetchExtraction extraction.piAgentCorePackage;
   piAiPackage = fetchExtraction extraction.piAiPackage;
   piMcpAdapterPackage = fetchExtraction extraction.piMcpAdapterPackage;
@@ -56,6 +57,7 @@
   typeboxPackage = fetchExtraction extraction.typeboxPackage;
   extractionSources = {
     kimchi = kimchiSource;
+    kimchiBridge = kimchiBridgePackage;
     pi = piPackage;
     piAgentCore = piAgentCorePackage;
     piAi = piAiPackage;
@@ -97,7 +99,7 @@
     engine = pkgs.ai.devTools.codeql.codeql-javascript;
     inherit (extractionSources) kimchi;
     # TypeBox 1.3.27 supplies pi declarations to extract.mjs; Kimchi runs 1.3.7.
-    dependencies = builtins.attrValues (builtins.removeAttrs extractionSources ["kimchi" "typebox"]);
+    dependencies = builtins.attrValues (builtins.removeAttrs extractionSources ["kimchi" "kimchiBridge" "typebox"]);
     inherit patchedDependencies pkgs;
     inherit (sources) version;
   };
@@ -168,7 +170,7 @@
   # `mkUpdateScript` records the version alone (`platforms = {}`), so this
   # runs first and writes every hash-verified source input: the release
   # source that patchedSource patches for the build and the extractor, then
-  # pi's packages.
+  # pi's packages and the kimchi-bridge tree.
   # The dependency fixers that follow it build against that source pin.
   refreshExtraction = ''
     kimchi_source_url="https://github.com/getkimchi/kimchi/archive/refs/tags/v$latest.tar.gz"
@@ -221,10 +223,24 @@
     prefetch_pi_dependency @earendil-works/pi-tui pi_tui
     prefetch_pi_dependency typebox typebox
 
+    # Kimchi pins its bridge by git rev; the lock records the codeload tarball
+    # of that rev, which is the pin to fetch.
+    bridge_reference=$(${pkgs.jq}/bin/jq -er \
+      '.importers["."].dependencies["@getkimchi/kimchi-bridge"].version | strings | sub("\\(.*$"; "")' \
+      <<< "$kimchi_lock_json")
+    kimchi_bridge_url=$(${pkgs.jq}/bin/jq -er \
+      --arg reference "@getkimchi/kimchi-bridge@$bridge_reference" \
+      '.packages[$reference].resolution.tarball | strings' \
+      <<< "$kimchi_lock_json")
+    kimchi_bridge_hash=$(${pkgs.nix}/bin/nix store prefetch-file --json --unpack "$kimchi_bridge_url" \
+      | ${pkgs.jq}/bin/jq -er '.hash')
+
     extraction_tmp=$(${pkgs.coreutils}/bin/mktemp)
     ${pkgs.jq}/bin/jq \
       --arg kh "$kimchi_source_hash" \
       --arg ku "$kimchi_source_url" \
+      --arg kbh "$kimchi_bridge_hash" \
+      --arg kbu "$kimchi_bridge_url" \
       --arg pi_agent_core_hash "$pi_agent_core_hash" \
       --arg pi_agent_core_url "$pi_agent_core_url" \
       --arg pi_agent_core_version "$pi_agent_core_version" \
@@ -244,6 +260,7 @@
       --arg tu "$typebox_url" \
       --arg tv "$typebox_version" \
       '. + {extraction: {
+        kimchiBridgeSource: {hash: $kbh, url: $kbu},
         kimchiSource: {hash: $kh, url: $ku},
         piAgentCorePackage: {hash: $pi_agent_core_hash, url: $pi_agent_core_url, version: $pi_agent_core_version},
         piAiPackage: {hash: $pi_ai_hash, url: $pi_ai_url, version: $pi_ai_version},
