@@ -296,5 +296,70 @@
         "value": "none"
       }
     }
+  },
+  "permissions": {
+    "all": [
+      "Calendars.ReadWrite",
+      "Contacts.ReadWrite",
+      "Files.ReadWrite",
+      "Mail.ReadWrite",
+      "Mail.Send",
+      "MailboxSettings.Read",
+      "MailboxSettings.ReadWrite",
+      "Notes.Create",
+      "Notes.Read",
+      "Notes.ReadWrite",
+      "Tasks.ReadWrite",
+      "User.Read",
+      "User.ReadWrite"
+    ],
+    "calendar": [
+      "Calendars.ReadWrite",
+      "MailboxSettings.Read",
+      "MailboxSettings.ReadWrite",
+      "User.Read"
+    ],
+    "contacts": ["Contacts.ReadWrite"],
+    "excel": ["Files.ReadWrite"],
+    "files": ["Files.ReadWrite"],
+    "mail": [
+      "Mail.ReadWrite",
+      "Mail.Send",
+      "MailboxSettings.Read",
+      "MailboxSettings.ReadWrite",
+      "User.Read"
+    ],
+    "onedrive": ["Files.ReadWrite"],
+    "onenote": ["Notes.Create", "Notes.Read", "Notes.ReadWrite"],
+    "outlook": [
+      "Calendars.ReadWrite",
+      "Contacts.ReadWrite",
+      "Mail.ReadWrite",
+      "Mail.Send",
+      "MailboxSettings.Read",
+      "MailboxSettings.ReadWrite",
+      "User.Read"
+    ],
+    "personal": [
+      "Calendars.ReadWrite",
+      "Contacts.ReadWrite",
+      "Files.ReadWrite",
+      "Mail.ReadWrite",
+      "Mail.Send",
+      "MailboxSettings.Read",
+      "MailboxSettings.ReadWrite",
+      "Notes.Create",
+      "Notes.Read",
+      "Notes.ReadWrite",
+      "Tasks.ReadWrite",
+      "User.Read",
+      "User.ReadWrite"
+    ],
+    "search": ["Files.Read"],
+    "tasks": ["Tasks.ReadWrite"],
+    "teams": [],
+    "teams-write": [],
+    "users": ["User.Read"],
+    "work": ["Tasks.ReadWrite", "User.Read"]
   }
 }
