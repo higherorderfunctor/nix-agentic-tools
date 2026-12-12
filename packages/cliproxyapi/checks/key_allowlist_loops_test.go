@@ -19,7 +19,7 @@ import (
 // schedulerPicksFilter is why a loop that only feeds the scheduler needs no
 // allows call: every scheduler pick builds its predicate with
 // scheduledAuthPredicate. Re-check the cited lines on each CPA bump.
-const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:492,503,588,595,630 at CPA 8.1.14); re-check on bump"
+const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:492,505,592,601,636 at CPA 8.1.21); re-check on bump"
 
 // Functions that range over the credential pool without an allowlist
 // predicate, each with the reason it does not choose a request's credential.
@@ -33,6 +33,7 @@ var keyAllowlistLoopExemptions = map[string]string{
 	"Manager.LookupSessionAffinity":                    "observes a binding for the plugin host's affinity callback; the instance module refuses plugins beside the allowlist",
 	"Manager.RefreshSchedulerAll":                      "re-syncs scheduler entries; " + schedulerPicksFilter,
 	"Manager.RegisterExecutorWithRevision":             "reschedules refreshes for an executor's credentials",
+	"Manager.RestoreCooldownStates":                    "snapshots credential versions for cooldown restoration at startup and reload; scheduler picks still filter",
 	"Manager.clearDisabledCooldownStates":              "clears cooldown state on config reload",
 	"Manager.cooldownStateRecordsSnapshot":             "snapshots cooldown state for persistence",
 	"Manager.publishOAuthModelAliasAndReconcileStates": "publishes the OAuth alias table and reconciles model states into scheduler shards; " + schedulerPicksFilter,

@@ -543,6 +543,7 @@ in {
     factory-mkRuntime-new-surfaces-warn = mkTest "mkRuntime-new-surfaces-warn" (
       let
         decompose = import ../../lib/ai/app/decompose.nix {inherit lib;};
+        reason = (import ../../lib/ai/app/supportReasons.nix "testapp").surface;
         config.ai = {
           probeRoot = "requested";
           settings = {
@@ -560,7 +561,7 @@ in {
             backend = "hm";
             inherit config;
             entries = _: [];
-            message = path: reason: "${lib.showOption path} is set but hm does not deliver it to testapp (reason: ${reason})";
+            message = path: reason: {inherit path reason;};
             nonEmpty = value: value != null && value != "";
             present = _: value: value != null && value != "";
             sharedSurfaces = ["probeRoot" "settings"];
@@ -579,8 +580,14 @@ in {
           "undeclared root and settings fields each warn once" =
             unsupported
             == [
-              "ai.probeRoot is set but hm does not deliver it to testapp (reason: testapp's surfaceSupport does not consume this shared surface.)"
-              "ai.settings.probeField is set but hm does not deliver it to testapp (reason: testapp's surfaceSupport does not consume this shared surface.)"
+              {
+                path = ["ai" "probeRoot"];
+                inherit reason;
+              }
+              {
+                path = ["ai" "settings" "probeField"];
+                inherit reason;
+              }
             ];
         }
     );

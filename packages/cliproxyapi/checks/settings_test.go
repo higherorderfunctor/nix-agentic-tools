@@ -71,6 +71,26 @@ func TestNatLoad(t *testing.T) {
 		if cfg.ClaudeHeaderDefaults.ClientRequestID != ClaudeClientRequestIDOn {
 			t.Fatalf("load %d: client-request-id changed: %q", load, cfg.ClaudeHeaderDefaults.ClientRequestID)
 		}
+		if len(cfg.CodexKey) != 1 || cfg.CodexKey[0].DisableImageGeneration == nil || *cfg.CodexKey[0].DisableImageGeneration != DisableImageGenerationOff {
+			t.Fatalf("load %d: Codex key did not override the group image generation mode", load)
+		}
+		if cfg.GoogleUltra.ClientID != "sample-client-id" || cfg.GoogleUltra.ClientVersion != "sample-client/1.0" {
+			t.Fatalf("load %d: Google AI Ultra client ID or version changed", load)
+		}
+		if want := os.Getenv("NAT_GOOGLE_ULTRA_CLIENT_SECRET"); want == "" || cfg.GoogleUltra.ClientSecret != want {
+			t.Fatalf("load %d: Google AI Ultra client secret was not substituted", load)
+		}
+		pool := cfg.Meta.ConnectionPool
+		if pool.Enabled == nil || !*pool.Enabled || pool.IdleConnTimeout != "45s" || pool.MaxIdleConnsPerHost == nil || *pool.MaxIdleConnsPerHost != 3 {
+			t.Fatalf("load %d: Meta connection pool settings changed", load)
+		}
+		if !cfg.Claude.Cloak.CallerSystemAsReminder || len(cfg.ClaudeKey) != 1 || cfg.ClaudeKey[0].Cloak == nil {
+			t.Fatalf("load %d: Claude caller-system reminder settings were dropped", load)
+		}
+		reminder := cfg.ClaudeKey[0].Cloak.CallerSystemAsReminder
+		if reminder == nil || *reminder {
+			t.Fatalf("load %d: explicit false Claude key override was not preserved", load)
+		}
 		after, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
