@@ -25,15 +25,19 @@ parts of the cell. `V help` proves syntax exposure only.
 | ----------- | ------------------ | ---------------------- | ------------------------------------------------- |
 | Claude Code | CLI                | 2.1.292                | `packages/claude-code/sources.json`               |
 | Codex       | CLI (source build) | 0.160.1                | `packages/chatgpt-codex/sources.json`             |
-| Kiro        | CLI                | 2.28.0                 | `packages/kiro-cli/sources.json`                  |
-| Kiro        | KAS (v3 engine)    | 0.66.26                | bundled in the kiro-cli 2.28.0 release            |
+| Kiro        | CLI                | 3.9.0                  | `packages/kiro-cli/sources.json`                  |
+| Kiro        | KAS (v3 engine)    | 0.66.153               | `@kiro/agent` from the launcher’s KAS path        |
 | Kimchi      | CLI                | 1.5.1                  | `packages/kimchi/sources.json`                    |
 | Kimchi      | Pi (patched)       | 0.85.1                 | `packages/kimchi/sources.json` (`extraction.pi*`) |
 | Kimchi      | kimchi-workflows   | 0.0.9 (rev `7a6765cc`) | `packages/kimchi/workflows-sources.json`          |
 
-Kiro engine context: this configuration selects v3/KAS. The binary defaults
-`chat` and `acp` to the v2 engine (not used by this config); replay cases select
-the engine explicitly (V; codex:R1).
+Kiro engine context: this configuration selects v3/KAS. In the pin survey,
+headless `chat` chose v2 without `-a` and v3 with it; interactive chat help says
+v3 where available. ACP without an explicit engine chose v2 for client `probe`
+and v3 for `zed` and an unlisted client. Replay commands select the engine
+explicitly where the engine matters (`codex:R1` for help).
+
+Historical 2.28.0 baseline (not evidence for 3.9.0):
 
 Kiro evidence uses the pinned x86_64-linux unwrapped build. The native binary
 sha256 is `94c656bf317607ba1cca17e010e98fc5829d8e7c864f44bdedd8c4f4ad446c4d`;
@@ -42,14 +46,20 @@ indexed offline captures, bundle-function replays and AST/string probes were
 re-run at this pin; all 19 runnable older wire2 rows (`claude:*`, `judge:*`)
 replay as MATCH, and `judge:send-dir` checks the hash-verified bundle through
 `kas_sites.py` without `KIRO_BUNDLES`. `kiro/*` replays 67 MATCH, 0 MISMATCH, 12
-SKIP. The `pr-*` and `mx-*` families (`pr-replay.sh`, `mx-replay.sh`) capture
-prompt reach and delegate control offline in both launchers, headless
-`chat --v3` and `acp --agent-engine v3`; `mx-sysfield` simulates the account
-flag. Headless v3 offers `invoke_sub_agent`, including child and grandchild
-execution (codex:R3 `v3-headless`); the h3 orchestration calls return
-`Tool "orchestrate_subagent" is not available.`. Parent cancellation aborts the
-child and the next turn carries `Sub-agent execution was cancelled`
-(claude:k-cancel). AST selectors and replay dependencies target KAS 0.66.26.
+SKIP.
+
+The 3.9.0 pin survey ran the old index: 14 MATCH, 53 MISMATCH, 12 SKIP.
+Suppressing the new session-title turn changed that to 24 MATCH, 43 MISMATCH, 12
+SKIP. The title request was consuming the first scripted reply; `pr-hl-compact`
+and `pr-acp-compact` now opt in to measure title and compaction. The refreshed
+index lists 69 runnable cases and 3 skips (`codex:R5`, `codex:R6`, `codex:R8`).
+These are inventory counts, not full-run results. `R5` and `R6` need new
+measurements at this pin; `R8` indexes the prompt cases.
+
+The `pr-*` and `mx-*` families capture prompt reach and control offline in
+headless chat and ACP. The mock can show what the client sends and how the
+client handles a reply; it cannot show what a live backend honors. The bundle
+pin check is `codex:R1`; it does not execute the old bundle functions.
 
 Claude evidence uses the pinned x86_64-linux `claude-code` build. The pin moved
 from 2.1.291 to 2.1.292 with #2288. The cases added for the open unknowns
@@ -116,29 +126,29 @@ auto-review template equal too. Cloud execution is out of scope.
 Case ids carry the side that produced them: `claude:`, `codex:` (the two
 independent investigators) and `judge:` (re-runs that settled disagreements).
 
-| Harness | Method                                                          | Yields | Example cases                                                       |
-| ------- | --------------------------------------------------------------- | ------ | ------------------------------------------------------------------- |
-| Claude  | `-p` / stream-json / `mcp serve` against a local capture mock   | V      | `claude:ctl`, `claude:dmu_mcp_lifecycle`, `claude:dmu_mcp_wf_alone` |
-| Claude  | TUI under tmux against the capture mock                         | V      | prompt map K1, `claude:dmu_team_tui`                                |
-| Claude  | Extracted bundle-function replay                                | Vr     | `codex:prompt-functions` (carrier and isolated child)               |
-| Claude  | Transcript replay (`jq` over session JSONL)                     | V      | prompt map snapshot records                                         |
-| Claude  | AST / source read; help and binary grep                         | A, G   | `codex:A`, `codex:H`, `codex:P`                                     |
-| Claude  | Real hosts against the capture mock (Python, TS SDK; ACP)       | V      | `claude:sdk-py`, `claude:sdk-ts`, `claude:acp-adapter`              |
-| Codex   | Wire capture against a fake provider (`CODEX_HOME` scratch)     | V      | `codex:R4`, `claude:R14`                                            |
-| Codex   | `codex app-server` JSON-RPC driver                              | V      | `codex:L5.v2-restart`, `codex:R1.v2-interrupt-tree`                 |
-| Codex   | Rollout files; binary `--help` / schema output                  | V      | `codex:M1`                                                          |
-| Codex   | Pinned source AST, vendor unit tests                            | A, I   | `codex:R0`, `judge:J2`                                              |
-| Codex   | TUI under tmux; shared daemon over a Unix WebSocket             | V      | `codex:T1`, `codex:L2.daemon-detach`                                |
-| Kiro    | Wire / recorder capture of the pinned binary                    | V      | `mx-hl-steer`, `mx-ups`                                             |
-| Kiro    | ACP driver (v3; v2 engine (not used by this config))            | V      | `claude:k-cancel`, `judge:k-wfctl`                                  |
-| Kiro    | KAS 0.66.26 bundle-function replay                              | Vr     | `codex:R5`                                                          |
-| Kiro    | AST / strings of the bundle; help                               | A, G   | `codex:R6`, `codex:R1`                                              |
-| Kiro    | `reach.py` offsets per request (`pr-replay.sh`, `mx-replay.sh`) | V      | `pr-acp-orch`, `mx-resume`                                          |
-| Kimchi  | `-p`, RPC and ACP runs against a fake model provider (`fake-a`) | V      | `claude:s1-fg-pins`, `claude:s2-rpc-bg`, `claude:a1-acp-cancel-fg`  |
-| Kimchi  | Workflow runs (in-session and background steps)                 | V      | `claude:w1-workflow`, `claude:w3b-workflow-cancel-late`             |
-| Kimchi  | Pinned v1.5.1 source read (file:line)                           | A      | `codex:N`, `codex:P`, `judge:J4`                                    |
-| Kimchi  | Resource / tool inventory                                       | V      | `claude:inv`                                                        |
-| Kimchi  | Full-wire prompt map (`live/prompt_map.py`, `sysprompt.py`)     | V      | `claude:sp-p01-print-all`, `claude:sp-p15-workflow-steps`           |
+| Harness | Method                                                          | Yields                                 | Example cases                                                       |
+| ------- | --------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------- |
+| Claude  | `-p` / stream-json / `mcp serve` against a local capture mock   | V                                      | `claude:ctl`, `claude:dmu_mcp_lifecycle`, `claude:dmu_mcp_wf_alone` |
+| Claude  | TUI under tmux against the capture mock                         | V                                      | prompt map K1, `claude:dmu_team_tui`                                |
+| Claude  | Extracted bundle-function replay                                | Vr                                     | `codex:prompt-functions` (carrier and isolated child)               |
+| Claude  | Transcript replay (`jq` over session JSONL)                     | V                                      | prompt map snapshot records                                         |
+| Claude  | AST / source read; help and binary grep                         | A, G                                   | `codex:A`, `codex:H`, `codex:P`                                     |
+| Claude  | Real hosts against the capture mock (Python, TS SDK; ACP)       | V                                      | `claude:sdk-py`, `claude:sdk-ts`, `claude:acp-adapter`              |
+| Codex   | Wire capture against a fake provider (`CODEX_HOME` scratch)     | V                                      | `codex:R4`, `claude:R14`                                            |
+| Codex   | `codex app-server` JSON-RPC driver                              | V                                      | `codex:L5.v2-restart`, `codex:R1.v2-interrupt-tree`                 |
+| Codex   | Rollout files; binary `--help` / schema output                  | V                                      | `codex:M1`                                                          |
+| Codex   | Pinned source AST, vendor unit tests                            | A, I                                   | `codex:R0`, `judge:J2`                                              |
+| Codex   | TUI under tmux; shared daemon over a Unix WebSocket             | V                                      | `codex:T1`, `codex:L2.daemon-detach`                                |
+| Kiro    | Wire / recorder capture of the pinned binary                    | V                                      | `mx-hl-steer`, `mx-ups`                                             |
+| Kiro    | ACP driver (v3; v2 engine (not used by this config))            | V                                      | `claude:k-cancel`, `judge:k-wfctl`                                  |
+| Kiro    | Historical bundle-function replay (2.28.0 only); no current run | U at 3.9.0                             | `codex:R5`                                                          |
+| Kiro    | Historical AST selectors; current binary strings and help       | U for old selectors; G strings; V help | `codex:R6`, `codex:R7`, `codex:R1`                                  |
+| Kiro    | `reach.py` offsets in offline main, child and workflow requests | V                                      | `pr-acp-invoke`, `mx-resume`, `w-v3`                                |
+| Kimchi  | `-p`, RPC and ACP runs against a fake model provider (`fake-a`) | V                                      | `claude:s1-fg-pins`, `claude:s2-rpc-bg`, `claude:a1-acp-cancel-fg`  |
+| Kimchi  | Workflow runs (in-session and background steps)                 | V                                      | `claude:w1-workflow`, `claude:w3b-workflow-cancel-late`             |
+| Kimchi  | Pinned v1.5.1 source read (file:line)                           | A                                      | `codex:N`, `codex:P`, `judge:J4`                                    |
+| Kimchi  | Resource / tool inventory                                       | V                                      | `claude:inv`                                                        |
+| Kimchi  | Full-wire prompt map (`live/prompt_map.py`, `sysprompt.py`)     | V                                      | `claude:sp-p01-print-all`, `claude:sp-p15-workflow-steps`           |
 
 ## Rerun
 
@@ -154,22 +164,22 @@ count. LIVE cases run only with `--live`. The case-table format is in the
 command show as SKIP. Settling a U marked "Operator? yes" needs an account or
 privileged setup.
 
-| Harness | Case index                                                                     | Model backend               | Extra setup                                                                      |
-| ------- | ------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------------------------------------- |
-| Claude  | [`probes/delegates/claude/README.md`](../../probes/delegates/claude/README.md) | capture mock                | none (one LIVE case costs quota)                                                 |
-| Codex   | [`probes/delegates/codex/README.md`](../../probes/delegates/codex/README.md)   | fake provider               | none                                                                             |
-| Kiro    | [`probes/delegates/kiro/README.md`](../../probes/delegates/kiro/README.md)     | recorder; KAS bundle replay | `KIRO_BASE_HOME`: a home with a fake fixture login; `KIRO_BUNDLES` for AST cases |
-| Kimchi  | [`probes/delegates/kimchi/README.md`](../../probes/delegates/kimchi/README.md) | fake provider (`fake-a`)    | none                                                                             |
+| Harness | Case index                                                                     | Model backend            | Extra setup                                                                     |
+| ------- | ------------------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------- |
+| Claude  | [`probes/delegates/claude/README.md`](../../probes/delegates/claude/README.md) | capture mock             | none (one LIVE case costs quota)                                                |
+| Codex   | [`probes/delegates/codex/README.md`](../../probes/delegates/codex/README.md)   | fake provider            | none                                                                            |
+| Kiro    | [`probes/delegates/kiro/README.md`](../../probes/delegates/kiro/README.md)     | offline recorder         | Set `KIRO_PKG` to the prebuilt unwrapped pin; probes create a fake fixture HOME |
+| Kimchi  | [`probes/delegates/kimchi/README.md`](../../probes/delegates/kimchi/README.md) | fake provider (`fake-a`) | none                                                                            |
 
 ## When to reverify
 
-| Trigger                                                                       | Action                                                                                                     |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `version` changes in a harness's `sources.json` (or `workflows-sources.json`) | Run that harness's case-index commands; re-mark every changed cell; bump its pin above                     |
-| kiro-cli bump                                                                 | Also recheck the bundled KAS version; v3 rows depend on it                                                 |
-| A U cell is settled                                                           | Run its settling step below; replace U with the new mark and case id                                       |
-| A SPLIT appears                                                               | Judge re-run as a new `judge:` case before the cell is published                                           |
-| Server-side gate suspected changed (I)                                        | Rerun the gated cases: Claude depth (`tengu_hazel_trellis`), Kiro `workflows` rollout, Codex model catalog |
+| Trigger                                                                       | Action                                                                                 |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `version` changes in a harness's `sources.json` (or `workflows-sources.json`) | Run that harness's case-index commands; re-mark every changed cell; bump its pin above |
+| kiro-cli bump                                                                 | Also recheck the bundled KAS version; v3 rows depend on it                             |
+| A U cell is settled                                                           | Run its settling step below; replace U with the new mark and case id                   |
+| A SPLIT appears                                                               | Judge re-run as a new `judge:` case before the cell is published                       |
+| Server-side gate suspected changed (I)                                        | Rerun the gated cases: Claude depth (`tengu_hazel_trellis`), Codex model catalog       |
 
 ## Open UNKNOWNs
 
