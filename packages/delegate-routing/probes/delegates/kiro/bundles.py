@@ -1,47 +1,45 @@
 #!/usr/bin/env python3
-"""Extracts the two JavaScript bundles embedded in the 2.28.0 kiro-cli-chat binary.
+"""Write the measured Kiro 3.9.0 bundles for kas_sites.py and the AST probes.
 
-usage: python3 bundles.py <out-dir> → kas.js (KAS @kiro/agent 0.66.26), tui.js.
-The pinned ELF contains zstd frames at the offsets below. Binary and bundle hashes
-bind AST locations and replay functions to this flake's build. Needs zstd on PATH.
+Set KIRO_PKG to the prebuilt package. Run `python3 bundles.py <out-dir>` to
+copy the launcher's KAS 0.66.153 and extract the TUI from the native binary.
 """
 import hashlib
-import io
 import os
 import pathlib
+import re
 import subprocess
 import sys
-import tarfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "common"))
-import pin  # noqa: E402
-
-BINARY_SHA = "94c656bf317607ba1cca17e010e98fc5829d8e7c864f44bdedd8c4f4ad446c4d"
-KAS = (6906041, "3bc21b1f684cd3cc4aa0e10f198a5f97ea41398a63ed5db1858d4145fbe42828")
-TUI = (95983877, "6733ecdbd8a72ecd1d6c7a2bbfc763b8b81a00e8cd097febcc01dc2152fede4f")
-MEMBER = "node_modules/@kiro/agent/dist/server/acp-server.js"
+BINARY_SHA = "4e7d9aea7b7354ace92b3976cc22612d5350bd8bfa599caa71367607be492134"
+KAS_SHA = "513e931c1dfde4e06b092e6702af7641b08899432f5bd1ff7e71a6d1dd8ab8f5"
+TUI_SHA = "3b8640d751da2ff48d78482ae613363272c20dd47b50ef6d0139a800fee66055"
+TUI_OFFSET = 71386731
 
 
-def frame(data, offset):
-    # zstd decodes the first frame, then stops with an error at the bytes that follow it.
-    r = subprocess.run(["zstd", "-dcq"], input=data[offset:], capture_output=True)
-    return r.stdout
+def verify(name: str, data: bytes, expected: str) -> None:
+    """Reject inputs that would give the probes evidence for a different release."""
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != expected:
+        sys.exit(f"{name}: sha256 {actual} != {expected}")
 
 
-if len(sys.argv) != 2:
+if len(sys.argv) != 2 or not os.environ.get("KIRO_PKG"):
     sys.exit(__doc__)
 out = pathlib.Path(sys.argv[1])
+bin_dir = pathlib.Path(os.environ["KIRO_PKG"]) / "bin"
+binary = (bin_dir / ".kiro-cli-wrapped").read_bytes()
+verify(".kiro-cli-wrapped", binary, BINARY_SHA)
+launcher = (bin_dir / "kiro-cli").read_text()
+server = re.search(r"^export KIRO_KAS_SERVER_PATH=\$\{KIRO_KAS_SERVER_PATH-'(/[^'\n]+)'\}$", launcher, re.M)
+if not server:
+    sys.exit("kiro-cli launcher: missing KIRO_KAS_SERVER_PATH default")
+kas = pathlib.Path(server[1]).read_bytes()
+# zstd stops at the unrelated bytes after the frame; verify its output instead of its exit code.
+tui = subprocess.run(["zstd", "-dcq"], input=binary[TUI_OFFSET:], capture_output=True).stdout
+verify("kas.js", kas, KAS_SHA)
+verify("tui.js", tui, TUI_SHA)
 out.mkdir(parents=True, exist_ok=True)
-pkg = pathlib.Path(os.environ.get("KIRO_PKG") or pin.package("kiro-cli.unwrapped"))
-binary = (pkg / "bin" / ".kiro-cli-chat-wrapped").read_bytes()
-if hashlib.sha256(binary).hexdigest() != BINARY_SHA:
-    sys.exit("kiro-cli-chat is not the pinned 2.28.0 binary")
-with tarfile.open(fileobj=io.BytesIO(frame(binary, KAS[0]))) as tar:
-    kas = tar.extractfile(MEMBER).read()
-tui = frame(binary, TUI[0])
-for name, data, want in (("kas.js", kas, KAS[1]), ("tui.js", tui, TUI[1])):
-    got = hashlib.sha256(data).hexdigest()
-    if got != want:
-        sys.exit(f"{name}: sha256 {got} != {want}")
+for name, data, digest in (("kas.js", kas, KAS_SHA), ("tui.js", tui, TUI_SHA)):
     (out / name).write_bytes(data)
-    print(f"{out / name} {got}")
+    print(f"{out / name} {digest}")

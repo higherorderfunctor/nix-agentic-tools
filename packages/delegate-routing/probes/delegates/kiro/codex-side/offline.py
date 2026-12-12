@@ -8,8 +8,8 @@ import pin  # noqa: E402
 sys.path.insert(0, str(S.parent))
 from fixture_home import create_home, service_settings  # noqa: E402
 if '--inner' not in sys.argv:
-    os.environ.setdefault('KIRO_CODEX_WORK',str(pin.workdir('kiro-codex')))
-    os.environ.setdefault('KIRO_PKG',str(pin.package('kiro-cli.unwrapped')))
+    if not os.environ.get('KIRO_PKG'): sys.exit('set KIRO_PKG to the prebuilt pinned kiro-cli.unwrapped')
+    if 'KIRO_CODEX_WORK' not in os.environ: os.environ['KIRO_CODEX_WORK']=str(pin.workdir('kiro-codex'))
 PRIOR=os.environ.get('KIRO_BASE_HOME')
 U=pathlib.Path(os.environ['KIRO_PKG'])/'bin'
 name=sys.argv[1]; cfg=json.loads((S/'cases'/(name+'.json')).read_text())
@@ -29,7 +29,7 @@ if '--inner' not in sys.argv:
     print(f'run: {R}')
     (R/'exit.json').write_text(json.dumps({'exit':result.returncode})); sys.exit(result.returncode)
 subprocess.run(['ip','link','set','lo','up'],check=True)
-env={'PATH':str(U)+':/usr/bin:/bin','HOME':str(R/'home'),'CFFIXED_USER_HOME':str(R/'home'),'XDG_CONFIG_HOME':str(R/'home/.config'),'XDG_CACHE_HOME':str(R/'home/.cache'),'XDG_DATA_HOME':str(R/'home/.local/share'),'TERM':'dumb','KIRO_DISABLE_TELEMETRY':'1','KIRO_LOG_LEVEL':'debug','KIRO_CHAT_LOG_FILE':str(R/'chat.log'),'ACP_LOG':str(R/'acp.jsonl'),'ACP_STDERR':str(R/'acp.err')}
+env={'PATH':str(U)+':/usr/bin:/bin','HOME':str(R/'home'),'CFFIXED_USER_HOME':str(R/'home'),'XDG_CONFIG_HOME':str(R/'home/.config'),'XDG_CACHE_HOME':str(R/'home/.cache'),'XDG_DATA_HOME':str(R/'home/.local/share'),'TERM':'dumb','KIRO_DISABLE_TELEMETRY':'1','KIRO_DISABLE_SESSION_TITLE_LLM':'true','KIRO_LOG_LEVEL':'debug','KIRO_CHAT_LOG_FILE':str(R/'chat.log'),'ACP_LOG':str(R/'acp.jsonl'),'ACP_STDERR':str(R/'acp.err')}
 server=subprocess.Popen([sys.executable,str(S/'capserver.py'),'18765',str(R/'wire.jsonl')],env={**os.environ,'RULES':str(R/'rules.json')})
 time.sleep(.4)
 cmd=[str(U/'kiro-cli'),*cfg['args']]

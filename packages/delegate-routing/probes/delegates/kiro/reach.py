@@ -5,7 +5,7 @@ import json, re, sys
 # first line of history[0], every key named like cache*, then after "hits:" the offset of each MARKER
 # inside history[0] (h0@N) or where else it occurs (cur = current message, h<i> = later history entry,
 # top = outside conversationState), in argument order.
-BASE = "You are Kiro, an agentic AI"
+BASE = re.compile(r"You are Kiro(?: CLI)?, an agentic AI")
 p = sys.argv[1]
 marks = sys.argv[2:]
 
@@ -45,7 +45,7 @@ for line in open(p):
     ck = []
     keys(b, ck)
     first = h0.split("\n", 1)[0][:70] if h0 else (cs.get("currentMessage", {}).get("userInputMessage", {}).get("content", "")[:70])
-    base = h0.find(BASE)
+    base = match.start() if (match := BASE.search(h0)) else -1
     hits = []
     for m in marks:
         where = [f"h0@{mm.start()}" for mm in re.finditer(re.escape(m), h0)]
@@ -57,7 +57,7 @@ for line in open(p):
         if where:
             hits.append(f"{m}:{','.join(where)}")
     print(
-        f"#{n} t={d['t']} rule={d['rule']} conv={cs.get('conversationId', '')[:13]} task={cs.get('agentTaskType')} "
+        f"#{n} t={d['t']} rule={d['rule']} conv={cs.get('conversationId', '')[:13]} mode={b.get('agentMode')} task={cs.get('agentTaskType')} "
         f"hist={len(hist)} h0len={len(h0)} base@{base} cache={','.join(ck) or '-'} first={first!r} hits: {' '.join(hits) or '-'}"
     )
 print(f"requests={n}")

@@ -5,7 +5,7 @@ shopt -s inherit_errexit 2>/dev/null || :
 # steering, host prompt fields, output style, agent resources, userPromptSubmit exit codes, mode and wf-*
 # prompts, inline-agent settings, unanswered permissions, workflow-step permissions, child transcripts and
 # user_input, resume prompt snapshots and the `serve` WebSocket server.
-# usage: [KIRO_PKG=<store path>] [PROBE_OUT=<dir>] mx-replay.sh [id ...]   (no id = all)
+# usage: KIRO_PKG=<store path> [PROBE_OUT=<dir>] mx-replay.sh [id ...]   (no id = all)
 # Each id runs wire2.sh into <out>/<id>/kiro/<case>/run, writes summary.txt there (reach.py and wiresum.py
 # lines, unique tool results, ACP call/prompt/sh/wait results, permission and userInput frames) and checks it:
 # "ok"/"FAIL" per expectation, exit 1 on any FAIL.
@@ -13,7 +13,7 @@ S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 out="${PROBE_OUT:-$(mktemp -d -t delegate-probe-kiro-mx.XXXXXX)}"
 ACP3=(acp --agent-engine v3 --auth-method cli)
 HL=(chat --v3 --no-interactive)
-WF=(SETTINGS='{"chat.enableWorkflows":true}' CASE_ENV="KIRO_ENABLED_FEATURES=workflows KIRO_ROLLOUT_FEATURES=workflows")
+WF=(SETTINGS='{"chat.enableWorkflows":true}')
 fails=0
 sum=""
 run_dir=""
@@ -23,9 +23,13 @@ summarize() {
 	local r=$1
 	shift
 	{
-		python3 "$S/reach.py" "$r/wire.jsonl" "$@"
-		python3 "$S/wiresum.py" "$r/wire.jsonl" "$@" | grep 'rule=' || :
-		python3 "$S/toolres.py" "$r/wire.jsonl" | grep TOOL_RESULT | sort -u || :
+		if [[ -s $r/wire.jsonl ]]; then
+			python3 "$S/reach.py" "$r/wire.jsonl" "$@"
+			python3 "$S/wiresum.py" "$r/wire.jsonl" "$@" | grep 'rule=' || :
+			python3 "$S/toolres.py" "$r/wire.jsonl" | grep TOOL_RESULT | sort -u || :
+		else
+			printf 'no wire capture\n'
+		fi
 		grep -E -A3 '^ *[0-9.]+ (new|call|prompt|wait|sh|notify) ' "$r/out.txt" || :
 		if [[ -f $r/acp.log ]]; then grep -E 'request_permission|"_kiro/userInput"|_kiro/permission/respond|## ' "$r/acp.log" || :; fi
 	} >"$r/summary.txt"
@@ -46,6 +50,9 @@ run() {
 	IFS=, read -r -a MK <<<"$marks"
 	summarize "$run_dir" "${MK[@]}"
 	printf '== %s  %s\n' "$id" "$sum"
+	if [[ $marks != no-wire-expected ]]; then
+		expect '^requests=[1-9][0-9]*$'
+	fi
 }
 
 expect() {
@@ -91,26 +98,28 @@ case_mx-acp-steer() {
 	refute '^#.*(ACP_MANUAL_SENTINEL|ACP_FM_SENTINEL)'
 }
 
-HOST="HOST_,Answer in one or two sentences,CHILD_TASK,USER_SENTINEL_1,USER_SENTINEL_2,USER_SENTINEL_3"
+CONCISE="Lead with the result in the first sentence"
+HOST="HOST_,$CONCISE,CHILD_TASK,USER_SENTINEL_1,USER_SENTINEL_2,USER_SENTINEL_3"
 
 # systemPrompt/appendSystemPrompt on initialize, session/new and session/prompt reach no request; outputStyle is a
 # per-prompt _meta id (default|concise) that appends a fixed instruction to that main turn only
 case_mx-host() {
 	run mx-host mx-host "$HOST" T=150 -- "${ACP3[@]}"
 	refute '^#.*HOST_'
-	expect '^#1 .*Answer in one or two sentences:cur USER_SENTINEL_1:cur$'
+	expect "^#1 .*$CONCISE:cur USER_SENTINEL_1:cur$"
 	expect '^#2 .*hits: CHILD_TASK:cur$'
-	expect '^#4 .*Answer in one or two sentences:h2 .*USER_SENTINEL_2:cur$'
-	expect '^#5 .*Answer in one or two sentences:h2 .*USER_SENTINEL_3:cur$'
+	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
+	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
 }
 
 # headless: cli.json chat.outputStyle sets the same per-turn instruction; an unknown id is silently default
 case_mx-hl-style() {
 	run mx-hl-style mx-host "$HOST,OUTSTYLE_CUSTOM_SENTINEL" SETTINGS='{"chat.outputStyle":"concise"}' SCRIPT=none T=90 -- "${HL[@]}" -a "MAIN_KICKOFF USER_SENTINEL_1"
-	expect '^#1 .*Answer in one or two sentences:cur USER_SENTINEL_1:cur$'
+	expect "^#1 .*$CONCISE:cur USER_SENTINEL_1:cur$"
 	expect '^#2 .*hits: CHILD_TASK:cur$'
 	run mx-hl-style-custom mx-host "$HOST,OUTSTYLE_CUSTOM_SENTINEL" SETTINGS='{"chat.outputStyle":"OUTSTYLE_CUSTOM_SENTINEL"}' SCRIPT=none T=90 -- "${HL[@]}" -a "MAIN_KICKOFF USER_SENTINEL_1"
-	refute '^#.*(OUTSTYLE_CUSTOM_SENTINEL|Answer in one or two sentences)'
+	expect '^#1 .*USER_SENTINEL_1:cur$'
+	refute "^#.*(OUTSTYLE_CUSTOM_SENTINEL|$CONCISE)"
 }
 
 RES=RESAG_PROMPT_SENTINEL,CUSTOM_PROMPT_SENTINEL,RES_FILE_SENTINEL,RES_GLOB_SENTINEL,CHILD_TASK
@@ -151,16 +160,15 @@ MODES="MODE_VIBE_SENTINEL,MODE_SPEC_SENTINEL,MODE_QUICK_SPEC_SENTINEL,MODE_BUG_F
 # plan replaces the base and moves steering into the current message; autonomous has its own base
 case_mx-modes() {
 	run mx-modes mx-modes "$MODES" T=500 -- "${ACP3[@]}"
-	local m
+	local m mode
 	for m in SPEC QUICK_SPEC BUG_FIX; do
-		expect "first='You are a sub-intent classifier for a specification agent.' hits: MODE_${m}_SENTINEL:cur$"
-		expect "base@1727 .*MODE_${m}_SENTINEL:cur GLOBAL_STEERING_SENTINEL:h0@308$"
+		mode=${m,,}
+		mode=${mode//_/-}
+		expect " mode=intent-classification .*first='You are a sub-intent classifier for a specification agent.' hits: MODE_${m}_SENTINEL:cur$"
+		expect " mode=$mode .*base@698 .*MODE_${m}_SENTINEL:cur GLOBAL_STEERING_SENTINEL:h0@324$"
 	done
-	expect '"agentMode": "spec"'
-	expect '"agentMode": "quick-spec"'
-	expect '"agentMode": "bug-fix"'
 	expect "base@-1 .*first='You are a specialized planning agent .*MODE_PLAN_SENTINEL:cur GLOBAL_STEERING_SENTINEL:cur$"
-	expect 'base@1700 .*MODE_AUTONOMOUS_SENTINEL:cur GLOBAL_STEERING_SENTINEL:h0@308 either respond directly or delegate:h0@[0-9]+$'
+	expect 'base@671 .*MODE_AUTONOMOUS_SENTINEL:cur GLOBAL_STEERING_SENTINEL:h0@324 either respond directly or delegate:h0@[0-9]+$'
 }
 
 WFA=(wf-coder "You are a coding subagent invoked from a workflow"
@@ -217,9 +225,9 @@ case_mx-wf-perm() {
 	run mx-wf-perm-acp mx-wf-perm WFP_STEP,STEP_BASH_RAN "${WF[@]}" T=120 -- "${ACP3[@]}"
 	expect 'TOOL_RESULT sb1 status=error .*The user rejected this tool call\.'
 	local parent step
-	parent=$(grep -o -m1 '"id": "sess_[^"]*"' "$run_dir/out.txt" | grep -o 'sess_[^"]*')
-	step=$(grep 'request_permission' "$run_dir/acp.log" | grep 'run_command_sb1' | grep -o -m1 '"sessionId":"sess_[^"]*"' | grep -o 'sess_[^"]*')
-	if [[ -n $step && $step != "$parent" ]]; then printf '   ok    step permission on its own session (%s != parent %s)\n' "$step" "$parent"; else
+	parent=$(grep -o -m1 '"id": "sess_[^"]*"' "$run_dir/out.txt" | grep -o 'sess_[^"]*' || :)
+	step=$(grep 'request_permission' "$run_dir/acp.log" | grep 'run_command_sb1' | grep -o -m1 '"params":{"sessionId":"sess_[^"]*"' | grep -o 'sess_[^"]*' || :)
+	if [[ -n $parent && -n $step && $step != "$parent" ]]; then printf '   ok    step permission on its own session (%s != parent %s)\n' "$step" "$parent"; else
 		printf '   FAIL  step permission session %s vs parent %s\n' "$step" "$parent"
 		fails=$((fails + 1))
 	fi
@@ -261,7 +269,7 @@ snap_bump() { sed -i 's/_V1_/_V2_/' "$1/ws/.kiro/steering/snap.md" "$1/home/.kir
 case_mx-resume() {
 	run mx-resume-acp mx-resume "$SNAP" T=90 -- "${ACP3[@]}"
 	local r=$run_dir old
-	old=$(grep -o -m1 '"id": "sess_[^"]*"' "$r/out.txt" | grep -o 'sess_[^"]*')
+	old=$(grep -o -m1 '"id": "sess_[^"]*"' "$r/out.txt" | grep -o 'sess_[^"]*' || :)
 	snap_bump "$r"
 	sed "s/@OLD@/$old/g" "$S/cases/mx-resume/script-load.json" >"$r/script-load.json"
 	KEEP=1 SCRIPT="$r/script-load.json" PROBE_OUT="$out/mx-resume-acp" T=120 "$S/wire2.sh" mx-resume -- "${ACP3[@]}" >/dev/null
@@ -285,8 +293,8 @@ case_mx-wf-snap() {
 	expect '^#2 .*hits: SNAP_STEER_V1_SENTINEL:h0@1646 WFS_STEP1:cur$'
 	expect '^#3 .*hits: SNAP_STEER_V2_SENTINEL:h0@1646 WFS_STEP2:cur$'
 	local c1 c2
-	c1=$(grep -E '^#1 ' "$sum" | grep -o 'conv=[^ ]*')
-	c2=$(grep -E '^#2 ' "$sum" | grep -o 'conv=[^ ]*')
+	c1=$(grep -E '^#1 ' "$sum" | grep -o 'conv=[^ ]*' || :)
+	c2=$(grep -E '^#2 ' "$sum" | grep -o 'conv=[^ ]*' || :)
 	if [[ -n $c1 && $c1 == "$c2" ]]; then printf '   ok    resumed step reuses its session (%s)\n' "$c1"; else
 		printf '   FAIL  resumed step session %s vs %s\n' "$c1" "$c2"
 		fails=$((fails + 1))
@@ -320,7 +328,7 @@ case_mx-sysfield() {
 
 # the workspace is always trusted: no kiro-scope:untrusted-execution rule in the session's permission rules
 case_mx-trust() {
-	run mx-trust mx-trust - T=60 -- "${ACP3[@]}"
+	run mx-trust mx-trust no-wire-expected T=60 -- "${ACP3[@]}"
 	expect 'call _kiro/permissions/list .*"rules"'
 	if grep -q 'untrusted-execution' "$run_dir/acp.log"; then
 		printf '   FAIL  untrusted-execution rule present\n'
@@ -332,6 +340,7 @@ case_mx-trust() {
 # from every _kiro/workflow/list result in acp.log, and the number of prompts that ended their turn
 capacity() {
 	local r=$1 marker=$2
+	[[ -s $r/wire.jsonl ]] || return 0
 	{
 		python3 "$S/inflight.py" "$r/wire.jsonl" "$marker"
 		python3 - "$r/acp.log" <<'PY_STATUS'

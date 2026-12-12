@@ -12,7 +12,7 @@ for line in open(p):
     except Exception: print(d.get('t', ''),'unparsable'); continue
     cs=b.get('conversationState',{}); cm=cs.get('currentMessage',{}).get('userInputMessage',{})
     ctx=cm.get('userInputMessageContext',{}); tools=[x.get('toolSpecification',{}).get('name') for x in ctx.get('tools',[])]
-    extra={k:v for k,v in b.items() if k not in('conversationState','profileArn')}
+    extra={k:v for k,v in b.items() if k not in('agentMode','conversationState','profileArn')}
     hits=[m for m in marks if m in d['body']]
-    print(f"{d.get('t', ''):7} rule={d['rule']} conv={cs.get('conversationId','')[:8]} model={cm.get('modelId')} extra={json.dumps(extra)[:200]} hist={len(cs.get('history',[]))} tools={len(tools)} hits={hits}")
+    print(f"{d.get('t', ''):7} rule={d['rule']} conv={cs.get('conversationId','')[:8]} model={cm.get('modelId')} mode={b.get('agentMode')} extra={json.dumps(extra)[:200]} hist={len(cs.get('history',[]))} tools={len(tools)} hits={hits}")
     if '-v' in marks: print('   tools:',tools)
