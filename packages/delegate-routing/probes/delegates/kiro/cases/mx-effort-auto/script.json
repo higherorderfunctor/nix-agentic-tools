@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {
+      "op": "call",
+      "method": "_kiro/config/template"
+    }
+  ]
+}

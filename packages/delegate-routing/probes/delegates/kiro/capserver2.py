@@ -1,6 +1,7 @@
 import http.server,json,sys,struct,zlib,threading,os,time
 # Capture server (extends sysprompt-map capserver.py): logs every request with a timestamp to argv[2].
 # ListAvailableModels -> two fixture models, both advertising effort via additionalModelRequestFieldsSchema.output_config.effort.
+# CAP_AUTO_MODEL=1 adds the Auto model as the catalog default for the ACP effort replay.
 # GenerateAssistantResponse -> first unused rule in $RULES whose "match" substrings all occur in the body
 #   (and none of "not"); optional "delay" seconds before answering; "reuse":true keeps the rule matchable after use.
 #   Events: str = text, {toolUseId,name,input} = tool use,
@@ -14,6 +15,11 @@ FEATURES={hashlib.sha256(('kiro-feature-config-key-salt-3e9b1d7a'+k).encode()).h
 EFF={"type":"object","properties":{"output_config":{"type":"object","properties":{"effort":{"type":"string","enum":["low","medium","high","xhigh","max"],"default":"high"}}}}}
 def model(i,n): return {"modelId":i,"modelName":n,"description":"fixture","tokenLimits":{"maxInputTokens":200000,"maxOutputTokens":64000},"supportedInputTypes":["TEXT"],"rateMultiplier":1.0,"rateUnit":"credit","additionalModelRequestFieldsSchema":EFF}
 MODELS=[model("claude-sonnet-4","Claude Sonnet 4"),model("claude-haiku-4.5","Claude Haiku 4.5")]
+DEFAULT_MODEL=MODELS[0]
+if os.environ.get('CAP_AUTO_MODEL') == '1':
+    DEFAULT_MODEL=model('auto','Auto')
+    del DEFAULT_MODEL['additionalModelRequestFieldsSchema']
+    MODELS.insert(0,DEFAULT_MODEL)
 def hdr(n,v):
     n=n.encode(); v=v.encode(); return bytes([len(n)])+n+b'\x07'+struct.pack('>H',len(v))+v
 def msg(etype,payload):
@@ -50,7 +56,7 @@ class H(http.server.BaseHTTPRequestHandler):
         try:
             if rule is not None and RULES[rule].get('delay'): time.sleep(RULES[rule]['delay'])
             if 'ListAvailableModels' in t:
-                out=json.dumps({"models":MODELS,"defaultModel":MODELS[0]}).encode(); code=200; ct='application/x-amz-json-1.0'
+                out=json.dumps({"models":MODELS,"defaultModel":DEFAULT_MODEL}).encode(); code=200; ct='application/x-amz-json-1.0'
             elif 'GetFeatureConfiguration' in t and FEATURES:
                 out=json.dumps({"configuration":FEATURES}).encode(); code=200; ct='application/x-amz-json-1.0'
             elif rule is not None:

@@ -1,0 +1,23 @@
+{
+  "new": { "_meta": { "kiro": { "modelId": "claude-haiku-4.5" } } },
+  "steps": [
+    {
+      "op": "call",
+      "method": "_kiro/config/template"
+    },
+    {
+      "op": "call",
+      "method": "session/set_config_option",
+      "params": {
+        "sessionId": "$SID",
+        "configId": "effortLevel",
+        "value": "low"
+      }
+    },
+    {
+      "op": "call",
+      "method": "session/set_config_option",
+      "params": { "sessionId": "$SID", "configId": "effort", "value": "high" }
+    }
+  ]
+}

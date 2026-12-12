@@ -151,6 +151,34 @@ independent investigators) and `judge:` (re-runs that settled disagreements).
 | Kimchi  | Resource / tool inventory                                       | V                                      | `claude:inv`                                                        |
 | Kimchi  | Full-wire prompt map (`live/prompt_map.py`, `sysprompt.py`)     | V                                      | `claude:sp-p01-print-all`, `claude:sp-p15-workflow-steps`           |
 
+### Kiro 3.9.0 live tool survey
+
+These are observations from the earlier survey at KAS 0.66.153, not the offline
+replay:
+
+- `wire-tools.txt`: `d-tui-k0` and `d-tui-k1` had the same direct tools; only
+  `d-tui-k1` listed `skill::kiro-themes`. `d-tui-themes` (only `themes_v2`
+  enabled) matched `d-tui-k1` byte for byte in the `load_resource` description.
+  `d-tui-kmux-open` still offered the same tools after `/kmux` opened the tab
+  bar.
+- `tui-palette-kmux-off.txt` and `tui-palette-kmux-on.txt`: both palettes listed
+  `/model`, `/effort`, `/tools` and `/agent`; only the on palette listed `/kmux`
+  and `/kiro-themes`.
+- `model-ids.txt`: `chat --list-models -f json` printed 24 model IDs with no
+  model request. `acp-config-options.txt`: `session/new` and
+  `session/set_config_option` returned `configOptions` over ACP, including
+  `model` and `effortLevel` for the concrete model session.
+
+### Kiro ACP effort replay
+
+`mx-effort` uses the same pin and records complete ACP replies, without a model
+request. The concrete `session/new` advertises `effortLevel`; the setter changes
+`currentValue` from `high` to `low`. A second setter with the unknown key
+`effort` returns success but still reports `low`. With an Auto catalog default,
+both `session/new` without a model pin and `_kiro/config/template` omit
+`effortLevel`. This verifies host option state, not session-start pin
+reliability or wire effort.
+
 ## Rerun
 
 Each harness directory holds the ported probe scripts. Its `README.md` maps
