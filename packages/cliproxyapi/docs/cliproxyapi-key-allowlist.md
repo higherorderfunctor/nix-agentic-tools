@@ -1,12 +1,13 @@
 # CLIProxyAPI client-key allowlist
 
-> **Last verified:** 2026-12-03 — re-checked on CPA 8.1.14; lazy Antigravity
+> **Last verified:** 2026-12-11 — re-checked on CPA 8.1.21; lazy Antigravity
 > refresh is refused beside an allowlist. Loading rejects duplicate client keys
 > and startup exits 1 on refusal. Hot reload can briefly serve a retired config
 > credential under newly widened rules, so rotation that also widens access
 > requires a restart or an `ids` rule. Named instance client routes derive
 > secret OAuth account rules or API base-URL rules. Model catalogs use
-> selection's eligibility predicate.
+> selection's eligibility predicate. Codex image availability checks use the
+> same client-key scope.
 
 ## Why selection lives in CPA
 
@@ -45,8 +46,8 @@ relative to `<stateDir>/auth`. Named upstream credentials require `oauth.vendor`
 and `oauth.account` (a redact reference), lowering to an `accounts` rule through
 the existing secret renderer. An account rule matches only OAuth with a nonempty
 native `AccountInfo()` email, compared case-sensitively after trimming both
-values. CPA v8.1.14's
-[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.14/sdk/cliproxy/auth/types.go#L965-L987)
+values. CPA v8.1.21's
+[`AccountInfo()`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.21/sdk/cliproxy/auth/types.go#L960-L991)
 reads `Metadata.email`, with a service-account `client_email` fallback. An
 account with no matching login selects nothing; several matching logins remain
 eligible. `accounts` combined with `kind = "apikey"` matches nothing. A config
@@ -232,7 +233,8 @@ Manager and devenv.
 
 The package applies `patches/key-allowlist.patch`,
 `patches/zhipuai-tool-shims.patch`, and `patches/passthrough-provider.patch` in
-that order. Extraction and the Go checks read the same patched source.
+that order. Extraction and the Go checks read that patched source.
+`cliproxyapi-tool-shims` also applies two check-only patches.
 
 Fetch the version from `sources.json` into scratch and verify its unpacked NAR
 hash. Check each patch with `patch --dry-run -p1 --fuzz=0`, then apply it before

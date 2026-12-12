@@ -23,6 +23,11 @@
     "access.key-allowlist[].credentials[].kind" = "oauth";
     "api-keys.claude[].keys[].cloak.entrypoint" = "cli";
     "api-keys.claude[].keys[].cloak.mode" = "uncloak";
+    "api-keys.claude[].keys[].cloak.caller-system-as-reminder" = false;
+    "upstream.claude.cloak.caller-system-as-reminder" = true;
+    "upstream.meta.connection-pool.enabled" = true;
+    "upstream.meta.connection-pool.idle-conn-timeout" = "45s";
+    "upstream.meta.connection-pool.max-idle-conns-per-host" = 3;
     config-version = 8;
     # config/passthrough.go: HTTP(S) base, upstream path and object-key paths
     "api-keys.passthrough[].base-url" = "https://upstream.example";
@@ -42,6 +47,10 @@
     "models.catalog" = "/catalog.json";
     "models.codex-catalog" = "/catalog.json";
     "models.devin-catalog" = "/catalog.json";
+    # The Codex override uses the same decoder. Exercise both the group
+    # default and an explicit key override with a different mode.
+    "api-keys.codex[].disable-image-generation" = "chat";
+    "api-keys.codex[].keys[].disable-image-generation" = false;
     # config/disable_image_generation_mode.go: the custom decoder accepts off
     "multimedia.disable-image-generation" = "off";
     # config/config_normalization.go: supported modes, platform and positive durations
@@ -55,6 +64,10 @@
     "oauth.providers.codex.live-media-relay.ice-servers[].urls[]" = "stun:127.0.0.1";
     "oauth.providers.codex.live-media-relay.public-ip" = "127.0.0.1";
     "oauth.providers.codex.live-media-relay.udp-port-max" = 2;
+    # The client ID and attribution version are public configuration. The
+    # owner annotation makes the client secret a redact reference.
+    "oauth.providers.google-ultra.client-id" = "sample-client-id";
+    "oauth.providers.google-ultra.client-version" = "sample-client/1.0";
     # config/payload_replace.go: target.paths excludes the role selectors, so
     # one rule sets each kind of target
     "requests.payload.replace" = map payloadReplaceRule [
@@ -73,8 +86,12 @@
     # config/config_validation.go: raw params must contain valid JSON text
     "requests.payload.default-raw[].params.<name>" = "{}";
     "requests.payload.override-raw[].params.<name>" = "{}";
-    # config/config_types.go: positive duration with whole-second precision
+    # config/config_types.go: supported sync mode, sync interval of at least
+    # 100ms, positive whole-second signature TTL, and refresh threshold in [0, 1)
+    "server.kv-store.sync-interval" = "5s";
+    "server.kv-store.sync-mode" = "sync";
     "server.kv-store.thought-signature-ttl" = "24h";
+    "server.kv-store.ttl-refresh-threshold" = 0.5;
     # config/server_id.go: a supplied identity is a nonzero hyphenated UUID
     "server.server-id" = "69ec4306-978f-4dae-8365-5409c17985fc";
     # config/trusted_proxies.go: an IP or CIDR
@@ -96,6 +113,7 @@
     .config
     .settings;
   rendered = cliproxyapi.render typed;
+  ultraSecret = "CLIPROXYAPI_OAUTH_PROVIDERS_GOOGLE_ULTRA_CLIENT_SECRET";
   # YAML-significant characters and a literal placeholder survive substitution
   # and the native loader's writable-file rewrite.
   dummy = name:
@@ -105,6 +123,7 @@
 in {
   checks.cliproxyapi-settings = (extractedLib {inherit pkgs;}).goTest {
     env.NAT_PROXY_URL = dummy "CLIPROXYAPI_REQUESTS_PROXY_URL";
+    env.NAT_GOOGLE_ULTRA_CLIENT_SECRET = assert builtins.hasAttr ultraSecret rendered.secrets; dummy ultraSecret;
     sources = {
       "nat_config.yaml" = pkgs.writeText "cliproxyapi-settings-sample.yaml" (fill (lib.mapAttrs (name: _: dummy name) rendered.secrets) rendered.content);
       "nat_load_test.go" = ./settings_test.go;
