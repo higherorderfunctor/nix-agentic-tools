@@ -184,9 +184,7 @@ const runVendorSlice = (code, bindings = {}) => {
           env[n.text] =
             p.arguments[0] && ts.isArrowFunction(p.arguments[0])
               ? (f) => f
-              : p.arguments[0]?.name?.text === "mcpServers"
-                ? (v) => v ?? {}
-                : () => [];
+              : () => [];
         else if (p.expression.name?.text === "join")
           env[n.text] = initializer(bindingOf(n.text)).text;
       }
@@ -283,7 +281,7 @@ for (const bad of ["not-an-array", [""]]) {
   assert.throws(() => patched(request(), false), /chat\.additionalDirectories/);
 }
 
-// MCP: the entry offers the reader the cwd and the client's roots; the reader reads every root it is given.
+// MCP: the entry offers the reader the cwd and the client's roots; the reader reads each distinct config it is given and skips a root whose config is the global file.
 listed(repoSettings, [repoRoot]);
 for (const [root, name] of [
   [repoRoot, "configured"],
@@ -300,28 +298,63 @@ const aliasConfig = path.join(aliasRoot, ".kiro", "settings", "mcp.json");
 write(userConfig, { mcpServers: { global: {} } });
 fs.mkdirSync(path.dirname(aliasConfig), { recursive: true });
 fs.symlinkSync(userConfig, aliasConfig);
-const reader = method(stockSource, "readWorkspaceFiles", 3);
-const userConfigPath = method(stockSource, "userConfigPath", 0);
-// Bind the file identity helper only in this slice. Use the filesystem so
-// two spellings of one config really do resolve to the same file.
-const fileKey = one(
+const readerSource = method(stockSource, "readWorkspaceFiles", 3);
+const userConfigPathSource = method(stockSource, "userConfigPath", 0);
+// The reader's file-identity helper (`fileKey`), the entry normalizer
+// (`rawServerEntries`) and everything they call are cut from the vendor bundle
+// too. Bound: the bundle's own `fs` and `path` imports, `process`, and the
+// module-level case-folding cache that `isCaseInsensitive` reads on macOS.
+// Double: `readParsedConfig` below reads plain JSON only (no empty-file or
+// parse-error handling, and it ignores the unreadable-file set the vendor
+// fills), so read and parse failures are not exercised here.
+const isCaseInsensitiveSource = registered(stockSource, "isCaseInsensitive");
+const cacheName = one(
   matches(
-    reader,
+    isCaseInsensitiveSource.getText(),
     (n) =>
       ts.isCallExpression(n) &&
-      ts.isIdentifier(n.expression) &&
-      n.arguments.length === 1 &&
-      ts.isCallExpression(n.arguments[0]) &&
-      ts.isPropertyAccessExpression(n.arguments[0].expression) &&
-      n.arguments[0].expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      n.arguments[0].expression.name.text === "userConfigPath",
+      ts.isPropertyAccessExpression(n.expression) &&
+      n.expression.name.text === "get",
   ),
-  "workspace reader's global config file key",
-).expression.text;
+  "case-folding cache read",
+).expression.expression.text;
+const workspaceReaderDependencies = [
+  `const ${cacheName}=${initializer(bindingOf(cacheName)).getText()}`,
+  ...["canonicalPathKey", "toForwardSlashes", "rawServerEntries"].map((label) =>
+    registered(stockSource, label).getText(),
+  ),
+  isCaseInsensitiveSource.getText(),
+  registered(
+    stockSource,
+    "resolveSymlinks",
+    (n) => n.parameters.length === 1,
+  ).getText(),
+  registered(
+    stockSource,
+    "fileKey",
+    (n) => n.parameters.length === 1,
+  ).getText(),
+];
+const nodeModules = { fs, path };
+const vendorImports = Object.fromEntries(
+  matches(
+    stockSource,
+    (n) => ts.isImportDeclaration(n) && n.moduleSpecifier.text in nodeModules,
+  ).flatMap((n) => {
+    const mod = nodeModules[n.moduleSpecifier.text];
+    const clause = n.importClause?.namedBindings;
+    if (clause && ts.isNamespaceImport(clause))
+      return [[clause.name.text, mod]];
+    return (clause?.elements ?? []).map((e) => [
+      e.name.text,
+      mod[(e.propertyName ?? e.name).text],
+    ]);
+  }),
+);
 const opened = [];
 const vendor = runVendorSlice(
-  `({${method(patchedSource, "setWorkspacePaths", 3)},${reader},${userConfigPath}})`,
-  { [fileKey]: fs.realpathSync },
+  `${workspaceReaderDependencies.join(";")};({${method(patchedSource, "setWorkspacePaths", 3)},${readerSource},${userConfigPathSource}})`,
+  { ...vendorImports, process },
 );
 const self = {
   userConfigBase,
@@ -348,7 +381,11 @@ assert.deepEqual(
   ["cwd", "host", "configured"],
   "the vendor reader reads the distinct workspace configs it is given",
 );
-assert.equal(vendor.userConfigPath.call(self), userConfig);
+assert.equal(
+  vendor.userConfigPath.call(self),
+  userConfig,
+  "the vendor global MCP config path formula drifted; the alias assertion below would target the wrong file",
+);
 assert.equal(
   vendor.readWorkspaceFiles
     .call(self, [aliasRoot], new Set(), [])
