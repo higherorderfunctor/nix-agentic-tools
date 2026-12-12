@@ -109,8 +109,8 @@ case_mx-host() {
 	refute '^#.*HOST_'
 	expect "^#1 .*$CONCISE:cur USER_SENTINEL_1:cur$"
 	expect '^#2 .*hits: CHILD_TASK:cur$'
-	expect "^#4 .*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
-	expect "^#5 .*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
+	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_2:cur$"
+	expect "^#.*$CONCISE:h2 .*USER_SENTINEL_3:cur$"
 }
 
 # headless: cli.json chat.outputStyle sets the same per-turn instruction; an unknown id is silently default

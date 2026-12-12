@@ -57,9 +57,9 @@ def retried(s):
 
 
 def ungated(s):
-    """A workflow still starts when the session reports workflows disabled."""
+    """A workflow still starts when the session reports workflows disabled: its step prompt reaches the model."""
     assert any(r.get('_meta', {}).get('workflowsEnabled') is False for r in s['results']), s['results']
-    assert any(r.get('workflowId') for r in s['results']), s['results']
+    assert any('WF_CHILD' in r['content'] for r in s['requests']), s['requests']
 
 
 CHECKS = {'v3-controls': cancelled, 'v3-deny': denied, 'v3-headless': nested, 'v3-nested': nested,
