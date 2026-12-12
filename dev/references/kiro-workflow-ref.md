@@ -387,12 +387,12 @@ whole workflow was one `sequence`, the "replacement" was appended instead
 
 ## 8. Worked example: drain a goal across parallel shards
 
-A `plan` step splits the goal into tasks and assigns each to one shard before
-the fan-out, so no task is done twice or skipped. Each branch is then a `repeat`
-that does one of its tasks per iteration and stops when its own state file says
-`drained`. The prompt carries the whole read-modify-write protocol, so every
-iteration is a fresh session that needs no memory of the last one. A `verify`
-step after the join checks the combined result:
+A `plan` step splits the goal into tasks and assigns each task to exactly one
+shard before the fan-out. Each branch is then a `repeat` that does one of its
+tasks per iteration and stops when its own state file says `drained`. The prompt
+carries the whole read-modify-write protocol and the state file holds progress,
+so no iteration depends on an earlier conversation. A `verify` step after the
+join checks the combined result:
 
 ```json
 {
