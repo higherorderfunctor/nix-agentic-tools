@@ -229,8 +229,8 @@ A watcher is a `watch` inside a `repeat` whose `stopWhen` is
 bare number. For a PR the run itself opens, use `prRef`: a path, absolute or
 workspace-relative, to a JSON file whose top-level `url` is the PR's URL,
 written by an earlier step, for example "after `gh pr create`, write
-`{\"url\": \"<PR url>\"}` to /repo/.agents/tasks/run/pr.json". A missing file,
-an empty `url`, or a path outside the workspace roots fails the poll before `gh`
+`{"url": "<PR url>"}` to /repo/.agents/tasks/run/pr.json". A missing file, an
+empty `url`, or a path outside the workspace roots fails the poll before `gh`
 runs, so none of them reads as `idle` (3.9 bundle, read statically, not run).
 
 Each iteration blocks in the watch until it reports activity, runs the step with
@@ -276,9 +276,12 @@ shopt -s inherit_errexit 2>/dev/null || :
 
 report="$(jq -r '.config.report')"   # the engine's JSON arrives on stdin
 # One parse: the value that passes the shape check is the value emitted.
-jq -c '
+# -s reads the whole file as one array, so empty input or two objects fail too.
+jq -cs '
   def text: type == "string" and length > 0;
-  if (.verdict == "APPROVED" or .verdict == "CHANGES_REQUESTED")
+  if length == 1 then .[0] else error("expected exactly one JSON object") end
+  | if type == "object"
+     and (.verdict == "APPROVED" or .verdict == "CHANGES_REQUESTED")
      and (.reviewDoc | text and startswith("/"))
      and (.findings | type == "array"
           and all(.[]; type == "object" and (.file | text) and (.issue | text)))
@@ -425,7 +428,7 @@ step after the join checks the combined result:
               "id": "shard-01-item",
               "agent": "wf-coder",
               "effortLevel": "low",
-              "prompt": "Goal: {{goal}}\n\nYou are shard 1 of 5. Your tasks are the entries of /repo/.agents/drain/tasks.json with \"shard\": 1. Your state file is /repo/.agents/drain/shard-01.json, a JSON object {\"items\": [{\"id\": \"t01\", \"done\": false}], \"drained\": false}.\n\nIf the state file does not exist, create it with one item per task of yours, each \"done\": false, and \"drained\": false.\n\nIf it exists, take the FIRST item whose \"done\" is false, do that task by editing only the files it lists, then write the state file back with the item marked \"done\": true. Set \"drained\": true only when no item with \"done\": false remains.\n\nWrite only your tasks' files and your own state file. Never edit tasks.json; four other shards work at the same time.\n\nWhen you finish, call send_message with severity success."
+              "prompt": "Goal: {{goal}}\n\nYou are shard 1 of 5. Your tasks are the entries of /repo/.agents/drain/tasks.json with \"shard\": 1. Your state file is /repo/.agents/drain/shard-01.json, a JSON object {\"items\": [{\"id\": \"t01\", \"done\": false}], \"drained\": false}.\n\nIf the state file does not exist, start from one item per task of yours, each \"done\": false; you may have none. Then, if any item has \"done\": false, take the FIRST one, do that task by editing only the files it lists, and mark it \"done\": true. Finally set \"drained\" to true exactly when no item with \"done\": false remains, and write the state file.\n\nWrite only your tasks' files and your own state file. Never edit tasks.json; four other shards work at the same time.\n\nWhen you finish, call send_message with severity success."
             }
           ]
         }
