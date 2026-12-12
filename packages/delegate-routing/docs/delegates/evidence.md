@@ -53,7 +53,7 @@ The 3.9.0 pin survey ran the old index: 14 MATCH, 53 MISMATCH, 12 SKIP.
 Suppressing the new session-title turn changed that to 24 MATCH, 43 MISMATCH, 12
 SKIP. The title request was consuming the first scripted reply; `pr-hl-compact`
 and `pr-acp-compact` now opt in to measure title and compaction. The refreshed
-index lists 71 runnable cases and 3 skips (`codex:R5`, `codex:R6`, `codex:R8`).
+index lists 59 runnable cases and 3 skips (`codex:R5`, `codex:R6`, `codex:R8`).
 These are inventory counts, not full-run results. `R5` and `R6` need new
 measurements at this pin; `R8` indexes the prompt cases.
 
@@ -141,7 +141,7 @@ independent investigators) and `judge:` (re-runs that settled disagreements).
 | Codex   | Pinned source AST, vendor unit tests                            | A, I                                   | `codex:R0`, `judge:J2`                                              |
 | Codex   | TUI under tmux; shared daemon over a Unix WebSocket             | V                                      | `codex:T1`, `codex:L2.daemon-detach`                                |
 | Kiro    | Wire / recorder capture of the pinned binary                    | V                                      | `mx-hl-steer`, `mx-introspect`, `mx-kmux`, `mx-ups`                 |
-| Kiro    | ACP driver (v3; v2 engine (not used by this config))            | V                                      | `claude:k-cancel`, `judge:k-wfctl`                                  |
+| Kiro    | ACP driver (v3)                                                 | V                                      | `claude:k-cancel`, `judge:k-wfctl`                                  |
 | Kiro    | Historical bundle-function replay (2.28.0 only); no current run | U at 3.9.0                             | `codex:R5`                                                          |
 | Kiro    | Historical AST selectors; current binary strings and help       | U for old selectors; G strings; V help | `codex:R6`, `codex:R7`, `codex:R1`                                  |
 | Kiro    | `reach.py` offsets in offline main, child and workflow requests | V                                      | `pr-acp-invoke`, `mx-resume`, `w-v3`                                |

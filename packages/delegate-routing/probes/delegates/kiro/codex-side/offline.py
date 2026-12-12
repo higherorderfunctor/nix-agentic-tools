@@ -1,5 +1,5 @@
 import json, os, pathlib, shutil, subprocess, sys, time
-# codex:R2-R4 — one case from cases/<name>.json against the pinned kiro-cli in an empty netns.
+# codex:R3-R4 — one case from cases/<name>.json against the pinned kiro-cli in an empty netns.
 # usage: [KIRO_BASE_HOME=<fixture home>] python3 offline.py <name>   → <work>/runs/<name>/
 # work = $KIRO_CODEX_WORK, else $PROBE_OUT/kiro-codex, else a fresh temp dir (exported to the --inner child).
 S=pathlib.Path(__file__).resolve().parent
