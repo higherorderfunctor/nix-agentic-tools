@@ -4,7 +4,7 @@ import hashlib,json,pathlib
 import sys
 S=pathlib.Path(sys.argv[1])
 out={}
-for name in ['v2-controls','v2-flags','v2-headless','v3-controls','v3-deny','v3-headless','v3-inline','v3-inline-ignored','v3-nested','v3-pause','v3-workflow','v3-workflow-ungated']:
+for name in ['v2-controls','v2-flags','v2-headless','v3-controls','v3-deny','v3-headless','v3-nested','v3-pause','v3-workflow','v3-workflow-ungated']:
  R=S/'runs'/name; requests=[]; schemas={}
  for line in (R/'wire.jsonl').read_text().splitlines():
   x=json.loads(line)
@@ -24,8 +24,6 @@ assert any(r['modelId']=='claude-haiku-4.5' for r in out['v2-headless']['request
 assert 'approval is not supported in non-interactive mode' in (S/'runs/v2-headless/out.txt').read_text()
 assert any(x.get('error',{}).get('code')==-32601 for x in out['v2-controls']['errors'])
 assert any(x.get('result',{}).get('stopReason')=='cancelled' for x in out['v3-controls']['results'])
-assert 'inlineAgent' in out['v3-inline']['schemas']['invoke_sub_agent']['inputSchema']['json']['properties']
-assert any(r['modelId']=='claude-haiku-4.5' for r in out['v3-inline']['requests'])
 assert any(x.get('result',{}).get('state',{}).get('capturedOutputs',{}).get('one')=='WORKFLOW_RETRY_DONE' for x in out['v3-workflow']['results'])
 assert any(x.get('result',{}).get('_meta',{}).get('workflowsEnabled') is False for x in out['v3-workflow-ungated']['results'])
 assert any(x.get('result',{}).get('workflowId') for x in out['v3-workflow-ungated']['results'])
@@ -42,7 +40,6 @@ for name in ['v3-nested', 'v3-headless']:
  assert any(r['modelId']=='claude-haiku-4.5' and 'GRAND_TASK' in r['content'] for r in out[name]['requests'])
  wire=(S/'runs'/name/'wire.jsonl').read_text()
  assert 'GRAND_RESULT' in wire and 'CHILD_RESULT' in wire, name
-assert 'not found in registry' in (S/'runs/v3-inline-ignored/wire.jsonl').read_text()
 for name in out:
  assert out[name]['exit']['exit']==0, (name, out[name]['exit'])
 

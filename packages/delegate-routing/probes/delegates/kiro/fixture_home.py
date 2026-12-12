@@ -9,10 +9,10 @@ strings (crates/chat-cli-v2/src/auth/builder_id.rs). No real row is needed.
 Baseline preconditions: workflows are not enabled or unlocked here, and no
 agent engine or default agent is selected. Each case's launch flags select its
 engine; SETTINGS and CASE_ENV explicitly supply workflow gates when required.
-wire2.sh installs home-overlay's custom agent (tools: ["*"]) and the case's
-agent overlay (gate's preToolUse hook for h3-hookblock). codex-side/offline.py
-installs only the agents declared in its case JSON. No host settings or agents
-are inherited. Service endpoints remain local in the runner’s isolated network namespace.
+wire2.sh installs the common custom agent (tools: ["*"]) and any case
+agent overlay. codex-side/offline.py installs only the agents in its case JSON.
+Neither runner inherits host settings or agents. Service endpoints stay inside
+the runner's isolated network namespace.
 """
 
 import argparse

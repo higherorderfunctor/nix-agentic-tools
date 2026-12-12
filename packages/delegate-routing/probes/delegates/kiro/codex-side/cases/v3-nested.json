@@ -2,11 +2,15 @@
   "args": ["acp", "--agent-engine", "v3", "--auth-method", "cli"],
   "acp": true,
   "permission": "allow",
-  "initSettings": {
-    "inlineAgents": {
-      "enabled": true
+  "agents": [
+    {
+      "description": "offline registered worker",
+      "model": "claude-haiku-4.5",
+      "name": "worker",
+      "prompt": "NEST_WORKER",
+      "tools": ["*"]
     }
-  },
+  ],
   "new": {
     "_meta": {
       "kiro": {
@@ -19,16 +23,12 @@
       "match": "NEST_ROOT",
       "events": [
         {
-          "toolUseId": "inline",
+          "toolUseId": "worker",
           "name": "invoke_sub_agent",
           "input": {
-            "name": "anonymous",
+            "name": "worker",
             "prompt": "CHILD_TASK",
-            "explanation": "offline nesting",
-            "inlineAgent": {
-              "systemPrompt": "INLINE_SYSTEM",
-              "model": "claude-haiku-4.5"
-            }
+            "explanation": "offline nesting"
           }
         }
       ]
@@ -49,29 +49,11 @@
     },
     {
       "match": "GRAND_TASK",
-      "events": [
-        {
-          "toolUseId": "grandresult",
-          "name": "subagent_response",
-          "input": {
-            "response": "GRAND_RESULT",
-            "files": []
-          }
-        }
-      ]
+      "events": ["GRAND_RESULT"]
     },
     {
       "match": "CHILD_TASK",
-      "events": [
-        {
-          "toolUseId": "childresult",
-          "name": "subagent_response",
-          "input": {
-            "response": "CHILD_RESULT",
-            "files": []
-          }
-        }
-      ]
+      "events": ["CHILD_RESULT"]
     },
     {
       "match": null,

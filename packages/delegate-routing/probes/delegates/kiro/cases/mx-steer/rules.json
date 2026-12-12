@@ -25,9 +25,9 @@
     "not": ["WS_AUTO_SENTINEL"],
     "events": [
       {
-        "toolUseId": "dc_a",
-        "name": "disclose_context",
-        "input": { "name": "ws-auto" }
+        "toolUseId": "lr_a",
+        "name": "load_resource",
+        "input": { "id": "steering::ws-auto" }
       }
     ]
   },

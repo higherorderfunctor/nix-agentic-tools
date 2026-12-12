@@ -12,7 +12,7 @@ M=(GLOBAL_STEERING_SENTINEL ROOT_AGENTS_MD_SENTINEL DUP_TEXT_SENTINEL ACP_INLINE
 	KDEFAULT_USER_SENTINEL VIBE_USER_SENTINEL WS_CUSTOM_PROMPT_SENTINEL ACP_CUSTOM_PROMPT_SENTINEL
 	ACP_INLINE_AGENT_PROMPT_SENTINEL CUSTOM_PROMPT_SENTINEL GEN_BODY_SENTINEL GEN_APPEND_SENTINEL
 	FILEP_PROMPT_SENTINEL MDAGENT_BODY_SENTINEL HOOKED_PROMPT_SENTINEL HOOKEDCA_PROMPT_SENTINEL
-	ORCH_INLINE_SYS_SENTINEL DUPAGENT_BODY_SENTINEL HOOK_AGENTSPAWN_SENTINEL HOOKCA_AGENTSPAWN_SENTINEL
+	DUPAGENT_BODY_SENTINEL HOOK_AGENTSPAWN_SENTINEL HOOKCA_AGENTSPAWN_SENTINEL
 	HOOK_UPS_SENTINEL HOOKCA_UPS_SENTINEL SUMMARY_SENTINEL GENERIC_REPLY_SENTINEL "automated summarization request"
 	"conversation was summarized" "<first_message>" USER_SENTINEL_1 USER_SENTINEL_2)
 ACP3=(acp --agent-engine v3 --auth-method cli)
@@ -92,15 +92,6 @@ case_pr-acp-named() {
 	expect '^#1 .*base@-1 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 GEN_BODY_SENTINEL:h0@2139 GEN_APPEND_SENTINEL:h0@2158 USER_SENTINEL_1:cur'
 	expect 'base@-1 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 CUSTOM_PROMPT_SENTINEL:h0@2139$'
 	expect "TOOL_RESULT tu_0 status=error .*Agent 'general-task-execution' not found in registry"
-}
-
-case_pr-acp-orch() {
-	run pr-acp-orch pr-acp-orch T=240 -- "${ACP3[@]}"
-	expect 'base@-1 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 ORCH_INLINE_SYS_SENTINEL:h0@2139$'
-	expect 'base@-1 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 ACP_INLINE_AGENT_PROMPT_SENTINEL:h0@2139$'
-	expect 'base@-1 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 GEN_BODY_SENTINEL:h0@2139 GEN_APPEND_SENTINEL:h0@2158$'
-	expect 'base@-1 .*ACP_INLINE_STEERING_SENTINEL:h0@2091 HOOKEDCA_PROMPT_SENTINEL:h0@2139$'
-	refute 'HOOKC?A?_(AGENTSPAWN|UPS)_SENTINEL'
 }
 
 case_pr-acp-hooked() {
@@ -202,7 +193,7 @@ case_pr-hl-dup-agent() {
 	expect '^#1 .*base@-1 cache=- .*DUP_TEXT_SENTINEL:h0@655,h0@1984,h0@2469 .*DUPAGENT_BODY_SENTINEL:h0@2488'
 }
 
-all=(pr-hl-invoke pr-hl-named pr-acp-invoke pr-acp-named pr-acp-orch pr-acp-hooked pr-hl-wf pr-acp-wf
+all=(pr-hl-invoke pr-hl-named pr-acp-invoke pr-acp-named pr-acp-hooked pr-hl-wf pr-acp-wf
 	pr-kdefault pr-kdefault-sel pr-vibe pr-vibe-sel pr-acp-shadow pr-hl-collide pr-acp-collide pr-hl-compact
 	pr-hl-compact-agent pr-acp-compact pr-hl-dup pr-hl-dup-agent)
 ids=("$@")
