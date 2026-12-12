@@ -146,7 +146,7 @@ const bindingOf = (name) =>
 const initializer = (n) => n.initializer ?? n.right;
 // Bind each slice in isolation. Only unresolved references need doubles; the
 // operation at the reference, not the release's spelling, selects the double.
-const runVendorSlice = (code) => {
+const runVendorSlice = (code, bindings = {}) => {
   const file = ts.createSourceFile(
     "slice.js",
     code,
@@ -160,7 +160,7 @@ const runVendorSlice = (code) => {
     getSourceFile: (name) => (name === "slice.js" ? file : undefined),
   });
   const checker = program.getTypeChecker();
-  const env = { __nixRoots: roots };
+  const env = { __nixRoots: roots, ...bindings };
   const visit = (n) => {
     if (
       ts.isIdentifier(n) &&
@@ -293,11 +293,39 @@ for (const [root, name] of [
   write(path.join(root, ".kiro/settings/mcp.json"), {
     mcpServers: { [name]: {} },
   });
+const userConfigBase = at("home");
+const userConfig = path.join(userConfigBase, "settings", "mcp.json");
+const aliasRoot = at("user-config-alias");
+const aliasConfig = path.join(aliasRoot, ".kiro", "settings", "mcp.json");
+write(userConfig, { mcpServers: { global: {} } });
+fs.mkdirSync(path.dirname(aliasConfig), { recursive: true });
+fs.symlinkSync(userConfig, aliasConfig);
+const reader = method(stockSource, "readWorkspaceFiles", 3);
+const userConfigPath = method(stockSource, "userConfigPath", 0);
+// Bind the file identity helper only in this slice. Use the filesystem so
+// two spellings of one config really do resolve to the same file.
+const fileKey = one(
+  matches(
+    reader,
+    (n) =>
+      ts.isCallExpression(n) &&
+      ts.isIdentifier(n.expression) &&
+      n.arguments.length === 1 &&
+      ts.isCallExpression(n.arguments[0]) &&
+      ts.isPropertyAccessExpression(n.arguments[0].expression) &&
+      n.arguments[0].expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
+      n.arguments[0].expression.name.text === "userConfigPath",
+  ),
+  "workspace reader's global config file key",
+).expression.text;
 const opened = [];
 const vendor = runVendorSlice(
-  `({${method(patchedSource, "setWorkspacePaths", 3)},${method(stockSource, "readWorkspaceFiles", 3)}})`,
+  `({${method(patchedSource, "setWorkspacePaths", 3)},${reader},${userConfigPath}})`,
+  { [fileKey]: fs.realpathSync },
 );
 const self = {
+  userConfigBase,
+  userConfigPath: vendor.userConfigPath,
   items: { openSession: (_id, paths) => opened.push(paths) },
   configWatcher: { addWorkspacePaths() {} },
   readAndMergeFileConfigs: () => false,
@@ -318,7 +346,15 @@ const servers = [
 assert.deepEqual(
   servers.flatMap(([, entry]) => Object.keys(entry.servers)),
   ["cwd", "host", "configured"],
-  "the vendor reader reads whatever it is given",
+  "the vendor reader reads the distinct workspace configs it is given",
+);
+assert.equal(vendor.userConfigPath.call(self), userConfig);
+assert.equal(
+  vendor.readWorkspaceFiles
+    .call(self, [aliasRoot], new Set(), [])
+    .has(aliasRoot),
+  false,
+  "the workspace reader must not load the global MCP config through a symlink",
 );
 // A configured root stays withheld after its setting is removed: the derived
 // array carries the answer, so a settings edit cannot turn it into a client root.
