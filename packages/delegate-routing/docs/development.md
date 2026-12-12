@@ -819,12 +819,12 @@ use the map's pinned versions (`docs/delegates/evidence.md:24-32`), not a new
 live capture. Verified means the cited map records the channel; unknown means it
 does not prove automatic mode detection at that pin.
 
-| Runtime / pin             | Verified channel evidence                                                                                                                                                                           | Mode-detection status                                                                                              |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Claude Code 2.1.292       | `docs/delegates/system-prompt.md:75` verifies CLI append reaches interactive, headless and protocol main turns; line 77 distinguishes the `-p` child append channel from TUI.                       | Unknown: these channel differences do not prove a model-visible or hook-visible interactive/headless marker.       |
-| Codex 0.160.1             | `docs/delegates/system-prompt.md:133` verifies developer instructions reach multiple launch kinds; line 137 verifies app-server instruction overrides.                                              | Unknown: instruction reach and app-server overrides do not identify an automatic interactive/headless marker.      |
-| Kimchi 1.5.1 / Pi 0.85.1  | `docs/delegates/system-prompt.md:246` names print, RPC and ACP launchers; line 261 verifies named-agent prompt replacement/inheritance.                                                             | Unknown: launcher flags and inherited prompts do not prove a marker exposed to the model or hooks.                 |
-| Kiro 2.28.0 / KAS 0.66.26 | The [Kiro prompt map](delegates/system-prompt.md#kiro) records v3 headless and ACP launcher channels; the [evidence index](delegates/evidence.md) distinguishes configured v3 from binary defaults. | Unknown: verified launcher channels do not establish model-visible or hook-visible interactive/headless detection. |
+| Runtime / pin                | Verified channel evidence                                                                                                                                                                           | Mode-detection status                                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Claude Code 2.1.292          | `docs/delegates/system-prompt.md:75` verifies CLI append reaches interactive, headless and protocol main turns; line 77 distinguishes the `-p` child append channel from TUI.                       | Unknown: these channel differences do not prove a model-visible or hook-visible interactive/headless marker.       |
+| Codex 0.160.1                | `docs/delegates/system-prompt.md:133` verifies developer instructions reach multiple launch kinds; line 137 verifies app-server instruction overrides.                                              | Unknown: instruction reach and app-server overrides do not identify an automatic interactive/headless marker.      |
+| Kimchi 1.5.1 / Pi 0.85.1     | `docs/delegates/system-prompt.md:246` names print, RPC and ACP launchers; line 261 verifies named-agent prompt replacement/inheritance.                                                             | Unknown: launcher flags and inherited prompts do not prove a marker exposed to the model or hooks.                 |
+| Kiro (pin in evidence index) | The [Kiro prompt map](delegates/system-prompt.md#kiro) records v3 headless and ACP launcher channels; the [evidence index](delegates/evidence.md) distinguishes configured v3 from binary defaults. | Unknown: verified launcher channels do not establish model-visible or hook-visible interactive/headless detection. |
 
 A bounded capture of the current pin's actual model input and hook payload in
 both modes would settle each unknown; none was run for this contract. Callers
@@ -855,10 +855,10 @@ main session when `cli.workflows.enable` is on and
 `cli.native.settings.chat.enableWorkflows` is not false. In devenv, null leaves
 the global setting to the shell-entry warning. A raw rollout request does not
 opt in. The skill and acceptance inventory share this gate in
-`lib/select-families.nix`, even for explicitly enabled techniques.
+`lib/select-families.nix`, even for explicitly enabled techniques. This view
+does not distinguish Kiro modes.
 
-On upgrade, remove `techniques.orchestrate_subagent` overrides. An enabled
-override without a `kind` fails evaluation; a disabled override does nothing.
+On upgrade, remove `techniques.orchestrate_subagent` overrides.
 
 Kiro takes `trustedMcpTools` only as `permissions.yaml` rules: Home Manager
 merges them into `~/.kiro/settings/permissions.yaml` and drops bare tokens such
