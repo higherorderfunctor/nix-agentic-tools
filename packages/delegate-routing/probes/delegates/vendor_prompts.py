@@ -224,9 +224,7 @@ def kiro(work):
         row = json.loads(line)
         if row.get("target") != "KiroRuntimeService.GenerateAssistantResponse" or "body" not in row:
             continue
-        body = row["body"]
-        if isinstance(body, str):
-            body = json.loads(body)
+        body = json.loads(row["body"])
         if body.get("agentMode") == "session-title":
             continue
         state = body["conversationState"]
@@ -251,9 +249,7 @@ def kiro(work):
         wrappers.setdefault(scope, re.sub(r"\b[A-Z_]+_SENTINEL\b", "<file body>", text))
     if sorted(wrappers) != ["Global", "Workspace"]:
         sys.exit(f"kiro: steering wrappers found: {sorted(wrappers)}")
-    if current.count(user) != 1:
-        sys.exit("kiro: expected the user text exactly once in the w-v3 main request")
-    before, after = current.split(user, 1)
+    before, after = current.split(user)
     if not (ack.strip() and before.strip()):
         sys.exit("kiro: missing w-v3 acknowledgement or current-message prefix")
     extra = [

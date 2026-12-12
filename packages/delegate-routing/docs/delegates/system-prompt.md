@@ -226,13 +226,13 @@ steering (`mx-resume`). Workflow pause → resume keeps the step snapshot; the
 next step renders fresh steering (`mx-wf-snap`).
 
 Workspace trust: the default ACP session (`mx-trust`, V) lists no
-`kiro-scope:untrusted-execution` rule. A separate pin-survey capture, not an
-indexed replay, used `acp --workspace-trust untrusted`. It listed `shell`, `mcp`
-and `power` ask rules from that source, and `_kiro/permissions/explain` returned
-`isExplicitAsk: true` for `shell`. These results show permission behavior, not
-constructor defaults. LSP and workspace MCP activation are U: compare actual
-registrations and tool availability with the same declared workspace under both
-trust modes.
+`kiro-scope:untrusted-execution` rule. The shell explanation returns `ask` with
+`isExplicitAsk: false`. The pin survey saw `shell`, `mcp` and `power` ask rules
+from that source and `isExplicitAsk: true` for `shell` with
+`--workspace-trust untrusted` (U until the explicit mode has an indexed replay).
+LSP and workspace MCP activation are U: compare actual registrations and tool
+availability with the same declared workspace under both trust modes. These
+permission results do not establish constructor defaults.
 
 With the simulated `system_field_injection` flag on, the client moves steering
 and base to top-level `systemPrompt` in both main and invoke child requests

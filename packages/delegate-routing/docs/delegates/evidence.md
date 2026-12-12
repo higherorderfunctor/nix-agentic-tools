@@ -32,9 +32,10 @@ parts of the cell. `V help` proves syntax exposure only.
 | Kimchi      | kimchi-workflows   | 0.0.9 (rev `7a6765cc`) | `packages/kimchi/workflows-sources.json`          |
 
 This configuration selects v3/KAS. Replay commands select the engine explicitly
-where it matters. Interactive chat advertises v3 where available (`codex:R1`, V
-help). Default engine selection in headless and ACP is not covered by an indexed
-case (U). To verify it, compare the selected engine with and without `-a` in
+where it matters. When no engine is selected, help lists v3 for interactive
+chat, v2 for headless chat (v3 with `-a`), and v3 for ACP, with v2 fallbacks for
+some resumed sessions, flags, ACP clients and systems (`codex:R1`, V help).
+Runtime selection is U: compare the selected engine with and without `-a` in
 headless chat and across ACP client names without an engine override.
 
 Historical 2.28.0 baseline (not evidence for 3.9.0):
