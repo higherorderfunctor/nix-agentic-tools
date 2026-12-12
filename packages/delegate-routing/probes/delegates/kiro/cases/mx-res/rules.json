@@ -15,13 +15,7 @@
   },
   {
     "match": ["<response_requirement>", "CHILD_TASK"],
-    "events": [
-      {
-        "toolUseId": "sr_r",
-        "name": "subagent_response",
-        "input": { "response": "CHILD_DONE_SENTINEL", "files": [] }
-      }
-    ]
+    "events": ["CHILD_DONE_SENTINEL"]
   },
   { "match": null, "reuse": true, "events": ["MAIN_DONE"] }
 ]

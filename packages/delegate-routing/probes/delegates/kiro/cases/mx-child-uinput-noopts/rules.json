@@ -27,16 +27,7 @@
   },
   {
     "match": ["<response_requirement>", "CHILD_UINPUT"],
-    "events": [
-      {
-        "toolUseId": "sr_u",
-        "name": "subagent_response",
-        "input": {
-          "response": "CHILD_DONE_SENTINEL",
-          "files": []
-        }
-      }
-    ]
+    "events": ["CHILD_DONE_SENTINEL"]
   },
   { "events": ["MAIN_DONE"], "match": null, "reuse": true }
 ]

@@ -13,7 +13,10 @@ if '--inner' not in sys.argv:
 PRIOR=os.environ.get('KIRO_BASE_HOME')
 U=pathlib.Path(os.environ['KIRO_PKG'])/'bin'
 name=sys.argv[1]; cfg=json.loads((S/'cases'/(name+'.json')).read_text())
-if 'rulesFrom' in cfg: cfg['rules']=json.loads((S/'cases'/(cfg['rulesFrom']+'.json')).read_text())['rules']
+if 'rulesFrom' in cfg:
+    shared = json.loads((S/'cases'/(cfg['rulesFrom']+'.json')).read_text())
+    cfg['rules'] = shared['rules']
+    cfg.setdefault('agents', shared.get('agents', []))
 R=pathlib.Path(os.environ['KIRO_CODEX_WORK'])/'runs'/name
 if '--inner' not in sys.argv:
     if R.exists(): shutil.rmtree(R)

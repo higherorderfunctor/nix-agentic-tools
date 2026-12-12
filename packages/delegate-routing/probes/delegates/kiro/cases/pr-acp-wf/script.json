@@ -2,9 +2,6 @@
   "capsMeta": {
     "kiro": {
       "settings": {
-        "inlineAgents": {
-          "enabled": true
-        },
         "workflows": {
           "enabled": true
         }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the shared rule families; --check proves each case is byte-identical.
 
-Identical cases link to their base. The h2 and inline variants are committed generated
+Identical cases link to their base. The h2 variants are committed generated
 files so all documented cases/<id>/rules.json paths resolve in a fresh checkout.
 Run without --check to regenerate after editing a base or a case delta.
 """
@@ -15,8 +15,6 @@ HERE = Path(__file__).resolve().parent
 FAMILIES = {
     "a2": ("a2-cancelchild", "a2-steerchild", "j-a2-cancel-cfg"),
     "h2": ("h2-agentpin", "h2-all", "h2-effort", "h2-hookblock", "h2-trustdel"),
-    "h3": ("h3-all", "h3-hookblock", "h3-perm", "h3-trustdel2"),
-    "inline": ("v3-inline", "v3-inline-ignored"),
 }
 STAGE = '''              "name": "st0",
               "role": "custom",
@@ -62,16 +60,7 @@ def render(family, case):
         # Insert before the final parent reply, not its first tool call.
         offset = text.rindex(anchor)
         text = text[:offset] + SECOND_RULE + text[offset:]
-    elif case == "v3-inline-ignored":
-        text = replace_once(text, '\"inlineAgents\": {\n      \"enabled\": true\n    }',
-                            '\"inlineAgents\": \"on\"')
     return text
-
-
-def case_path(family, case):
-    if family == "inline":
-        return HERE / "codex-side" / "cases" / f"{case}.json"
-    return HERE / "cases" / case / "rules.json"
 
 
 def main():
@@ -81,7 +70,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="kiro-rules-") as tmp:
         for family, cases in FAMILIES.items():
             for case in cases:
-                target = case_path(family, case)
+                target = HERE / "cases" / case / "rules.json"
                 output = Path(tmp) / f"{case}.json"
                 output.write_text(render(family, case))
                 if args.check:

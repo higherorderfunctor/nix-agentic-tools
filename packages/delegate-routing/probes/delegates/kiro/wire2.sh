@@ -11,7 +11,7 @@ shopt -s inherit_errexit 2>/dev/null || :
 # Diagnostics and out.txt go to stderr. Work = $PROBE_OUT/kiro or a fresh temp dir. Binary: pinned kiro-cli unwrapped (KIRO_PKG required).
 # KEEP=1 reuses an existing run (home, ws, appended wire.jsonl) for a second process; SCRIPT=<file> replaces
 # cases/<case>/script.json as the ACP driver script and SCRIPT=none runs without a driver. WRAP="<cmd …>" is
-# inserted before the binary (e.g. WRAP="node ws-bridge.cjs" to drive `serve` over its WebSocket).
+# inserted before the binary.
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../common/pin.sh

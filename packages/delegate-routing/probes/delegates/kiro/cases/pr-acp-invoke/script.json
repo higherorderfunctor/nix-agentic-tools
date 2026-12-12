@@ -1,11 +1,6 @@
 {
   "capsMeta": {
     "kiro": {
-      "settings": {
-        "inlineAgents": {
-          "enabled": true
-        }
-      },
       "hooks": {
         "enabled": true,
         "v2": true

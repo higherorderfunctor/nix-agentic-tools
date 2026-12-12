@@ -3,8 +3,7 @@ set -euETo pipefail
 shopt -s inherit_errexit 2>/dev/null || :
 # Prompt-surface and delegate-control replays (mx-* cases) for the v3 engine: file-match / manual / auto
 # steering, host prompt fields, output style, agent resources, userPromptSubmit exit codes, mode and wf-*
-# prompts, inline-agent settings, unanswered permissions, workflow-step permissions, child transcripts and
-# user_input, resume prompt snapshots and the `serve` WebSocket server.
+# prompts, unanswered permissions, workflow-step permissions, child transcripts, user_input and resume snapshots.
 # usage: KIRO_PKG=<store path> [PROBE_OUT=<dir>] mx-replay.sh [id ...]   (no id = all)
 # Each id runs wire2.sh into <out>/<id>/kiro/<case>/run, writes summary.txt there (reach.py and wiresum.py
 # lines, unique tool results, ACP call/prompt/sh/wait results, permission and userInput frames) and checks it:
@@ -72,14 +71,14 @@ refute() {
 STEER=WS_FM_SENTINEL,WS_AUTO_SENTINEL,WS_STEERING_MANUAL_SENTINEL,NESTED_AGENTS_MD_SENTINEL,README_SENTINEL,CLAUDE_MD_SENTINEL,ACP_MANUAL_SENTINEL,ACP_FM_SENTINEL,USER_SENTINEL_1,USER_SENTINEL_2,USER_SENTINEL_3
 
 # fileMatch steering joins the message that carries the matching read; nested AGENTS.md is fileMatch for its
-# directory; auto steering only through disclose_context; manual, README.md and CLAUDE.md never by default.
+# directory; auto steering only through load_resource; manual, README.md and CLAUDE.md never by default.
 case_mx-hl-steer() {
 	run mx-hl-steer mx-steer "$STEER" T=90 -- "${HL[@]}" -a "MAIN_KICKOFF USER_SENTINEL_1"
 	expect '^#1 .*hits: USER_SENTINEL_1:cur$'
 	expect '^#2 .*hits: WS_FM_SENTINEL:cur USER_SENTINEL_1:h2$'
 	expect '^#3 .*WS_FM_SENTINEL:h4 NESTED_AGENTS_MD_SENTINEL:cur '
 	expect '^#4 .*WS_AUTO_SENTINEL:cur '
-	expect 'TOOL_RESULT dc_a status=success .*WS_AUTO_SENTINEL'
+	expect 'TOOL_RESULT lr_a status=success .*WS_AUTO_SENTINEL'
 	refute 'WS_STEERING_MANUAL_SENTINEL|README_SENTINEL|CLAUDE_MD_SENTINEL'
 }
 
@@ -192,13 +191,6 @@ case_mx-wfagents() {
 	expect '"status": "completed"'
 }
 
-# headless cli.json / rollout settings cannot enable inline agents: the schema has no inlineAgent and the call fails
-case_mx-hl-inline() {
-	run mx-hl-inline mx-hl-inline INLINE_SYS_SENTINEL,INLINE_TASK SETTINGS='{"chat.inlineAgents":true,"chat.enableInlineAgents":true,"inlineAgents":{"enabled":true}}' CASE_ENV="KIRO_ENABLED_FEATURES=inlineAgents KIRO_ROLLOUT_FEATURES=inlineAgents" T=90 -- "${HL[@]}" -a "MAIN_KICKOFF USER_SENTINEL_1"
-	expect "TOOL_RESULT tu_i status=error .*Agent 'anonymous' not found in registry"
-	refute 'INLINE_SYS_SENTINEL:h0'
-}
-
 # an unanswered session/request_permission holds the turn with no timeout, even past KIRO_SUBAGENT_DEADLINE_MS;
 # session/cancel releases it
 case_mx-perm-ignore() {
@@ -301,21 +293,6 @@ case_mx-wf-snap() {
 	fi
 }
 
-# `serve`: the same KAS over a WebSocket; WS clients are observers whose JSON-RPC permission replies are discarded,
-# so approvals go through _kiro/permission/respond. Offline auth uses a fake KIRO_API_KEY (local capture only).
-case_mx-serve() {
-	local wrap
-	wrap="$(command -v node) $S/ws-bridge.cjs"
-	run mx-serve mx-serve CHILD_TASK,USER_SENTINEL_1,USER_SENTINEL_2 CASE_ENV="KIRO_API_KEY=fake-offline-probe-key" WRAP="$wrap" T=90 -- serve --port 18801
-	expect '_kiro/permission/respond.*"optionId": "accept"'
-	expect '^#2 .*hits: CHILD_TASK:cur$'
-	expect '^#4 .*USER_SENTINEL_2:cur$'
-	run mx-serve-reply mx-serve CHILD_TASK,USER_SENTINEL_1 CASE_ENV="KIRO_API_KEY=fake-offline-probe-key" WRAP="$wrap" SCRIPT="$S/cases/mx-serve/script-reply.json" T=45 -- serve --port 18801
-	expect '## permission policy -> allow'
-	expect 'prompt \{"timeout": 3\}'
-	refute 'CHILD_TASK:cur'
-}
-
 # client half of the account flag system_field_injection (simulated via CAP_FEATURES): main requests move steering
 # and base into a top-level systemPrompt and history[0] becomes "Hello"; invoke children keep user-role history[0]
 case_mx-sysfield() {
@@ -380,8 +357,8 @@ case_mx-sesscap() {
 	refute 'new S[0-9]+ .*"error"'
 }
 
-all=(mx-hl-steer mx-hl-manual mx-acp-steer mx-host mx-hl-style mx-res mx-ups mx-modes mx-wfagents mx-hl-inline
-	mx-perm-ignore mx-wf-perm mx-child-hist mx-child-uinput mx-resume mx-wf-snap mx-serve mx-sysfield mx-trust mx-wfcap
+all=(mx-hl-steer mx-hl-manual mx-acp-steer mx-host mx-hl-style mx-res mx-ups mx-modes mx-wfagents
+	mx-perm-ignore mx-wf-perm mx-child-hist mx-child-uinput mx-resume mx-wf-snap mx-sysfield mx-trust mx-wfcap
 	mx-sesscap)
 ids=("$@")
 if ((${#ids[@]} == 0)); then ids=("${all[@]}"); fi

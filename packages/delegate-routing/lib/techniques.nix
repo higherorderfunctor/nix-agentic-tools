@@ -157,7 +157,7 @@ in {
       kind = "subagent";
       # docs/delegates/system-prompt.md: pr-hl-invoke, pr-acp-invoke.
       modes = ["headless" "acp"];
-      notes = "inherits the session model";
+      notes = "available in the main session when its mode allows delegation and workflows are off; registered agents can set their own model and effort";
       pinsEffort = false;
       pinsModel = false;
     };
@@ -176,22 +176,14 @@ in {
     models = {
       command = "kiro-cli chat --list-models -f json | jq -r '.models[].model_id'";
       kind = "introspect";
-      notes = "effort choices: run `kiro-cli acp --agent-engine v3 --auth-method cli` and query `_kiro/config/template` over ACP for the session";
-    };
-    orchestrate_subagent = {
-      kind = "subagent";
-      # docs/delegates/tools.md: claude:h3-all, codex:R6; system-prompt.md: pr-acp-orch.
-      modes = ["interactive" "acp"];
-      notes = "some ACP clients enable it in place of invoke_sub_agent";
-      pinsEffort = false;
-      pinsModel = false;
+      notes = "ACP effort choices: select a concrete model, then inspect `configOptions` for `effortLevel` in `session/new` or `session/set_config_option`. Read the current value back and set `effortLevel` explicitly if it did not stick";
     };
     run_workflow = {
       kind = "workflow";
       # docs/delegates/system-prompt.md: pr-hl-wf, pr-acp-wf; tools.md: claude:k-wfpins.
       modelArg = "modelId";
       modes = ["interactive" "headless" "acp"];
-      notes = "`modelId`/`effortLevel` per step (step > workflow > session); hidden unless workflows are enabled; an unknown modelId fails mid-run, so put pinned steps first";
+      notes = "`modelId`/`effortLevel` per step (step > workflow > session); replaces `invoke_sub_agent` in the main session when workflows are enabled for that mode; an unknown modelId fails mid-run, so put pinned steps first";
       pinsEffort = true;
       pinsModel = true;
     };
