@@ -35,10 +35,28 @@ def read_catalog(wire: Path) -> dict[str, dict[str, Any]]:
     return catalog
 
 
+def deferred_tools(description: str) -> set[str]:
+    """Return the tool:: IDs in load_resource's Tools section; refuse a missing section or an unparsed entry.
+
+    An entry line may carry trailing text, so every `- id:` line must parse rather than only exact bare lines.
+    """
+    sections = re.split(r"^## Resource Type: ", description, flags=re.MULTILINE)
+    tools = [section for section in sections if section.startswith("Tools\n")]
+    if len(tools) != 1:
+        raise ValueError(f"expected one load_resource Tools section, got {len(tools)}")
+    deferred = set()
+    for line in tools[0].splitlines():
+        if line.lstrip().startswith("- id:"):
+            entry = re.match(r'\s*- id: "tool::([^"]+)"', line)
+            if not entry:
+                raise ValueError(f"unparsed Tools entry: {line!r}")
+            deferred.add(entry[1])
+    return deferred
+
+
 def check_inventory(catalog: dict[str, dict[str, Any]], mode: str) -> None:
     """Pin direct and deferred tools for both workflows-off launchers, not prose hints."""
-    description = catalog["load_resource"]["toolSpecification"]["description"]
-    deferred = set(re.findall(r'^- id: "tool::([^"\n]+)"$', description, re.MULTILINE))
+    deferred = deferred_tools(catalog["load_resource"]["toolSpecification"]["description"])
     expected = DEFERRED | (HEADLESS_DEFERRED if mode == "headless" else set())
     for label, actual, wanted in (("direct", set(catalog), DIRECT), ("deferred", deferred, expected)):
         if actual != wanted:
