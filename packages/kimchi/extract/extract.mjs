@@ -539,15 +539,9 @@ function discoverConfigKeys(sourceFile, checker, ts) {
 
   const parsedSymbols = new Map();
   const found = { config: new Set(), harness: new Set() };
-  // Accepts the one unbound read shape the extractor can count: a direct
-  // `readConfigObject(path)?.name` passed as a call argument, where
-  // `readConfigObject` is the file's own top-level function. The read consumes
-  // one statically named property and never exposes the config object, so the
-  // caller records that property instead of tracking a bound local. Inputs are
-  // the callee, the read's parent node and the read call; output is a boolean.
-  // Other read shapes must pass through boundSymbol. A whole-object read
-  // assigned to a local can still be tracked; an unbound whole-object argument
-  // cannot.
+  // A direct optional property read from the file's own reader consumes one
+  // statically named key, whether the property is passed to a call or assigned
+  // to a local. The whole config object never escapes either shape.
   function isInlineSingleRead(called, property, read) {
     if (!ts.isIdentifier(called) || called.text !== "readConfigObject")
       return false;
@@ -564,7 +558,14 @@ function discoverConfigKeys(sourceFile, checker, ts) {
       isOptionalDotRead &&
       ts.isCallExpression(property.parent) &&
       property.parent.arguments.includes(property);
-    return Boolean(readerIsTopLevelFunction && isCallArgument);
+    const isLocalInitializer =
+      isOptionalDotRead &&
+      ts.isVariableDeclaration(property.parent) &&
+      property.parent.initializer === property &&
+      ts.isIdentifier(property.parent.name);
+    return Boolean(
+      readerIsTopLevelFunction && (isCallArgument || isLocalInitializer),
+    );
   }
   function identify(node) {
     if (ts.isCallExpression(node)) {
@@ -899,8 +900,8 @@ function inertConfigKeys(
 // guarded as its type, and every guarded path under the key is in the shape.
 // So a release that reads a new member, or re-types one, stops the extraction
 // instead of meeting a closed submodule as an unknown option.
-function validateHandShape(name, descriptor, reader, root, ts) {
-  const kinds = runtimeValidationKinds(reader, ts, { [root]: [] });
+function validateHandShape(name, descriptor, reader, aliases, ts) {
+  const kinds = runtimeValidationKinds(reader, ts, aliases);
   const functionName = reader.name?.text ?? "<anonymous>";
   function leaves(node, path) {
     if (["boolean", "number", "string"].includes(node.type)) {
@@ -1027,16 +1028,33 @@ function extractConfig(
     ),
   };
 
-  for (const [name, reader] of [
-    ["gitTokens", "readGitToken"],
-    ["surveys", "readSurveyConfig"],
-    ["teleport", "readTeleportCompactHintEnabled"],
+  keys.webFetch = {
+    optional: true,
+    type: "object",
+    typeExpression: "{ allowPrivateNetworks?: boolean }",
+    properties: {
+      allowPrivateNetworks: {
+        ...descriptorForType(booleanType, sourceFile, checker, ts),
+        optional: true,
+      },
+    },
+  };
+
+  for (const [name, reader, aliases] of [
+    ["gitTokens", "readGitToken", { parsed: [] }],
+    ["surveys", "readSurveyConfig", { parsed: [] }],
+    ["teleport", "readTeleportCompactHintEnabled", { parsed: [] }],
+    [
+      "webFetch",
+      "readWebFetchAllowPrivateNetworksSetting",
+      { webFetch: ["webFetch"] },
+    ],
   ]) {
     validateHandShape(
       name,
       keys[name],
       configDeclaration(reader, ts.isFunctionDeclaration),
-      "parsed",
+      aliases,
       ts,
     );
   }

@@ -81,8 +81,8 @@
           # Each inline mutant must fail with "is not bound to a local".
           # Counting these shapes as single named property reads could hide key
           # reads: a computed key, the whole object, required access, delete,
-          # a shadowed reader, a detached property, or a property used as the
-          # callee rather than an argument.
+          # a shadowed reader, a computed local initializer, or a property
+          # used as the callee rather than an argument.
           inline_rejected=()
           inline_mutant() {
             inline_rejected+=("$1")
@@ -100,8 +100,10 @@
           inline_call="return parseModelThinkingLevelDefaults($inline_config)"
           inline_mutant config-inline-shadow src/config.ts \
             "$inline_call" $'function readConfigObject(_path: string) { return {} }\n\t'"$inline_call"
-          inline_mutant config-inline-detached src/config.ts \
+          mutant "$kimchi" config-inline-local src/config.ts \
             "$inline_call" "const saved = $inline_config;"$'\n\t'"return parseModelThinkingLevelDefaults(saved)"
+          inline_mutant config-inline-local-computed src/config.ts \
+            "$inline_call" 'const saved = readConfigObject(configPath)?.[String("modelEffortDefaults")];'$'\n\t'"return parseModelThinkingLevelDefaults(saved)"
           inline_mutant config-inline-callee src/config.ts \
             "$inline_config" "$inline_config()"
           mutant "$kimchi" config-inline-unattributable src/config.ts \
@@ -221,6 +223,7 @@
             fi
             echo "$label (exit 0): preserved the tui.timezone string guard" >> "$TMPDIR/proof"
           done
+          ${runExtractor ''"$TMPDIR/config-inline-local-source"'' ''"$TMPDIR/config-inline-local.json"'' ''"$pi"''}
           for label in "''${inline_rejected[@]}"; do
             expect_rejection "$label" "$TMPDIR/$label-source" \
               'is not bound to a local' >> "$TMPDIR/proof"
