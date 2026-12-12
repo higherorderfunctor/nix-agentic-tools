@@ -184,8 +184,7 @@ description (MCP resource declarations).
 
 ### Kiro
 
-This map describes v3/KAS, selected by this configuration. The v2 engine (not
-used by this config) remains covered by the replay cases. Launchers: headless
+This map describes v3/KAS, selected by this configuration. Launchers: headless
 `chat --v3 --no-interactive`, ACP `acp --agent-engine v3`; a cell names one when
 they differ.
 

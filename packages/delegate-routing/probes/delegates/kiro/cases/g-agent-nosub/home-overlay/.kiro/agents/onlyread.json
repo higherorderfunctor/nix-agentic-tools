@@ -1,1 +1,0 @@
-{ "name": "onlyread", "description": "r", "prompt": "P", "tools": ["read"] }

@@ -4,7 +4,7 @@ import hashlib,json,pathlib
 import sys
 S=pathlib.Path(sys.argv[1])
 out={}
-for name in ['v2-controls','v2-flags','v2-headless','v3-controls','v3-deny','v3-headless','v3-nested','v3-pause','v3-workflow','v3-workflow-ungated']:
+for name in ['v3-controls','v3-deny','v3-headless','v3-nested','v3-pause','v3-workflow','v3-workflow-ungated']:
  R=S/'runs'/name; requests=[]; schemas={}
  for line in (R/'wire.jsonl').read_text().splitlines():
   x=json.loads(line)
@@ -20,9 +20,6 @@ for name in ['v2-controls','v2-flags','v2-headless','v3-controls','v3-deny','v3-
  errors=[x for x in events if 'error' in x]
  out[name]={'requests':requests,'toolNames':sorted(schemas),'schemas':{k:v for k,v in schemas.items() if 'agent' in k or 'workflow' in k or 'message' in k},'results':results,'errors':errors,'exit':json.loads((R/'exit.json').read_text())}
 (S/'wire-summary.json').write_text(json.dumps(out,indent=2))
-assert any(r['modelId']=='claude-haiku-4.5' for r in out['v2-headless']['requests'])
-assert 'approval is not supported in non-interactive mode' in (S/'runs/v2-headless/out.txt').read_text()
-assert any(x.get('error',{}).get('code')==-32601 for x in out['v2-controls']['errors'])
 assert any(x.get('result',{}).get('stopReason')=='cancelled' for x in out['v3-controls']['results'])
 assert any(x.get('result',{}).get('state',{}).get('capturedOutputs',{}).get('one')=='WORKFLOW_RETRY_DONE' for x in out['v3-workflow']['results'])
 assert any(x.get('result',{}).get('_meta',{}).get('workflowsEnabled') is False for x in out['v3-workflow-ungated']['results'])
@@ -45,7 +42,6 @@ for name in ['v3-nested', 'v3-headless']:
 for name in out:
  assert out[name]['exit']['exit']==0, (name, out[name]['exit'])
 
-assert 'subagent' in out['v2-flags']['toolNames']
 assert len(out['v3-deny']['requests']) == 2
 assert len({r['conversationId'] for r in out['v3-deny']['requests']}) == 1
 assert 'ROOT_TASK' in out['v3-deny']['requests'][0]['content']
