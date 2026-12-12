@@ -1182,9 +1182,7 @@ with the MISMATCH count, and exits 2 when `--only` matches nothing. Captured
 execution and source-only evidence stay separate. Probes write beneath a
 temporary case tree. Kiro creates a fake fixture login from schema and native
 type strings when no fixture home is supplied; both replay runners stay in an
-empty network namespace with local service endpoints. Its a2/h2/h3 and
-codex-side inline fixtures share bases and a generator with byte comparisons for
-every case path.
+empty network namespace with local service endpoints.
 
 The repo-only `delegate-evidence` dev skill (`dev/skills/delegate-evidence/`)
 sends agents to the map and the suite before they state harness behavior or
@@ -1193,16 +1191,15 @@ debug the skill.
 Probe results, history and replay evidence live in the map and the probes. They
 never appear in rendered skill text or in comments beyond a one-line citation.
 
-Kiro map results describe only the current flake pin. Its v2 replay cases remain
-marked "v2 engine (not used by this config)"; skill capability citations use v3
-cases. The headless nested capture shares its rules with the ACP nested case
-through `rulesFrom`; AST selectors fail on a missing match. Kimchi replays use
-the flake pin only; native VM tool exclusions come from that source, and
-inventory stdin resolves before entering the scratch project. RPC/ACP scenario
-deadlines are cleanup; the wire and tool results establish the behavior.
-Workflow cancel/abort fixtures wait for an active provider request, and the
-abort fixture waits 10 s before its status check. The Kimchi prompt map is
-replayed by the `claude:sp-*` cases.
+Kiro map results describe only the current flake pin, and its capability
+citations use v3 cases. The headless nested capture shares its rules with the
+ACP nested case through `rulesFrom`; AST selectors fail on a missing match.
+Kimchi replays use the flake pin only; native VM tool exclusions come from that
+source, and inventory stdin resolves before entering the scratch project.
+RPC/ACP scenario deadlines are cleanup; the wire and tool results establish the
+behavior. Workflow cancel/abort fixtures wait for an active provider request,
+and the abort fixture waits 10 s before its status check. The Kimchi prompt map
+is replayed by the `claude:sp-*` cases.
 
 ## Workflow resume directories
 
