@@ -1,8 +1,9 @@
 ## Kimchi CodeQL database
 
-> **Last verified:** 2026-10-23 — dependency patches use
+> **Last verified:** 2026-12-12 — dependency patches use
 > `git apply --ignore-space-change`; the database carries pi-mcp-adapter's root
-> TypeScript and dist, including its patched project-trust environment read.
+> TypeScript and dist, including its patched project-trust environment read, and
+> the kimchi-bridge import closure.
 
 ### Three layers
 
@@ -42,6 +43,7 @@ kimchi/src/                              Kimchi's TypeScript, no *.test.ts, no _
 kimchi/{package.json,tsconfig.json}
 kimchi/node_modules/@earendil-works/<pi package>/{package.json,dist/}
 kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
+kimchi/node_modules/@getkimchi/kimchi-bridge/{package.json,src/<import closure>}
 ```
 
 - **Kimchi's GitHub release source, not the build's patched tree.** CodeQL,
@@ -59,6 +61,11 @@ kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
   (below). The adapter exports root TypeScript modules, so its root JS/TS files
   are carried with its dist. Its docs, examples and skills are not code the
   runtime loads and are not copied.
+- **The kimchi-bridge import closure is carried as TypeScript.** Kimchi 1.59.0
+  moved the GitHub and GitLab pull-request reads into that package, which ships
+  `src`, not `dist`. `extract/bridge-closure.mjs` walks the imports from its
+  `exports` entries; files outside the closure (its own CLI) are not code Kimchi
+  loads and are left out.
 - **Source maps are dropped:** the extractor never reads them.
 - **The extractor skips `node_modules` by default.**
   `LGTM_INDEX_FILTERS=include:kimchi/node_modules` brings pi back in: without it
@@ -86,7 +93,7 @@ and `install-runtime.mjs`; a missing or empty mapping fails the build. Each
 patch whose package is carried is applied to the carried tree with
 `git apply --ignore-space-change`. Every context line must match, allowing
 whitespace changes; pnpm compares lines after trimming trailing whitespace only.
-GNU patch with zero fuzz rejects two shapes pnpm accepts in the pi 1.3.0
+GNU patch with zero fuzz rejects two shapes pnpm accepts in the pi 1.6.0
 patches: pi-ai's missing final-newline marker and pi-coding-agent's unequal
 leading/trailing context counts in a hunk that does not end at EOF. Git accepts
 both and produces byte-identical files to pnpm for Kimchi 1.19.1. A patch for a

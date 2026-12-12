@@ -633,3 +633,4 @@ zeroblob
 zhipuai
 zstd
 gnupatch
+readjson
