@@ -42,8 +42,12 @@ The 3.9.0 pin survey ran the old index: 14 MATCH, 53 MISMATCH, 12 SKIP.
 Suppressing the new session-title turn changed that to 24 MATCH, 43 MISMATCH, 12
 SKIP. The title request was consuming the first scripted reply; `pr-hl-compact`
 and `pr-acp-compact` now opt in to measure title and compaction. The refreshed
-index lists 56 runnable cases and 1 skip: `codex:R8` indexes the prompt cases.
-These are inventory counts, not full-run results.
+index listed 71 runnable cases and 3 skips. Retiring the v1/v2 engine cases (13
+rows) and the bundle and string probes `judge:send-dir` and `codex:R7` leaves 56
+runnable; dropping the skipped `codex:R5` and `codex:R6` leaves 1 skip,
+`codex:R8`, which indexes the prompt cases. These are inventory counts of the
+README case tables (12 delegate, 4 prompt-map, 19 `pr-*`, 22 `mx-*` rows), not
+full-run results.
 
 The `pr-*` and `mx-*` families capture prompt reach, tool specs and control
 offline in headless chat and ACP. The mock can show what the client sends and
