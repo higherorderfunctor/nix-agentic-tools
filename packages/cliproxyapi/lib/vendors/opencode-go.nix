@@ -4,13 +4,8 @@
   inherit (import ../providers.nix {inherit lib;}) baseUrlType;
   go = import ../opencode-go-models.nix {inherit lib;};
   extracted = go.models;
-  # Models with a delegate-routing preset but no canonical_id fall back to a maker here.
-  # A concrete launch refuses a null maker (validateId in
-  # delegate-routing/lib/select-families.nix), so without one, selecting the
-  # opencode-go vendor through CPA would fail evaluation. A stealth model gets
-  # a placeholder named after it; a disclosed maker is named as upstream does.
-  # A canonical_id namespace, once upstream carries one, replaces a disclosed maker.
-  disclosedMakers.step-5 = "stepfun";
+  # A routed stealth model needs a placeholder named after it because
+  # delegate-routing refuses to launch a model with a null maker.
   placeholderMakers = {
     iceman-contributor-free = "iceman";
   };
@@ -29,15 +24,10 @@
     maker =
       placeholderMakers.${
         id
-      } or (
-        if namespace != null
-        then namespace
-        else disclosedMakers.${id} or null
-      );
+      } or namespace;
     source =
       ["cliproxyapi:opencodeGo.models.${id}"]
-      ++ lib.optional (placeholderMakers ? ${id}) "packages/delegate-routing/lib/opencode-go.nix: maker undisclosed"
-      ++ lib.optional (namespace == null && disclosedMakers ? ${id}) "cliproxyapi:opencodeGo.models.${id}.description names the maker";
+      ++ lib.optional (placeholderMakers ? ${id}) "packages/delegate-routing/lib/opencode-go.nix: maker undisclosed";
   });
   # External spellings belong to this owner, never the shared identity catalog.
   servedModels = lib.mapAttrs (id: model: [id] ++ lib.optional (model ? canonical_id) model.canonical_id) extracted;
@@ -120,11 +110,25 @@ in {
   construct = servedModels: merged:
     opencodeGo (lib.listToAttrs (map (id: let
       spellings = [id] ++ (servedModels.${id} or []);
-      upstream = lib.findFirst (name: lib.elem name spellings || lib.elem (extracted.${name}.canonical_id or null) spellings) null (builtins.attrNames extracted);
+      exact = lib.filter (name: lib.elem name spellings) (builtins.attrNames extracted);
+      canonical = lib.filter (name: lib.elem (extracted.${name}.canonical_id or null) spellings) (builtins.attrNames extracted);
+      # Two differently priced offers can share a canonical identity. Prefer
+      # the exact id, then an exact served name, then an unambiguous canonical alias.
+      candidates =
+        if extracted ? ${id}
+        then [id]
+        else if exact != []
+        then exact
+        else canonical;
     in
-      if upstream == null
+      if candidates == []
       then throw "cliproxyapi opencode-go: catalog model `${id}` has unknown served ids ${builtins.toJSON spellings}; no extracted transport metadata."
-      else lib.nameValuePair upstream extracted.${upstream})
+      else if lib.length candidates != 1
+      then throw "cliproxyapi opencode-go: catalog model `${id}` has ambiguous served ids ${builtins.toJSON candidates}; use an exact Go offer id."
+      else let
+        upstream = lib.head candidates;
+      in
+        lib.nameValuePair upstream extracted.${upstream})
     merged.vendors.opencode-go.models));
   # Static definitions are read by modules/catalog.nix and standalone construction.
   inherit catalog servedModels;

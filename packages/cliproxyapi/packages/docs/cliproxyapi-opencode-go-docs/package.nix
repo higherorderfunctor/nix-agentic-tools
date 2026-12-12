@@ -4,9 +4,9 @@
   webDocsLib,
   ...
 }: let
-  snapshotDate = "2026-12-03";
-  contentHash = "sha256-3Z7VFel6X9y/zbCcXADTc4l6AgBqn07K7C4EUCWBOc0=";
-  hash = "sha256-b81ndusd14TKaMdhu8FD2Mc6mKxvI/fgCJY5Ra1fIPY=";
+  snapshotDate = "2026-12-12";
+  contentHash = "sha256-ZzfCZvku20bd5vnsxGJmWvEbAe7PVI+7HoNCU/l5Wzg=";
+  hash = "sha256-dRQIBMhtvnviN9elTeVXUCBbHlbgyaqtO6CIm26K4KU=";
 in
   (webDocsLib {inherit pkgs;}).mkSnapshot {
     name = "cliproxyapi-opencode-go-docs";

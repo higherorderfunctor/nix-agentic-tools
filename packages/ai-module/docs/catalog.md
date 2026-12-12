@@ -18,12 +18,11 @@ OpenCode Go and Z.ai through `packages/cliproxyapi/modules/catalog.nix`; its
 per-vendor files own maker identities and evidence. OpenCode Go's canonical
 namespaces are used as maker ids unchanged. A stealth model that has a
 delegate-routing preset gets a placeholder maker named after it: `iceman` for
-`iceman-contributor-free`. A model whose upstream entry omits `canonical_id` but
-whose description names its maker gets that maker: `stepfun` for `step-5`. The
-maker lets `excludeMakers` remove the model, lets an exclusive client key
-compare it with OAuth, and lets delegate-routing launch it. Any other model
-without a canonical id gets a `null` maker, so no maker is guessed. Such a model
-has three limits:
+`iceman-contributor-free`. Step 5's canonical ID is `stepfun/step-5`, so its
+maker is `stepfun`. The maker lets `excludeMakers` remove the model, lets an
+exclusive client key compare it with OAuth, and lets delegate-routing launch it.
+Models without a canonical ID or an explicit placeholder get a `null` maker.
+Such a model has three limits:
 
 - `excludeMakers` never removes it.
 - An exclusive client key that pairs it with an OAuth credential fails
@@ -31,11 +30,10 @@ has three limits:
 - A delegate-routing selection that resolves to it through a CPA client fails
   evaluation, because a concrete launch needs a maker.
 
-Declare `ai.catalog.models.<id>.maker` to lift all three. Add the model to
-`placeholderMakers` (undisclosed maker) or `disclosedMakers` in
-`packages/cliproxyapi/lib/vendors/opencode-go.nix` when it gets a
-delegate-routing preset; the `delegate-routing-opencode-go-presets` check fails
-until you do.
+Declare `ai.catalog.models.<id>.maker` to lift all three. For a routed Go model
+whose maker remains undisclosed, the owner can set a named placeholder in
+`packages/cliproxyapi/lib/vendors/opencode-go.nix`. The
+`delegate-routing-opencode-go-presets` check requires a maker for routed offers.
 
 claude-code contributes its extracted Anthropic models and the `claude` vendor
 (every `anthropic` model) through `packages/claude-code/modules/catalog.nix`;
@@ -83,11 +81,13 @@ example:
 ai.cliproxyapi.servedModels.opencode-go.example = ["upstream-example"];
 ```
 
-When a catalog offer selects `example`, its mapping must identify measured
-transport metadata in that vendor's extracted input. Otherwise construction
-fails with the vendor, canonical model and unknown served ids. URLs, native
-APIs, tool names and transport metadata stay in the owner. Explicit credential
-API/model definitions remain available for independently configured transports.
+When a catalog offer selects `example`, its mapping must identify transport
+metadata in that vendor's extracted input. OpenCode Go prefers exact offer IDs
+and accepts a canonical alias when it identifies a single offer. If several
+offers share that alias, specify the exact served ID to choose the intended
+offer. URLs, native APIs, tool names and transport metadata stay in the owner.
+Explicit credential API/model definitions remain available for independently
+configured transports.
 
 The catalog describes all extracted Go offers. Consumer `excludeMakers` settings
 narrow individual credential offers after canonicalization through CPA's
