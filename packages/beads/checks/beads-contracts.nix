@@ -272,7 +272,12 @@
       )
       expect_eq "stealth leaves HEAD" "$stealth_before" "$(git -C "$stealth/repo" rev-parse HEAD)"
       expect_eq "stealth leaves a clean worktree" "" "$(git -C "$stealth/repo" status --short)"
-      expect_eq "stealth config" "no-git-ops: true" "$(cat "$stealth/repo/.beads/config.yaml")"
+      # Init writes a commented defaults template before persisting the setting.
+      # Ignore that prose, not additional active settings or the effective value.
+      expect_eq \
+        "stealth active config" \
+        "no-git-ops: true" \
+        "$(grep -Ev '^[[:space:]]*(#|$)' "$stealth/repo/.beads/config.yaml")"
       git -C "$stealth/repo" config --local --list | sort > "$stealth/config.after"
       cp "$stealth/config.before" "$stealth/config.expected"
       printf 'beads.role=maintainer\n' >> "$stealth/config.expected"
@@ -311,6 +316,14 @@
       EXCLUDES
       diff -u "$stealth/exclude.expected" "$stealth/repo/.git/info/exclude" \
         || fail "stealth exclude mutation changed"
+
+      # Reading configuration can acquire the embedded-store gate. Check
+      # init's footprint before this independent CLI probe creates its lock.
+      expect_eq \
+        "stealth no-git-ops value and provenance" \
+        "true|config.yaml" \
+        "$(run_bd "$stealth" "$stealth/repo" "$stealth/repo/.beads" config show --json \
+          | jq -r '.[] | select(.key == "no-git-ops") | [.value, .source] | join("|")')"
 
       # Unset discovery follows the common Git directory into linked worktrees.
       # An explicit BEADS_DIR is authoritative, including when the target is
@@ -592,28 +605,21 @@
       mkdir -p "$migrate/cwd"
       run_bd "$migrate" "$migrate/cwd" "$migrate/state" "''${init_args[@]}" \
         > "$migrate/init.out" 2>&1
-      # NO `--json` on either `migrate` call below, deliberately, and the grep
-      # assertions are therefore correct rather than lazy. Measured against the
-      # packaged 1.3.0 client: `migrate --inspect --json` and `migrate schema
-      # --json` emit output byte-identical to the flagless form, and neither is
-      # valid JSON — `jq .` rejects both. The flag is accepted and silently
-      # ignored by these two subcommands; it is not loose parsing, since
-      # `migrate --inspect --bogus-flag` is rejected with `unknown flag`.
-      # Passing `--json` here would advertise a contract the binary does not
-      # honor and invite a future `jq` rewrite that cannot work. If a later
-      # release makes these emit real JSON, this check should fail on the
-      # changed text and be rewritten to parse it.
-      run_bd "$migrate" "$migrate/cwd" "$migrate/state" migrate --inspect \
-        > "$migrate/inspect.out" 2>&1
-      grep -Fq "Schema Version: ${qualifiedBeads.version}" "$migrate/inspect.out" \
-        || fail "migration inspection no longer records the packaged version"
-      if grep -Fq "schema version mismatch" "$migrate/inspect.out"; then
-        fail "self-created database reports a schema version mismatch"
-      fi
-      run_bd "$migrate" "$migrate/cwd" "$migrate/state" migrate schema \
-        > "$migrate/schema.out" 2>&1
-      grep -Fq "Schema already at v66" "$migrate/schema.out" \
-        || fail "explicit schema migration result changed"
+      # On a fresh database the recorded bd release should match this binary,
+      # and a schema migration request must be a no-op at the supported version.
+      run_bd "$migrate" "$migrate/cwd" "$migrate/state" migrate --inspect --json \
+        > "$migrate/inspect.out"
+      jq -e --arg version "${qualifiedBeads.version}" '
+        .current_state.db_exists == true
+        and .current_state.schema_version == $version
+        and .warnings == []
+      ' "$migrate/inspect.out" > /dev/null \
+        || fail "fresh database migration inspection changed"
+      run_bd "$migrate" "$migrate/cwd" "$migrate/state" migrate schema --json \
+        > "$migrate/schema.out"
+      jq -e '.status == "current" and .applied == 0 and .latest_version == 74' \
+        "$migrate/schema.out" > /dev/null \
+        || fail "fresh database did not report a no-op at schema v74"
 
       touch "$out"
     '';
