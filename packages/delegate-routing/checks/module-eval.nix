@@ -10,17 +10,26 @@
   inherit (import ../../kiro-cli/checks/helpers.nix {inherit lib pkgs harness;}) kiroWrappedDrvs soleSame;
   goInventory = import ../../cliproxyapi/lib/opencode-go-models.nix {inherit lib;};
   goPresets = (import ../lib/opencode-go.nix {inherit lib;}).families;
-  goOffer = family: let
-    one = label: names:
-      if builtins.length names == 1
-      then builtins.head names
-      else throw "expected one OpenCode Go ${label}, got ${toString names}";
-    id = one "chat offer in family ${family}" (builtins.attrNames (lib.filterAttrs (_: model: (model.family or null) == family) goInventory.models));
-    name = one "preset for ${id}" (builtins.attrNames (lib.filterAttrs (_: preset: preset.match == id) goPresets));
-  in {inherit id name;};
-  kimi = goOffer "kimi";
-  kimiPro = goOffer "kimi-pro";
-  mimoPro = goOffer "mimo-pro";
+  # Pairs a pinned Go chat model id with the one shipped preset whose `match`
+  # equals it, returning { id; preset; }. The effort, pool, render and overlap
+  # checks below need a real catalog id and the preset that routes it without
+  # pinning this package's preset names. Equality, not glob matching, because
+  # the rendered label shows the preset's `match` and the render checks compare
+  # it to the id.
+  goOffer = id: let
+    presets = builtins.attrNames (lib.filterAttrs (_: preset: preset.match == id) goPresets);
+  in
+    if !(goInventory.models ? ${id})
+    then throw "OpenCode Go chat catalog no longer offers ${id}"
+    else if builtins.length presets != 1
+    then throw "expected one OpenCode Go preset whose match equals ${id}, got [${toString presets}]"
+    else {
+      inherit id;
+      preset = builtins.head presets;
+    };
+  kimi = goOffer "kimi-k3";
+  kimiPro = goOffer "kimi-k3.1-pro";
+  mimoPro = goOffer "mimo-v2.6-pro";
   runtimes = ["claude" "codex" "kimchi" "kiro"];
   nonClaudeRuntimes = lib.remove "claude" runtimes;
   shipped.ai = {
@@ -1223,8 +1232,8 @@
         && lib.hasInfix "claude: `Agent with generated agent file` with the generated agent file pinning `test-glm-1`" (readSkill picker "claude")
         && result.config.ai.programs.delegate-routing.families.anthropic.haiku.defaultEffort == null
         && result.config.ai.programs.delegate-routing.families.openai.sol.defaultEffort == "medium"
-        && result.config.ai.programs.delegate-routing.families.opencode-go.${kimiPro.name}.defaultEffort == "max"
-        && result.config.ai.programs.delegate-routing.families.opencode-go.${mimoPro.name}.defaultEffort == null
+        && result.config.ai.programs.delegate-routing.families.opencode-go.${kimiPro.preset}.defaultEffort == "max"
+        && result.config.ai.programs.delegate-routing.families.opencode-go.${mimoPro.preset}.defaultEffort == null
         && !(builtins.tryEval (builtins.deepSeq (change {ai.programs.delegate-routing.families.anthropic.opus.defaultEffort = "invalid";}).config.ai.programs.delegate-routing.families true)).success
         # Wrong: evaluation failures or unsupported effort pins in delivered Claude
         # files, missing supported pins, a hard-coded family allowlist, or evaluation
@@ -1665,11 +1674,11 @@
         pools.go-budget.window = goPoolWindow;
         runtimes = {
           claude.models = [{vendors = ["opencode-go"];}];
-          codex.models = [{families = [kimi.name];}];
+          codex.models = [{families = [kimi.preset];}];
           kiro.models = [
             {
               vendors = ["opencode-go"];
-              families = [kimi.name];
+              families = [kimi.preset];
             }
           ];
         };
@@ -1708,7 +1717,7 @@
         ai.programs.delegate-routing =
           settings
           // {
-            families.opencode-go.${kimi.name}.pools.claude = null;
+            families.opencode-go.${kimi.preset}.pools.claude = null;
           };
       };
     in
@@ -1723,10 +1732,10 @@
       (builtins.attrValues bound.config.ai.programs.delegate-routing.families.opencode-go)
       # The bound pool follows each reach in the Launch cell, and follows the
       # launch in a manual-only list item, ahead of the plan's pool hint.
-      && builtins.match ".*claude: [^|]* \\(pool go-budget\\); via codex: [^|]* \\(pool go-budget\\) \\|.*" (lib.findFirst (lib.hasPrefix "| ${kimi.name} (opencode-go)") "" lines) != null
-      && lib.any (line: builtins.match "- ${lib.escapeRegex kimi.name} \\(opencode-go\\) `${lib.escapeRegex kimi.id}`: .* \\(pool go-budget\\); go-plus: .*" line != null) (lib.splitString "\n" (lib.replaceStrings ["\n  "] [" "] text))
+      && builtins.match ".*claude: [^|]* \\(pool go-budget\\); via codex: [^|]* \\(pool go-budget\\) \\|.*" (lib.findFirst (lib.hasPrefix "| ${kimi.preset} (opencode-go)") "" lines) != null
+      && lib.any (line: builtins.match "- ${lib.escapeRegex kimi.preset} \\(opencode-go\\) `${lib.escapeRegex kimi.id}`: .* \\(pool go-budget\\); go-plus: .*" line != null) (lib.splitString "\n" (lib.replaceStrings ["\n  "] [" "] text))
       && passes overridden
-      && overridden.config.ai.programs.delegate-routing.families.opencode-go.${kimi.name}.pools.claude == null
+      && overridden.config.ai.programs.delegate-routing.families.opencode-go.${kimi.preset}.pools.claude == null
       && lib.all (family: family.pools == expectedBindings)
       (builtins.attrValues
         (change {
@@ -1883,7 +1892,7 @@
       # provisional note; the Pool column remains even without pool guidance.
       !(lib.hasInfix "(opencode-go)" claude)
       && !(hasProse note claude)
-      && lib.hasInfix "${kimi.name} (opencode-go)" planned
+      && lib.hasInfix "${kimi.preset} (opencode-go)" planned
       && hasProse note planned
       && !(hasProse note (readSkill (change {
         ai.programs.delegate-routing = {
@@ -1893,7 +1902,7 @@
       }) "claude"))
       && lib.hasInfix goPlusHint planned
       && lib.hasInfix "go-plus: unlimited" planned
-      && lib.hasInfix "${kimi.name} (opencode-go)" unplanned
+      && lib.hasInfix "${kimi.preset} (opencode-go)" unplanned
       && lib.hasInfix "| Pool " unplanned
       && lib.all (line: let
         cells = lib.splitString "|" line;
@@ -1903,7 +1912,7 @@
       && passes (goSelected "go-plus")
       # A manual-only target's Go families carry the same pool hint on their
       # own list item; the formatter wraps list items onto indented lines.
-      && lib.any (line: lib.hasPrefix "- ${kimi.name} (opencode-go) `${kimi.id}`: " line && lib.hasSuffix "; ${goPlusHint}" line) (lib.splitString "\n" (lib.replaceStrings ["\n  "] [" "] (skill {
+      && lib.any (line: lib.hasPrefix "- ${kimi.preset} (opencode-go) `${kimi.id}`: " line && lib.hasSuffix "; ${goPlusHint}" line) (lib.splitString "\n" (lib.replaceStrings ["\n  "] [" "] (skill {
         ai.programs.delegate-routing = {
           opencodeGo = {
             plan = "go-plus";
@@ -1916,7 +1925,7 @@
       # A selected preset and another family, of any vendor, matching the
       # same Go catalog model on one runtime fail; on different runtimes, or
       # with no preset selected, they pass.
-      && lib.all (failsWith (overlapping {example.kimi = overlapFamily;} [{families = ["kimi"];}])) ["${kimi.id} (" "example.kimi" "opencode-go.${kimi.name}"]
+      && lib.all (failsWith (overlapping {example.kimi = overlapFamily;} [{families = ["kimi"];}])) ["${kimi.id} (" "example.kimi" "opencode-go.${kimi.preset}"]
       && failsWith (overlapping {opencode-go.mine = overlapFamily;} []) "opencode-go.mine"
       && passes (change {
         ai.programs.delegate-routing = {
