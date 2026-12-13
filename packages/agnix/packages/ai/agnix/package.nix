@@ -28,12 +28,12 @@
     recipeFile = repoPath ./package.nix;
   };
 
-  rev = "f1176872a9796837d26f516f1a5f687ad349d989";
+  rev = "45d8beffbaca8b2ab32b8b0d9a8f1b1ea4dd57a1";
   src = fetchFromGitHub {
     owner = "agent-sh";
     repo = "agnix";
     inherit rev;
-    hash = "sha256-g5nqtTu56KkKo/21WuebhvzfapYIxJ8aZSmnDizXIaY=";
+    hash = "sha256-X4Il3GCUbA7m8rSh+01sT3KXQACIWqOnPrZhT3bUJWg=";
   };
 in
   rustPlatform.buildRustPackage {
