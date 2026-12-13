@@ -20,9 +20,12 @@
   goFloor = sources.goFloor or packageLib.goFloorUnknown;
   goModPath = "tools/proxy-helper/go.mod";
 
+  # Every extraction pin is a gzip tarball, but a lockfile can resolve one to a
+  # codeload URL ending in a bare commit, which unpackFile cannot recognize.
   fetchExtraction = source:
     fetchzip {
       inherit (source) hash url;
+      extension = "tar.gz";
     };
   # A fixed-output store path is a function of its name and declared hash
   # only. fetchzip defaults to the unversioned name "source" and

@@ -49,14 +49,12 @@ ONLN
 OPENROUTER
 osascript
 PATHEXT
-gnupatch
 Patchelf
 pluginhost
 pnpmfile
 preexec
 PYTHONDONTWRITEBYTECODE
 qll
-readjson
 setitimer
 setsid
 socketpair
@@ -250,6 +248,7 @@ globalthis
 gluetun
 gnugrep
 gnumake
+gnupatch
 gnused
 gnutar
 gocache
@@ -453,6 +452,7 @@ qlpacks
 qwen
 rawfile
 rcodesign
+readjson
 reauthor
 recognised
 recproxy
