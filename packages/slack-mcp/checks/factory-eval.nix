@@ -13,7 +13,8 @@
   manifestLib = import ../lib/manifest.nix {inherit lib;};
   mcpProxy = import ../../../lib/ai/mcpProxy.nix {inherit lib pkgs;};
   redact = import ../../../lib/redact {inherit lib;};
-  endpoint = "https://mcp.slack.com/mcp";
+  inherit (import ../lib/extracted.nix {inherit lib;}) url;
+  endpointHost = builtins.head (builtins.match "https://([A-Za-z0-9.-]+)(:[0-9]+)?([/?#].*)?" url);
   loopback = "http://127.0.0.1:9600/";
   tokenPath = "/run/secrets/slack-user-token";
   token = redact.file tokenPath;
@@ -56,7 +57,7 @@ in {
             mcpServers.slack-mcp = {
               headers.Authorization = "\${env:KIRO_MCP_SLACK_MCP_HEADER_AUTHORIZATION}";
               type = "http";
-              url = endpoint;
+              inherit url;
             };
           };
           template = builtins.unsafeDiscardStringContext "${pkgs.writeText "kiro-mcp.json" expected}";
@@ -206,7 +207,7 @@ in {
           checkRows "Slack app manifest fields" {
             "MCP is enabled so the app can use the server" = trimmed.settings.is_mcp_enabled;
             "PKCE is enabled for authorization" = trimmed.oauth_config.pkce_enabled;
-            "a configured token and the server endpoint do not leak into the app manifest" = !(lib.hasInfix tokenPath json || lib.hasInfix "mcp.slack.com" json);
+            "a configured token and the server endpoint do not leak into the app manifest" = !(lib.hasInfix tokenPath json || lib.hasInfix endpointHost json);
             "the bot stub requests only users:read" = trimmed.oauth_config.scopes.bot == ["users:read"];
             "the personal app is not deployed across the organization" = !trimmed.settings.org_deploy_enabled;
             "to-do read and write scopes follow their separate rows" =
