@@ -266,7 +266,9 @@ the check on 2.16.0 and then never matched, so the loop ran to its cap
 (`kiro-workflows.md` §7.1).
 
 The gate below is a review loop whose reviewer must write `review.json`, plus a
-validator that fails the run if the file has the wrong shape:
+validator that fails the run if the file has the wrong shape. Its reviewer's
+`send_message` call follows the 3.9 source and is unverified: no replay has
+observed `parent` receive it or the step advance (§6).
 
 ```bash
 #!/usr/bin/env bash
@@ -374,7 +376,7 @@ finished, not that the work succeeded, so check the outcome yourself (§8).
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `update_status`     | from the parent with no `nodeId`: `paused`, `running` (resume) or `aborted`; from a step: its own `completed` or `failed`; with a `nodeId`: end that paused node |
 | `extend_repeat`     | grant `additionalIterations` to a `repeat` paused on `maxIterations`, and resume                                                                                 |
-| `replace_remaining` | replace every step after the current one, from a `workflowPrompt` or a `generated://` `workflowRef`                                                              |
+| `replace_remaining` | intended to replace every step after the current one, from a `workflowPrompt` or a `generated://` `workflowRef`                                                  |
 
 To continue a `repeat` paused on `maxIterations`, use `extend_repeat`. A plain
 resume paused it again on 2.16.0; that is unverified on 3.9. ACP hosts have the
@@ -385,7 +387,7 @@ leaves runs going.
 
 `replace_remaining` reached only the top-level `steps[]` on 2.16.0: when the
 whole workflow was one `sequence`, the "replacement" was appended instead
-(`kiro-workflows.md` §5.1). Keep anything you plan to replace at the top level.
+(`kiro-workflows.md` §5.1). The 3.9 effect and nested-node boundary are unknown.
 
 ## 8. Worked example: drain a goal across parallel shards
 
@@ -394,7 +396,9 @@ shard before the fan-out. Each branch is then a `repeat` that does one of its
 tasks per iteration and stops when its own state file says `drained`. The prompt
 carries the whole read-modify-write protocol and the state file holds progress,
 so no iteration depends on an earlier conversation. A `verify` step after the
-join checks the combined result:
+join checks the combined result. The example derives from the 3.9 source and is
+unverified: its steps advance only through `send_message` calls to `parent`, and
+no replay has observed that delivery or the step transition (§6):
 
 ```json
 {
