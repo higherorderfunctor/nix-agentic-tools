@@ -413,15 +413,16 @@ in {
         claude = rules: evalHm {ai.claude = rules // {enable = true;};};
         kimchi = rules: evalHm {ai.kimchi = rules // {enable = true;};};
         dir = {rulesDir = steeringDir;};
+        body = file: builtins.readFile (steeringDir + "/${file}.md");
         inline = {rules.test.text = "Runtime guidance.";};
       in
         checkRows "runtime rules deliver Markdown" {
           "Claude emits only the Markdown members of its runtime rule directory, with their original bodies" = let
             result = claude dir;
             expected = {
-              ".claude/rules/alpha.md" = "Alpha steering body.\n";
-              ".claude/rules/beta.md" = "Beta steering body.\n";
-              ".claude/rules/gamma.md" = "Gamma steering body.\n";
+              ".claude/rules/alpha.md" = body "alpha";
+              ".claude/rules/beta.md" = body "beta";
+              ".claude/rules/gamma.md" = body "gamma";
             };
             rulePaths = lib.filter (lib.hasPrefix ".claude/rules/") (lib.attrNames (deliveredFiles result.config));
           in
@@ -430,7 +431,7 @@ in {
             && lib.all (path: deliveredMarkdown result path == expected.${path}) rulePaths;
           "Kimchi aggregates only the Markdown members of its runtime rule directory, in key order" =
             deliveredMarkdown (kimchi dir) kimchiAgents
-            == "<!-- rule: alpha -->\n\nAlpha steering body.\n\n\n<!-- rule: beta -->\n\nBeta steering body.\n\n\n<!-- rule: gamma -->\n\nGamma steering body.\n";
+            == "<!-- rule: alpha -->\n\n${body "alpha"}\n\n<!-- rule: beta -->\n\n${body "beta"}\n\n<!-- rule: gamma -->\n\n${body "gamma"}";
           "Kimchi delivers inline text from the runtime rule pool" =
             deliveredMarkdown (kimchi inline) kimchiAgents == "<!-- rule: test -->\n\nRuntime guidance.";
         }
