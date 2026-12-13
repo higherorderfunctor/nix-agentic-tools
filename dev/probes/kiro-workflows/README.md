@@ -318,6 +318,7 @@ Learned the hard way; §13 has the full set.
 
 ## Not included
 
-The upstream authoring specification embedded in `acp-server.js` (§13) is
-deliberately **not** vendored here. It is ~24 KB of upstream text; §13 documents
-how to extract it on demand instead.
+The upstream workflow steering and schema are deliberately **not** vendored
+here. `dev/references/kiro-workflow-ref.md` §9 shows how to locate the vendor
+steering files and the validator limits in the pinned package and compare them
+with the engine.
