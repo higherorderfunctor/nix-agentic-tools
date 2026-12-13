@@ -314,7 +314,7 @@ jq -cs '
       "type": "step",
       "id": "review",
       "agent": "semantic_reviewer",
-      "prompt": "Review the diff. Write your full review to an absolute path, then write /repo/.agents/tasks/x/review.json as {\"verdict\": \"APPROVED\" | \"CHANGES_REQUESTED\", \"findings\": [{\"file\": \"<path>\", \"issue\": \"<what to change>\"}], \"reviewDoc\": \"<that absolute path>\"}, with at least one finding when you request changes. Convey your verdict only by writing that file. When you finish, always call send_message with severity success."
+      "prompt": "Review the diff. Write your full review to an absolute path, then write /repo/.agents/tasks/x/review.json as {\"verdict\": \"APPROVED\" | \"CHANGES_REQUESTED\", \"findings\": [{\"file\": \"<path>\", \"issue\": \"<what to change>\"}], \"reviewDoc\": \"<that absolute path>\"}, with at least one finding when you request changes. Convey your verdict only by writing that file. When you finish, always call send_message with sessionId \"parent\" and severity success."
     },
     {
       "type": "watch",
@@ -348,9 +348,11 @@ steering; `error` and `warning` measured on 2.16.0, `kiro-workflows.md` §4.3):
 | `error`   | the step fails                                |
 | `info`    | a progress note; no lifecycle effect          |
 
-- A step addresses the orchestrator with `sessionId: "parent"`. The orchestrator
-  answers a waiting step by calling `send_message` with that step's session id,
-  which the notification and `inspect_workflow` both carry.
+- A step addresses the orchestrator with `sessionId: "parent"` (3.9 source). A
+  call that names no destination fails with "give sessionId, or sessionIds with
+  at least one session" (`pr-hl-wf`); delivery to `parent` was not replayed. The
+  orchestrator answers a waiting step by calling `send_message` with that step's
+  session id, which the notification and `inspect_workflow` both carry.
 - A step inside a review loop must signal `success` whatever its verdict and
   carry the verdict in the gate file. `error` fails the loop and `warning`
   pauses it.
@@ -403,7 +405,7 @@ join checks the combined result:
       "type": "step",
       "id": "plan",
       "agent": "wf-coder",
-      "prompt": "Goal: {{goal}}\n\nSplit the goal into tasks. Write /repo/.agents/drain/tasks.json as {\"tasks\": [{\"id\": \"t01\", \"shard\": 1, \"files\": [\"/repo/...\"]}]}: every task names the files it edits, shards 1 to 5 take tasks round-robin, and no file belongs to two shards. Change nothing else.\n\nWhen you finish, call send_message with severity success."
+      "prompt": "Goal: {{goal}}\n\nSplit the goal into tasks. Write /repo/.agents/drain/tasks.json as {\"tasks\": [{\"id\": \"t01\", \"shard\": 1, \"files\": [\"/repo/...\"]}]}: every task names the files it edits, shards 1 to 5 take tasks round-robin, and no file belongs to two shards. Change nothing else.\n\nWhen you finish, call send_message with sessionId \"parent\" and severity success."
     },
     {
       "type": "parallel",
@@ -428,7 +430,7 @@ join checks the combined result:
               "id": "shard-01-item",
               "agent": "wf-coder",
               "effortLevel": "low",
-              "prompt": "Goal: {{goal}}\n\nYou are shard 1 of 5. Your tasks are the entries of /repo/.agents/drain/tasks.json with \"shard\": 1. Your state file is /repo/.agents/drain/shard-01.json, a JSON object {\"items\": [{\"id\": \"t01\", \"done\": false}], \"drained\": false}.\n\nIf the state file does not exist, start from one item per task of yours, each \"done\": false; you may have none. Then, if any item has \"done\": false, take the FIRST one, do that task by editing only the files it lists, and mark it \"done\": true. Finally set \"drained\" to true exactly when no item with \"done\": false remains, and write the state file.\n\nWrite only your tasks' files and your own state file. Never edit tasks.json; four other shards work at the same time.\n\nWhen you finish, call send_message with severity success."
+              "prompt": "Goal: {{goal}}\n\nYou are shard 1 of 5. Your tasks are the entries of /repo/.agents/drain/tasks.json with \"shard\": 1. Your state file is /repo/.agents/drain/shard-01.json, a JSON object {\"items\": [{\"id\": \"t01\", \"done\": false}], \"drained\": false}.\n\nIf the state file does not exist, start from one item per task of yours, each \"done\": false; you may have none. Then, if any item has \"done\": false, take the FIRST one, do that task by editing only the files it lists, and mark it \"done\": true. Finally set \"drained\" to true exactly when no item with \"done\": false remains, and write the state file.\n\nWrite only your tasks' files and your own state file. Never edit tasks.json; four other shards work at the same time.\n\nWhen you finish, call send_message with sessionId \"parent\" and severity success."
             }
           ]
         }
@@ -438,7 +440,7 @@ join checks the combined result:
       "type": "step",
       "id": "verify",
       "agent": "wf-coder",
-      "prompt": "Goal: {{goal}}\n\nRead /repo/.agents/drain/tasks.json and every /repo/.agents/drain/shard-*.json. Every task id must appear in exactly one shard file, in its assigned shard, marked done. Then check that the goal is met in /repo. Change nothing.\n\nIf both hold, call send_message with severity success. Otherwise call it with severity error, naming each missing or unfinished task id and each unmet part of the goal."
+      "prompt": "Goal: {{goal}}\n\nRead /repo/.agents/drain/tasks.json and every /repo/.agents/drain/shard-*.json. Every task id must appear in exactly one shard file, in its assigned shard, marked done. Then check that the goal is met in /repo. Change nothing.\n\nIf both hold, call send_message with sessionId \"parent\" and severity success. Otherwise call it with sessionId \"parent\" and severity error, naming each missing or unfinished task id and each unmet part of the goal."
     }
   ]
 }
