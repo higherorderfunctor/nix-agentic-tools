@@ -74,6 +74,57 @@
     },
     {
       "claim": {
+        "default": "Unknown: whether org policy is fetched under the default configuration has not been judged.",
+        "destination": "fetchOrgPolicy builds `${endpoint}/ai-optimizer/v1beta/api-keys:verify` (POST, API-key credentials only) and `${endpoint}/ai-optimizer/v1beta/organizations/<orgId>/settings:resolve` (GET), sent through options.fetch or globalThis.fetch with redirects refused. The endpoint comes from the caller in src/org-policy.ts; its derivation and overrides have not been judged.",
+        "disable": "Each call has a 1.5-second deadline combined with the caller's signal. An OAuth credential without a selected organization returns missing-org before any request, and a 401 on verify ends before resolve. src/org-policy.ts skips the fetch on a preflight failure or an empty endpoint. Other controls and their precedence have not been judged.",
+        "trigger": "Unknown beyond the direct caller: src/org-policy.ts:251 calls fetchOrgPolicy during an org policy refresh; the events that start a refresh have not been judged."
+      },
+      "evidenceHash": "sha256:484c917b4a5190c05ba40db119e34b14369dc81c7ad032faf251040a8c751fd4",
+      "id": "request-api-org-settings-request-json-0",
+      "missingEvidence": "Still unreviewed: org policy refresh defaults and lifecycle, the derivation and overrides of the endpoint passed to fetchOrgPolicy, and the controls that prevent a refresh.",
+      "rationale": "Reviewed Kimchi 1.59.0 src/api/org-settings.ts:212-237 and :258-288. In 1.43.4 fetchOrgPolicy used fetchWithRetry with no retries; it now calls fetch directly through requestJson with a bounded response and a 1.5-second deadline, which creates this new request root. The caller condition at src/org-policy.ts:244-251 was read. The refresh lifecycle and endpoint resolution were not, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:options.fetch??globalThis.fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:requestJson", 0]]
+              },
+              "path": "src/api/org-settings.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:e989a11123ea7e4ebad8a92b50475d3c84f4ffa96c17a14a813e8c9317c68f18",
+        "root": "sha256:a8238a4d8d92fa5136e238fe25782a25771c2c3476bf59c98bc8dcb5a5f294f4",
+        "rows": [
+          "sha256:12b072b9d5960034845ce9bceaefd99dd040fed4b31f68d8ff6c9bbb9a7e5836",
+          "sha256:321cd9ed920f1cb7d3d742f0cf955b9f5d291a452dbf644a2c422366e7a9cf46",
+          "sha256:5454ac2319677843052e8b095dfb6d572a5ddb5be8d669daa559ddf79cbd8c4e",
+          "sha256:66954a39aacd56657cd3856fc56612375502f4d09083134535b506ff76e37391",
+          "sha256:6a32fb5b06cf8da891b6301a768c03ea02affbec8aa0f74824386e9bc54c2306",
+          "sha256:97f2140f218ed5c7c1ad24ded273b58189fa8f00baac5162923e10384d0efd6d",
+          "sha256:98b752a89ada55ad0fa8de6d636285f84b4457853389e6e1a8f16de072e78fb1",
+          "sha256:bbc63dfd159c27bce12b8633090735cb655cdbccb1b019d6fad9f11c1fa8573b",
+          "sha256:c376cc3ffe3694c54839182b82f6dcd11f909f52ef055192ec156cda9673b6af",
+          "sha256:cd731d50555e1c32867d4e913b1be96123f16c480aa6fab2fe66c987c4975da1",
+          "sha256:fdb2021677aacb4abc43c197676fd5b7a1cb1e72647a3faf08362be48acac131"
+        ],
+        "statement": "sha256:78ac6a4dfc27199fd6da977ca7f4427bab78dbc686118f9aa30085793ef211d0"
+      }
+    },
+    {
+      "claim": {
         "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
         "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
@@ -231,10 +282,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
       },
-      "evidenceHash": "sha256:b8b4fab3888071fa17912a590fc3e09e859cdb97e8f0ef24098804aa66ebf911",
+      "evidenceHash": "sha256:7d46afbfd4bfb097c6ee466643b567d6d1880752a3148e639925a05803637f5f",
       "id": "request-extensions-billing-status-refresh-billing-status-0",
       "missingEvidence": "default: reviewed default-configuration and initialization spans; destination: reviewed URL construction, routing and override spans; disable: reviewed disabling controls and their precedence spans; trigger: reviewed registration, lifecycle and invocation spans beyond the bounded caller evidence.",
-      "rationale": "This record classifies the request occurrence as unknown. Its statement and bounded reachability rows have been captured; no conclusion about default execution, trigger, disabling controls or effective destination has been reviewed.",
+      "rationale": "Reviewed Kimchi 1.59.0 against 1.43.4 caller evidence. The SSO completion moved out of src/login-command-patch.ts runKimchiSsoLogin (:588), which now only opens the login dialog and no longer calls completeKimchiSsoLogin or refreshBillingStatusFromConfig, into patchedCompleteProviderAuthentication (:207), which calls completeKimchiSsoLogin at :218. Four rows were removed (the two runKimchiSsoLogin depth boundaries, its completeKimchiSsoLogin boundary and its forced refreshBillingStatusFromConfig caller) and one added (the completeKimchiSsoLogin depth boundary in patchedCompleteProviderAuthentication). Request call and statement bytes are unchanged. These static caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -266,12 +317,10 @@
           "sha256:3468e4631a3005029ff366189ade186822d69269f67bec6d9230dc7903427760",
           "sha256:348767107896e985686cb57b29f1417a1cd44eca1b8951936017b4e604c839d4",
           "sha256:386895052f160797145f4d4dec57b1e73a9eed743571ec83083c47d1ee7c9a87",
+          "sha256:5b73a1d3e23a094514371b52492d38d2d15a118629f8132ba1ce3540da41c71a",
           "sha256:710d3451d435e5160fd677e976ec2fdfc07b8d23d8e3f766a5af204102b03574",
           "sha256:75640f48a71c04046069e6cc32fca5b0775710457e352211f5d3940e412978ed",
-          "sha256:842464cbd965a09087d689addc8d615cf8601b2397c70459eda0805d46c99232",
-          "sha256:842bd0533778d1b3f234d8ed03f85a731a36a81f42693f73011b2f38ad2547c0",
           "sha256:89ce4acefb3f120890598564bab3b87c6173877d461bdc10ed8117c4f4db018d",
-          "sha256:8c8261341b14996b501c32e13ad12edf8f7c591e73cdd7a1b22089714888b44e",
           "sha256:94a84880e861c5abc41d0515a27deb951767c4877223fa686ed49cef26497685",
           "sha256:a8288e63b8c0e4b0da8a9a69b5fa52e5c4355347c4a175d15eb9e2fd810120fa",
           "sha256:b13b9a110ce9a0af4caaaba989333bf26329a856d210a890424aa18cc7d32ba5",
@@ -280,7 +329,6 @@
           "sha256:db819c2c501dd83e768f4f8e3e93bf39d2fbfeb57c95a74446b0437d3a8c2fbe",
           "sha256:def4efb7867340f23f370ea110a2ab8be1fcc7aff1dfaee644d946dbc2098d9b",
           "sha256:dfbaa893cc9e9b8b28e7969b046ec5ebaf707cc2e48ca7d29d62fce94c4b1c1e",
-          "sha256:ecd8a734bcff775f00cabfb933e9bc656cbfb3d309d241752d0c8d90d2c948eb",
           "sha256:fee110ef79ee993c48f7d1719b847519dd037ea19a4aa61cb92b2ab139098d69",
           "sha256:ffdec72edfc61df9fc7fd381a793a669a132bf2c9c39b6d59c6c96bb7c78c88d"
         ],
@@ -294,10 +342,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
       },
-      "evidenceHash": "sha256:1450ddc0baeb7fd4e4fa89015160295aa6fa7945f4506c27f273f1de9d5e5c7f",
+      "evidenceHash": "sha256:3563fb88a76194d60dd1734d9aeab431eaf0121627980ee8cbfe5a02d64a039a",
       "id": "request-extensions-billing-status-refresh-budget-status-0",
       "missingEvidence": "default: reviewed default-configuration and initialization spans; destination: reviewed URL construction, routing and override spans; disable: reviewed disabling controls and their precedence spans; trigger: reviewed registration, lifecycle and invocation spans beyond the bounded caller evidence.",
-      "rationale": "This record classifies the request occurrence as unknown. Its statement and bounded reachability rows have been captured; no conclusion about default execution, trigger, disabling controls or effective destination has been reviewed.",
+      "rationale": "Reviewed Kimchi 1.59.0 against 1.43.4 caller evidence. The SSO completion moved out of src/login-command-patch.ts runKimchiSsoLogin (:588), which now only opens the login dialog and no longer calls completeKimchiSsoLogin or refreshBillingStatusFromConfig, into patchedCompleteProviderAuthentication (:207), which calls completeKimchiSsoLogin at :218. Four rows were removed (the two runKimchiSsoLogin depth boundaries, its completeKimchiSsoLogin boundary and its forced refreshBillingStatusFromConfig caller) and one added (the completeKimchiSsoLogin depth boundary in patchedCompleteProviderAuthentication). Request call and statement bytes are unchanged. These static caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -330,12 +378,10 @@
           "sha256:3468e4631a3005029ff366189ade186822d69269f67bec6d9230dc7903427760",
           "sha256:348767107896e985686cb57b29f1417a1cd44eca1b8951936017b4e604c839d4",
           "sha256:386895052f160797145f4d4dec57b1e73a9eed743571ec83083c47d1ee7c9a87",
+          "sha256:5b73a1d3e23a094514371b52492d38d2d15a118629f8132ba1ce3540da41c71a",
           "sha256:710d3451d435e5160fd677e976ec2fdfc07b8d23d8e3f766a5af204102b03574",
           "sha256:75640f48a71c04046069e6cc32fca5b0775710457e352211f5d3940e412978ed",
-          "sha256:842464cbd965a09087d689addc8d615cf8601b2397c70459eda0805d46c99232",
-          "sha256:842bd0533778d1b3f234d8ed03f85a731a36a81f42693f73011b2f38ad2547c0",
           "sha256:89ce4acefb3f120890598564bab3b87c6173877d461bdc10ed8117c4f4db018d",
-          "sha256:8c8261341b14996b501c32e13ad12edf8f7c591e73cdd7a1b22089714888b44e",
           "sha256:94a84880e861c5abc41d0515a27deb951767c4877223fa686ed49cef26497685",
           "sha256:b13b9a110ce9a0af4caaaba989333bf26329a856d210a890424aa18cc7d32ba5",
           "sha256:d61efed0ab9ea9bbb768d1dd3e31f5824d1278b27d5b529e5330976134460dc3",
@@ -344,10 +390,66 @@
           "sha256:db819c2c501dd83e768f4f8e3e93bf39d2fbfeb57c95a74446b0437d3a8c2fbe",
           "sha256:def4efb7867340f23f370ea110a2ab8be1fcc7aff1dfaee644d946dbc2098d9b",
           "sha256:dfbaa893cc9e9b8b28e7969b046ec5ebaf707cc2e48ca7d29d62fce94c4b1c1e",
-          "sha256:ecd8a734bcff775f00cabfb933e9bc656cbfb3d309d241752d0c8d90d2c948eb",
           "sha256:fee110ef79ee993c48f7d1719b847519dd037ea19a4aa61cb92b2ab139098d69"
         ],
         "statement": "sha256:d81ada6f72357c31b4aafb7087ca5da7370cae1ab41896dfcf6391df571a82dd"
+      }
+    },
+    {
+      "claim": {
+        "default": "Unknown: the request runs only when the /factories panel asks for data; whether the extensions.factories resource is enabled by default has not been judged.",
+        "destination": "`${platformApiUrl}/application-automation/v1alpha/organizations/<orgId><path>`, where platformApiUrl comes from resolveEndpoints({cwd, config}) with trailing slashes removed and is accepted only for https or loopback http; GET without a body, POST with a JSON body, redirects refused. Default and overridden platformApiUrl values have not been judged.",
+        "disable": "resolveAuth throws before the call when the endpoint is not https or loopback http, when no token is available, or for a write with an API-key credential. The signal combines REQUEST_TIMEOUT_MS with ctx.signal. Resource or policy controls that keep /factories from registering have not been judged.",
+        "trigger": "A user runs /factories in the interactive TUI (other modes notify and return), and FactoriesPanel actions call requestJson through factoryClient methods such as list paging, get, step and answer. Prerequisites beyond the measured caller rows have not been judged."
+      },
+      "evidenceHash": "sha256:99606389f9a65f3cadfc87079ae25d0767854827dcf47e8f391c7ff8c915ac46",
+      "id": "request-extensions-factories-client-factory-client-request-json-0",
+      "missingEvidence": "Still unreviewed: extensions.factories enablement defaults, effective platformApiUrl defaults and overrides, the precedence of resource and organization policy controls, and panel trigger prerequisites beyond the measured caller rows.",
+      "rationale": "Reviewed Kimchi 1.59.0 src/extensions/factories/client.ts:582-666 (factoryClient, resolveAuth, requestJson) and src/extensions/factories/index.ts:8-27 (the /factories command). This extension is new since 1.43.4. Resource enablement defaults and the endpoint configuration were not reviewed, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:factoryClient", 0],
+                  ["function:requestJson", 0]
+                ]
+              },
+              "path": "src/extensions/factories/client.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:305e2573c47427ffa65d87b9370bbb55cf5d59945871e9098ff382b8c96a11de",
+        "root": "sha256:8eb31d9b2bfd740d800011cd2d15528098d3731506766096dd83d93eaae2bede",
+        "rows": [
+          "sha256:0a4e92028fd16ed1ac74ab01063e8627c9fee3b8498ae5613e81f6e8fee5da84",
+          "sha256:205c23309288e57589adfe34ed927cd5bd90399a3810adda06904c71f14179b8",
+          "sha256:3ba5f8c3116a8e0651090d16828adae026b5e5dcda84ca91bb7568ab8e0f4f93",
+          "sha256:3cbb681b3e9af13547e8a6aaacfa101a59f42a4503b8c9e8ecdab590610846c9",
+          "sha256:6466356a4b9fddac8eff46417064b9491bdd12ce8790ec11de4fbb9f6acc374a",
+          "sha256:6e1cf22c88d1e1447142ff69391997a5a5565aa41b905fd1b1363e3f2d22ad03",
+          "sha256:7457357f8186124c89f6535feb45e561d3325c36a06ee4f4d5d4a9716fc34dae",
+          "sha256:74b08670e1657a4ea084af18811ba1f0d77576961618904bfe23df681ce863d4",
+          "sha256:8bb8bad907c47f712f2e492b52982ee1b95e28b7601c160f149fc678d708173f",
+          "sha256:8c151abfe0a5629f7d93897b0cc6319dbda955cbee6593d5773662e7399708b7",
+          "sha256:b304e2c67d631a1e3c31acc27fc1c2071136aea307a955d7fd12d4177cafb86a",
+          "sha256:bab0e6d04e9332615dc8968764f3a6ef47d0c10066f2e7b8fdff41910678fc04",
+          "sha256:d7ed47a2dd6e1f9d954ddc2a4986f30150d7659e950b7da050c24f2118c4fbb4",
+          "sha256:e4637482c1cbd68edecf91dceb4e55d06c0a9e603d1df287849aefe5f16953c9"
+        ],
+        "statement": "sha256:0afc7ad376a4094720f1aa153bce2d078d449eaf4e94742827c59277a689dd7f"
       }
     },
     {
@@ -801,15 +903,15 @@
     },
     {
       "claim": {
-        "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
-        "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
-        "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
-        "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
+        "default": "Unknown: publicJson runs only as the unauthenticated fallback when the gh or glab CLI is missing or its authentication is unusable; how often review-target resolution runs by default has not been judged.",
+        "destination": "GitHub: `https://api.github.com/repos/<project>/pulls/<number>`. GitLab: `https://<request.host>/api/v4/projects/<project>/merge_requests/<number>`. Sent without credentials and with Accept: application/json. Up to three manual redirects are followed, only to sanitized same-origin URLs. How request.host and project are derived has not been judged.",
+        "disable": "githubMetadata and gitlabMetadata return CLI metadata when gh or glab succeeds, and rethrow any CLI error other than a missing CLI or unusable authentication, so the fallback is skipped. A PROVIDER_TIMEOUT_MS deadline combined with the caller's signal aborts it. No configuration switch was reviewed.",
+        "trigger": "providerReviewMetadata (src/extensions/review-targets/provider.ts:324) resolving a pull or merge request review target, reached from :814. The commands and tools that start review-target resolution have not been judged."
       },
-      "evidenceHash": "sha256:00aeb8d6997ad208314443cd710d4dec65360589e703f70a443e9740b85416aa",
-      "id": "request-extensions-pr-cost-reporting-worker-deliver-events-0",
-      "missingEvidence": "Still unreviewed: reporting/tracking defaults, effective platform API URL and credential overrides, full consent/telemetry/lease precedence, and queued-event/supervisor prerequisites beyond the depth boundary.",
-      "rationale": "Reviewed Kimchi 1.42.1 in src/extensions/pr-cost-reporting/worker.ts:555-576 and 641-695. deliverEvents now iterates eligible accounts and drains each due batch in a loop. The batch upload statement moved one indentation level deeper. Its destination expression, method, body, credential headers and cancellation signal match 1.41.1 after removing leading indentation. It still dispatches inside withReportingConsent after checking the batch identity and bytes and calling the fence. All six selected static caller rows match the recorded packet. The wider runtime defaults, override precedence and supervisor prerequisites remain unresolved.",
+      "evidenceHash": "sha256:dfcb83d2bbabcdc6e4664146ffdba2071aebbe3979d4372f129b636c660daf61",
+      "id": "request-extensions-review-targets-provider-public-json-0",
+      "missingEvidence": "Still unreviewed: default use of review-target resolution, request.host and project derivation for GitLab, disabling controls beyond CLI precedence, and the command and tool entry points.",
+      "rationale": "Reviewed Kimchi 1.59.0 src/extensions/review-targets/provider.ts:163-205 (publicJson), :207-254 (githubMetadata) and :276-322 (gitlabMetadata). The review-targets extension is new since 1.43.4. Its entry points and host derivation were not reviewed, so the verdict is unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -823,234 +925,30 @@
                   "kind": "call",
                   "ordinal": 0
                 },
-                "symbol": [["function:deliverEvents", 0]]
+                "symbol": [["function:publicJson", 0]]
               },
-              "path": "src/extensions/pr-cost-reporting/worker.ts"
+              "path": "src/extensions/review-targets/provider.ts"
             }
           }
         },
         "sources": []
       },
       "evidence": {
-        "call": "sha256:c930e330280035f953d050aa80fd8a586b2ea399c58905388ffe272061575d1a",
-        "root": "sha256:ecad9d791f23bda3a0bb0fc81b8621b88e6b58519ac7c1bc28c834e69c7b765d",
+        "call": "sha256:568b679e06286aad5ff5e4ccd67144bd19432979b2555e775225112ecbccbf84",
+        "root": "sha256:29a7bb5e65e078d5331a37a10ed4e5ec6eaf0936f397ff3603c61655298dc753",
         "rows": [
-          "sha256:2dc40e3a74fc5a8f4833fde0a592a0806237b35b4382d464a46262568565e9a4",
-          "sha256:422c2cb3ee01d6c385ac80b8fc8ecf7e269be81c5be4f1c65fdc5e7a354ea31f",
-          "sha256:6a7662c379708d6689678bf54e291f6430d9935fc29584309782702b2acd4bb7",
-          "sha256:714950cd250e3370c0aef4a629e31c9012df22e9fffe908f742de4429decc6a0",
-          "sha256:714a7c701f396995f8ad468a7ea182c4a088f33b064b3e57123b5f10370cf22e",
-          "sha256:86d74909d299e2d9f68e7828ef82208c7b378011ddd3985a66f34712b4b25fe3"
+          "sha256:116d119207671c39cd07fac4a0d9a8948553577a426cd7526520f379dec3d0a5",
+          "sha256:2284b8eb7c9b7a389c18f2ba48c3e8be615b5786858309d236e115ff11f7ed8b",
+          "sha256:2b5e3ec686f101d30d769297d92e8da1f7025e8e9b3dd929ca31ca161415275f",
+          "sha256:2f864e6cf34fad0652c5749187e31dd038edc09cfe6dcff972d0840231f1dd86",
+          "sha256:44b8e7c852c161dfca259ad499da9ae07547ba64310e29e8b3c834a1297f2e9e",
+          "sha256:5746f0b98da5c4272ec7c3ce921718f34b6721f4c4d1db60632b783034194f70",
+          "sha256:b756258edf6d1381072e956169eb00e611210df8145f96c3a13104aee4539a45",
+          "sha256:c53860ade20129c809ae195bb2023bcff1da389d0cc843b78fe5ac05d2fe85d8",
+          "sha256:d44d1e63f03c885f45241cbba993c35d24790ea695765fb144f5058afbb68c8f",
+          "sha256:de7713f0a50a5bcc55c61a4c4f7c1e6ac72c85090f7d772e7e18d47892b04de8"
         ],
-        "statement": "sha256:d574b52b28a49d72cad5be96b1c7384ef0754c583cb432fe30c1a48a5291a263"
-      }
-    },
-    {
-      "claim": {
-        "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
-        "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
-        "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
-        "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
-      },
-      "evidenceHash": "sha256:3a20efaddcea3d0646142c470cceb47ad348da10a7527d61ac2fe6e60c27a0ee",
-      "id": "request-extensions-pr-cost-reporting-worker-deliver-events-fetch-bounded-0",
-      "missingEvidence": "Still unreviewed: reporting/tracking defaults, effective verification API URL and overrides, complete opt-out/ownership precedence, and verification/delivery/supervisor prerequisites beyond the depth boundary.",
-      "rationale": "Reviewed Kimchi 1.32.0 caller evidence: the own-write callback at src/extensions/pr-cost-reporting/worker.ts:913 and shifted reporting depth boundary for the unchanged event verification wrapper now at worker.ts:593. Request call and statement bytes are unchanged. These measured caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
-      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
-      "verdict": "unknown",
-      "selector": {
-        "fact": {
-          "kind": "requestCallers",
-          "where": {
-            "request": {
-              "anchor": {
-                "role": {
-                  "callee": "call:fetch",
-                  "kind": "call",
-                  "ordinal": 0
-                },
-                "symbol": [
-                  ["function:deliverEvents", 0],
-                  ["function:fetchBounded", 0]
-                ]
-              },
-              "path": "src/extensions/pr-cost-reporting/worker.ts"
-            }
-          }
-        },
-        "sources": []
-      },
-      "evidence": {
-        "call": "sha256:b577f64cde8bdb941d723d1bdb49e63c24f40990c7b3ba32d96b51b1339b74f8",
-        "root": "sha256:e7efd4b4a814b283c820336e01d21c9ce2c70ad5885c3bf551e25f350d772286",
-        "rows": [
-          "sha256:0ac7347e1f5e67eee4bafe044e614290c39300c4d6aea78f148001802f9ed255",
-          "sha256:422c2cb3ee01d6c385ac80b8fc8ecf7e269be81c5be4f1c65fdc5e7a354ea31f",
-          "sha256:6a7662c379708d6689678bf54e291f6430d9935fc29584309782702b2acd4bb7",
-          "sha256:714a7c701f396995f8ad468a7ea182c4a088f33b064b3e57123b5f10370cf22e",
-          "sha256:86d74909d299e2d9f68e7828ef82208c7b378011ddd3985a66f34712b4b25fe3",
-          "sha256:b2cf7b4ca3bc76219c1d7c9f44cbb7e10ab0e2e9a916cc622dbadbb20ecc212b",
-          "sha256:fe2a13c6aca64b19d0defbea10de867232941fdd768792350622094c0bcc1ff1"
-        ],
-        "statement": "sha256:debc8bbd3e4ffd157c51c6f1fef141a26834d144d8d0ca83c179d951fb40108b"
-      }
-    },
-    {
-      "claim": {
-        "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
-        "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
-        "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
-        "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
-      },
-      "evidenceHash": "sha256:ad2333ce7ce3745b256e762c1927392e26635655d4568d12ba3fb2d6af155bae",
-      "id": "request-extensions-pr-cost-reporting-worker-deliver-snapshots-fetch-bounded-0",
-      "missingEvidence": "Still unreviewed: reporting/tracking defaults, effective snapshot destinations and overrides, full consent/held/backoff/telemetry precedence, and snapshot-selection/supervisor prerequisites beyond the depth boundary.",
-      "rationale": "Reviewed Kimchi 1.32.0 caller evidence: the own-write callback at src/extensions/pr-cost-reporting/worker.ts:913 and shifted reporting depth boundary for the unchanged snapshot wrapper now at worker.ts:350. Request call and statement bytes are unchanged. These measured caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
-      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
-      "verdict": "unknown",
-      "selector": {
-        "fact": {
-          "kind": "requestCallers",
-          "where": {
-            "request": {
-              "anchor": {
-                "role": {
-                  "callee": "call:fetch",
-                  "kind": "call",
-                  "ordinal": 0
-                },
-                "symbol": [
-                  ["function:deliverSnapshots", 0],
-                  ["function:fetchBounded", 0]
-                ]
-              },
-              "path": "src/extensions/pr-cost-reporting/worker.ts"
-            }
-          }
-        },
-        "sources": []
-      },
-      "evidence": {
-        "call": "sha256:b577f64cde8bdb941d723d1bdb49e63c24f40990c7b3ba32d96b51b1339b74f8",
-        "root": "sha256:113f374642e3e6cf35f55fe8e983dc359ec25ec3e88e6b93ab9535085630613e",
-        "rows": [
-          "sha256:425f2a0a7635356bef66dbaf133f77ce83f5da5aff2c3b9fae6bd37c6abcf312",
-          "sha256:4fd080aadf842d8ba25c60ec297b200fad9cbd2a252c1500cbe14cc4a4412c1f",
-          "sha256:59300abc856765372fb69e628495f49e8fdfe6955a34298587669841ff376149",
-          "sha256:714a7c701f396995f8ad468a7ea182c4a088f33b064b3e57123b5f10370cf22e",
-          "sha256:7ba5a4a139109d58e90d160e47191d59e7cfeb40fa2cb2ce780ef3d16e8ed033",
-          "sha256:81d399e4c5b4e45016512b2d109c20b0a201ab54e54a7156cf1130bcb22e5f8d",
-          "sha256:86d74909d299e2d9f68e7828ef82208c7b378011ddd3985a66f34712b4b25fe3",
-          "sha256:96ee26f941a76b738f674302224f093e84c0fbd0e5415b7746f7f66bbfa40b2e"
-        ],
-        "statement": "sha256:2c3fe323119dd58a355a2da711b6936b972ca0694e927198c9e3add90f959765"
-      }
-    },
-    {
-      "claim": {
-        "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
-        "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
-        "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
-        "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
-      },
-      "evidenceHash": "sha256:2724e22c5bf811d8d7427bc8750a1f6a062d93fbb7b1241728121c5fc5bc1c1c",
-      "id": "request-extensions-pull-request-status-provider-api-request-json-0",
-      "missingEvidence": "default: reviewed default-configuration and initialization spans, including the pr-watch flag default and isPRMonitoringPermitted; destination: reviewed URL construction, routing and override spans, including the GraphQL endpoint and the GH_HOST and GitLab host settings; disable: reviewed disabling controls and their precedence spans; trigger: reviewed registration, lifecycle and invocation spans beyond the bounded caller evidence, including the pr_watch tool, the /pr-watch command and the watcher's polling.",
-      "rationale": "Reviewed Kimchi 1.36.0 evidence: requestJSON gained an optional body parameter (src/extensions/pull-request-status/provider-api.ts:252), so the request call (:278) and its statement now send POST with a JSON body and a Content-Type header when a body is given, and GET otherwise (:279, :280, :286). The new pr-watch extension adds 47 caller rows and removes none. It calls requestJSON from src/extensions/pr-watch/providers.ts at :102, :123, :233 (the GraphQL POST to githubGraphQL, :227), :258, :310, :364 and :396, and through pages at :206, :285 and :369. Those callers are reached from the pr_watch tool's execute (src/extensions/pr-watch/index.ts:73, registered through defineTool at :64), preparePRCheckout (src/extensions/pr-watch/checkout.ts:91) and PRWatcher's start, addTargets, poll, pollTarget, finishRepair and checkoutPR (src/extensions/pr-watch/watcher.ts:155, :216, :294, :305, :395, :463), and end at stored, depth and registration boundaries. The 20 earlier caller rows are unchanged. These measured changes do not settle the four runtime claim parts; the verdict remains unknown.",
-      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
-      "verdict": "unknown",
-      "selector": {
-        "fact": {
-          "kind": "requestCallers",
-          "where": {
-            "request": {
-              "anchor": {
-                "role": {
-                  "callee": "call:fetch",
-                  "kind": "call",
-                  "ordinal": 0
-                },
-                "symbol": [["function:requestJSON", 0]]
-              },
-              "path": "src/extensions/pull-request-status/provider-api.ts"
-            }
-          }
-        },
-        "sources": []
-      },
-      "evidence": {
-        "call": "sha256:c23b34abcb90feb5d1789354ed94d8cbff3a29f3c77e90d06118398e8d2d1904",
-        "root": "sha256:5640cf5554bb72fa7e048ea3b4d70151e5e473b4ebebaa0d738f9d68c030f9b1",
-        "rows": [
-          "sha256:05cd61b8c262ed49058a5339d2bab419debca74b710db570cccd25f5a704c41e",
-          "sha256:0d3ace08bb7fd8c8b8ea1b71b8e1e46b52fd00ac6dbe8dd6c3209e141e62dd5b",
-          "sha256:102e97d06c5372ad353db5a0c77447fc9580b2944a3ec70039a5bd64996bee41",
-          "sha256:1237ce734cfbcd3d0897f89502608a0cc2bac8ea68bea866c6390bb7e86fb918",
-          "sha256:13d4bbb23028304804ad376d27525a4685fe5cd1e7e3cb653956c56cc55123d2",
-          "sha256:14fb1f0e1b6bd50bb65983f703a47670306fef72dad6b34aad47fb8e7aefe722",
-          "sha256:15f31b4eaef785a2edc07be72379a44c1a944cc6ffc79d2951615b69fe2cebba",
-          "sha256:1ab8484f50e68499851d6d24148c2f5ceb8dd52eec4752351844e095c55f6bf4",
-          "sha256:1add8cf576c83d3b4534b9b55344da05cf945952392a31b02b2a4c4214f3dbaa",
-          "sha256:1ed39a697507fcd88eb058f4ea6a35e866daf7e1f22a4b53986638e2a22cf2a7",
-          "sha256:22f4f83d6b2f5ed423774e2471ec32e62dcff251cff9c41b673fec8bc7faf6b8",
-          "sha256:243e0f125614c9387f1ab8312ddb16abb02f27f382fa66bb9770bae711d1da44",
-          "sha256:24685727fbb2fe54bf5431a84edaef024487f32b9feb12463febcbcb20fee47f",
-          "sha256:24e86c964d5724e4994df5f01c9a6224c11170dd82a2855448c7fcc2cfbec2df",
-          "sha256:2656b180d32a16574435a383302125dbd6386ccb3af1f4b20d46d6122248c864",
-          "sha256:2ecc6ede5c6d9133031d88eed25043299418f19fee01fc59efd620e790cba0a5",
-          "sha256:38aabf3260eb7b398379e794dc88677a9e198659bc89c4361252d2fc76acf1d3",
-          "sha256:3eab77416e3085f7aabed28f9f3185b54d308b6a5a4f64ee6373e6fb933b95ca",
-          "sha256:400e041a18692ed3dd0e8c22e1a21ae7b4c3aad5a68c36f04cf311271a0186c4",
-          "sha256:41616f128c9dd0f9eb1505dea00a841e452b6c2305945b65e40dac218f6ccd27",
-          "sha256:4c5302a7e6214bbdfd2a23ce475f0d878258a9a8a5f8369088b3565b749948a2",
-          "sha256:4eb2ec7f79465be1800f69dda624ca61ec5e1e3e5341274ccd1cf6fe1de7847d",
-          "sha256:512bd4c1e6437e0c95d336f3a7e4a4d129c32d1ac4492004b16ed38b13ecb749",
-          "sha256:54fde66b1b47559be32beb0d48365d12c9d7e4aceb431c67fe3ac5b7bd2811dc",
-          "sha256:55e475ee2e4959234621d4ec8c3a1142cc82b95fa38ab76796b4801b29f4bbbe",
-          "sha256:56d0fc6e154dcfb13241ac358db4a3ba54556924935f092e15a726524e557645",
-          "sha256:5d5191cb5002def4b1b0c1cb93970b81fb6dce5e5b5a0c9948352fa3ac513d2b",
-          "sha256:62d86d50327d74be07647b421c309438f8e1a2b79b3d279224f733b18e669dd6",
-          "sha256:6700663d1f5435a156e7d91ea8c616c17877ef87a41cdef91c2cc0c80eb4bd91",
-          "sha256:6dad2764090f411dbf31c949f3d50ad1dbc51fe57e0f0290d385a5e5d605a7f8",
-          "sha256:70ee72ef4b490160a9c719bf404c2e2b3fe34b34347cf22a7744c833450d0d54",
-          "sha256:7100f715cfde27562af280b3726e37b2d29a98c90c80b88ce34f28b88994dbac",
-          "sha256:7121cadc698fdef624aff107c458f65c15ce05596d441085556c15ea3e7074e8",
-          "sha256:72cb2392dcb3a4519e8d885d1ddbcc0c86b7d4ed9a62aa8f5c9f21d57efa8224",
-          "sha256:7695ad4181256abb761b808b3121c9ab268035482841ff9b172336b9d7d052c0",
-          "sha256:83193afb00fd637740c62335375c6951664acb2c1056bcde67b30c18af0a2455",
-          "sha256:8c09efa3fba1cee0cad4920935241a9bf7a81f5645ac24e4b91ef18c1c2c4aec",
-          "sha256:8c42173683f942582f77a66cb2068fa7e48441a9cad527e2e559242bbea3fa5c",
-          "sha256:8fc66bcab8533cde2059abc967c35ba303cde429d8875b1aae635199ee40b75a",
-          "sha256:8ff33d1d8fcbcf538865cebb418c58567175d762b83a5f764725c0ffc6e5800c",
-          "sha256:9417ceeb13f692ce9602e62394050e1ba3873913cf82379675aaa1646773c023",
-          "sha256:95d89c6099f161f9214bf4f1847c4ef1b99f0e07e121ee3280e2909d67dd7bd0",
-          "sha256:9786bc94ae559544f77894e053f28ec7d4c99a89058bda55a0a48636a4e67c09",
-          "sha256:9fc1157eff691e13b23a9a148769a570ec1bd24cfb1699743527ca75420c396d",
-          "sha256:a339c312cb1afadda1b57c4b308fe28ac7a8ff281bf9b6570b057e67cb8ecbd7",
-          "sha256:a5493c0e2eac7f1bf9e5045758455b94e33ff5f1aa46e1e9596c522870b28030",
-          "sha256:acf989b1d7942eb57037c73c9be66625c2fcd65910c02303610dbc62fbbe32ae",
-          "sha256:adfcabb5fa2b4953a8a722c1820e83205adeb09c9be7997083cf4997bc60758e",
-          "sha256:b06a552464b445d326686c7bc8fd4404add28fae30337e98aba86da60e0ecb35",
-          "sha256:b2ccf67cb14e1a80608b599565e811e5599cc3c5d94c7b85cd2422d8dc12093b",
-          "sha256:bcd35693c717260763303a396895f27c1430887f3d1763f524243615009079e3",
-          "sha256:bd96bbf90671f91cc110d2e4414eae9513ba7fca4b8350825e4857ae80695732",
-          "sha256:c7e474469f300b0a0efa09d9531d6aa07608166eb2a6d31c16e4bc1a6e5881ea",
-          "sha256:ca325b2ab191484d66829fa0644aba5ad29bcaf3ebe7909009aff54dd6c2f5a1",
-          "sha256:d2e1480015a79aa7d938cd1a21258f447560954d215ed6f0e1b3d7bb88abdc2e",
-          "sha256:d84c92954026f6b70dc8abf9b38622eaee2775f85ac38b1ba5f55a347c6385d5",
-          "sha256:d9d84af24b7fcf82befa1a23f5a570f3a034cb4ae145d42796d3ae65b566c63c",
-          "sha256:ded295d58a8ecf53b6d4eca4b424e00e7bd3e72a398e9eda82a173e44d84647c",
-          "sha256:e0cf481f3d77f2355baa1a3cda048827ab4f55f7dea02aafde7e955bff6876cb",
-          "sha256:e14b92d026daab271507f2e836540ced69108530fae1f9fd8633419c418f0fad",
-          "sha256:e1cff96ed92a3d28ce0795f443a47ab5bb4eda09ef21286e29142a11ae4b8d25",
-          "sha256:e586f4e1d38535129264b12dd1030f47a78b0eb8dc525d4ca12732a0199118b6",
-          "sha256:ebe1dfdc5afe9414a36cf1e8797ff27fac5937dd50c56240c86e7c7e4d094835",
-          "sha256:ec9596067c85eb4b1b770806459788caa8d53bffb829906d9e8d818d005b9586",
-          "sha256:eea720fd56d740fb115d616261662dff3ec4a62aca94629a62d8f1f017bf258d",
-          "sha256:f4e874a35de68cddcfda99eacbde9e68562e100b991ce7bd3c89153d8fb2b58b",
-          "sha256:fab40d8dc727093d3ff1378631e750158001a1e3995c39a59a6415127a05bbea"
-        ],
-        "statement": "sha256:fd8fb731208df88f2af21669e8e5988ca7028cce67cb3e3e6e965277c5128158"
+        "statement": "sha256:8612473c345dcb8706878dd7d4875289dedce255b0fe472aa13b80263a67ba09"
       }
     },
     {
@@ -1101,6 +999,69 @@
           "sha256:d4b08741bb4d846bd9b8625f5d19b51b5c00b1f513f7599a6c8860b172199a57"
         ],
         "statement": "sha256:668991a6602e55856493a8484c6e7470d80d46c41fce063b30ba872164fec089"
+      }
+    },
+    {
+      "claim": {
+        "default": "Unknown: whether telemetry is enabled with a log endpoint under the default configuration has not been judged.",
+        "destination": "config.endpoint from TelemetryConfig, as a POST with a JSON log payload and config.headers through globalThis.fetch. Endpoint defaults and overrides have not been judged.",
+        "disable": "sendLogBatch returns before any request when config.enabled is false, config.endpoint is empty, there are no records, or canSend() (by default captureTelemetryPolicyGate()) is false. The fetchImpl wrapper checks canSend() again before each attempt and aborts the shared admission signal, which stops later retries. The precedence of the settings behind config.enabled and the policy gate has not been judged.",
+        "trigger": "A telemetry log flush: the session batch at src/extensions/telemetry/session-context.ts:434, the perf lane at src/extensions/telemetry/perf/lane.ts:541, or the single-record path at src/extensions/telemetry/transport.ts:75. Each attempt goes through fetchWithRetry with a 10-second timeout and up to three retries. The events that schedule those flushes have not been judged."
+      },
+      "evidenceHash": "sha256:d80a91451fa950898404e9013ac261b081d83b36a5941edb366081974ef010e9",
+      "id": "request-extensions-telemetry-transport-send-log-batch-fetch-impl-0",
+      "missingEvidence": "Still unreviewed: telemetry enablement and endpoint defaults and overrides, the precedence of the policy gate, and the scheduling of log flushes.",
+      "rationale": "Reviewed Kimchi 1.59.0 src/extensions/telemetry/transport.ts:103-168. In 1.43.4 sendLogBatch called fetchWithRetry with the default fetch; it now passes a fetchImpl wrapper that rechecks the telemetry policy gate per attempt, which creates this new request root. It matches the existing sendMetrics fetchImpl record. Telemetry defaults and endpoints were not reviewed, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:globalThis.fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:sendLogBatch", 0],
+                  ["function:fetchImpl", 0]
+                ]
+              },
+              "path": "src/extensions/telemetry/transport.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:47b3fdaa8f8a92b90d2b3b4c69df429371808e0643abc51ad53bbdb2b4d6a2cf",
+        "root": "sha256:6541f4dc3b84f75799644f1c271405ec58d85138b6518855e116bc75102b5b14",
+        "rows": [
+          "sha256:1a638182c31b3f035855868b8293fac6501a58124f5bc251681dd73bec3649b2",
+          "sha256:2dc20f4ce0e2e168fbaa81355a630344d0699d65d6e32a45a314e2406afd3c5a",
+          "sha256:485cc0e7d0fbcfe3e877c6e1d2805049de2d132c490b0d7a83da947af0369368",
+          "sha256:4ae02d24b18bd411faee83e475b0d4e3c3f8c441eeddabd579f62d48d2f25141",
+          "sha256:67021a57492f95b4fa87607e3f80ed70d84145400ddbfd273dd7e091d4dd2113",
+          "sha256:6d9227a47e4cb15363022d4b8db0b58872f9bbe00963980830a4e8bac4f9da42",
+          "sha256:70df0ecedf16faf117933fd20e68619ecc95167a1f4890b90d4ee1fba11e7161",
+          "sha256:7994f3dd6b2460c52006ce57f08c5cfd7783be551d1cfcecbafc9d29d838031e",
+          "sha256:aea20273e3b279c4b1ec5da366289a5fd51a38f3002a8880f9c1ea5eb4ae6865",
+          "sha256:b358156e1aca5cbe41fa51cb0939d256334c39edbf3de0c63e429d303f0a97c7",
+          "sha256:b492700c3c4fd89a8d838167285dd694d74147d26652f784fe16769ebdb77800",
+          "sha256:bd5dc9efc33721d07cb09d5fb50a80b63fbb3041125198decd3202714770f3f2",
+          "sha256:c7a00bdc05dd74a618bb7e510377471dc0cbcbc12b00be370a590474cd40acad",
+          "sha256:d4c5a535e932157e71e8a36101fd9282becb07bfb67a16209026c5bb91dee046",
+          "sha256:de16ab56cf8472ff997fb0b56398a55093966514321076e985ec09812ba07fcf",
+          "sha256:dfbb1eb87fe61f4a8ec4acb27a68a275c45f209e711d603754d4160bccbb9ff5",
+          "sha256:e7a54266dc59a2ef931b76e09e3e08647ad537c30af366eb9a8907d7a5b2404d",
+          "sha256:e95031a39780481137cc074fe1f916ffae2b84d612471749e2403089e7d110f4",
+          "sha256:e9b8cd3f2162a94a4d4aeeffeeb99fc026d3903e9c36d9ba7539edf873030d4b",
+          "sha256:f97efb5dcabbcd2ad45994629b903f21800802727506860ed9734e1d9d042ef6"
+        ],
+        "statement": "sha256:d40577b63b48726112d3c5010e34278d0062effa5ed58f4f73ef262c963c1c4c"
       }
     },
     {
@@ -1231,15 +1192,15 @@
     },
     {
       "claim": {
-        "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
-        "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
-        "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
-        "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
+        "default": "Unknown: requestOnce runs only through httpGet, which fetchPage uses when no pooled Playwright browser is available; whether web_fetch is enabled by default has not been judged.",
+        "destination": "The URL given to web_fetch and each followed redirect, as a GET over a socket from dial() under the EgressPolicy. dial() may tunnel through an environment proxy and the client wraps https in connectTLS. Effective proxy configuration has not been judged.",
+        "disable": "dial() refuses hosts the egress policy blocks: private networks unless webFetch.allowPrivateNetworks is set, and cloud metadata hosts. Redirect targets are dialed and checked the same way, and the caller's signal cancels the request. Whether the web_fetch tool can be turned off has not been judged.",
+        "trigger": "A web_fetch tool call on the native path (src/extensions/web-fetch/page-fetcher.ts:108-124, :385). httpGet retries up to THIRD_PARTY_MAX_RETRIES. Tool registration prerequisites have not been judged."
       },
-      "evidenceHash": "sha256:c40a203b165b346b592c0e05023182a252ee7ee1aed4b6e42f6d010402acf5d2",
-      "id": "request-extensions-work-attribution-cost-sync-reconcile-work-costs-fetch-bounded-0",
-      "missingEvidence": "Still unreviewed: subscriber/startup-delay defaults, effective billing destinations and credential overrides, complete subscription/channel/billing disable precedence, and billing-due/scheduling prerequisites beyond the depth boundary.",
-      "rationale": "Reviewed Kimchi 1.32.0 caller evidence: the added immediate-first-tick depth boundary at src/extensions/work-attribution/reconcile-supervisor.ts:281 alongside delayed scheduling. Request call and statement bytes are unchanged. These measured caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
+      "evidenceHash": "sha256:911c4408340ddb83ebe9c4eb8a391f149e88dbc0d37bdc165996dacb6b9de197",
+      "id": "request-extensions-web-fetch-egress-http-client-request-once-0",
+      "missingEvidence": "Still unreviewed: web_fetch enablement defaults, environment proxy configuration and precedence, and tool registration prerequisites.",
+      "rationale": "Reviewed Kimchi 1.59.0 src/extensions/web-fetch/egress/http-client.ts:65-229, src/extensions/web-fetch/page-fetcher.ts:108-124 and :385-400, and src/extensions/web-fetch/egress/policy.ts. In 1.43.4 web_fetch used fetchWithRetry; 1.59.0 routes it through this egress-guarded client. Tool defaults and proxy configuration were not reviewed, so the verdict is unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1249,39 +1210,74 @@
             "request": {
               "anchor": {
                 "role": {
-                  "callee": "call:fetch",
+                  "callee": "call:http.request",
                   "kind": "call",
                   "ordinal": 0
                 },
-                "symbol": [
-                  ["function:reconcileWorkCosts", 0],
-                  ["function:fetchBounded", 0]
-                ]
+                "symbol": [["function:requestOnce", 0]]
               },
-              "path": "src/extensions/work-attribution/cost-sync.ts"
+              "path": "src/extensions/web-fetch/egress/http-client.ts"
             }
           }
         },
         "sources": []
       },
       "evidence": {
-        "call": "sha256:31aebc271366df5ae0af43be7ae477152553828121478858a15d7a52f67c15f0",
-        "root": "sha256:806f431524eca0d3e27a9843aa2262af2f3e59a334c183832c3fb256659c3b47",
+        "call": "sha256:d22a8a1510a2965ca2400fc52659db754fce16605348b77d8770aa04a8f48351",
+        "root": "sha256:f126690eaa2ab4221bc101b9e1d1ce649146a6e7f5172b5f93080b99f71c099c",
         "rows": [
-          "sha256:050bbc001e593f5749ee38a6f3c3d48ab2e24b31e5aa019db2e5fd297c9d4ae9",
-          "sha256:2c7bcd2f2fd2a080ec0f1a44c0428bb88bf8220459365aa8fbeefd797d90dd24",
-          "sha256:3371ca56c88670eec7492024bec6a2dfa9b3cf7bd56b11b97237497cb737940c",
-          "sha256:4e4f74b39dc14031bbeeaa017098d8d88c28db468401022ddbe8fe44ea3c19b4",
-          "sha256:75a9f5aa18ffc10f1d9468d2ae8480f6c0f38ac6527cb819587db68479a1c746",
-          "sha256:84ba1cb0f541ac96caf132e47a49505ae439532128ca6421b530189be75ce952",
-          "sha256:c026e4d7f85adfa8668f7c7e2ca213a98bd96038da21cd3c7be3a15ffb12d5de",
-          "sha256:c24fb5dcce5250bf5020dfa53ff588ec45706e56d3b334688332a320c925cddf",
-          "sha256:db1207d482f0800b657176c7f3b3bd82ae504883afbe534f398716e7885ae198",
-          "sha256:db2b48c68249d2833776fbd1f5478d5e0f6319f31361fe5de6689516b3ebdd4b",
-          "sha256:f1d78cbca73b9543f1b24ff6021497c01190f11aa6c9e8a4e550f724deb23841",
-          "sha256:fd1b66de8582603538bcb0a09e53442eef9cf74bf13a1e8a21ac707d5775cc9b"
+          "sha256:1aed3a0d979e7d7226c3dd2c4cceb8480f3dcc254768b431fbe59cf3b0230b71",
+          "sha256:65eb22023dedfe1175d044a7ce75e7cabe55e04b538aac0cabe9921e43efd85a",
+          "sha256:bffc3725224ed0ed0295718edcf6a91baa7bb06a52a6c11247a1146342bf1793"
         ],
-        "statement": "sha256:10babacaf1ee0f962821eda71eb28ce8b955dccb36219c4e2e0fd4ba9571d322"
+        "statement": "sha256:aa64998cd56aaf5e806bfa5149dd00e5e23dd0382cff4ab1661cec05c272226a"
+      }
+    },
+    {
+      "claim": {
+        "default": "Unknown: the call runs only after BrowserPool starts the local egress proxy for a Playwright browser and a page sends an absolute-form plain-http request; whether web_fetch and Playwright are available by default has not been judged.",
+        "destination": "The absolute http: URL requested by a pooled browser page, forwarded over a socket from dial() under that registration's EgressPolicy, possibly through an environment proxy. Non-http targets get 400 without forwarding.",
+        "disable": "The request needs a Proxy-Authorization header matching a live registration (otherwise 407). dial() refuses policy-blocked hosts, which get 403. A released registration or a closed client connection ends the request. Whether web_fetch can be turned off has not been judged.",
+        "trigger": "A web_fetch tool call on the Playwright path: the browser uses the proxy that startEgressProxy listens on at 127.0.0.1 (src/extensions/web-fetch/egress/proxy.ts:97), started from src/extensions/web-fetch/browser-pool.ts:101. Embedded page-resource behavior has not been judged."
+      },
+      "evidenceHash": "sha256:213e135a0fb59d99b64ae53a54033035ee86e85ac56a4c00ce4fa3b282a0c40a",
+      "id": "request-extensions-web-fetch-egress-proxy-start-egress-proxy-handle-absolute-request-0",
+      "missingEvidence": "Still unreviewed: web_fetch and Playwright availability defaults, environment proxy configuration and precedence, and which page loads and embedded resources reach the proxy.",
+      "rationale": "Reviewed Kimchi 1.59.0 src/extensions/web-fetch/egress/proxy.ts:68-100 and :283-380, and src/extensions/web-fetch/browser-pool.ts:101. This egress proxy is new since 1.43.4. Browser availability and tool defaults were not reviewed, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:http.request",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:startEgressProxy", 0],
+                  ["function:handleAbsoluteRequest", 0]
+                ]
+              },
+              "path": "src/extensions/web-fetch/egress/proxy.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:f9c52905b96885c96bb3f7a88e75b35de1e5d69760c416f72c58b1e925f08697",
+        "root": "sha256:06590cb76b24110d76e4c8a06baf10bdd83536a372c7db416923338dc606e1e2",
+        "rows": [
+          "sha256:054400c242a39a38d9577ced0dd93df09bc3c778847d1c1a85afe0d3461426fd",
+          "sha256:5ff92c6178c0b3eb3f0f7857d58e7650a707b22c442dab9774b6188da615ff9d",
+          "sha256:75819ad324cf5281c2699fb4d7cc38b7c07d992035ce369c8bf6e9f7faff1163",
+          "sha256:cbec9ad298fe90be691821c1c038149813a570d827acefdd0d10ae152d1368ae"
+        ],
+        "statement": "sha256:c6c09897c86b5dc62d3a6e548ac127884538bdcd85c9c5947cbd103efa6e74f5"
       }
     },
     {
@@ -1335,10 +1331,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the complete runtime event and prerequisites have not been judged; reviewed ACP SSO settlement reachability alone does not establish execution."
       },
-      "evidenceHash": "sha256:2086fa6ab479efbdc26cecbef88001660a24557f141b34b8d477de2554d1eeb9",
+      "evidenceHash": "sha256:8f4e94c0ed626bec5ab514d55fae8e614526e254f0693ea42479c6a57597a894",
       "id": "request-models-fetch-available-models-0",
       "missingEvidence": "Still unreviewed: authentication/model-refresh defaults, effective modelsMetadataApi destinations and endpoint overrides, full authentication/cache/network-policy disable precedence, and complete trigger prerequisites beyond stored and depth boundaries.",
-      "rationale": "Reviewed Kimchi 1.34.2 against 1.33.2: src/modes/acp/server.ts now shares applySsoSettledCredential between authenticateViaSso and settleSsoExtMethod; the latter serves sso_await and sso_select_org. applySsoSettledCredential calls settleSsoCredential only when takeSettledCredential returns a credential. settleSsoCredential still calls updateModelsConfig with credential.access, allowCachedFallback and organizationId; src/models.ts reaches fetchAvailableModels through discoverModelsConfig. Five prior caller/boundary rows become four rows: the shared helper caller, its stored boundary and depth boundaries at its two callers. Request call and statement bytes are unchanged. These static caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
+      "rationale": "Reviewed Kimchi 1.59.0 against 1.43.4 caller evidence. In src/modes/acp/server.ts the applySsoSettledCredential helper is gone; authenticate (:829) and settleSsoCredential (:988) now run their updateModelsConfig calls (:892, :1009) inside this.policyAdmission.commit callbacks (:879, :989). The SSO completion in src/login-command-patch.ts moved from runKimchiSsoLogin to patchedCompleteProviderAuthentication (:218). Seven rows were removed (the applySsoSettledCredential stored and two depth boundaries, the authenticate and settleSsoCredential stored boundaries, the settleSsoCredential caller and the runKimchiSsoLogin completeKimchiSsoLogin boundary) and five added (registration boundaries and callback rows at both policyAdmission.commit calls, and the completeKimchiSsoLogin boundary in patchedCompleteProviderAuthentication). Request call and statement bytes are unchanged. These static caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1369,8 +1365,8 @@
           "sha256:07f02eed5a0cc3962f7157d5653496055a455bb395615d3e620e5b0b09f64311",
           "sha256:0b434693da3963b25abb424989625b63951d51bda8b2a58fe61060282a647943",
           "sha256:0f7851ee7b6cae9d8ba62d78ef17034e24f7ecda76f3d38343f5d115c1c4b5da",
-          "sha256:133621b04202b9b32b0ba0b78b28bbf2a57d8a062fc9056563753932fdff704d",
           "sha256:13573ed4046f76c9c9b1c0afb17379fdca04faacf5cf02d3a112cef7c4441a9d",
+          "sha256:162bef0278a01c13b1cd6dfd785548af1b5976557349859556b340700910809e",
           "sha256:17b5ad32aec1e3ae8aa32f0c65ad997e6a0d5feb5afaa8d83b09c31a7888c3c0",
           "sha256:18dbdbeb860f6a0df20f95753f7a36833c72fb4f87e65c45c6a25738d03a2bc2",
           "sha256:1f0d1051a2bc46b3fed5c4fd2a6c63b92866f90c3568fb6b5b75ebcfbba9ffd2",
@@ -1378,13 +1374,13 @@
           "sha256:22730eda2a7d87abd95b9b34c15b765a5c767204ad903968d9bb401b2120dfe4",
           "sha256:344e8134d39dd2b0c588886a45f402bb70f21b728d9911f740e32fd8d734d473",
           "sha256:3817bbbfd5a557bd81df163171ade0e49130ce6ab8cdf4e60c563e153a1a1220",
-          "sha256:3bea1e88527b53af03be8fc2150ca083aca306a76a8410a89c25b751c4346e43",
-          "sha256:3bedd18af3be5d6ef2b39967aa5017f79b1daa72cfaafdb95512631e1b22a8d3",
           "sha256:417a93fad2b761ff723daca6f3dccdf436418baf86c95a3547364b5f50a30144",
           "sha256:44045ee94e49fb4b4c2f8ae7271e007f6acfb704baf5a5f959019d59b2b5901b",
           "sha256:46b5301082b069e94114175a98c268270b9e600aba43ead1c665bb424255a292",
           "sha256:4ab71eddf6d8849785187468e374b6e634de6d3c532e159c284335e3a0ee605b",
           "sha256:597239758486dcdc3f10febe9acc816e8e5fb28ffe662aa42f19b4f07c72906e",
+          "sha256:5b73a1d3e23a094514371b52492d38d2d15a118629f8132ba1ce3540da41c71a",
+          "sha256:5ea6ef80eff59b51213ea17e099e8ded16c639d84e0b70c0ff96376b226007be",
           "sha256:68dacda37b392c9c5a2c764a8d176c9227b3a0c7caec1d2d98beb331fea63e8d",
           "sha256:6d1d72404704c589b1cade7a54122a923c4a51518346a11705438ddadbebdfcc",
           "sha256:70824aa82fab2f614e4283ffb259eceeb558970ebcd21529d68322fe36105767",
@@ -1394,16 +1390,14 @@
           "sha256:76a42683b2e71e28128e58eae1eb582015adddefcad998e43d21fac3c4ae8a9f",
           "sha256:801e8dc3e2c02ed6ef9f0f663bb3068e05d8c158c09a02d48f2d6eed94be2fe2",
           "sha256:82e103c94f4a385bd0cc7c20951943b745b7afff2f1dd73c0af17cfa5a5142d3",
-          "sha256:842bd0533778d1b3f234d8ed03f85a731a36a81f42693f73011b2f38ad2547c0",
           "sha256:844eeec282ae001fca48753bb6997fbaf74cafbde0bf3ae3743b86a8bf735542",
           "sha256:8527cdf4b9c68ca0d1ce63a12d9968d5d4fd041e39c7339a30b7611347a7ec83",
           "sha256:8539c910ed5825c8dae09cd7ab8b2d6c28ad84ca8c852efc3d0f2d8bd8d7de87",
           "sha256:8a4916dc5e6f77b39eed4fece84f36162bf99f689f08023b781ea6e95a183e42",
-          "sha256:8f84d50476130d99a6e041acd8cb4d513ce2caeff9b92d483290d6bcf5f0c3ab",
           "sha256:9417bf3e1cb47874ed9ac410be75cfcec250e31cab5f44a01edd42ce8b64b418",
+          "sha256:9ff587c1c01083a9c670055038e2bac4bf28598c0b341f44f9d9a51424431e29",
           "sha256:b03de4d1d80a83fdcaf1da4f36bab21514f5ed22ae2d1ae5000596a66aec53bb",
           "sha256:b13b9a110ce9a0af4caaaba989333bf26329a856d210a890424aa18cc7d32ba5",
-          "sha256:b7b8733228491bbfce79d9f50cb1ec2290d8578a76595565e76e0495bbfb4cf5",
           "sha256:ba29674af646825bdf33b193a7212cda2672b146bf4e68440ac3c72838e21e70",
           "sha256:c0d987302947eea4b84f96530ad420217a7957cc3beaccc1b9b3a3d31274b65f",
           "sha256:d5dd6d2b09ad6a37016198487728278d06c35a242a3eac4961e1f51f35cce570",
@@ -1412,8 +1406,8 @@
           "sha256:dfbaa893cc9e9b8b28e7969b046ec5ebaf707cc2e48ca7d29d62fce94c4b1c1e",
           "sha256:e5e157bfcbb5f8042878de580957eb3e0a1e6e4a0327afdee41515847d4ac3cf",
           "sha256:e86ec7d08870aaada4fa12ae2f1f17cc013cb74d72334210742cbc05f109cd57",
-          "sha256:eab1dd7b8ba79e244c986619fb537eb40a3a99455230a6336e984d1b4bb7d28a",
-          "sha256:eef1705993adde3acff81e620f1425770459d8dceab6d3bcfdb2b776bbd067a8"
+          "sha256:eef1705993adde3acff81e620f1425770459d8dceab6d3bcfdb2b776bbd067a8",
+          "sha256:fe30db07797738f89206c3c45b5a52eb5a32494436da74112cfe7aafae01cbb5"
         ],
         "statement": "sha256:4fee45adb5d4c107f8524852c27249cfb735ed02a4162d1ea18d02fb663ac50f"
       }
@@ -1520,10 +1514,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
       },
-      "evidenceHash": "sha256:6478c88ba69bc600f9a103240c3dd52c18812771edce40bda91e96ce849ef974",
+      "evidenceHash": "sha256:880fc3c739809b3fa40ea49f7f193f55e2a3ecbe9110fb60cdf89a01e8bb8da7",
       "id": "request-sandbox-cloud-http-fetch-with-timeout-0",
       "missingEvidence": "Still unreviewed: sandbox-cloud invocation defaults, effective cloud endpoint and credential overrides, complete abort/disable precedence, and setup-dialog, template-listing, key-verification and adopted-subagent queue prerequisites beyond stored and depth boundaries.",
-      "rationale": "Reviewed Kimchi 1.36.0 caller evidence: three depth boundaries were added and no row was removed. The subagent handoff added AgentManager.adoptRecords (src/extensions/agents/manager/agent-manager.ts:1416) and settleAdopted (:1474), which call the existing drainQueue (:785) at :1447, :1463 and :1478; each call is a new depth boundary at distance 4. Request call and statement bytes are unchanged, and src/sandbox/cloud/http.ts is byte-identical to 1.35.2. These measured changes do not settle the four runtime claim parts; the verdict remains unknown.",
+      "rationale": "Reviewed Kimchi 1.59.0 against 1.43.4 caller evidence. src/extensions/teleport/index.ts no longer registers /teleport: runTeleport (src/extensions/teleport/commands/teleport.ts:43) is now an unreferenced boundary, and the remaining makeHandler registrations (terminal :48, sync :52, remote-sessions :56, ssh-config :60) changed call ordinals. buildTree in src/extensions/teleport/commands/remote-sessions.ts (:173) now skips hibernated and archived workspaces and authenticates the rest with the read-only authenticateWorkspaceProbe (:177) instead of authenticateWorkspace, adding a caller row; AgentManager has one fewer drainQueue depth boundary. Nine rows were removed and eight added. src/sandbox/cloud/http.ts is byte-identical to 1.43.4. Request call and statement bytes are unchanged. These static caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1566,27 +1560,23 @@
           "sha256:2a82f2cb0e6767b103ab2099ed42fb0575b6066adbf422683ead88d5d0f47546",
           "sha256:2b1ac1f8f87c81c65dee32221839c46b6bcd548b0fcb06be830c6e71ad74bc12",
           "sha256:2d2be4bbb4a7ac24803437a22acf4abb9f5e52f7c599220697ff67593dc66145",
-          "sha256:2eea6d543d0f50b47d00d71c3ed2e370368ff9893147415c00ebe465a3e89d88",
           "sha256:3b39f33ed2f639aa057e11b8a45c2af2cd38e6c924d8972f800626b0a0d896e2",
           "sha256:3b425e928cda6e053a043042320f1c19a6e511f08b392808f242d24fe7c31a5c",
           "sha256:3bd74cff2ece46074663ea7981f3cc3d48754cb3e7d67f591bc700265c24876f",
           "sha256:3d589e78995b44fce43ad7a38eb159e4a0415963ed856da582d67149d90bf5cb",
           "sha256:3e457c172de6a8c89e0106e9d4a7e4a0fc5fe85c1b6303d6ec73681c6dd24890",
           "sha256:3ea433a15200bb1190d45797b9665a9f97894074d1396cabc7ac12d9efaee9eb",
-          "sha256:3f16ec8d609890f95e6731e65287ce9dade2466b806da90f63be1f2dfba7c258",
           "sha256:4010925b94548613c6f99a9db59cbba60eb913a839e703ff0393838d85043896",
           "sha256:43d9e3a79d98036e95464c55a3e0674461554bf3a257f8bd75cc31a4f24e70eb",
-          "sha256:43e75682cf1267260703f09d9e44e4380e209cfd00158ce3b0c3207d8b8d4350",
           "sha256:44607d379dd83398fe2fa1c970b4be77e1cb8ddaeb0935d2aeb898d236559b67",
           "sha256:48106c170acd9317fb7b061f7dddee81afb2c4eb46abb24c1ffe3a580ad6cc47",
           "sha256:496636e94cd9fad7702adfb398925c4886ef3b60bcacc8922677b17418620f53",
           "sha256:4bb30cb75722eec403d3339258503c6058ee183b474f5a4cc4dad428e49bbc3a",
-          "sha256:4d8146fb10141d54692f867d27d6c75308c76b73263b00b505d1452c40844707",
-          "sha256:4d964cb4b66bebbe0473c8023bf3811c587481ea4c0dce38967c8fb9cc2fbbe8",
           "sha256:4f9ba78bba2222170b6b261473d76e9c2e67b086f53093348592883df40445d9",
           "sha256:506ab91e40284a5367bf47dadcf84018816cb6f2379de2129b730bda7c07d56d",
           "sha256:534e71dfe0f07cc7e2f727bbaefb8017913baa61aa7575507f82e327643de1ac",
           "sha256:562e52d145da654c768f400b79b9879ea8a7281000b1f3095d2df8c80392a702",
+          "sha256:59633f674c84d794c4a630b9b724038c29d71cf9ad49edb1e8148a44a1bac5ad",
           "sha256:5b05972c15860b5b47dd358f455436f1a294f4cf04159bf0dfb9e45dce055ce8",
           "sha256:5b3a63876954cc0445fbeb09374929bf19a86f6e760a4f1618b29ad72dcc92ce",
           "sha256:6000b72ead19d2efa89ea14861ad280d87fff025b5f56790d95da5e7dfc414a7",
@@ -1598,14 +1588,13 @@
           "sha256:633ce2c95a0f6fbda87cf81053518fdc29e00f55594d6b78434069b393cb8375",
           "sha256:6822112093a0b9cd7ac1ee07656eb3a3ebe2ed43c6be3eaa68d72415a27e02a8",
           "sha256:6a0bb0f86c8b0e089fb5972147928a3e00b0d28515707cec8104781dcbe3934e",
-          "sha256:6a4dbcceb25c9098cc5ff60ba18a1930a2b039a678aeb86e992b247908c8e786",
           "sha256:6c63e6ab2e00ecbf152e43cd9ed417b7056189a0d4b1e10d6c64f149d4def346",
           "sha256:6dc2feabf0a310485a20c561810db2bedc42aa0e5987e6313156b5c6dce10823",
           "sha256:708d51180fbed88ce3538364b16e7ca4b807792892e0381c4c94c0145b41a7ef",
           "sha256:71cd180149c012952223b0ab219b75c982ec9e8bc680840131820de5dae22128",
           "sha256:78f01e607b59c24b8b35ed871fe0ecf9e16e18b67d1510ebf0d19f98327da811",
-          "sha256:7a5bee5d2d32d2285f3cfadd1e4a032d132b15a8a69ab3ee72399e8503603e13",
           "sha256:7a6071b340139f4c6decaaae9e6136b8f4cbc86dfdeb590086f54b107ef28149",
+          "sha256:7afa89fbc4c62e3c17d6ab07d2d3bd290dfe020f622e8397058e1f3a3b9eff9b",
           "sha256:7c40e17989afb54ac5f0c07626fec1e2feff8597f83068f7335a898dafa616ef",
           "sha256:7e23ec4c4c4f4ecb79db7d9212ecce61479a985cf8287d55abb6ed840ecb0dc7",
           "sha256:7f61a3ad4fa6a808a3c38e989f70324e848bbecda8a2a9e01d5da596875cf92a",
@@ -1622,6 +1611,8 @@
           "sha256:8f5775fe3399be8028ce1e266afcd1d8b1af9436b9b6772c78846f91ac281630",
           "sha256:92692ea146cdbe02dc693256ded6f6dc1512bf56b2537384c7291648ca39f06e",
           "sha256:94ad8deb1d96f55896026c0ce0e4f7a3dd0f49f1d80d5255d7edb7cc567b9b0b",
+          "sha256:976d3a5b5b3ce7a506adab89d9fd32248dbd18ed9c464dfe5f0a0646d2309477",
+          "sha256:97b1852438574744c4936269b78b4448fe7e2164df93f0557691dc68f1d2fa62",
           "sha256:9aac2bafd6dd1c84f05b8151809fd76ace2acfcc32a1f27ae4655ef8497ab795",
           "sha256:9cb30648e8de7143938a9acfdf5b3d947a554e11cdae94563f210f99ee83e967",
           "sha256:9ff0c9de42cbdc18b159363d8b2b0854ae6c67e35900a9746af7c7498daefe5e",
@@ -1631,7 +1622,6 @@
           "sha256:ab526de81be8d06be738a15367de2b252f23127546039de2d7ea9160ff864e64",
           "sha256:ad929cd00b571d269c2f1d6294aa5991ff5466bc1344fa0be055a666fbf13af3",
           "sha256:b514567e92773c6bfb2d66bd5a5cf174f8f5eacd8ea402dfc7d7bf3ed933db69",
-          "sha256:b626d7c0c8efe0b45de74ad03c4fd432337c623bbdcdc1e2c69fb3c86123e46d",
           "sha256:b7eb2b58204e9675007e4c1f939cccc3b35d75e88a7753119c6ccc5c1c1d73d3",
           "sha256:c2b3a61c83db7c5d31bed23cb7d85a867c80e9b45a9d68003f3f78369242040c",
           "sha256:c3632da876acf141fae79cac0b5de6acf859b0f16d4163079e8faa5c1310c7ad",
@@ -1639,7 +1629,9 @@
           "sha256:c665966efffed1fb00687bfb043df66b7b4496196046ce17892472dec019f35c",
           "sha256:c815fbb380b7d182d8fe268c2903815ac1a0a8e20b92cb0f9a576c25f61dc887",
           "sha256:cc45f84591fe5771464814ec9d80ad1c16d89eb1dcc77f2439bf0f635d715a87",
+          "sha256:d061196bae61f11bc33810d410635d8a8ca5b705b896230b08741c660a619679",
           "sha256:d18d0ba06187788556feb9aa3c214d9da0897304ab732b81023fc00de51772b0",
+          "sha256:d32e38c12ac4026d553154609b573cc36e1d88b4f3af355571b0391079b3f4c1",
           "sha256:d699a9f162afbdf8ef85812763799a36bcff47c86377aad4f5a1b65948a36be5",
           "sha256:d73083377af290af60605ab34efff55e5a3ef75125a475563a076469ec9b8358",
           "sha256:d797f3bc8184fa40a853db3a64a58817408a76599d9ef559296a254723bd3004",
@@ -1651,11 +1643,12 @@
           "sha256:e95acfead34b5a399fba08f7506ca614aab730ed473a6e4d21a62fb147af3b3c",
           "sha256:ed48fd8cfbca407b8d6b15f00649ed0e5d4c14155c4f39e542c225d17cf9c939",
           "sha256:ef77a4fe4caeccd8e65f6bc46957244ee9016cce4d87c465b2131474c6069261",
-          "sha256:f031d623e8cab3c83197fd26c22125779ae3ecf860433468785af9c68edef368",
+          "sha256:f3601e904781578452e52b57656110f175c8c6ca6181f1c59ba0c73b1e1c1593",
           "sha256:f39d1b718a8875813a0dfadb460b43971289b48d6d2c193a850b858842b248be",
           "sha256:f3eed4e67e283a7e68018a4e313993ed9fed25b0b50b35c2dbef97c4e828f25e",
           "sha256:f40f5f757b77c864b38a223c6e076c6ac24de79a647d3b19ffa88608ea2bc2c6",
           "sha256:f54f8979b7968273665becb065b51bc88400dd63a95753a5add517ead07b3226",
+          "sha256:f829ae22d4c8f4e7ebb2d93ce0c8bcedf18e4c0a3b8f121355f8ed38ad2ef478",
           "sha256:fbd7aa3d4fd3589ad377587d8d806ffab73a1d12fd43eb1193c535be3a5d8418",
           "sha256:fed92553b1e96a568a03878d8c13473d956e53619993031c0827c94bd4f1694c"
         ],
@@ -1669,10 +1662,10 @@
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
         "trigger": "Unknown: the runtime event and prerequisites that cause this request have not been judged."
       },
-      "evidenceHash": "sha256:06226a870d212d24d67a0417114654df1046f06c404f6d23748a7edc10249fbe",
+      "evidenceHash": "sha256:fc9634f9fb39d3679a28ddde563ae115545371b8eb44fd73decc21aac1c36a73",
       "id": "request-sandbox-cloud-readiness-probe-ready-once-0",
       "missingEvidence": "default: reviewed default-configuration and initialization spans; destination: reviewed URL construction, routing and override spans; disable: reviewed disabling controls and their precedence spans; trigger: reviewed registration, lifecycle and invocation spans beyond the bounded caller evidence.",
-      "rationale": "This record classifies the request occurrence as unknown. Its statement and bounded reachability rows have been captured; no conclusion about default execution, trigger, disabling controls or effective destination has been reviewed.",
+      "rationale": "Reviewed Kimchi 1.59.0 against 1.43.4 caller evidence. src/extensions/teleport/index.ts no longer registers /teleport: runTeleport (src/extensions/teleport/commands/teleport.ts:43) is now an unreferenced boundary, and the remaining makeHandler registrations (terminal :48, sync :52, remote-sessions :56, ssh-config :60) changed call ordinals. /terminal now waits for workspace readiness: runTerminal calls waitForWorkspaceReady (src/extensions/teleport/commands/terminal.ts:91) and is itself called from remote-sessions (:75). Three rows were removed and six added. Request call and statement bytes are unchanged. These static caller changes do not settle the four runtime claim parts; the verdict remains unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1703,25 +1696,28 @@
           "sha256:1f0f5c9eecfa8bcb274f1bba19baf60cbeb158448a7e2205fb24c4f2a39b1433",
           "sha256:29c6ec532b80b15153fb8db2b3b8be090ff6e7315a1097c088d2d6b5c949b94d",
           "sha256:38645f07e752637609295444d6b21289d771935b90f4507709d3895994820562",
+          "sha256:3eb68cf71d5a41883ee89706f783322c995c57c0d77d9df3812be965bff16463",
+          "sha256:41b00794242d33eb71ca6ecdf787445126ce979e85c5e2f5306251552513c2b2",
+          "sha256:45f30f615114f6e5cecbf2da59876cbc9f8d414715f4a07041009939c8b80ae4",
           "sha256:53ef128d699a2a62fe7fd6bf44cb6f2fac97f7f9821087eb9ba8fcd231ec2a71",
-          "sha256:57cb5a36c19fc54a8fa8749cd81060f9af5c5be8c44044f2a2b2ef0297d85922",
           "sha256:66f4ace41f39a16925394febb2aba05c09d90bc0efe68712ae283d48f772453e",
           "sha256:72679ba71edbdd81715029a3fabbe6e2875e4e275247f3b224ff2d0acf69955c",
+          "sha256:7afa89fbc4c62e3c17d6ab07d2d3bd290dfe020f622e8397058e1f3a3b9eff9b",
           "sha256:80cece88b1ec5a8768c256af9d4db6da99dc6892044ec745ec93e3cf6967fb82",
           "sha256:a040f405b54f5f1dccea745a625edb535683305b251ba65dcec623f092bdd7da",
           "sha256:a4e6416e11dbf34f121981efebc86530e3839ba24b0bba10fe4c20d21771a79b",
           "sha256:b02a4f07ff78808c528ef3db1ff790d01993fc524ad1903736f5db7091ed6a45",
-          "sha256:b626d7c0c8efe0b45de74ad03c4fd432337c623bbdcdc1e2c69fb3c86123e46d",
           "sha256:bb15df4c7346a3484dec2265f3121bc1f745247dcaa3dee9ff98ddc4744acedb",
           "sha256:bf976825a9aca93d4009db982201c45a2aa441be4d5d9a3a36a9c9a54507bcdd",
           "sha256:c9637b8b1753c1726ae45771b73a22dc673c41e39a65ac809396c9e3d6792125",
+          "sha256:d8240e494a75d2a96bf713ab4c8831d9cd4868d63af407d8e8d3d633b61f7859",
+          "sha256:e4c45f592fb2c0e8728b75130945088a7f39eb186ce0b6e21f1746974d58f376",
           "sha256:e8d099b043adabe0c699a4d0351d08b96d9682957827ad408f25d51f2bc81e92",
           "sha256:eaba5dfa40df493ba39365d1b4e54c4fc6b2a84355d3b08ef07739e0ae6a31e0",
           "sha256:eb081dd094584cf94aec916a14153d0ea58eef150781b56596240b6d4729a24a",
           "sha256:f4df784d4782e2735e84bf7cc9af5cfc706acecd0958729a5d28b63b73e12d91",
           "sha256:f8b6c1c1516dd8f8df9c497eae765dcc9de08cbedc1fe1b7bf24963f21ff9f0c",
-          "sha256:ff9cdc161eab3c355e14e2d3c45085ce532e1ba24e307fbaf02d74a2f12db148",
-          "sha256:ffdbbed44e54799db5268e3e781a981a30fd1bc911ca0733466c5421af3d187f"
+          "sha256:ff9cdc161eab3c355e14e2d3c45085ce532e1ba24e307fbaf02d74a2f12db148"
         ],
         "statement": "sha256:a5869279e09aae6dfaca0df788dfb6983819d309cad051a31fed241cb9b43cd5"
       }
@@ -1897,15 +1893,15 @@
     },
     {
       "claim": {
-        "default": "The helper schedules no request by itself. When called with no options it uses globalThis.fetch and a 30-second timeout per attempt, with up to ten retries. Default execution across all callers is unresolved.",
+        "default": "The helper schedules no request by itself. When called with no options it uses globalThis.fetch and a 30-second timeout per attempt, with up to ten retries; Retry-After jitter and the rate-limit callback are opt-in and unset by default. Default execution across all callers is unresolved.",
         "destination": "The helper passes its caller’s URL unchanged to options.fetchImpl when provided, otherwise to globalThis.fetch. Effective endpoints and upstream override precedence vary by caller.",
         "disable": "The helper replaces init.signal with its per-attempt timeout signal combined with options.signal when supplied. An aborted options.signal stops retries after failure or during backoff. Setting maxRetries to zero still allows the first attempt.",
         "trigger": "A caller invokes fetchWithRetry. Later attempts require a retryable status or a failure, remaining attempts and completion of the retry delay. Caller-specific prerequisites extend beyond the measured rows."
       },
-      "evidenceHash": "sha256:56c90f240f8d8b8106d956d1e8e83bcdcfaeed21e11a66b35f29abf217b45090",
+      "evidenceHash": "sha256:f79e40b72606585562d8f104ebd2bcd585c61032ee2ef526d356efd3d21cf32e",
       "id": "request-utils-http-fetch-with-retry-0",
       "missingEvidence": "The full runtime defaults, effective URL overrides, disabling controls and triggering prerequisites for every caller, including paths beyond the measured stored and depth boundaries.",
-      "rationale": "The request call and statement are unchanged. The 24 added and 27 removed caller rows reflect memory changes, including concurrent decision batches, recall deadlines, capture worker extraction and supersede calls, and worker telemetry. The utility still delegates the URL and initiating event to its callers.",
+      "rationale": "Reviewed Kimchi 1.59.0 against 1.43.4. The request call and statement are unchanged. fetchWithRetry gained opt-in retryAfterJitterMs and onRateLimited options: the cited try-block statement node[4] now selects the jitter branch inserted after the delay computation (src/utils/http.ts:127-130), so the response-path abortableDelay(delay, options?.signal) call (:134) is cited separately as node[6]. Neither option changes the defaults, destination or abort behavior. The 51 removed and 68 added caller rows reflect callers that moved away (org policy now fetches directly; web_fetch uses its egress client; PR cost reporting and work-attribution reconcile moved to kimchi-bridge) and new callers (the factories panel client, MCP gateway connectors, external catalog and OAuth, telemetry log batches and the perf lane, and memory capture-worker extraction changes). The utility still delegates the URL and initiating event to its callers.",
       "scope": "The shared fetchWithRetry invocation in 1.37.5, its local retry contract and its bounded measured callers.",
       "verdict": "unknown",
       "selector": {
@@ -1938,6 +1934,7 @@
           "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:timer[0]",
           "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[1]/node[0]",
           "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[4]",
+          "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[6]",
           "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[1]",
           "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[2]",
           "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[4]",
@@ -1953,123 +1950,132 @@
           "sha256:0011e1604d196a6c73166ed83435e2b04572b1800959506104130a21b9666414",
           "sha256:01cd801950c0daf2cf4451bee376bc7472b6948e5693647fbf3ac61bf3515b63",
           "sha256:03300566e3352f952f9a54cbed762e52a69b29620ae83171592b59de7a5f0444",
+          "sha256:04c6cdea2563eaea2c561a7508a1c36ee8094fb6ed221d6337b11a5249bf7e04",
           "sha256:069280abbbc1bd94a4933142522df6c2bbffd9a67b0706cb9800db53f1e35924",
           "sha256:079a3b9347c86bee731e34dc1fade4cec563f2450bc63d7487d6baa16c25b1e6",
           "sha256:07dce041da95b9ad0bf3e7fd7f7bdbfa680d4c9b0edc8a2055a8103da1dea60c",
           "sha256:083ca61757cb22879d049cf362897d918883c53127db59af97c092e13b5f05f4",
           "sha256:090236f678d837ab938cddb8d69cfd69d0db491a76b0ec2f34225f08477676b6",
-          "sha256:09389a5dd54530a9fb51718586d4895432d79289cc28d38ea488816240c1e354",
+          "sha256:0ab9d2981be648b42c3035398fb972a72878ac18f8fa1c484f495fce057d6735",
+          "sha256:0ba9b6e75f890f76a0d388e447e84859adb57ccf7b005134ecf319bf672730fd",
           "sha256:0ce2b5d5074be9818f209372a4933b846d62c2d80bb95cbb9c747965ce1d2442",
-          "sha256:10856b313748018929ac256b7e178c3c0b464e40eddcce8bdd26adb388d6e0ff",
-          "sha256:12b072b9d5960034845ce9bceaefd99dd040fed4b31f68d8ff6c9bbb9a7e5836",
-          "sha256:12eab1f95af654028ae47c94ece3269bf475b3d59fcd68bd452605913dd9227c",
+          "sha256:0ced7bb1f9ce8e4aa4e13bfca4935d571ebb79f45f440882205dba3ed78f6b57",
           "sha256:13122519efadaf9d26832e51fe1d1b69db918a63a0d1c940f8b9652263c61fc7",
           "sha256:1329bb75909c84883c8718f3f3e13b7c1a217f5ca144f1b9ffef76de5ca03781",
+          "sha256:133eb818a6aedfd76ac721a4941aadf981276b25b0e8848bcfedebdf69b113cb",
           "sha256:1387ec83a1d340e7175d3592380891a56ed6706929b9a7b20f997aa12c45822b",
           "sha256:14db8d7bc99dc10e5db3471a05b27c09db0eabcbdd441a3a9b8f4dc24a0526b6",
           "sha256:165fc3bcf8256a8dd924bbd4298e462a93b57b60b596a30b838550eed7ff8ad5",
-          "sha256:1911bc1ec61b96421a9a643c72860e4f14573d469fe9c7cde15dcbcae0522c30",
           "sha256:19260252d0ab50fa0f3c0c4885215c177db212886e4d284671948d7c6dce3b7f",
-          "sha256:1932e766e668ef2931ebcd9a963710826224ffc8b6f58b61f258b5d75c8a3b93",
+          "sha256:1a638182c31b3f035855868b8293fac6501a58124f5bc251681dd73bec3649b2",
           "sha256:1c49be9b47723317c00df36680007e39a472ca0e9a33aadd6197d61a165808b1",
+          "sha256:1d49b219e1c85763000c55b2bb3e587c8abc96b9e1be1642c4c4d0f990c1cdda",
+          "sha256:1fc219f2843bf0d9f5282571b19f4620d22321bd310a9f23cc0b4aeed95f5eab",
           "sha256:2087f560068951aaf754e04519756868ac112c7a8759b1a4d129c12663ec9f4e",
           "sha256:2183e819251d0361a546149a3837956b32bd14ceebd5735e648615ac3879e0d3",
           "sha256:230f0e34e15c98c2e97ba77a708fb545f4bc9e7c41f4cb11aaf5712b10c0c7c4",
           "sha256:23149dc90a4b4b9337ccda2da6d432897e4948b6c4f3a0af847fbb67137e3956",
-          "sha256:23ba29d8374e4374e0b3af09f2c215c3d720d8cecfdddecb38bd80c0e4384e8d",
-          "sha256:24685727fbb2fe54bf5431a84edaef024487f32b9feb12463febcbcb20fee47f",
-          "sha256:28239f04f51481d98dd0945468a04ce7ea50a9c24609a0295673cd86e551bc70",
+          "sha256:27668aaeceb40d43bff98135aa4b9211822fb15c87fc4a47dcbebb2bacf3e778",
           "sha256:2a1af85e83665dc1bcfefa0549abfbe60aa8ab03a9f517ff578078ecf1248c6b",
-          "sha256:2a70e1b9bb9f2e58049c4f601aa0c3be8c8945d52ef3dc844bfb122b0753fe46",
+          "sha256:2ac986d0b8d3f7a18d5d97acb8b0435c7ece8fea8e64e2690cb61425fb30b9de",
           "sha256:2dc20f4ce0e2e168fbaa81355a630344d0699d65d6e32a45a314e2406afd3c5a",
-          "sha256:315b23a1721420f10a23cfa8d32a5841bec487edf84ef20529f78acd976301e2",
+          "sha256:326b1a49016740a064b91e4f3dab366daf86cda13ff41b86124c39b58f15cbef",
           "sha256:32f49f48b7db65e7819ce8639eeb8ee181489a3c63c6b81cc5103dac6a327ad5",
+          "sha256:33865999879e26076b8924516e2154f8d717884e758d1d38b967a4b08abb2fab",
+          "sha256:33d75d42bd60bca871bd26e5df7b2180a6d6c4e08822e3496d6cd10629a979e1",
           "sha256:3430b05d502c974a6bd2aab5d809efaf8ba4eb8de801072f9077327c62e3243b",
-          "sha256:3617630b67c1c5d7235b113c3de70433efcd42a7ae36ec67858788de6ccc73e8",
+          "sha256:370b761352cc69d58e8c1811897c992b50b2bec3895c4b39f9868ca27a0f79b7",
           "sha256:390f6f623635340197ec234f2cbf199b0d3d252af2d528486d081967695b78fa",
           "sha256:3a3c4bd16877d5840b60883b8cfd27948e55512ad5c5d716d0056bdd4444fd51",
           "sha256:3b2065136a362be8fae5f2b8b90dcda1cc97e35ebb975c505cb4aa902f0feb8c",
-          "sha256:3be1c3a29f7333f027ec24eb16b97698ce18656c9690256ce2ff16b5e213e7e4",
           "sha256:3d3235bca29c8138690aadd802b9a73c79599f815c42d3829d85c8815f8b3866",
           "sha256:3d4227a7bfd1140cf83fc268855bba1a2cc3d13fe36574aed83aac32063886cc",
+          "sha256:3ea831243303cfe665b30cbccb863f79fd4198bbe9c045c05889aaefdedc30b9",
+          "sha256:3f3c3f2cd7f57285b4eb253eb0eabdcca24626cfef61c454cd8e80cb1036cddd",
           "sha256:40860ce220b938b05f6106ecc6de7346464f2275391c0c6c2c2b6ebf6362e430",
-          "sha256:43e2d4e0b804e5a7732c37a34ccf8e9700b2f3a00c1655fde14dda18a20c9a2e",
+          "sha256:41f075d7612943dec11223893c7992a23d22cb69897d6e7aafced76066d64acf",
+          "sha256:445c62296737ff3718dd3a1b0a20deb237786ccaa343a65a4ac91a6e258ab5d1",
+          "sha256:44778b736c20dad590247290bfa0f96f0562bca3bc07211d807697f5fef1a442",
           "sha256:485cc0e7d0fbcfe3e877c6e1d2805049de2d132c490b0d7a83da947af0369368",
-          "sha256:4ab71eddf6d8849785187468e374b6e634de6d3c532e159c284335e3a0ee605b",
-          "sha256:4b0dfe7d3393d63d8643a4b126aacdcab1109bf2088a9dee0e87ef0883528d98",
+          "sha256:4ae02d24b18bd411faee83e475b0d4e3c3f8c441eeddabd579f62d48d2f25141",
           "sha256:4d643f076072c308edbf8738b608126039b3572542c04f88d792649aa1a1c62a",
-          "sha256:4db7b2d77621c9367fecb15e165e508a2e3b71e09a6ddd31dfd221c08d2bc3d2",
           "sha256:4feb22151d6f8e535a1b32e40a8b11d9d9478b0776de39531ab857fbaadc794b",
+          "sha256:4ff18a9c51a365d086911ef111cced19e556e0e7d4368e518e102b1ee5d77613",
           "sha256:52634a4f7ba18e4372213b476fcaef752fb17832c2a0c0aa7fc58a619a5d75e6",
-          "sha256:53dc5c7bb41da1efd750750cec2b6aae9d090ddf50bb1519b4c3a9126b51cb12",
-          "sha256:5430be4db11ed559455cdf470399bdd5bd25135d1a8d5ad83f011ec0c7bbfb40",
           "sha256:54b3e8a35484a247316f62f2f5aa6036bd2ba8ca285558d8377885a3370d5dee",
           "sha256:550203449e9ffd3b28799353e6abaf4034ad035ae782d1e50d0b5143ba342071",
+          "sha256:578765a46014505aa06ce34ed282dd929500f71e8a10abd85012c530907f3376",
+          "sha256:5ae25801d83878e311dd9cc223c8ea1ffa7f7c462ebaa121c7c467236625c26b",
           "sha256:5b8b46efac42590b2d365f356c5a7b1ec09d6a078abd27c9e4ad88b61856af3f",
           "sha256:5c753e9a85819bd68b0e0cb2a797b3e4521b549d3d82a85d483b2e3ac488eefd",
-          "sha256:5d84993913183e4dfbe8c026fe2bfceaefd7f4efc3330fa572e04c1a5d0e0072",
+          "sha256:5f5c6b43b7227d08f968c0ba3fd6b82e552689703d0ccec3ff044696301ff35a",
           "sha256:61f5f7283be178a499eb906ee22f18775027cdca32c4e567999c9c0e01abb9da",
+          "sha256:6337c84f1cd4bbc7f2a40e47394c4d0cbbbd064d366d845f438be739c1d6f2d1",
+          "sha256:64755a2ee5d1a91e7220587b59ed933754a2331083bd592e2ee7da5f373bdc26",
           "sha256:6490974aed603314b3e494c4c2e53791b6daf26c93cb10a02c921cd58f667fa9",
           "sha256:658e2287a853c0b2d268fc4719f8e5cc48adb9c6060da17c5b8c4e6021b03034",
           "sha256:660a3f4047b039404ff1d4813540e5f52f104e64e3d216f36ee443107456081e",
           "sha256:6ad88fe7d2e1ff6973edaf82d04df89bb25238e7fc810986037349220454dca9",
           "sha256:6bed42023a1178b6edc23bc9139d7186b40b26427b675c2259b36d13da7fe447",
           "sha256:6d9227a47e4cb15363022d4b8db0b58872f9bbe00963980830a4e8bac4f9da42",
+          "sha256:6de67ef731807ee789e0512e6ec2b6917b23eda1cdcaab4efdfca2df686908a0",
           "sha256:6ef99f26672adb85b19080090247945c7948a287d06f799db99927e356fd0675",
           "sha256:709720f640cdb3861b8b14414406710029b4f49bd50da9bcfcb901abb046a19e",
           "sha256:70df0ecedf16faf117933fd20e68619ecc95167a1f4890b90d4ee1fba11e7161",
           "sha256:7141f4e5b32660d3748893327c35355a6ec23c16f3563fea6cf2d6067af182d8",
-          "sha256:73b411ebd684355754f8e04ce3ee0234150bf9b397b22e8288b2e3e4ff349f4f",
+          "sha256:72b54dcc54aa244ca3ec7e2e1de6836002a6a4d78161343e7e20a1b198e927f7",
+          "sha256:731fe62fcf3684fc56f8cc9dfb6cfa4f950ff126c4b257ecc5a5d63ae6f7be2b",
           "sha256:7458a4395bb18faa356403c1a6ee0d2b8b6805c3fb3e5c674f5c718ad4690536",
           "sha256:75ae9bb5ee3b6c71bc51b65e3041166e9db294d6c5a4f848e614cae9fb140930",
           "sha256:75e16b6259aa22c295c2cb41b89b49f5e9563b2a46eb5c3b6e364aebe2713545",
+          "sha256:76ef5579f7bf3a73e0fa33596fd59deda4ef66ed70173e756f5295afbc98fa7a",
+          "sha256:77e7959f59621df137c026c79f35d05a1e7163bcfe4bbc4082d858e10f5c0a82",
           "sha256:7994f3dd6b2460c52006ce57f08c5cfd7783be551d1cfcecbafc9d29d838031e",
-          "sha256:7be35b15c887b9153bc916174ec5920a0ada90a061683721daeb5a5abaec5c5c",
+          "sha256:7ae81009c8a756aead6a07199c2308345ae91194d72339769a0913578dcd418f",
           "sha256:7cda199dd696fbfd48365ca92c63b8f541a2dd7cfe36df8809f6a4bfe3c7d1b1",
           "sha256:7e928746c0f1430faff71ef98dd0fcdf17118faa6b1c1b0e470cfb68860b09bc",
           "sha256:804ce4a68af18e22a865c0c034d83141c5083eab81ca2cad677463c700084db9",
-          "sha256:81d3b8ce0a3ed07963c00a884e6237b2adfb00960d90b9c2c7a66879804fafa3",
-          "sha256:8305078b0808ab70d2cee3bd80d92381f649f45a9a8a8bd697a466625d6f5316",
-          "sha256:84d94f5ccdea1157f0b8942cbcf855e49ec35c4b01855843d72b04f727dc8c8f",
-          "sha256:87daf8127b7e9024ff1c13ef28c8a5b3d69f5505eed1bac4d4a257bd5d96509c",
+          "sha256:81089673f9476be092ce8cfd26497651713cf5c2bcdec2b7dd7a5031c381f034",
+          "sha256:824d02674034e816b9b50da49a80c9e5d759d6108c44410333cfef35b45d7c1e",
+          "sha256:883b6bd3ce53e391761b845f3fa883f1c640ae36be9884e26373fe67df65ba26",
           "sha256:887ef460455b92a247640627d56f322f229543c4619d81de886df26c364e0f1e",
+          "sha256:8902d3f931eab95136480a55cb7fc612bd39d09738b79689142127d13ed9607a",
           "sha256:8b065d99cc32cee395a56b789bc38fc66a10a5eb3e4144e1cd9169ed45a6b038",
+          "sha256:8d4cfff9673090ac709c8ee063327b3e674edd389da94054680ac1809e98fda8",
           "sha256:8d6821fa4345975acf1551212625d32aa191c21ec92bba7863946c0ae64d3ce0",
+          "sha256:8d6de9fccc2f18ea6e7be863c6fb82611f5865a87d803bbb56ec8a900a706427",
           "sha256:90267fbdbafff19b8d51ca85d4f55231d418f1eefd0d8263f5fee811632d6cfe",
+          "sha256:9135748209e235af3a33b2d4002e497bcfc8ff89be12eb5d1ce3d39f1f3b873a",
           "sha256:92d9d9dec83280724a46a4659e29be481a231b7c4492a158d88d032ba4be9f8d",
           "sha256:9323fb4431675c59b73cf387b9e8d04df2e65faed0f0c82a35cadcbd23c17c97",
-          "sha256:953521a41523aeca5afa86a8a306a6785c425c15f3394d2e4aae17a0b02b5a13",
+          "sha256:94a4f515873cc3ef64b92f2d32d1c9f0271be5066dcea4e2d6e3edc57b56da12",
           "sha256:958eaebf6d91353a2f1320da4614c8c1ba1e104d38fa569c9b520cdf6a513e9b",
-          "sha256:97c8f5193bd879768ab29a634ae0067ab960d279c3b039d3750bc65dc30774cf",
-          "sha256:97f2140f218ed5c7c1ad24ded273b58189fa8f00baac5162923e10384d0efd6d",
-          "sha256:997980e5a2762b839fc79723cb08af1c3aac9c91009c7eb03e8a69c0d725da8a",
-          "sha256:9a1e705277299598adf03df143b052f0aa04597939ac6c7220a58501a615acbd",
+          "sha256:9618d5002743a5d9f0ff3977589ed4fefbb8efccfb3f02f7ed15ca30a8d8dd9a",
+          "sha256:961a75592f1642ec65bfc27ff9170942cba785728351d129b7902e76de01ab8e",
+          "sha256:9728d1dc7cba886590f1d9db9c3c86c5c8b9e594388bdc2092bfa3a37c0e2b5c",
           "sha256:9a3cfd27a8237292917b1c1c4742c111b9cb0ab81ba38d01146c543a09792eaa",
           "sha256:9dea7b1e43cb560c85cf565e8216314aa95742a836f9399c3a2407c5b56e2d9a",
-          "sha256:a2bc890e6df9be2fc6141a7a3d01b62031b347c2dc56419744f31cfa96a17c5f",
+          "sha256:a2881644a5e55f9638132b92a172da100d55f7f9768be9a5887d5af247d2a1ea",
+          "sha256:a317410d4e0503b393d46db51b3d266452dff910191e7dac7a720ab819a51ce5",
           "sha256:a4b8b3133165acd6026e9332fd2099fb138732425e801ec8f2d6c8b886dc2734",
           "sha256:a4fcf84f7d41d2102269a3fe49bceecaebce6c4ac297a0dc53f3ccd154aef3c1",
-          "sha256:a96a11aa12d28f66134b55708110a46c86cb2912d5b5fc5d1b328c0f1d3f4880",
           "sha256:a9c2ac88d5a723ff2c266556de196ee49100d5f34da2a03ff132f7dc89c167dd",
           "sha256:aa0f916db54d3ff1e1cfa5b30ca810660a70859dc09fff74ea27c9e8286af405",
           "sha256:aa12d5f9865de1ceb25e92852b26752a26852a6b9077a5f077bd483bf81ad67e",
-          "sha256:ae4cdf349d34f8a42da8456a7c06018939e3861e2707bdfaf4503d54592ab576",
+          "sha256:aa93910c64bd5b0868100caece430b97d026179f8c55d4388a2899fa80a52ab5",
           "sha256:aea20273e3b279c4b1ec5da366289a5fd51a38f3002a8880f9c1ea5eb4ae6865",
-          "sha256:afa42a0c54bf0677b5ece7cfd0b5d59c6e344304ffd5e6c5a7580f5ec25cf9c5",
+          "sha256:aec479f8a1f2be5d81f4e71eea36cc69f243de051a66ce05247de0aff396914d",
           "sha256:afcde5a8efb2473d0058b767ef1d7ee705b5d4826fa83e7fed9d11761a6e8b2d",
           "sha256:afdaba3bb7a44d986e6c97790c4b58d95504a1458c9800c4e97fe28aed3a0e2a",
           "sha256:b019d2393ea2390d544898c40113a9f917f3922d77fd0d46f7745036eb03befc",
           "sha256:b11e745723a8a6ff3b11f7e56a72e064a4be0daa8f7f3304b9c5efc6c0dc0e0c",
+          "sha256:b29d5d4291eda58449af1866dca199523bb6ab14fecd0c3afa1854a0181364eb",
           "sha256:b358156e1aca5cbe41fa51cb0939d256334c39edbf3de0c63e429d303f0a97c7",
           "sha256:b3d02ced9276705c3b42f64cc394deb9747bfdf47b62e22c55fe0ae98a259f70",
           "sha256:b487ee7df07a934e838413c2310c95a51cb1a2fc8854d7b74be8bc072fe9a6d6",
           "sha256:b492700c3c4fd89a8d838167285dd694d74147d26652f784fe16769ebdb77800",
-          "sha256:b5e2d1f5c537ff65d14163f413a5b37656a73d763c31e1127bcd42b39f0e6df7",
-          "sha256:b696b974130465c1abd58a64671e466d774362eeeb509078abac10d03312a131",
-          "sha256:b7964e940df32aa90376a2c5768b7c2268303c3135d3faddd69240f8502ba383",
+          "sha256:b4b16fc77a08353599849cf68e0d822ec08afffc5f925e03e05990847500b82b",
           "sha256:b8aca5b035d40f71b3a11e936c2f778e9ed4541068105a333cd5c41541f11ead",
-          "sha256:b964e2d8b95c1f42e6bf9d398935caf338ea2d5b033f8852e04fe4ea5c9be551",
-          "sha256:bb468c717bfff80462e460a2cded447f85f78473eb7baf649b183ac77fe1e15c",
           "sha256:bce5f9d0eb4f2824b5dde7997bb94d7957542d7356ea75e58b3c8c2df3a9750a",
           "sha256:bd5dc9efc33721d07cb09d5fb50a80b63fbb3041125198decd3202714770f3f2",
           "sha256:bd6fcdb108f0e24f55429c218fbdacb1d6d84583e9c0117182e515d24608a66e",
@@ -2077,46 +2083,54 @@
           "sha256:c3b52e4bd522ba25482dea215877f6c7f2a91774193f0ccb8ec0115fdc000601",
           "sha256:c3d0fc3d6cb5fd63768ece31d5cc50e37145958a7173c28b4637323950bfb976",
           "sha256:c4b894ca958e3882b3c38550b162b327fa7faf9879209297d72191b8c073c987",
-          "sha256:c53cdd94e22486398540e1f13654625814aea7e43fc6bc1a19762d001bef8bc3",
           "sha256:c577ab1381788d92569b7a955759d2a96f4af69f3b189549d4d16a705996f221",
           "sha256:c594aaf861a387c8719b048861e5c4bb8ed73910fba9f844b3dee3b9a3dc293e",
           "sha256:c599b541d5653e0c511997031743176c8ccd83cf0611d4f8d56890044c34cb80",
+          "sha256:c64ddfa333dbccc4ff31326732f7558cae4d0c20a082a227105cba7c7efb8d6d",
           "sha256:c67937082e269074919fd263374bf7549d4f3550ada918f192d1df9528ce87f7",
+          "sha256:c6b6df8a09dd434f2a6a668ecb9f3e608c33fcf58e259464cde1a8f77615bc36",
           "sha256:c7a00bdc05dd74a618bb7e510377471dc0cbcbc12b00be370a590474cd40acad",
+          "sha256:c863662122081149ac5bb18811b110e57c14fac3079d4234d5352837165afe68",
           "sha256:c8ce0d07b16f250aaa93962f227ed243c296988ce8f9af260d5e0a404c1503af",
           "sha256:c9ee7aac1f800ac7731ff47480955287fc4e5eb3342c9ae81b8451004077e7d4",
-          "sha256:caaf94bea1421f6232dfa2ac4aa531eea5d05b4fdb8dabf5f4a0b504f69f7376",
           "sha256:cc8e6c638c88c91e7b71760a3c5dbf5c630575f03098812a52dde14762f9225b",
           "sha256:cd06856dc27ee6687d37ea0802a0b997fa5f3e6bdc6dad984c5c6fef1826f904",
-          "sha256:cd731d50555e1c32867d4e913b1be96123f16c480aa6fab2fe66c987c4975da1",
+          "sha256:cee62964cabb3d7e47a30f9b938b87977aee4c87de7f97a9bf6169b33d42687e",
           "sha256:cf70bae48c5a0b4c653a4ae601ba58ccd0668e25e5f72a102f28281b7b3f7ed4",
-          "sha256:d09822e3955f0051df8817e29e10870cb2078034e9822eee69920754df00c066",
           "sha256:d1a02d437e2db3356914d4aeda4937d24410b5f61ac13bef1da4c61dca1fbbb5",
+          "sha256:d3ab5035e2c3dd99cfc1aa5406b4e9f2d93ab6a8e948c0be910b5c362a67e20a",
           "sha256:d418af0270e9149f0419dc8af55484735af288f5b8c93d903c299f7ac00f3606",
           "sha256:d4b08741bb4d846bd9b8625f5d19b51b5c00b1f513f7599a6c8860b172199a57",
-          "sha256:d5dd6d2b09ad6a37016198487728278d06c35a242a3eac4961e1f51f35cce570",
+          "sha256:d63c5d9b7d28d94a3410a0c3941b969606730a59b75feb31034a75f3fbbc03b8",
+          "sha256:d740222b704be0878fe886582b2f81614507fe1eb0ab1b8499fea38ceeb8ea6c",
+          "sha256:d81390104e349e13777cbc027f449d20273ff83027abcb4a2e1eda1b60774dd7",
           "sha256:d881edf94c4176306aac8e033223d6c4abda91f2b33eaa0edcede68484ddc6c7",
           "sha256:d8cb6a06d9cd426d2ed72de8974119b5e0bb70949a4ac4122d2c1218c5ad3088",
-          "sha256:d9e33a81c61d415e401ff71c6adbc2deb546e7b9dfcc5696ce8f89764db0c504",
+          "sha256:d8e17199e0e45955e7c4c46b76b37e6990d4dec52b681a9b4d7d585c62441638",
+          "sha256:dced9c3744b5dd0248fb753d683f6773f775221220986df1d6d4fab5f34e6ef9",
+          "sha256:dd4f4d0b589d127d3cb8037115378d7be134fbc57a5b06deacbe893429fd6336",
           "sha256:de16ab56cf8472ff997fb0b56398a55093966514321076e985ec09812ba07fcf",
           "sha256:df295f905401f5cfe8c07dd1fc3393fd801c4892f16ec79e9943eea525b27f27",
           "sha256:df3adf90a5050d4f61180708998c507df8a62236e1b8a99bc0578e330033f21c",
           "sha256:df758dc21c6f65116988d138c800a90b271ec38ed3b8452f927f626534f31196",
           "sha256:df8921ef14b87afab3ba6de3cf4a63c4a42be6fd283e45c29b0d7873cc1a3f73",
           "sha256:dfbb1eb87fe61f4a8ec4acb27a68a275c45f209e711d603754d4160bccbb9ff5",
-          "sha256:e089669c001080b8ea47cf1b5929ce99c6f1668c69e32661148c2739d0629d99",
+          "sha256:e021ba7d7d3c2f409db3e595a2a9aa1ec3ad1fb90afaab83f814cb53c6c485d6",
+          "sha256:e125082604e6a005e0988fd49f8dd27b3689632ead381f233e0346fff7d311c6",
+          "sha256:e18aff9f44803c52d263fc10f9de20698bb5635d383f15bf3ddc70b0da3a0ae8",
           "sha256:e5093dc87dcb766ee5711c7611f884fc62f23c90b9aae1d89b8bc84cebfa1a74",
           "sha256:e7a54266dc59a2ef931b76e09e3e08647ad537c30af366eb9a8907d7a5b2404d",
-          "sha256:e7de5b718b43025b134d25c4b5df5992ed44b60f6a7974bef3bfb8b001fb4ca8",
-          "sha256:e81287fd7612a764d301e692f44679cb88a06357e66a2e58ceb0e834eebab500",
           "sha256:e95031a39780481137cc074fe1f916ffae2b84d612471749e2403089e7d110f4",
           "sha256:e9b8cd3f2162a94a4d4aeeffeeb99fc026d3903e9c36d9ba7539edf873030d4b",
-          "sha256:eb3cfbbb6b141e58595176022c7ff99d8cf3b80420f1ba3644fdd340ec9b6e2d",
+          "sha256:ed15a845588dedbc4790b4114480a5911578acc99071cfde6b31b648e8cb1043",
+          "sha256:f1b91e73fde67cc789569ac87b226aa21fca96a1d05de0d6fdae18de8963e8df",
           "sha256:f1cb5f6cdc91389f873607181baff90e4993aaefd3f116bea53ead7467e38e69",
           "sha256:f5bf8400bb2fa5b8616aac52fd78137055335898e450c92c013448a177208764",
+          "sha256:f65f4b07318193ba23b06a90af72b3cb3fbc4ec37427b1b676f3b3598ec9d919",
           "sha256:f6c0ffd203ceb0b245ffd7dab36d196468d00a879625e9ed42e3cfc3231af9ef",
-          "sha256:f97efb5dcabbcd2ad45994629b903f21800802727506860ed9734e1d9d042ef6",
-          "sha256:f98c1bc374074cc11ab6b7171c7cdac3eed8f7ffbb2781ee68f3f944a1d5e172"
+          "sha256:f72d9c47083e8149eecb063dbc9d322cd2507cf024de972e87a99ebcc3f88303",
+          "sha256:f85934a9479ea297574f23833a28456265b07f659b6eed1408383f37ddf680e7",
+          "sha256:f97efb5dcabbcd2ad45994629b903f21800802727506860ed9734e1d9d042ef6"
         ],
         "statement": "sha256:b88bd30fe4b0db6bc53f44f0d59449cfa193409f6f7d081739253d8600bd5ceb"
       }
@@ -2237,7 +2251,8 @@
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:signal[0]": "sha256:8b1d37d431ebfa9803e46bdbb6711c49afa99e44343241ee65ae3a2a6f359fb2",
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:timer[0]": "sha256:972f2063440a2bcf760d13593954f7091e22aa12460ba1fcceb8de0fe81df99f",
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[1]/node[0]": "sha256:443b63c95643915f5ed26e9d8cedef1534988fc7d8e2c77a0d993efc6d20e05b",
-    "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[4]": "sha256:7d959c55d7d5c146cc11d0376311d0f8b3d9b7e7d9308b94b07100fb4c70aeae",
+    "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[4]": "sha256:6c7da7386ab3aa6d6979d271616cf7068ce5dd9ac603b67fe1ba9fec14d3d117",
+    "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[6]": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[1]": "sha256:647a3703a323e719c8ea3e017591118bb4d000e79cabc4bd098cc522a827c4e6",
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[2]": "sha256:a6f534574fd3234ce3540427a5911da0df87c7b675da8434c09da9f751c24ee0",
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[4]": "sha256:7d959c55d7d5c146cc11d0376311d0f8b3d9b7e7d9308b94b07100fb4c70aeae",
