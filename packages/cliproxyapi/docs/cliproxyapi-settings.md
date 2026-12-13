@@ -29,10 +29,11 @@ client ID and attribution version are ordinary strings.
 
 ## Upstream transports
 
-Set [`api-keys.codex[].keys[].http-to-websockets`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L897-L905)
+Set
+[`api-keys.codex[].keys[].http-to-websockets`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L897-L905)
 on a Codex key to send downstream HTTP requests over its upstream WebSocket
-transport. This is a per-key opt-in; Meta and xAI do not support it.
-Set [`upstream.claude.upstream-request-compression`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L588-L594)
+transport. This is a per-key opt-in; Meta and xAI do not support it. Set
+[`upstream.claude.upstream-request-compression`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L588-L594)
 to gzip bodies of at least 4096 bytes sent to the default Anthropic host when
 compression reduces their size. It is off by default and does not apply to
 custom base URLs.
