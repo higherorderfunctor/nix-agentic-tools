@@ -53,7 +53,9 @@ in {
         root = probe;
         fileset = lib.fileset.unions [
           (probe + "/acpctl.py")
+          (probe + "/codex-side/driver.py")
           (probe + "/test_acpctl.py")
+          (probe + "/test_codex_driver.py")
         ];
       };
     in
@@ -63,6 +65,7 @@ in {
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
         python3 -I -B ${source}/test_acpctl.py
+        python3 -I -B ${source}/test_codex_driver.py
         touch "$out"
       '';
     # Saved captures retain routes and measured allowance when another component fails.

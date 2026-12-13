@@ -46,9 +46,9 @@ Cases choose the engine and workflow setting. `wire2.sh` installs the common
 
 Read a run with `python3 wiresum.py <run>/wire.jsonl <markers>` and
 `<run>/out.txt`; `wire2.sh` prints `<run>`. The `delegate-routing-kiro-acpctl`
-check runs `python3 -I -B test_acpctl.py` to verify that `acpctl.py` rejects
-missing replies, failed children and children that ignore EOF, even when all
-expected requests were recorded.
+check verifies that both `acpctl.py` and `codex-side/driver.py` reject missing
+replies, failed children and children that ignore EOF, even when all expected
+requests were recorded.
 
 ## Cases
 
@@ -159,10 +159,10 @@ with a concrete session model and once without a model pin, using
 
 - `codex:R1`: the old `kiro-cli 3.9.0` literal missed; `--version` prints
   `kiro-cli 3.10.2`. The same help flags still match.
-- Cases driven by `acpctl.py` now reject a missing reply or failed child. With
-  all three expected requests captured, that driver used to exit 0 on a missing
-  prompt reply or a child exit of 42. The regression check now requires exits 1
-  and 42 respectively; the complete, successful exchange still exits 0.
+- Both ACP drivers now reject a missing reply or failed child. With all three
+  expected requests captured, both used to exit 0 on a missing prompt reply or a
+  child exit of 42. The regression check now requires exits 1 and 42
+  respectively; the complete, successful exchange still exits 0.
 - `mx-res` and `mx-child-uinput-hl` match the refreshed expectations without
   relaxing them. The resource-less root has no resource markers, but its child
   gets both the file and glob. Headless `user_input` succeeds with

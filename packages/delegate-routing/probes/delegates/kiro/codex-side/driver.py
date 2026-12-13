@@ -1,21 +1,28 @@
+"""Drive offline.py ACP steps, capture frames, and fail for child failures or missing replies."""
 import json,os,queue,subprocess,sys,threading,time
 cfg=json.load(open(sys.argv[1])); p=subprocess.Popen(sys.argv[2:],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=open(os.environ['ACP_STDERR'],'w'),text=True,bufsize=1)
 log=open(os.environ['ACP_LOG'],'w'); q=queue.Queue(); msgs=[]; nid=0; wf=None
 lock=threading.Lock()
 def send(m):
  with lock:
-  log.write('>> '+json.dumps(m)+'\n');log.flush();p.stdin.write(json.dumps(m)+'\n');p.stdin.flush()
+  log.write('>> '+json.dumps(m)+'\n');log.flush()
+  try:p.stdin.write(json.dumps(m)+'\n');p.stdin.flush()
+  except BrokenPipeError:pass  # Report the child status instead of a pipe traceback.
 def read():
  for line in p.stdout:
   log.write('<< '+line);log.flush()
   try:q.put(json.loads(line))
   except ValueError:pass
-threading.Thread(target=read,daemon=True).start()
+reader=threading.Thread(target=read,daemon=True)
+reader.start()
+replies={}
+timed_out=set()
 def drain(timeout=.05):
  try:m=q.get(timeout=timeout)
  except queue.Empty:return None
  msgs.append(m)
- if m.get('id') is not None and m.get('method'):
+ if m.get('id') is not None and ('result' in m or 'error' in m):replies[m['id']]=m
+ if not p.stdin.closed and m.get('id') is not None and m.get('method'):
   if 'permission' in m['method']:
    opts=m.get('params',{}).get('options',[]); desired=cfg.get('permission','reject')
    pick=next((o['optionId'] for o in opts if str(o.get('kind','')).startswith(desired)),None)
@@ -28,10 +35,10 @@ def start(method,params):
  nid+=1;send({'jsonrpc':'2.0','id':nid,'method':method,'params':params});return nid
 def wait(i,timeout=15):
  end=time.monotonic()+timeout
- while time.monotonic()<end:
-  for m in msgs:
-   if m.get('id')==i and ('result' in m or 'error' in m): return m
+ while i not in replies and time.monotonic()<end and (reader.is_alive() or not q.empty()):
   drain()
+ if i in replies:return replies[i]
+ timed_out.add(i)
  return {'timeout':i}
 def call(method,params):
  r=wait(start(method,params));print(method,json.dumps(r)[:1500],flush=True);return r
@@ -52,6 +59,14 @@ for step in cfg.get('steps',[]):
  else:
   result=call(step['method'],params)
   wf=result.get('result',{}).get('workflowId',wf)
-p.stdin.close()
-try:p.wait(timeout=3)
-except subprocess.TimeoutExpired:p.kill();p.wait()
+try:p.stdin.close()
+except BrokenPipeError:pass
+try:status=p.wait(timeout=3)
+except subprocess.TimeoutExpired:
+ p.kill();p.wait();sys.exit('ACP child did not exit after stdin closed')
+# Unawaited requests can still have replies buffered at EOF.
+reader.join(timeout=1)
+while not q.empty():drain(0)
+missing=timed_out | (set(range(1,nid+1))-replies.keys())
+if missing:print(f'ACP replies missing or late: {sorted(missing)}',file=sys.stderr)
+sys.exit((128-status if status<0 else status) or int(bool(missing)))
