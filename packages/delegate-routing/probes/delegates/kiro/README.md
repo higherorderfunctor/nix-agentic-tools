@@ -159,10 +159,10 @@ with a concrete session model and once without a model pin, using
 
 - `codex:R1`: the old `kiro-cli 3.9.0` literal missed; `--version` prints
   `kiro-cli 3.10.2`. The same help flags still match.
-- Both ACP drivers now reject a missing reply or failed child. With all three
-  expected requests captured, both used to exit 0 on a missing prompt reply or a
-  child exit of 42. The regression check now requires exits 1 and 42
-  respectively; the complete, successful exchange still exits 0.
+- Both ACP drivers now reject a missing or late reply and propagate child
+  failures. With all three expected requests captured, both used to exit 0 on a
+  missing prompt reply or a child exit of 42. The regression check now requires
+  exits 1 and 42 respectively; the complete, successful exchange still exits 0.
 - `mx-res` and `mx-child-uinput-hl` match the refreshed expectations without
   relaxing them. The resource-less root has no resource markers, but its child
   gets both the file and glob. Headless `user_input` succeeds with

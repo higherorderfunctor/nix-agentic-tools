@@ -1,4 +1,12 @@
-"""Drive offline.py ACP steps, capture frames, and fail for child failures or missing replies."""
+"""Run offline.py's JSON script (argv[1]) against its ACP child (argv[2:]).
+
+Record wire frames in ACP_LOG and child stderr in ACP_STDERR. Steps call a
+method with params ($SID and $WF expand to session and workflow IDs), or use
+async/wait, notify, event or sleep. Calls and waits print their replies and
+accept a timeout in seconds. Return the child status (128 + signal if killed
+by a signal), or 1 for a stuck child or an otherwise successful exchange with
+missing or late replies.
+"""
 import json,os,queue,subprocess,sys,threading,time
 cfg=json.load(open(sys.argv[1])); p=subprocess.Popen(sys.argv[2:],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=open(os.environ['ACP_STDERR'],'w'),text=True,bufsize=1)
 log=open(os.environ['ACP_LOG'],'w'); q=queue.Queue(); msgs=[]; nid=0; wf=None
@@ -33,15 +41,16 @@ def drain(timeout=.05):
 def start(method,params):
  global nid
  nid+=1;send({'jsonrpc':'2.0','id':nid,'method':method,'params':params});return nid
-def wait(i,timeout=15):
+DEFAULT_REPLY_TIMEOUT=15
+def wait(i,timeout):
  end=time.monotonic()+timeout
  while i not in replies and time.monotonic()<end and (reader.is_alive() or not q.empty()):
   drain()
  if i in replies:return replies[i]
  timed_out.add(i)
  return {'timeout':i}
-def call(method,params):
- r=wait(start(method,params));print(method,json.dumps(r)[:1500],flush=True);return r
+def call(method,params,timeout=DEFAULT_REPLY_TIMEOUT):
+ r=wait(start(method,params),timeout);print(method,json.dumps(r)[:1500],flush=True);return r
 call('initialize',{'protocolVersion':1,'clientInfo':{'name':cfg.get('client','probe'),'version':'0'},'clientCapabilities':{'fs':{'readTextFile':False,'writeTextFile':False},'terminal':False,'_meta':{'kiro':{'settings':cfg.get('initSettings',{}),'hooks':{'enabled':True,'v2':True}}}}})
 r=call('session/new',{'cwd':os.getcwd(),'mcpServers':[],**cfg.get('new',{})});sid=r.get('result',{}).get('sessionId')
 for step in cfg.get('steps',[]):
@@ -54,14 +63,14 @@ for step in cfg.get('steps',[]):
   end=time.monotonic()+step['sleep']
   while time.monotonic()<end:drain()
  elif step.get('async'):globals()[step['async']]=start(step['method'],params)
- elif step.get('wait'):print('wait',step['wait'],json.dumps(wait(globals()[step['wait']])),flush=True)
+ elif step.get('wait'):print('wait',step['wait'],json.dumps(wait(globals()[step['wait']],step.get('timeout',DEFAULT_REPLY_TIMEOUT))),flush=True)
  elif step.get('notify'):send({'jsonrpc':'2.0','method':step['method'],'params':params})
  else:
-  result=call(step['method'],params)
+  result=call(step['method'],params,step.get('timeout',DEFAULT_REPLY_TIMEOUT))
   wf=result.get('result',{}).get('workflowId',wf)
 try:p.stdin.close()
 except BrokenPipeError:pass
-try:status=p.wait(timeout=3)
+try:status=p.wait(timeout=10)
 except subprocess.TimeoutExpired:
  p.kill();p.wait();sys.exit('ACP child did not exit after stdin closed')
 # Unawaited requests can still have replies buffered at EOF.
