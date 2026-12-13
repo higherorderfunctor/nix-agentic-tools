@@ -561,9 +561,9 @@ index fe94084..ca48a7b 100644
  	helps.NormalizeClaudeToolPropertyNamesDoc(doc)
  	sanitizeClaudeMessagesForClaudeUpstreamWithDebugDoc(ctx, doc, baseModel, helps.APIKeyModelIsCompat(req))
  	applyClaudePreservedThinkingBindingDoc(doc)
-@@ -227,7 +233,12 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *cliproxy
- 		normalizeCacheControlTTLDoc(doc)
+@@ -232,7 +238,12 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *cliproxy
  	}
+ 	normalizeCacheControlScopeDoc(doc)
  
 -	if fp.MCPAlias && cloaked {
 +	if claudeAPIKeyToolAliasesEnabled(auth, apiKey) {
