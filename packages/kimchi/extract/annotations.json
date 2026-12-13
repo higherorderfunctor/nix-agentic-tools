@@ -461,6 +461,10 @@
       "reason": "the PATH key uses the casing found in the actual host environment",
       "sites": 1
     },
+    "kimchi/node_modules/@earendil-works/pi-coding-agent/package-manager-cli.ts#getManagedReleaseVerifyEnv[VarRef]": {
+      "reason": "the managed-release smoke test reads PATH under the key casing found in the actual host environment",
+      "sites": 1
+    },
     "kimchi/node_modules/pi-mcp-adapter/agent-dir.ts#getAgentDir[TemplateLiteral]": {
       "reason": "the adapter derives the key from the host manifest selected at runtime through PI_PACKAGE_DIR",
       "sites": 2
@@ -491,6 +495,10 @@
     },
     "kimchi/src/commands/env.ts#displayValue[DotExpr]": {
       "reason": "evaluator limitation: kimchi env --values reads def.name only from the fixed ENV_VARS registry in src/env-vars.ts, and other sites already record every registry name as an environment fact; IGNORED_ENV_VARS and TEST_SUITE_ENV_VARS never reach displayValue. It reports only set or not set, never the value",
+      "sites": 1
+    },
+    "kimchi/src/extensions/e2e-seam.ts#readE2eSeam[VarRef]": {
+      "reason": "evaluator limitation: the test-only seam gate reads the name its caller passes, and the HostPorts e2eSeam port in src/extensions/work-attribution/host-ports.ts forwards the kimchi-bridge library's runtime name filtered by the literal BRIDGE_E2E_SEAMS set; the query follows neither the set guard nor the cross-package port call, so it leaves out KIMCHI_E2E_COST_REPORT_REFRESH_MS. The gate returns undefined unless VITEST is set or KIMCHI_TEST_HARNESS is 1",
       "sites": 1
     },
     "kimchi/src/extensions/mcp/call-catalog-store.ts#processEnvKey[VarRef]": {
