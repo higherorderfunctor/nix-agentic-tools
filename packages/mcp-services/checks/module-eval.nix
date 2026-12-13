@@ -222,12 +222,13 @@ in {
       });
 
       module-mcp-services-port-collision = mkTest "mcp-services-port-collision" (let
+        port = (import ../../effect-mcp/modules/mcp-server.nix {inherit lib;}).meta.defaultPort;
         failureMessages = config: map (entry: entry.message) (builtins.filter (entry: !entry.assertion) config.assertions);
       in
         checkRows "managed MCP port claims" {
           "matching ports identify both daemon claims" =
-            failureMessages (twoManagedServers {service.port = 19754;})
-            == ["ai.claims.port.19754: claimed by mcp-services:mcp-context7-mcp.ports.main and mcp-services:mcp-effect-mcp.ports.main"];
+            failureMessages (twoManagedServers {service.port = port;})
+            == ["ai.claims.port.${toString port}: claimed by mcp-services:mcp-context7-mcp.ports.main and mcp-services:mcp-effect-mcp.ports.main"];
         });
 
       module-mcp-settings-assertion-messages = settingsCheck "mcp-settings-assertion-messages" "git-intel-mcp" {
