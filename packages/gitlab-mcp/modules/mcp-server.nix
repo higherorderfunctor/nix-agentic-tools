@@ -16,6 +16,7 @@
 {lib, ...}: let
   inherit (lib) mkOption types concatStringsSep optionalAttrs;
 
+  diagnostics = import ../lib/settings-diagnostics.nix;
   credentialType = types.nullOr (import ../../../lib/redact {inherit lib;}).types.redacted;
 
   # Upstream tool registry — extracted 2026-05-20 from
@@ -348,7 +349,7 @@ in {
     config.assertions = [
       {
         assertion = config.instanceUrl == null || config.apiUrl == null;
-        message = "gitlab-mcp: settings.instanceUrl and settings.apiUrl are mutually exclusive";
+        message = diagnostics.endpointMutex;
       }
     ];
   };

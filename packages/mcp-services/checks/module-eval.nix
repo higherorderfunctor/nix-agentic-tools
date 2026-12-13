@@ -40,6 +40,7 @@
         ../../../lib/open-keys
         ../../../lib/redact
         ../../../packages/git-intel-mcp/modules/mcp-server.nix
+        ../../../packages/gitlab-mcp/lib/settings-diagnostics.nix
         ../../../packages/gitlab-mcp/modules/mcp-server.nix
       ];
     };
@@ -99,7 +100,7 @@
     '';
 
   gitlabInstance = "https://gitlab.example.com";
-  gitlabMutexMessage = "gitlab-mcp: settings.instanceUrl and settings.apiUrl are mutually exclusive";
+  gitlabMutexMessage = (import ../../gitlab-mcp/lib/settings-diagnostics.nix).endpointMutex;
   gitlabControl = settings: expected: {inherit expected settings;};
   gitlabConflict = apiUrl: {
     required = [gitlabMutexMessage];
