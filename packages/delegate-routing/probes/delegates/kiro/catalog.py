@@ -38,7 +38,7 @@ def read_catalog(wire: Path) -> dict[str, dict[str, Any]]:
 def deferred_tools(description: str) -> set[str]:
     """Return the tool:: IDs in load_resource's Tools section; refuse a missing section or an unparsed list item.
 
-    Every Markdown list item must parse, whatever its padding or trailing text, so no visible entry is skipped.
+    Every bulleted or numbered Markdown list item must parse, whatever its padding or trailing text, so no visible entry is skipped.
     """
     sections = re.split(r"^## Resource Type: ", description, flags=re.MULTILINE)
     tools = [section for section in sections if section.startswith("Tools\n")]
@@ -46,8 +46,8 @@ def deferred_tools(description: str) -> set[str]:
         raise ValueError(f"expected one load_resource Tools section, got {len(tools)}")
     deferred = set()
     for line in tools[0].splitlines():
-        if re.match(r"\s*[-*+]\s", line):
-            entry = re.match(r'\s*[-*+]\s+id\s*:\s*"tool::([^"]+)"', line)
+        if re.match(r"\s*(?:[-*+]|\d+[.)])\s", line):
+            entry = re.match(r'\s*(?:[-*+]|\d+[.)])\s+id\s*:\s*"tool::([^"]+)"', line)
             if not entry:
                 raise ValueError(f"unparsed Tools entry: {line!r}")
             deferred.add(entry[1])
