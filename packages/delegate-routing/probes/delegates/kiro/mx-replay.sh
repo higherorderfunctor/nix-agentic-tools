@@ -424,7 +424,8 @@ case_mx-kmux() {
 	done
 }
 
-# Negative control: the same capture with a padded, commented deferred list_models entry must fail the inventory.
+# Negative controls: the same capture with a padded bulleted or numbered deferred list_models entry must fail
+# the inventory.
 reject_added_lister() {
 	local mode=$1
 	if python3 -I - "$S" "$run_dir/wire.jsonl" "$mode" <<'PY_LISTER'
@@ -437,12 +438,16 @@ from catalog import check_inventory, read_catalog
 catalog = read_catalog(Path(sys.argv[2]))
 spec = catalog["load_resource"]["toolSpecification"]
 heading = "## Resource Type: Tools\n"
-spec["description"] = spec["description"].replace(heading, heading + '-  id: "tool::list_models" # control\n', 1)
-try:
-    check_inventory(catalog, sys.argv[3])
-except ValueError as error:
-    sys.exit(0 if "unexpected=['list_models']" in str(error) else f"wrong rejection: {error}")
-sys.exit("an added deferred lister passed")
+original = spec["description"]
+for marker in ("-", "1."):
+    spec["description"] = original.replace(heading, f'{heading}{marker}  id: "tool::list_models" # control\n', 1)
+    try:
+        check_inventory(catalog, sys.argv[3])
+    except ValueError as error:
+        if "unexpected=['list_models']" not in str(error):
+            sys.exit(f"wrong rejection for {marker!r}: {error}")
+    else:
+        sys.exit(f"an added {marker!r} deferred lister passed")
 PY_LISTER
 	then
 		printf '   ok    %s: added deferred lister rejected\n' "$mode"
@@ -528,6 +533,16 @@ for request_id, (label, model, current) in enumerate(rows, 2):
         print(f"   ok    {label}: model={model} effortLevel=absent")
     else:
         print(f"   ok    {label}: model={model} effortLevel={current} choices={','.join(choices)}")
+
+# Negative control: a conflicting model entry ahead of the real one would vanish in the id-keyed dictionary.
+first_reply = replies.get(2, {})
+replies["duplicate control"] = {**first_reply, "configOptions": [
+    {"id": "model", "currentValue": "wrong-model"}, *first_reply.get("configOptions", [])]}
+error = row_error("duplicate control", *rows[0][1:])
+if error == "duplicate config option ids ['model']":
+    print("   ok    duplicate model option rejected")
+else:
+    print(f"   FAIL  duplicate model option: {error}")
 PY_EFFORT
 		)
 		printf '%s\n' "$report"
