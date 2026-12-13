@@ -1,6 +1,7 @@
 import json,subprocess,sys,threading,time,os,queue
 STRICT='set -euETo pipefail\nshopt -s inherit_errexit 2>/dev/null || :\n'
-# ACP stdio driver with timed steps. Usage: acpctl.py <script.json> <binary> <args...>
+# wire2.sh uses this driver to run a JSON script against an ACP child and record its frames.
+# Usage: acpctl.py <script.json> <binary> <args...>
 # script: {"capsMeta":{initialize clientCapabilities._meta, e.g. {"kiro":{"settings":{..}}}}, "initMeta":{...}, "new":{session/new params minus cwd}, "permission":"allow"|"reject"|"cancelled" or {"<substring of toolCall json>":action,"*":default},
 #          "steps":[{"op":"prompt","text":..,"async":bool,"tag":..} | {"op":"wait","tag":..,"timeout":s} |
 #                   {"op":"sleep","s":n} | {"op":"notify","method":..,"params":{..}} | {"op":"call","method":..,"params":{..}}]}
@@ -45,15 +46,19 @@ def rd():
                     pick=next((o['optionId'] for o in opts if str(o.get('kind','')).startswith(kind)),None) or (opts[0]['optionId'] if opts else kind)
                     res={"outcome":{"outcome":"selected","optionId":pick}}
             send({"jsonrpc":"2.0","id":m['id'],"result":res})
-threading.Thread(target=rd,daemon=True).start()
+reader = threading.Thread(target=rd, daemon=True)
+reader.start()
 nid=[0]
 def req(method,params):
     nid[0]+=1; i=nid[0]; send({"jsonrpc":"2.0","id":i,"method":method,"params":params}); return i
+timed_out = set()
 def wait(i,timeout):
-    end=time.time()+timeout
-    while time.time()<end:
-        if i in results: return results[i]
+    end = time.monotonic() + timeout
+    while i not in results and reader.is_alive() and time.monotonic() < end:
         time.sleep(0.2)
+    if i in results:
+        return results[i]
+    timed_out.add(i)
     return {'timeout':i}
 r=wait(req('initialize',{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":False,"writeTextFile":False},"terminal":False,**({"_meta":script["capsMeta"]} if "capsMeta" in script else {})},"clientInfo":{"name":script.get('clientName','probe'),"version":"0"},**({"_meta":script['initMeta']} if 'initMeta' in script else {})}),60)
 print(ts(),'init',json.dumps(r)[:300],flush=True)
@@ -97,5 +102,16 @@ for st in expand(script.get('steps',[])):
             try: saved[k]=dig(r,path)
             except Exception as e: print('save failed',k,e,flush=True)
 p.stdin.close()
-try: p.wait(timeout=10)
-except Exception: p.kill()
+try:
+    status = p.wait(timeout=10)
+except subprocess.TimeoutExpired:
+    p.kill()
+    p.wait()
+    sys.exit('ACP child did not exit after stdin closed')
+
+# Drain buffered replies before checking async requests the script did not wait for.
+reader.join(timeout=1)
+missing = timed_out | (set(range(1, nid[0] + 1)) - results.keys())
+if missing:
+    print(f'ACP replies missing or late: {sorted(missing)}', file=sys.stderr)
+sys.exit((128 - status if status < 0 else status) or int(bool(missing)))

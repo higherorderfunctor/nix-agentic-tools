@@ -25,8 +25,8 @@ parts of the cell. `V help` proves syntax exposure only.
 | ----------- | ------------------ | ---------------------- | ------------------------------------------------- |
 | Claude Code | CLI                | 2.1.292                | `packages/claude-code/sources.json`               |
 | Codex       | CLI (source build) | 0.160.1                | `packages/chatgpt-codex/sources.json`             |
-| Kiro        | CLI                | 3.9.0                  | `packages/kiro-cli/sources.json`                  |
-| Kiro        | KAS (v3 engine)    | 0.66.153               | `@kiro/agent` from the launcher’s KAS path        |
+| Kiro        | CLI                | 3.10.2                 | `packages/kiro-cli/sources.json`                  |
+| Kiro        | KAS (v3 engine)    | 0.66.159               | `@kiro/agent` from the launcher’s KAS path        |
 | Kimchi      | CLI                | 1.5.1                  | `packages/kimchi/sources.json`                    |
 | Kimchi      | Pi (patched)       | 0.85.1                 | `packages/kimchi/sources.json` (`extraction.pi*`) |
 | Kimchi      | kimchi-workflows   | 0.0.9 (rev `7a6765cc`) | `packages/kimchi/workflows-sources.json`          |
@@ -165,7 +165,7 @@ them:
 
 ### Kiro ACP effort replay
 
-`mx-effort` uses the same pin and records complete ACP replies, without a model
+`mx-effort` records complete ACP replies at the offline pin, without a model
 request. The concrete `session/new` advertises `effortLevel`; the setter changes
 `currentValue` from `high` to `low`. A second setter with the unknown key
 `effort` returns success but still reports `low`. With an Auto catalog default,

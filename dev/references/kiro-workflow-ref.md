@@ -33,12 +33,14 @@ Home Manager implies the setting at default priority; devenv cannot write this
 global-only key and warns when it is missing. Set it in
 `~/.kiro/settings/cli.json` (or `$KIRO_HOME/settings/cli.json`) and start a
 fresh session, because the engine stores its workflow choice per session. The
-setting alone is enough headless (measured on 3.9). Other feature switches are
-in [`workflow-gating.md`](../../packages/kiro-cli/docs/workflow-gating.md).
+setting alone is enough headless (`pr-hl-wf`, measured on 3.10.2). Other feature
+switches are in
+[`workflow-gating.md`](../../packages/kiro-cli/docs/workflow-gating.md).
 
 With workflows on, the root session gets `run_workflow` instead of
-`invoke_sub_agent` (measured on 3.9). Step sessions never get `run_workflow`, so
-a step cannot start a workflow (3.9 bundle).
+`invoke_sub_agent` (`pr-hl-wf` and `pr-acp-wf`, measured on 3.10.2). Step
+sessions never get `run_workflow`, so a step cannot start a workflow (3.9
+bundle).
 
 Kiro does not create a `.kiro/workflows/` directory. It reads recipes from
 `<workspace>/.kiro/workflows/`, `~/.kiro/workflows/` and a cloud replica once
@@ -381,9 +383,9 @@ finished, not that the work succeeded, so check the outcome yourself (§8).
 To continue a `repeat` paused on `maxIterations`, use `extend_repeat`. A plain
 resume paused it again on 2.16.0; that is unverified on 3.9. ACP hosts have the
 same verbs under `_kiro/workflow/*`, and `_kiro/workflow/resume` accepts
-`extendRepeat: {nodeId, additionalIterations}` (3.9 bundle). Pause, resume and
-`_kiro/workflow/cancel` are measured on 3.9 over ACP. Cancelling the parent turn
-leaves runs going.
+`extendRepeat: {nodeId, additionalIterations}` (3.9 bundle). ACP pause and
+resume (`codex:R4`) and `_kiro/workflow/cancel` (`judge:k-wfctl`) were measured
+on 3.10.2. Cancelling the parent turn leaves runs going.
 
 `replace_remaining` reached only the top-level `steps[]` on 2.16.0: when the
 whole workflow was one `sequence`, the "replacement" was appended instead

@@ -1,7 +1,7 @@
 # Kiro vendor base prompt
 
 - harness: Kiro CLI (`kiro-cli`), v3 engine
-- pinned version: 3.9.0 (KAS 0.66.153)
+- pinned version: 3.10.2 (KAS 0.66.159)
 - launcher: `kiro-cli chat --v3 --no-interactive -a "hello USER_SENTINEL_1"` in
   an empty network namespace against the offline capture server
   (`probes/delegates/kiro/wire2.sh`)
