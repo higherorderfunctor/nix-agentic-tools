@@ -10,6 +10,8 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 MISSING_PROMPT_REPLY = 'ACP replies missing or late: [3]'
+PROMPT_REPLY = '"stopReason": "end_turn"'
+PROMPT_TIMEOUT = '"timeout": 3'
 # EOF, rather than a sleep, guarantees the late frames reach the final drain.
 PEER = '''
 import json, sys, time
@@ -39,19 +41,27 @@ class CodexDriverStatus(unittest.TestCase):
 
     def test_prompt_reply_and_child_exit(self):
         """Feed sync and unawaited requests through the same driver used by offline.py."""
-        for peer_behavior, child_status, asynchronous, driver_exit, diagnostic in (
-            ('send', 0, False, 0, ''),
-            ('send', 0, True, 0, ''),
-            ('drop', 0, True, 1, MISSING_PROMPT_REPLY),
-            ('drop', 0, False, 1, MISSING_PROMPT_REPLY),
-            ('exit-on-prompt', 42, False, 42, MISSING_PROMPT_REPLY),
-            ('reply-at-eof', 0, False, 1, MISSING_PROMPT_REPLY),
-            ('request-at-eof', 0, False, 0, ''),
-            ('stall', 0, True, 1, 'ACP child did not exit after stdin closed'),
+        for peer_behavior, child_status, asynchronous, driver_exit, diagnostic, prompt_output in (
+            ('send', 0, False, 0, '', PROMPT_REPLY),
+            ('send', 42, False, 42, '', PROMPT_REPLY),
+            ('send', 0, True, 0, '', None),
+            ('drop', 0, True, 1, MISSING_PROMPT_REPLY, None),
+            ('drop', 0, False, 1, MISSING_PROMPT_REPLY, PROMPT_TIMEOUT),
+            ('exit-on-prompt', 42, False, 42, MISSING_PROMPT_REPLY, PROMPT_TIMEOUT),
+            ('reply-at-eof', 0, False, 1, MISSING_PROMPT_REPLY, PROMPT_TIMEOUT),
+            ('request-at-eof', 0, False, 0, '', PROMPT_REPLY),
+            ('stall', 0, True, 1, 'ACP child did not exit after stdin closed', None),
         ):
-            with self.subTest(peer_behavior=peer_behavior, asynchronous=asynchronous), tempfile.TemporaryDirectory(dir=os.environ.get('PROBE_OUT')) as work:
+            with (
+                self.subTest(peer_behavior=peer_behavior, child_status=child_status, asynchronous=asynchronous),
+                tempfile.TemporaryDirectory(dir=os.environ.get('PROBE_OUT')) as work,
+            ):
                 home = Path(work)
-                prompt = {'timeout': 0.5, 'method': 'session/prompt', 'params': {'sessionId': '$SID', 'prompt': [{'type': 'text', 'text': 'example'}]}}
+                prompt = {
+                    'method': 'session/prompt',
+                    'params': {'sessionId': '$SID', 'prompt': [{'type': 'text', 'text': 'example'}]},
+                    'timeout': 0.5,
+                }
                 if asynchronous:
                     prompt['async'] = 'pending'
                 script = home / 'script.json'
@@ -64,8 +74,8 @@ class CodexDriverStatus(unittest.TestCase):
                     capture_output=True, text=True, timeout=22,
                 )
                 self.assertEqual((result.returncode, result.stderr.strip()), (driver_exit, diagnostic))
-                if not asynchronous:
-                    self.assertIn('"timeout": 3' if diagnostic else '"stopReason": "end_turn"', result.stdout)
+                if prompt_output is not None:
+                    self.assertIn(prompt_output, result.stdout)
                 frames = capture.read_text().splitlines()
                 incoming = [json.loads(line[3:]) for line in frames if line.startswith('<< ')]
                 if peer_behavior == 'reply-at-eof':
