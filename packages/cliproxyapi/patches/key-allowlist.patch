@@ -271,10 +271,10 @@ index 0000000..c125a38
 +	}
 +}
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
-index c5c5484..b690c1b 100644
+index 35fd5d6..3ac1b99 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
-@@ -79,7 +79,7 @@ func buildV8Paths() []configPath {
+@@ -123,7 +123,7 @@ func buildV8Paths() []configPath {
  		{"host", "server.host"}, {"port", "server.port"}, {"max-request-body-bytes", "server.max-request-body-bytes"}, {"trusted-proxies", "server.trusted-proxies"},
  		{"github-token", "server.github-token"},
  		{"tls", "server.tls"}, {"shutdown-timeout", "server.shutdown-timeout"}, {"commercial-mode", "server.commercial-mode"}, {"discovery", "server.discovery"}, {"kv-store", "server.kv-store"},
@@ -362,10 +362,10 @@ index 0000000..ef56d03
 +	return fmt.Errorf("access.key-allowlist: %s have the same api-key after trimming; give each client key one entry, since entries sharing a key would merge their credential rules", strings.Join(duplicates, "; "))
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index 6e6579e..46c60e5 100644
+index f8dff1b..c9d6536 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
-@@ -113,6 +113,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+@@ -118,6 +118,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
  	if errKVStore := cfg.KVStore.Validate(); errKVStore != nil {
  		return nil, errKVStore
  	}
@@ -452,11 +452,24 @@ index 0000000..c6771d7
 +	w.reloadConfigIfChanged()
 +	assertState(2, "key-c")
 +}
+diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_execution.go
+index 9cbdbf6..c95226e 100644
+--- a/sdk/api/handlers/handlers_execution.go
++++ b/sdk/api/handlers/handlers_execution.go
+@@ -70,7 +70,7 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+ 	var errMsg *interfaces.ErrorMessage
+ 	normalizedModel := modelName
+ 	if decisions {
+-		providers, errMsg = h.decisionsModelProviders(modelName, execOptions.ForcedProvider)
++		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
+ 	} else {
+ 		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
+ 		providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
 diff --git a/sdk/api/handlers/handlers_interceptors.go b/sdk/api/handlers/handlers_interceptors.go
-index efd0866..3313d7b 100644
+index 92e6082..5f288eb 100644
 --- a/sdk/api/handlers/handlers_interceptors.go
 +++ b/sdk/api/handlers/handlers_interceptors.go
-@@ -801,6 +801,17 @@ func (h *BaseAPIHandler) WriteModelListResponse(c *gin.Context, sourceFormat str
+@@ -1199,6 +1199,17 @@ func (h *BaseAPIHandler) WriteModelListResponse(c *gin.Context, sourceFormat str
  		}
  	}
  
@@ -474,6 +487,127 @@ index efd0866..3313d7b 100644
  	if modelID, detail := c.Get(ModelDetailIDContextKey); detail {
  		c.Writer.Header().Del("Content-Length")
  		var catalog struct {
+diff --git a/sdk/api/handlers/handlers_routing.go b/sdk/api/handlers/handlers_routing.go
+index 8a3c351..13a8cb6 100644
+--- a/sdk/api/handlers/handlers_routing.go
++++ b/sdk/api/handlers/handlers_routing.go
+@@ -110,7 +110,7 @@ func (h *BaseAPIHandler) validateDecisionsModel(model string) *interfaces.ErrorM
+ 	return h.validateSpeechOnlyModel(model, false)
+ }
+ 
+-func (h *BaseAPIHandler) decisionsModelProviders(model, forcedProvider string) ([]string, *interfaces.ErrorMessage) {
++func (h *BaseAPIHandler) decisionsModelProviders(ctx context.Context, model, forcedProvider string) ([]string, *interfaces.ErrorMessage) {
+ 	if errMsg := h.validateDecisionsModel(model); errMsg != nil {
+ 		return nil, errMsg
+ 	}
+@@ -121,7 +121,7 @@ func (h *BaseAPIHandler) decisionsModelProviders(model, forcedProvider string) (
+ 		// Auth selection checks Decisions support within the forced provider.
+ 		return []string{provider}, nil
+ 	}
+-	if providers := h.AuthManager.DecisionsProvidersForModel(model); len(providers) != 0 {
++	if providers := h.AuthManager.DecisionsProvidersForRequest(ctx, model); len(providers) != 0 {
+ 		return providers, nil
+ 	}
+ 	return nil, &interfaces.ErrorMessage{StatusCode: http.StatusNotFound, Error: errors.New("no account supports /v1/decisions for the requested model")}
+@@ -141,7 +141,7 @@ func (h *BaseAPIHandler) ApplyDecisionsModelCapabilities(c *gin.Context, catalog
+ 		}
+ 		supported := homeRoutes[slug]
+ 		if homeRoutes == nil && h != nil {
+-			supported = len(h.AuthManager.DecisionsProvidersForModel(slug)) != 0
++			supported = len(h.AuthManager.DecisionsProvidersForRequest(c.Request.Context(), slug)) != 0
+ 		}
+ 		if supported {
+ 			model["supports_decisions"] = true
+diff --git a/sdk/api/handlers/key_allowlist_decisions_test.go b/sdk/api/handlers/key_allowlist_decisions_test.go
+new file mode 100644
+index 0000000..a1fe34b
+--- /dev/null
++++ b/sdk/api/handlers/key_allowlist_decisions_test.go
+@@ -0,0 +1,84 @@
++package handlers
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++
++	"github.com/gin-gonic/gin"
++	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
++	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
++	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
++	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
++	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
++	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
++	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
++)
++
++func TestKeyAllowlistScopesDecisionsCapabilityAndExecution(t *testing.T) {
++	const model = "model-execution-allowlisted-decisions"
++	manager := coreauth.NewManager(nil, nil, nil)
++	reg := registry.GetGlobalRegistry()
++	calls := 0
++	var rules []internalconfig.KeyAllowlist
++	for _, tc := range []struct {
++		key, provider string
++		decisions     bool
++	}{
++		{"chat-only-key", "claude", false},
++		{"decisions-key", "codex", true},
++	} {
++		rules = append(rules, internalconfig.KeyAllowlist{APIKey: tc.key, Credentials: []internalconfig.KeyAllowlistCredential{{Provider: tc.provider, Kind: "oauth"}}})
++		manager.RegisterExecutor(&modelExecutionCaptureExecutor{
++			provider: tc.provider,
++			execute: func(_ context.Context, auth *coreauth.Auth, _ coreexecutor.Request, _ coreexecutor.Options) (coreexecutor.Response, error) {
++				calls++
++				return coreexecutor.Response{Payload: fmt.Appendf(nil, `{"provider":%q}`, auth.Provider)}, nil
++			},
++		})
++		auth, err := manager.Register(t.Context(), &coreauth.Auth{
++			ID: t.Name() + "/" + tc.provider, Provider: tc.provider, Status: coreauth.StatusActive,
++			Attributes: map[string]string{coreauth.AttributeAuthKind: coreauth.AuthKindOAuth},
++		})
++		if err != nil {
++			t.Fatal(err)
++		}
++		reg.RegisterClient(auth.ID, auth.Provider, []*registry.ModelInfo{{ID: model, SupportsDecisions: tc.decisions}})
++		t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
++	}
++	manager.SetConfig(&sdkconfig.Config{SDKConfig: sdkconfig.SDKConfig{KeyAllowlist: rules}})
++	handler := NewBaseAPIHandlers(&sdkconfig.SDKConfig{}, manager)
++	for _, tc := range []struct {
++		key  string
++		want bool
++	}{
++		{"chat-only-key", false},
++		{"decisions-key", true},
++	} {
++		t.Run(tc.key, func(t *testing.T) {
++			ctx := coreusage.WithAPIKey(t.Context(), tc.key)
++			c, _ := gin.CreateTestContext(httptest.NewRecorder())
++			c.Request = httptest.NewRequest(http.MethodGet, "/v1/models?client_version=pi", nil).WithContext(ctx)
++			entry := map[string]any{"slug": model}
++			handler.ApplyDecisionsModelCapabilities(c, map[string]any{"models": []map[string]any{entry}}, nil)
++			if got := entry["supports_decisions"] == true; got != tc.want {
++				t.Fatalf("Decisions capability = %t, want %t", got, tc.want)
++			}
++			before := calls
++			resp, errMsg := handler.ExecuteModel(ctx, ModelExecutionRequest{
++				EntryProtocol: sdktranslator.FormatOpenAIDecisions.String(),
++				Model:         model,
++				Body:          fmt.Appendf(nil, `{"model":%q,"input":"hello","questions":[{"type":"predicate","name":"urgent"}]}`, model),
++			})
++			if tc.want {
++				if errMsg != nil || string(resp.Body) != `{"provider":"codex"}` || calls != before+1 {
++					t.Fatalf("Decisions execution = %+v, %v, calls = %d", resp, errMsg, calls-before)
++				}
++			} else if errMsg == nil || errMsg.StatusCode != http.StatusNotFound || calls != before {
++				t.Fatalf("Decisions should return 404 without execution, got %+v, %v, calls = %d", resp, errMsg, calls-before)
++			}
++		})
++	}
++}
 diff --git a/sdk/api/handlers/key_allowlist_models.go b/sdk/api/handlers/key_allowlist_models.go
 new file mode 100644
 index 0000000..7ba133d
@@ -733,11 +867,47 @@ index 0000000..cc91257
 +		t.Fatalf("unconfigured catalog changed: status=%d body=%s", writer.Code, writer.Body.String())
 +	}
 +}
+diff --git a/sdk/api/handlers/openai/openai_images_handlers.go b/sdk/api/handlers/openai/openai_images_handlers.go
+index a92b921..a947f8d 100644
+--- a/sdk/api/handlers/openai/openai_images_handlers.go
++++ b/sdk/api/handlers/openai/openai_images_handlers.go
+@@ -856,11 +856,11 @@ func (h *OpenAIAPIHandler) globalDisableImageGenerationAll() bool {
+ 	return cfg != nil && cfg.DisableImageGeneration == internalconfig.DisableImageGenerationAll
+ }
+ 
+-func (h *OpenAIAPIHandler) imagesEndpointDisabledForAllCredentials() bool {
++func (h *OpenAIAPIHandler) imagesEndpointDisabledForAllCredentials(ctx context.Context) bool {
+ 	if !h.globalDisableImageGenerationAll() {
+ 		return false
+ 	}
+-	if h.AuthManager != nil && h.AuthManager.HasImageGenerationEnabledOverride() {
++	if h.AuthManager != nil && h.AuthManager.HasImageGenerationEnabledOverrideForRequest(ctx) {
+ 		return false
+ 	}
+ 	return true
+@@ -871,7 +871,7 @@ func (h *OpenAIAPIHandler) withImageGenerationEligibility(ctx context.Context) c
+ }
+ 
+ func (h *OpenAIAPIHandler) ImagesGenerations(c *gin.Context) {
+-	if h.imagesEndpointDisabledForAllCredentials() {
++	if h.imagesEndpointDisabledForAllCredentials(c.Request.Context()) {
+ 		c.AbortWithStatus(http.StatusNotFound)
+ 		return
+ 	}
+@@ -991,7 +991,7 @@ func (h *OpenAIAPIHandler) ImagesGenerations(c *gin.Context) {
+ }
+ 
+ func (h *OpenAIAPIHandler) ImagesEdits(c *gin.Context) {
+-	if h.imagesEndpointDisabledForAllCredentials() {
++	if h.imagesEndpointDisabledForAllCredentials(c.Request.Context()) {
+ 		c.AbortWithStatus(http.StatusNotFound)
+ 		return
+ 	}
 diff --git a/sdk/cliproxy/auth/conductor.go b/sdk/cliproxy/auth/conductor.go
-index aed282a..edee9d8 100644
+index 1a49a3f..a2599ab 100644
 --- a/sdk/cliproxy/auth/conductor.go
 +++ b/sdk/cliproxy/auth/conductor.go
-@@ -251,6 +251,8 @@ type Manager struct {
+@@ -278,6 +278,8 @@ type Manager struct {
  	// runtimeConfig stores the latest application config for request-time decisions.
  	// It is initialized in NewManager; never Load() before first Store().
  	runtimeConfig atomic.Value
@@ -746,7 +916,7 @@ index aed282a..edee9d8 100644
  
  	// Optional HTTP RoundTripper provider injected by host.
  	rtProvider RoundTripperProvider
-@@ -313,6 +315,7 @@ func NewManager(store Store, selector Selector, hook Hook) *Manager {
+@@ -344,6 +346,7 @@ func NewManager(store Store, selector Selector, hook Hook) *Manager {
  		manager.ApplyHomeInFlightPublisherConfig(defaultInFlightConfig)
  	}
  	manager.scheduler = newAuthScheduler(selector)
@@ -755,7 +925,7 @@ index aed282a..edee9d8 100644
  }
  
 diff --git a/sdk/cliproxy/auth/conductor_continuity.go b/sdk/cliproxy/auth/conductor_continuity.go
-index 3074fa4..1b5d5c6 100644
+index e241804..d698a76 100644
 --- a/sdk/cliproxy/auth/conductor_continuity.go
 +++ b/sdk/cliproxy/auth/conductor_continuity.go
 @@ -695,7 +695,7 @@ func (m *Manager) buildCodexContinuityCandidates(
@@ -777,21 +947,22 @@ index 3074fa4..1b5d5c6 100644
  	defaultRequestRetry, _, _ := m.retrySettings()
  	// Home applies its authoritative per-credential retry limits to observation candidates.
 diff --git a/sdk/cliproxy/auth/conductor_cooldown.go b/sdk/cliproxy/auth/conductor_cooldown.go
-index 2395a43..1e42bd8 100644
+index 39f93cc..405fe5d 100644
 --- a/sdk/cliproxy/auth/conductor_cooldown.go
 +++ b/sdk/cliproxy/auth/conductor_cooldown.go
-@@ -178,6 +178,7 @@ func (m *Manager) setConfigSnapshotLocked(cfg *internalconfig.Config) bool {
+@@ -185,6 +185,7 @@ func (m *Manager) setConfigSnapshotLocked(cfg *internalconfig.Config) bool {
  		m.homeSessionAliases.clear()
  	}
  	m.runtimeConfig.Store(cfg)
 +	m.keyAllowlist.Store(compileClientKeyAllowlist(cfg))
- 	if skipAntigravityTOSRefreshEnabled(previousCfg) != skipAntigravityTOSRefreshEnabled(cfg) || antigravityRefreshSettings(previousCfg) != antigravityRefreshSettings(cfg) {
+ 	if skipAntigravityTOSRefreshEnabled(previousCfg) != skipAntigravityTOSRefreshEnabled(cfg) || RefreshPolicyForConfig(previousCfg) != RefreshPolicyForConfig(cfg) {
  		m.rescheduleAntigravityRefreshLoop()
  	}
 diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conductor_execution.go
+index b0e7dbc..3babd99 100644
 --- a/sdk/cliproxy/auth/conductor_execution.go
 +++ b/sdk/cliproxy/auth/conductor_execution.go
-@@ -567,7 +567,7 @@
+@@ -567,7 +567,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req cliproxye
  		}
  		lastErr = keepPreferredCandidateError(lastErr, errExec)
  		if upstreamAttempted && m.isCodexAttemptFailure(errExec, roundAttempted) {
@@ -800,7 +971,7 @@ diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conduc
  			pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  			if _, okContinuity := m.canRunCodexContinuity(ctx, normalized); okContinuity &&
  				isPositiveQuotaRejectionError(errExec) {
-@@ -921,7 +921,7 @@
+@@ -921,7 +921,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cli
  			lastErr = keepPreferredCandidateError(lastErr, errStream)
  		}
  		if upstreamAttempted && m.isCodexAttemptFailure(errStream, roundAttempted) {
@@ -809,7 +980,7 @@ diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conduc
  			pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  			if _, okContinuity := m.canRunCodexContinuity(ctx, normalized); okContinuity &&
  				isPositiveQuotaRejectionError(errStream) {
-@@ -2567,7 +2567,7 @@
+@@ -2806,7 +2806,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
  		}
  
  		if homeMode {
@@ -819,9 +990,10 @@ diff --git a/sdk/cliproxy/auth/conductor_execution.go b/sdk/cliproxy/auth/conduc
  				tried[auth.ID] = struct{}{}
  				if selection != nil {
 diff --git a/sdk/cliproxy/auth/conductor_home.go b/sdk/cliproxy/auth/conductor_home.go
+index 8d55615..13601ee 100644
 --- a/sdk/cliproxy/auth/conductor_home.go
 +++ b/sdk/cliproxy/auth/conductor_home.go
-@@ -1110,6 +1110,11 @@
+@@ -1111,6 +1111,11 @@ func (m *Manager) pickHomeDispatchSelection(ctx context.Context, model string, o
  	if m == nil {
  		return nil, &Error{Code: "auth_not_found", Message: "no auth available"}
  	}
@@ -833,7 +1005,7 @@ diff --git a/sdk/cliproxy/auth/conductor_home.go b/sdk/cliproxy/auth/conductor_h
  	if ctx == nil {
  		ctx = context.Background()
  	}
-@@ -1669,7 +1674,7 @@
+@@ -1886,7 +1891,7 @@ func (m *Manager) findAllAntigravityCreditsCandidateAuths(ctx context.Context, r
  	selectionModel := authSelectionModelFromOptions(opts, routeModel)
  	selectionModelKey := canonicalModelKey(selectionModel)
  	routeModelKey := canonicalModelKey(routeModel)
@@ -842,6 +1014,19 @@ diff --git a/sdk/cliproxy/auth/conductor_home.go b/sdk/cliproxy/auth/conductor_h
  	registryRef := registry.GetGlobalRegistry()
  	now := time.Now()
  	refusedAuths := requestRefusedAuthsFromContext(ctx)
+diff --git a/sdk/cliproxy/auth/conductor_home_execution.go b/sdk/cliproxy/auth/conductor_home_execution.go
+index 3df14af..ffb812b 100644
+--- a/sdk/cliproxy/auth/conductor_home_execution.go
++++ b/sdk/cliproxy/auth/conductor_home_execution.go
+@@ -254,7 +254,7 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
+ 			return cliproxyexecutor.Response{}, repeatedHomeAuthError()
+ 		}
+ 		tried[auth.ID] = struct{}{}
+-		if eligibility := authSelectionEligibilityForRequest(ctx, opts); eligibility.disallowsForImageGeneration(auth) {
++		if eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist); eligibility.disallowsForImageGeneration(auth) {
+ 			if errEnd := m.endHomeSelectionBeforeRedispatch(ctx, selection, "image_generation_disabled"); errEnd != nil {
+ 				return cliproxyexecutor.Response{}, errEnd
+ 			}
 diff --git a/sdk/cliproxy/auth/conductor_issue7017_review_r4_test.go b/sdk/cliproxy/auth/conductor_issue7017_review_r4_test.go
 index 4704918..b6476ab 100644
 --- a/sdk/cliproxy/auth/conductor_issue7017_review_r4_test.go
@@ -856,9 +1041,10 @@ index 4704918..b6476ab 100644
  
  func TestIssue7017SiblingQuotaDoesNotBlockTransientZeroWait(t *testing.T) {
 diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conductor_selection.go
+index dc4e1f6..7073d3f 100644
 --- a/sdk/cliproxy/auth/conductor_selection.go
 +++ b/sdk/cliproxy/auth/conductor_selection.go
-@@ -116,6 +116,9 @@
+@@ -116,6 +116,9 @@ type authSelectionEligibility struct {
  	disallowFreeAuth          bool
  	requireImageGeneration    bool
  	globalImageGenDisabledAll bool
@@ -868,7 +1054,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  }
  
  func withRequiredAuthKind(ctx context.Context, requiredKind string) context.Context {
-@@ -152,13 +155,19 @@
+@@ -152,13 +155,19 @@ func codexAuthDisableImageGenerationOverride(auth *Auth) (internalconfig.Disable
  // HasImageGenerationEnabledOverride reports whether any active credential explicitly
  // overrides disable-image-generation to a mode that allows /v1/images/* endpoints.
  func (m *Manager) HasImageGenerationEnabledOverride() bool {
@@ -889,7 +1075,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  			continue
  		}
  		if mode, ok := codexAuthDisableImageGenerationOverride(auth); ok && mode != internalconfig.DisableImageGenerationAll {
-@@ -168,13 +177,14 @@
+@@ -168,13 +177,14 @@ func (m *Manager) HasImageGenerationEnabledOverride() bool {
  	return false
  }
  
@@ -905,7 +1091,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	if ctx != nil {
  		eligibility.requiredKind, _ = ctx.Value(requiredAuthKindContextKey{}).(string)
  		eligibility.credentialPolicy, _ = ctx.Value(credentialPolicyContextKey{}).(string)
-@@ -182,6 +192,10 @@
+@@ -182,6 +192,10 @@ func authSelectionEligibilityForRequest(ctx context.Context, opts cliproxyexecut
  	return eligibility
  }
  
@@ -916,8 +1102,8 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  func (e authSelectionEligibility) disallowsForImageGeneration(auth *Auth) bool {
  	if !e.requireImageGeneration || auth == nil {
  		return false
-@@ -202,6 +216,9 @@
- 	if e.credentialPolicy != "" && !credentialPolicyAllows(e.credentialPolicy, auth) {
+@@ -202,6 +216,9 @@ func (e authSelectionEligibility) allows(auth *Auth, model string) bool {
+ 	if e.credentialPolicy != "" && !CredentialPolicyAllows(e.credentialPolicy, auth) {
  		return false
  	}
 +	if !e.allowsClientKey(auth) {
@@ -926,7 +1112,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	if e.disallowFreeAuth && isFreeCodexAuth(auth) {
  		return false
  	}
-@@ -213,11 +230,16 @@
+@@ -213,11 +230,16 @@ func (e authSelectionEligibility) allows(auth *Auth, model string) bool {
  
  // DecisionsProvidersForModel resolves the public name against each credential's own routes.
  func (m *Manager) DecisionsProvidersForModel(model string) []string {
@@ -944,7 +1130,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	m.mu.RLock()
  	defer m.mu.RUnlock()
  	var providers []string
-@@ -2101,7 +2123,7 @@
+@@ -2120,7 +2142,7 @@ func (m *Manager) shouldRetryAfterErrorWithAttempted(ctx context.Context, opts c
  		}
  		return *retryAfter, true
  	}
@@ -953,7 +1139,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  	if committedID := committedAntigravityCredentialID(ctx); committedID != "" {
  		if pinnedAuthID != "" && pinnedAuthID != committedID {
-@@ -2653,7 +2675,7 @@
+@@ -2672,7 +2694,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
@@ -962,7 +1148,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
  
  	m.mu.RLock()
-@@ -2695,7 +2717,7 @@
+@@ -2714,7 +2736,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  			continue
  		}
  		if !eligibility.allows(candidate, model) {
@@ -971,7 +1157,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  				skippedImageGenDisabled = true
  			}
  			continue
-@@ -3027,7 +3049,7 @@
+@@ -3046,7 +3068,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
  	if opts.SourceFormat == translator.FormatOpenAIDecisions || m.hasPluginScheduler() || !m.useSchedulerFastPath() {
  		return m.pickNextLegacy(ctx, provider, model, opts, tried)
  	}
@@ -980,7 +1166,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	targetKey := canonicalSchedulingProvider(provider)
  	if strings.TrimSpace(model) != "" || targetKey == "codex" {
  		m.mu.RLock()
-@@ -3102,7 +3124,7 @@
+@@ -3121,7 +3143,7 @@ func (m *Manager) HasAlternativeTargetForModel(ctx context.Context, providers []
  	if len(providerSet) == 0 {
  		return false
  	}
@@ -989,7 +1175,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	modelKey := canonicalModelKey(model)
  	registryRef := registry.GetGlobalRegistry()
  
-@@ -3157,7 +3179,7 @@
+@@ -3176,7 +3198,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider(providers))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
@@ -998,7 +1184,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  
  	providerSet := make(map[string]struct{}, len(providers))
  	for _, provider := range providers {
-@@ -3215,7 +3237,7 @@
+@@ -3234,7 +3256,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
  			continue
  		}
  		if !eligibility.allows(candidate, model) {
@@ -1007,7 +1193,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  				skippedImageGenDisabled = true
  			}
  			continue
-@@ -3413,7 +3435,7 @@
+@@ -3432,7 +3454,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
  	if len(eligibleProviders) == 0 {
  		return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
  	}
@@ -1016,7 +1202,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	providerSet := make(map[string]struct{}, len(eligibleProviders))
  	for _, providerKey := range eligibleProviders {
  		providerSet[providerKey] = struct{}{}
-@@ -3572,7 +3594,7 @@
+@@ -3591,7 +3613,7 @@ func (m *Manager) inspectPoolAvailabilityForModelAt(
  	excludeZeroWeight := selectorExcludesZeroWeight(m.Selector())
  	m.mu.RLock()
  	defer m.mu.RUnlock()
@@ -1025,7 +1211,7 @@ diff --git a/sdk/cliproxy/auth/conductor_selection.go b/sdk/cliproxy/auth/conduc
  	pinnedAuthID := ""
  	if !ignorePinned {
  		pinnedAuthID = pinnedAuthIDFromMetadata(opts.Metadata)
-@@ -3814,7 +3836,7 @@
+@@ -3833,7 +3855,7 @@ func (m *Manager) warnLogAuthUnavailable(ctx context.Context, providers []string
  	now := time.Now()
  	m.mu.RLock()
  	defer m.mu.RUnlock()
@@ -1195,6 +1381,7 @@ index 0000000..22149d4
 +}
 diff --git a/sdk/cliproxy/auth/key_allowlist_test.go b/sdk/cliproxy/auth/key_allowlist_test.go
 new file mode 100644
+index 0000000..d274e04
 --- /dev/null
 +++ b/sdk/cliproxy/auth/key_allowlist_test.go
 @@ -0,0 +1,448 @@
@@ -1647,9 +1834,10 @@ new file mode 100644
 +	}
 +}
 diff --git a/sdk/cliproxy/auth/scheduler.go b/sdk/cliproxy/auth/scheduler.go
+index ac0806c..07ca98f 100644
 --- a/sdk/cliproxy/auth/scheduler.go
 +++ b/sdk/cliproxy/auth/scheduler.go
-@@ -51,6 +51,8 @@
+@@ -51,6 +51,8 @@ type authScheduler struct {
  	authGenerations     map[string]scheduledGenerationMeta
  	mixedCursors        map[string]int
  	mixedWeightedStates map[string]*smoothWeightedState
@@ -1658,7 +1846,7 @@ diff --git a/sdk/cliproxy/auth/scheduler.go b/sdk/cliproxy/auth/scheduler.go
  }
  
  // providerScheduler stores auth metadata and model shards for a single provider.
-@@ -471,7 +473,7 @@
+@@ -471,7 +473,7 @@ func (s *authScheduler) pickSingleWithStrategy(ctx context.Context, provider, mo
  	providerKey := canonicalSchedulingProvider(provider)
  	modelKey := canonicalModelLookupKey(model)
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
@@ -1667,7 +1855,7 @@ diff --git a/sdk/cliproxy/auth/scheduler.go b/sdk/cliproxy/auth/scheduler.go
  	preferWebsocket := cliproxyexecutor.DownstreamWebsocket(ctx) && providerPrefersWebsocketTransport(providerKey) && pinnedAuthID == ""
  
  	s.mu.Lock()
-@@ -569,7 +571,7 @@
+@@ -569,7 +571,7 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
  		return picked, providerKey, nil
  	}
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
@@ -1676,7 +1864,7 @@ diff --git a/sdk/cliproxy/auth/scheduler.go b/sdk/cliproxy/auth/scheduler.go
  	modelKey := canonicalModelLookupKey(model)
  
  	s.mu.Lock()
-@@ -875,7 +877,7 @@
+@@ -838,7 +840,7 @@ func (m *modelScheduler) hasImageGenerationDisabledCandidateLocked(eligibility a
  		if pinnedAuthID != "" && entry.auth.ID != pinnedAuthID {
  			continue
  		}
@@ -1685,181 +1873,3 @@ diff --git a/sdk/cliproxy/auth/scheduler.go b/sdk/cliproxy/auth/scheduler.go
  			return true
  		}
  	}
-diff --git a/sdk/api/handlers/handlers_routing.go b/sdk/api/handlers/handlers_routing.go
---- a/sdk/api/handlers/handlers_routing.go
-+++ b/sdk/api/handlers/handlers_routing.go
-@@ -110,7 +110,7 @@
- 	return h.validateSpeechOnlyModel(model, false)
- }
-
--func (h *BaseAPIHandler) decisionsModelProviders(model, forcedProvider string) ([]string, *interfaces.ErrorMessage) {
-+func (h *BaseAPIHandler) decisionsModelProviders(ctx context.Context, model, forcedProvider string) ([]string, *interfaces.ErrorMessage) {
- 	if errMsg := h.validateDecisionsModel(model); errMsg != nil {
- 		return nil, errMsg
- 	}
-@@ -121,7 +121,7 @@
- 		// Auth selection checks Decisions support within the forced provider.
- 		return []string{provider}, nil
- 	}
--	if providers := h.AuthManager.DecisionsProvidersForModel(model); len(providers) != 0 {
-+	if providers := h.AuthManager.DecisionsProvidersForRequest(ctx, model); len(providers) != 0 {
- 		return providers, nil
- 	}
- 	return nil, &interfaces.ErrorMessage{StatusCode: http.StatusNotFound, Error: errors.New("no account supports /v1/decisions for the requested model")}
-@@ -141,7 +141,7 @@
- 		}
- 		supported := homeRoutes[slug]
- 		if homeRoutes == nil && h != nil {
--			supported = len(h.AuthManager.DecisionsProvidersForModel(slug)) != 0
-+			supported = len(h.AuthManager.DecisionsProvidersForRequest(c.Request.Context(), slug)) != 0
- 		}
- 		if supported {
- 			model["supports_decisions"] = true
-diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_execution.go
---- a/sdk/api/handlers/handlers_execution.go
-+++ b/sdk/api/handlers/handlers_execution.go
-@@ -70,7 +70,7 @@
- 	var errMsg *interfaces.ErrorMessage
- 	normalizedModel := modelName
- 	if decisions {
--		providers, errMsg = h.decisionsModelProviders(modelName, execOptions.ForcedProvider)
-+		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
- 	} else {
- 		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
- 		providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
-diff --git a/sdk/api/handlers/key_allowlist_decisions_test.go b/sdk/api/handlers/key_allowlist_decisions_test.go
-new file mode 100644
---- /dev/null
-+++ b/sdk/api/handlers/key_allowlist_decisions_test.go
-@@ -0,0 +1,84 @@
-+package handlers
-+
-+import (
-+	"context"
-+	"fmt"
-+	"net/http"
-+	"net/http/httptest"
-+	"testing"
-+
-+	"github.com/gin-gonic/gin"
-+	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-+	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-+	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-+	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-+	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-+	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
-+)
-+
-+func TestKeyAllowlistScopesDecisionsCapabilityAndExecution(t *testing.T) {
-+	const model = "model-execution-allowlisted-decisions"
-+	manager := coreauth.NewManager(nil, nil, nil)
-+	reg := registry.GetGlobalRegistry()
-+	calls := 0
-+	var rules []internalconfig.KeyAllowlist
-+	for _, tc := range []struct {
-+		key, provider string
-+		decisions     bool
-+	}{
-+		{"chat-only-key", "claude", false},
-+		{"decisions-key", "codex", true},
-+	} {
-+		rules = append(rules, internalconfig.KeyAllowlist{APIKey: tc.key, Credentials: []internalconfig.KeyAllowlistCredential{{Provider: tc.provider, Kind: "oauth"}}})
-+		manager.RegisterExecutor(&modelExecutionCaptureExecutor{
-+			provider: tc.provider,
-+			execute: func(_ context.Context, auth *coreauth.Auth, _ coreexecutor.Request, _ coreexecutor.Options) (coreexecutor.Response, error) {
-+				calls++
-+				return coreexecutor.Response{Payload: fmt.Appendf(nil, `{"provider":%q}`, auth.Provider)}, nil
-+			},
-+		})
-+		auth, err := manager.Register(t.Context(), &coreauth.Auth{
-+			ID: t.Name() + "/" + tc.provider, Provider: tc.provider, Status: coreauth.StatusActive,
-+			Attributes: map[string]string{coreauth.AttributeAuthKind: coreauth.AuthKindOAuth},
-+		})
-+		if err != nil {
-+			t.Fatal(err)
-+		}
-+		reg.RegisterClient(auth.ID, auth.Provider, []*registry.ModelInfo{{ID: model, SupportsDecisions: tc.decisions}})
-+		t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
-+	}
-+	manager.SetConfig(&sdkconfig.Config{SDKConfig: sdkconfig.SDKConfig{KeyAllowlist: rules}})
-+	handler := NewBaseAPIHandlers(&sdkconfig.SDKConfig{}, manager)
-+	for _, tc := range []struct {
-+		key  string
-+		want bool
-+	}{
-+		{"chat-only-key", false},
-+		{"decisions-key", true},
-+	} {
-+		t.Run(tc.key, func(t *testing.T) {
-+			ctx := coreusage.WithAPIKey(t.Context(), tc.key)
-+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-+			c.Request = httptest.NewRequest(http.MethodGet, "/v1/models?client_version=pi", nil).WithContext(ctx)
-+			entry := map[string]any{"slug": model}
-+			handler.ApplyDecisionsModelCapabilities(c, map[string]any{"models": []map[string]any{entry}}, nil)
-+			if got := entry["supports_decisions"] == true; got != tc.want {
-+				t.Fatalf("Decisions capability = %t, want %t", got, tc.want)
-+			}
-+			before := calls
-+			resp, errMsg := handler.ExecuteModel(ctx, ModelExecutionRequest{
-+				EntryProtocol: sdktranslator.FormatOpenAIDecisions.String(),
-+				Model:         model,
-+				Body:          fmt.Appendf(nil, `{"model":%q,"input":"hello","questions":[{"type":"predicate","name":"urgent"}]}`, model),
-+			})
-+			if tc.want {
-+				if errMsg != nil || string(resp.Body) != `{"provider":"codex"}` || calls != before+1 {
-+					t.Fatalf("Decisions execution = %+v, %v, calls = %d", resp, errMsg, calls-before)
-+				}
-+			} else if errMsg == nil || errMsg.StatusCode != http.StatusNotFound || calls != before {
-+				t.Fatalf("Decisions should return 404 without execution, got %+v, %v, calls = %d", resp, errMsg, calls-before)
-+			}
-+		})
-+	}
-+}
-diff --git a/sdk/api/handlers/openai/openai_images_handlers.go b/sdk/api/handlers/openai/openai_images_handlers.go
---- a/sdk/api/handlers/openai/openai_images_handlers.go
-+++ b/sdk/api/handlers/openai/openai_images_handlers.go
-@@ -779,11 +779,11 @@
- 	return cfg != nil && cfg.DisableImageGeneration == internalconfig.DisableImageGenerationAll
- }
- 
--func (h *OpenAIAPIHandler) imagesEndpointDisabledForAllCredentials() bool {
-+func (h *OpenAIAPIHandler) imagesEndpointDisabledForAllCredentials(ctx context.Context) bool {
- 	if !h.globalDisableImageGenerationAll() {
- 		return false
- 	}
--	if h.AuthManager != nil && h.AuthManager.HasImageGenerationEnabledOverride() {
-+	if h.AuthManager != nil && h.AuthManager.HasImageGenerationEnabledOverrideForRequest(ctx) {
- 		return false
- 	}
- 	return true
-@@ -794,7 +794,7 @@
- }
- 
- func (h *OpenAIAPIHandler) ImagesGenerations(c *gin.Context) {
--	if h.imagesEndpointDisabledForAllCredentials() {
-+	if h.imagesEndpointDisabledForAllCredentials(c.Request.Context()) {
- 		c.AbortWithStatus(http.StatusNotFound)
- 		return
- 	}
-@@ -899,7 +899,7 @@
- }
- 
- func (h *OpenAIAPIHandler) ImagesEdits(c *gin.Context) {
--	if h.imagesEndpointDisabledForAllCredentials() {
-+	if h.imagesEndpointDisabledForAllCredentials(c.Request.Context()) {
- 		c.AbortWithStatus(http.StatusNotFound)
- 		return
- 	}
-diff --git a/sdk/cliproxy/auth/conductor_home_execution.go b/sdk/cliproxy/auth/conductor_home_execution.go
---- a/sdk/cliproxy/auth/conductor_home_execution.go
-+++ b/sdk/cliproxy/auth/conductor_home_execution.go
-@@ -254,7 +254,7 @@
- 			return cliproxyexecutor.Response{}, repeatedHomeAuthError()
- 		}
- 		tried[auth.ID] = struct{}{}
--		if eligibility := authSelectionEligibilityForRequest(ctx, opts); eligibility.disallowsForImageGeneration(auth) {
-+		if eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist); eligibility.disallowsForImageGeneration(auth) {
- 			if errEnd := m.endHomeSelectionBeforeRedispatch(ctx, selection, "image_generation_disabled"); errEnd != nil {
- 				return cliproxyexecutor.Response{}, errEnd
- 			}

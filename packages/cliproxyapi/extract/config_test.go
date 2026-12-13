@@ -241,9 +241,11 @@ func (x *natExtractor) family(field reflect.StructField, owner reflect.Type, cur
 	x.emit(base+"[].keys[]", natNode{Type: "object"})
 	x.emit(base+"[].name", natNode{Type: "string"})
 	natFields(elem, natYAML, func(tag string, keyField reflect.StructField, keyOwner reflect.Type) {
-		// Meta and xAI reuse CodexKey, but expandV8Groups rejects this
-		// override on all families except Codex before decoding the struct.
-		if authIndex(tag) || (tag == "disable-image-generation" && current != "codex") {
+		// Meta and xAI reuse CodexKey. ExpandV8Groups rejects their
+		// image-generation overrides, and key normalization clears their
+		// HTTP-to-WebSocket flag rather than exposing another transport.
+		codexOnly := tag == "disable-image-generation" || tag == "http-to-websockets"
+		if authIndex(tag) || (current != "codex" && codexOnly) {
 			return
 		}
 		doc := x.doc(keyOwner, keyField.Name)
@@ -431,6 +433,35 @@ func TestNatExtract(t *testing.T) {
 	var document yaml.Node
 	if err := yaml.Unmarshal(example, &document); err != nil {
 		t.Fatal(err)
+	}
+	// Guard against advertising an inert transport setting from the shared
+	// CodexKey struct. The native v8 parser keeps this flag only for Codex.
+	keys := []byte(`config-version: 8
+api-keys:
+  codex:
+    - base-url: https://example.com/codex
+      keys: [{api-key: dummy-codex, http-to-websockets: true}]
+  meta:
+    - base-url: https://example.com/meta
+      keys: [{api-key: dummy-meta, http-to-websockets: true}]
+  xai:
+    - base-url: https://example.com/xai
+      keys: [{api-key: dummy-xai, http-to-websockets: true}]
+`)
+	cfg, err := ParseConfigBytes(keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.CodexKey) != 1 || !cfg.CodexKey[0].HTTPToWebsockets ||
+		len(cfg.MetaKey) != 1 || cfg.MetaKey[0].HTTPToWebsockets ||
+		len(cfg.XAIKey) != 1 || cfg.XAIKey[0].HTTPToWebsockets {
+		t.Fatal("expected the loaded HTTP-to-WebSocket flag on the Codex key only")
+	}
+	for _, provider := range []string{"codex", "meta", "xai"} {
+		path := "api-keys." + provider + "[].keys[].http-to-websockets"
+		if _, ok := x.nodes[path]; ok != (provider == "codex") {
+			t.Fatalf("%s: extraction disagrees with native key normalization", path)
+		}
 	}
 	x.ancestors()
 	x.template(&document, "")

@@ -78,7 +78,11 @@ keeps accepted group fields in the generated settings type without another field
 list. `isV8GroupedFamily` supplies the grouped-family decision to v8 loading,
 serialization and extraction. OpenAI compatibility and passthrough keep their
 group structs with `api-key-entries` renamed to `keys`. The v8 group loader does
-not read `auth-index`, so those fields are omitted.
+not read `auth-index`, so those fields are omitted. In 8.1.25, Meta and xAI
+reuse the Codex key struct but [clear the HTTP-to-WebSocket flag during key
+normalization](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/internal/config/config_normalization.go#L386-L432).
+The extractor advertises the flag on Codex keys only and checks that its shape
+agrees with the native loader.
 
 ## Measured data
 
