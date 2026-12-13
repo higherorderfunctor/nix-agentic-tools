@@ -34,7 +34,7 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   nix-fast-build:
-    url: github:Mic92/nix-fast-build/876d2c2a1f3bdbdd353d01c22890e6eeb981679a
+    url: github:Mic92/nix-fast-build/3a7c919a5b51a119f00d0daea08468803e2a6526
     inputs:
       nixpkgs:
         follows: nixpkgs
