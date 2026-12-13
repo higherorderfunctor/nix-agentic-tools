@@ -20,7 +20,7 @@ in {
     # The Linux musl tarball shares the selected archive's file type, and
     # the tar.zst shares its target triple. Neither field alone is enough.
     ${select} "$manifest" > selected.json
-    base=https://desktop-release.q.us-east-1.amazonaws.com
+    base=${pkgs.lib.escapeShellArg release.releaseBase}
     darwin="$base/$darwin_download"
     linux="$base/$linux_download"
     "$jq" -e --arg version "$version" --arg darwin "$darwin" --arg linux "$linux" '. == {
