@@ -467,8 +467,10 @@ Why each setting is what it is:
 - **`effortLevel: "low"`** is cheap per item, but do not pin a cheap model on a
   step whose captured output a later step reads (2.16.0, `kiro-workflows.md`
   §7.3).
-- **The file is the channel.** Agents in a workflow do not message each other;
-  data moves through templates, artifacts and files.
+- **The file is the channel.** This example keeps durable progress in files,
+  templates and artifacts. The 3.9 source also lets a step `send_message` its
+  parent or another session in the same run (`authorizeSendMessageTarget`, §6);
+  step-to-step delivery was not replayed.
 
 To take tasks off a shared queue instead of fixed shards, use the queue-pull
 pool in `kiro-workflows.md` §9: workers as nodes, tasks as files claimed by an

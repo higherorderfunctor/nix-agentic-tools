@@ -40,11 +40,10 @@ probe you add.** Without it a run inherits `chat.defaultModel` from
 `~/.kiro/settings/cli.json`, which is a per-operator setting and is currently
 the most expensive tier available.
 
-The multipliers move, so this file does not copy them.
-`kiro-cli chat --list-models` prints the live table, and the reference copy
-lives in `dev/references/kiro-workflows.md`. At the time of writing luna is the
-cheapest listed tier and the default in use was 22x its rate, which is the whole
-reason for the flag.
+The multipliers move, so this file does not copy them. Check the live table with
+`kiro-cli chat --list-models` before a live run. At the time of writing luna is
+the cheapest listed tier and the default in use was 22x its rate, which is the
+whole reason for the flag.
 
 `/context show` and the other slash-command signals are local, so a probe that
 only enumerates should cost little regardless — but the flag costs nothing to
