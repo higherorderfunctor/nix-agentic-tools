@@ -1,3 +1,4 @@
+acpctl
 allclose
 apikey
 autocheckpoint

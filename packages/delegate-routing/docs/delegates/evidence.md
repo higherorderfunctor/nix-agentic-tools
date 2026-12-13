@@ -49,6 +49,9 @@ then retired; `codex:R8`, which indexes the prompt cases, stays skipped.
 `run.py --list --only 'kiro/*'` prints the current inventory; it lists cases,
 not full-run results.
 
+The 3.10.2 offline replay (`run.py --only 'kiro/*'`) finished with 55 MATCH, 0
+MISMATCH and 1 SKIP (`codex:R8`).
+
 The `pr-*` and `mx-*` families capture prompt reach, tool specs and control
 offline in headless chat and ACP. The mock can show what the client sends and
 how the client handles a reply; it cannot show what a live backend honors.

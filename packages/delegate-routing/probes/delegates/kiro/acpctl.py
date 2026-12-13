@@ -2,6 +2,8 @@ import json,subprocess,sys,threading,time,os,queue
 STRICT='set -euETo pipefail\nshopt -s inherit_errexit 2>/dev/null || :\n'
 # wire2.sh uses this driver to run a JSON script against an ACP child and record its frames.
 # Usage: acpctl.py <script.json> <binary> <args...>
+# Exit with the child's failure status (128 + signal if signalled).
+# Otherwise exit 1 for a missing or late reply or a child stuck after EOF, and 0 on success.
 # script: {"capsMeta":{initialize clientCapabilities._meta, e.g. {"kiro":{"settings":{..}}}}, "initMeta":{...}, "new":{session/new params minus cwd}, "permission":"allow"|"reject"|"cancelled" or {"<substring of toolCall json>":action,"*":default},
 #          "steps":[{"op":"prompt","text":..,"async":bool,"tag":..} | {"op":"wait","tag":..,"timeout":s} |
 #                   {"op":"sleep","s":n} | {"op":"notify","method":..,"params":{..}} | {"op":"call","method":..,"params":{..}}]}

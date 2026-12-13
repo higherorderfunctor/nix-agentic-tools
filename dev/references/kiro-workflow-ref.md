@@ -1,7 +1,8 @@
 # Building Kiro Workflows
 
-> **Last verified:** 2026-12-12 — rewritten for Kiro CLI 3.9.0 (`@kiro/agent`
-> 0.66.153) from its workflow schema and vendor steering; runtime gotchas cite
+> **Last verified:** 2026-12-13 — reran the claims marked “Measured on 3.10.2”
+> on Kiro CLI 3.10.2. Bundle claims still come from the 3.9.0 (`@kiro/agent`
+> 0.66.153) workflow schema and vendor steering. Older runtime observations cite
 > the 2.16.0 measurements in `kiro-workflows.md`.
 
 This is how to write a Kiro workflow that does what you meant: the definition
@@ -17,6 +18,8 @@ Each claim says where it comes from:
 - **Measured on 3.9** — an offline run recorded in
   `packages/delegate-routing/docs/delegates/` (`tools.md`,
   `control-surfaces.md`, `lifecycle.md`).
+- **Measured on 3.10.2** — an offline replay of the cited case in the
+  [Kiro probe index](../../packages/delegate-routing/probes/delegates/kiro/README.md).
 - **2.16.0** — a live run recorded in [`kiro-workflows.md`](kiro-workflows.md).
   Unverified on 3.9.
 
