@@ -3839,7 +3839,7 @@
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
               "tools": {
-                "async": false,
+                "async": true,
                 "choice": ["auto", "none", "required", "tool"],
                 "search": true,
                 "strict": true,
@@ -4515,7 +4515,7 @@
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
               "tools": {
-                "async": false,
+                "async": true,
                 "choice": ["auto", "none", "required", "tool"],
                 "freeform": ["text", "lark", "regex"],
                 "search": true,
