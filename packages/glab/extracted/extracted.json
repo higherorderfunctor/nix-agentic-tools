@@ -22,16 +22,13 @@
       "type": "string",
       "userSettable": true
     },
-    "artifact_registry_domains": {
+    "artifact_central_domains": {
       "default": "",
-      "description": "The domains of associated Artifact Registries. These are used to configure the\nDocker credential helper. Only list a domain here if it is actually backed by\nGitLab Artifact Registry: the credential helper tries this key first, and a\nsuccessful token exchange is used as-is, with no fallback to\ncontainer_registry_domains. A container-registry domain listed here by mistake\ngets an artifact-registry token the registry rejects, and 'docker pull' hard-fails.",
-      "envVars": [
-        "GLAB_ARTIFACT_REGISTRY_DOMAINS",
-        "ARTIFACT_REGISTRY_DOMAINS"
-      ],
+      "description": "The domains of associated Artifact Central registries. These are used to\nconfigure the Docker credential helper. Only list a domain here if it is actually\nbacked by GitLab Artifact Central: the credential helper tries this key first,\nand a successful token exchange is used as-is, with no fallback to\ncontainer_registry_domains. A container-registry domain listed here by mistake\ngets an Artifact Central token the registry rejects, and 'docker pull' hard-fails.",
+      "envVars": ["GLAB_ARTIFACT_CENTRAL_DOMAINS", "ARTIFACT_CENTRAL_DOMAINS"],
       "fallback": false,
       "keyring": false,
-      "name": "artifact_registry_domains",
+      "name": "artifact_central_domains",
       "scope": "per-host",
       "type": "string",
       "userSettable": true
@@ -305,7 +302,7 @@
     },
     "host": {
       "default": "gitlab.com",
-      "description": "Default GitLab hostname to use. Inside a repository, a Git remote on another host takes precedence over the config key. A host from an environment variable, such as 'GITLAB_HOST', always wins, and glab errors if no remote matches it.",
+      "description": "Default GitLab hostname to use. Inside a repository, a Git remote on another host takes precedence over the config key. A host from an environment variable, such as 'GITLAB_HOST', always wins, and glab errors if no remote matches it. A repository's local configuration cannot set it.",
       "envVars": ["GITLAB_HOST", "GITLAB_URI", "GL_HOST"],
       "fallback": false,
       "keyring": false,
