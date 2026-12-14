@@ -1,47 +1,47 @@
 {
-  "version": "2.27.6",
+  "version": "2.27.7",
   "actions": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-actions-linux64.tar.zst",
-    "hash": "sha256-PL5nbR7XMdC++9yftmN8iVfo46w4mtvD11psufLMIMw="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-actions-linux64.tar.zst",
+    "hash": "sha256-xq3PoPgmUUoVQKtLBKDg+c5aiiAvTeI5Rp6J8bwadz4="
   },
   "bare": {
-    "url": "https://github.com/github/codeql-cli-binaries/releases/download/v2.27.6/codeql-linux64.zip",
-    "hash": "sha256-bHmvbRjEjyOgX8EYEPNQYacBNLnhQ91A2OVjcDrxUlo="
+    "url": "https://github.com/github/codeql-cli-binaries/releases/download/v2.27.7/codeql-linux64.zip",
+    "hash": "sha256-8yXTeImvHMdCIrQM9uL9TDmd3luTeD3dqMJoFlgjkB8="
   },
   "cpp": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-cpp-linux64.tar.zst",
-    "hash": "sha256-2P3knD1t6/a93DwswCWgyJWksXU10ok/dbghoIQJIjM="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-cpp-linux64.tar.zst",
+    "hash": "sha256-JIhgL42FNQRm4bp3RNWOveRuojcD/4lF//KsWdgmoQ4="
   },
   "csharp": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-csharp-linux64.tar.zst",
-    "hash": "sha256-NCmEE50hiqHBrMc6MrrrFj/NB/jIMT23yQKmvnQjn1E="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-csharp-linux64.tar.zst",
+    "hash": "sha256-wOnCHbuh3QPDGijDHCVLaxtEvCt6y/HUFlvqyHa4H5o="
   },
   "full": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-linux64.tar.zst",
-    "hash": "sha256-69tXBClq+XUbN4oDsk/h9+3lcnRVkFu2SpqCk5vrG0s="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-linux64.tar.zst",
+    "hash": "sha256-kp+qJoPJAyV7oTf0QzYRuneAmT+jIyhhcyEZSc9s8p4="
   },
   "go": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-go-linux64.tar.zst",
-    "hash": "sha256-UYxcJ5cojBM/X1USb19Fa59a0Fm6MmQTFxx78TmtI9U="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-go-linux64.tar.zst",
+    "hash": "sha256-IGGxol2FhFGN50rcebXjfGCmjaLEKEKFlv2MJ4S8sWg="
   },
   "java": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-java-linux64.tar.zst",
-    "hash": "sha256-hoLQgJ62B6Twi9IDi94SlGOQi7hGXdqa4/eQtFuE5Zk="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-java-linux64.tar.zst",
+    "hash": "sha256-l5YnHtzzcHqHbXxyvYnBWxJryV0eDSOZe/LzKDv34wk="
   },
   "javascript": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-javascript-linux64.tar.zst",
-    "hash": "sha256-hyoC6qEbbtbawzeW0blkgn0Sq5NYLbVHneV56o9qNTk="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-javascript-linux64.tar.zst",
+    "hash": "sha256-ievfHbbk7xjg56ARLgTwhbXgG3WsU0ESHOdcqrZUtoA="
   },
   "python": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-python-linux64.tar.zst",
-    "hash": "sha256-Hn1kgNN2NKLT4gXFmuPs9mXoSawSNPEA9CN2vJGxfTY="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-python-linux64.tar.zst",
+    "hash": "sha256-tk3lGFRRFdQo0qzOD1AL+eNOKfKfkseChjzOWeTykOg="
   },
   "ruby": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-ruby-linux64.tar.zst",
-    "hash": "sha256-pQg2n4yNIhEbdAPpGr1c7vN6w362OYHczqgyvzlGYOg="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-ruby-linux64.tar.zst",
+    "hash": "sha256-wZFw+AKazWppm9tSavthwYkp14BzUzW6uroKIM+Dzsg="
   },
   "rust": {
-    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-rust-linux64.tar.zst",
-    "hash": "sha256-9BRjjAkoQ/MhhXRWdqn3N6p7+7R2Bvd1ZmjpTNrTCJY="
+    "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-rust-linux64.tar.zst",
+    "hash": "sha256-3SbCs6w1WCtgAbZ6VRZfwzX5Z4ygFjS/BQaI0/TtXtk="
   }
 }
