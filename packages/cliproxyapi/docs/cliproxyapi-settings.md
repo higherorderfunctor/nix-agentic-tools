@@ -4,7 +4,7 @@
 > `access.key-allowlist`, give the settings type through
 > `lib/extracted/options.nix`, with refinements and module assertions on the
 > allowlist; the clean render passes native v8 validation and loads through CPA
-> 8.1.25's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
+> 8.1.27's `LoadConfig` in `cliproxyapi-settings`; `ai.cliproxyapi.instances`
 > renders it at start, defaults its listener to loopback, turns off the
 > unprompted fetches the pinned CPA has a switch for, types `server.tls.key` as
 > a secret file, and derives named client keys' `access.api-keys` and
@@ -30,10 +30,10 @@ client ID and attribution version are ordinary strings.
 ## Upstream transports
 
 Set
-[`api-keys.codex[].keys[].http-to-websockets`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L897-L905)
+[`api-keys.codex[].keys[].http-to-websockets`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.27/config.example.yaml#L897-L905)
 on a Codex key to send downstream HTTP requests over its upstream WebSocket
 transport. This is a per-key opt-in; Meta and xAI do not support it. Set
-[`upstream.claude.upstream-request-compression`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L588-L594)
+[`upstream.claude.upstream-request-compression`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.27/config.example.yaml#L588-L594)
 to gzip bodies of at least 4096 bytes sent to the default Anthropic host when
 compression reduces their size. It is off by default and does not apply to
 custom base URLs.
@@ -53,7 +53,7 @@ explicit value on a Claude API key takes precedence over the default.
 
 ## Local key-value storage
 
-[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.25/config.example.yaml#L106-L129)
+[`server.kv-store`](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.27/config.example.yaml#L106-L129)
 defaults to synchronizing each write. Use `sync-mode = "batch"` to group
 concurrent writes while still syncing each batch. `"periodic"` reduces disk
 writes but can lose recent data or require rebuilding the local cache after a

@@ -17,9 +17,8 @@
         inherit (shipped) src;
         inherit (packageLib) patchFlags;
         patches = [
-          # Upstream's payload tests fail past 20 ms of wall-clock time, which a
-          # busy CI runner exceeds. This raises those two limits to 200 ms; the
-          # allocation and count assertions beside them stay as written.
+          # Preserve the downstream 64 KiB and 200 ms limits across
+          # the upstream race-aware timing and allocation-budget changes.
           ./ci-timing.patch
           ./executor-regressions.patch
         ];

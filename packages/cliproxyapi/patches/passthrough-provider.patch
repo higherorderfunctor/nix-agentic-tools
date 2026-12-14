@@ -1683,10 +1683,10 @@ index 5c529f5..f5cc709 100644
  	// Native Interactions API Keys
 diff --git a/internal/watcher/synthesizer/passthrough.go b/internal/watcher/synthesizer/passthrough.go
 new file mode 100644
-index 0000000..b8661e6
+index 0000000..b18bfd6
 --- /dev/null
 +++ b/internal/watcher/synthesizer/passthrough.go
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,42 @@
 +package synthesizer
 +
 +import (
@@ -1696,8 +1696,8 @@ index 0000000..b8661e6
 +	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 +)
 +
-+func (s *ConfigSynthesizer) synthesizePassthrough(ctx *SynthesisContext) []*coreauth.Auth {
-+	var out []*coreauth.Auth
++func (s *ConfigSynthesizer) synthesizePassthrough(ctx *SynthesisContext) []ConfigCredential {
++	var out []ConfigCredential
 +	for i, group := range ctx.Config.Passthrough {
 +		if group.Disabled {
 +			continue
@@ -1720,20 +1720,21 @@ index 0000000..b8661e6
 +			}
 +			addRequestRetryToMetadata(group.RequestRetry, metadata)
 +			addRequestScopedErrorsToMetadata(group.RequestScopedErrors, metadata)
-+			out = append(out, &coreauth.Auth{
++			a := &coreauth.Auth{
 +				ID: id, Provider: provider, Label: group.Name, Status: coreauth.StatusActive,
 +				Attributes: attrs, Metadata: metadata, CreatedAt: ctx.Now, UpdatedAt: ctx.Now,
-+			})
++			}
++			out = append(out, ConfigCredential{Auth: a, Family: "passthrough", Index: i, KeyIndex: j})
 +		}
 +	}
 +	return out
 +}
 diff --git a/internal/watcher/synthesizer/passthrough_test.go b/internal/watcher/synthesizer/passthrough_test.go
 new file mode 100644
-index 0000000..919cabd
+index 0000000..c316e84
 --- /dev/null
 +++ b/internal/watcher/synthesizer/passthrough_test.go
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,156 @@
 +package synthesizer
 +
 +import (
@@ -1788,6 +1789,28 @@ index 0000000..919cabd
 +	remaining := passthroughAuths(t, cfg)
 +	if len(remaining) != 1 || remaining[0].ID != first[2].ID || remaining[0].Attributes["config_index"] != "1" {
 +		t.Fatal("disabled group synthesized or shifted identity")
++	}
++}
++
++func TestPassthroughCredentialOrigins(t *testing.T) {
++	cfg := passthroughGroups()
++	cfg.Passthrough[0], cfg.Passthrough[1] = cfg.Passthrough[1], cfg.Passthrough[0]
++	cfg.Passthrough[0].Disabled = true
++	// The SDK calls this same production entry point with a nil generator.
++	rows, err := NewConfigSynthesizer().ConfigCredentials(&SynthesisContext{Config: cfg, Now: time.Unix(1, 0)})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(rows) != 2 {
++		t.Fatalf("got %d credentials, want 2", len(rows))
++	}
++	for j, row := range rows {
++		if row.Family != "passthrough" || row.Index != 1 || row.KeyIndex != j {
++			t.Errorf("row %d: origin %s %d/%d, want passthrough 1/%d", j, row.Family, row.Index, row.KeyIndex, j)
++		}
++		if row.Auth == nil || row.Auth.Provider != "passthrough-free" || row.Auth.ID == "" {
++			t.Errorf("row %d: missing or incorrectly routed credential", j)
++		}
 +	}
 +}
 +
