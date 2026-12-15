@@ -86,6 +86,7 @@
   bridgeInput = {inherit settings;};
   bridge = bridgeFor bridgeInput;
   bridgeCommand = input: (bridgeFor input).ai.services.mcp-chrome-devtools-mcp.command;
+  bridgePort = (import ../modules/mcp-server.nix {inherit lib;}).meta.defaultPort;
   bridgeExpected =
     [
       (lib.getExe bridge.ai.internal.packages.mcpServers.mcp-proxy)
@@ -93,7 +94,7 @@
       "--host"
       "127.0.0.1"
       "--port"
-      "19762"
+      (toString bridgePort)
       "--"
       "${bridge.services.mcp-servers.servers.chrome-devtools-mcp.package}/bin/chrome-devtools-mcp"
     ]
