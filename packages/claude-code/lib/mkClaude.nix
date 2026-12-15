@@ -728,8 +728,8 @@ in
         })
         {
           ai.claude.native.settings.permissions = lib.mkMerge (lib.mapAttrsToList (mode: rows:
-            lib.mkIf (rows != []) {${claudeToolRules.${mode}} = map (claudeToolName isHm) rows;})
-          (aiCommon.mcpToolPolicy mergedServers));
+              lib.mkIf (rows != []) {${claudeToolRules.${mode}} = map (claudeToolName isHm) rows;})
+            (aiCommon.mcpToolPolicy mergedServers));
         }
         # Settings are configuration, so Nix owns the whole file and links it
         # read-only on both backends: an in-app change such as `/tui` does not

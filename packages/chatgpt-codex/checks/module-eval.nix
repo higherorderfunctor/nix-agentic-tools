@@ -1511,26 +1511,26 @@ in {
           builtins.length failures
           == builtins.length (builtins.attrNames paths)
           && lib.all lib.id (lib.mapAttrsToList (path: remedy:
-            builtins.any (assertion:
-              lib.hasPrefix "${path}.oauth.client_secret cannot be set: secret fields carry confidential authentication material." assertion.message
-              && lib.hasSuffix "." assertion.message
-              && lib.hasInfix "world-readable Nix store" assertion.message
-              && lib.hasInfix "environment-variable or file reference" assertion.message
-              && lib.hasInfix remedy assertion.message
-              && lib.all (part: lib.hasInfix part assertion.message) (
-                if remedy == agentRemedy
-                then ["ai.mcpServers or ai.codex.mcpServers" "without a client secret"]
-                else ["codex.bearerTokenEnvVar" "codex.envHttpHeaders" "Home Manager's local credential" "proxy.headers"]
-              )
-              && !(lib.hasInfix (
+              builtins.any (assertion:
+                lib.hasPrefix "${path}.oauth.client_secret cannot be set: secret fields carry confidential authentication material." assertion.message
+                && lib.hasSuffix "." assertion.message
+                && lib.hasInfix "world-readable Nix store" assertion.message
+                && lib.hasInfix "environment-variable or file reference" assertion.message
+                && lib.hasInfix remedy assertion.message
+                && lib.all (part: lib.hasInfix part assertion.message) (
                   if remedy == agentRemedy
-                  then serverRemedy
-                  else agentRemedy
+                  then ["ai.mcpServers or ai.codex.mcpServers" "without a client secret"]
+                  else ["codex.bearerTokenEnvVar" "codex.envHttpHeaders" "Home Manager's local credential" "proxy.headers"]
                 )
-                assertion.message)
-              && !(lib.hasInfix "codex mcp " assertion.message))
-            failures)
-          paths);
+                && !(lib.hasInfix (
+                    if remedy == agentRemedy
+                    then serverRemedy
+                    else agentRemedy
+                  )
+                  assertion.message)
+                && !(lib.hasInfix "codex mcp " assertion.message))
+              failures)
+            paths);
         agentRemedy = "Codex role layers ignore mcp_servers";
         serverRemedy = "set proxy.enable with";
         pooledPaths = {

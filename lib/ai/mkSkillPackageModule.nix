@@ -121,9 +121,9 @@
   # One pool write per present runtime, at the pool's option path.
   contribute = pool: entries: runtimes:
     lib.mkMerge (map (runtime:
-      lib.setAttrByPath (lib.tail (optionPaths.pool runtime pool))
-      (lib.mkIf (program.resolve config runtime).enable (entries runtime)))
-    runtimes);
+        lib.setAttrByPath (lib.tail (optionPaths.pool runtime pool))
+        (lib.mkIf (program.resolve config runtime).enable (entries runtime)))
+      runtimes);
 in {
   imports = [program.module];
 

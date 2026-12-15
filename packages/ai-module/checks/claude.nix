@@ -22,55 +22,56 @@
     {second = false;}
     {}
   ];
-  fixture = map (flags: let
-    evaluate = enable:
-      (harness.evalHmWithSpecialArgs {lib = dagLib;} {
-        ai = {
-          claude = {
-            inherit enable;
-            native = {
-              # The flags alone: installMethod is a string leaf, read in module-eval.
-              installMethod = null;
-              # Drop the updater default so settings.json is not written and
-              # apply here tracks only the .claude.json flag map.
-              settings = lib.mkForce {};
-              unpinLaunchEffort = lib.mkForce flags;
+  fixture =
+    map (flags: let
+      evaluate = enable:
+        (harness.evalHmWithSpecialArgs {lib = dagLib;} {
+          ai = {
+            claude = {
+              inherit enable;
+              native = {
+                # The flags alone: installMethod is a string leaf, read in module-eval.
+                installMethod = null;
+                # Drop the updater default so settings.json is not written and
+                # apply here tracks only the .claude.json flag map.
+                settings = lib.mkForce {};
+                unpinLaunchEffort = lib.mkForce flags;
+              };
             };
+            gitSshConfigWorkaround = false;
           };
-          gitSshConfigWorkaround = false;
+        }).config;
+      enabled = evaluate true;
+      disabled = evaluate false;
+      generate = config: let
+        plan = files.normalize {
+          backend = "hm";
+          files = config.ai.files;
+          namespace = "ai";
         };
-      }).config;
-    enabled = evaluate true;
-    disabled = evaluate false;
-    generate = config: let
-      plan = files.normalize {
-        backend = "hm";
-        files = config.ai.files;
-        namespace = "ai";
+      in {
+        inherit plan;
+        planFile = "${pkgs.writeText "files-ai-plan.json" (builtins.toJSON plan)}";
+        scripts = map (key: config.home.activation.${key}.text) (builtins.filter (key: config.home.activation ? ${key}) ["ai-files-prune" "ai-files-apply"]);
+        mode = config.home.activation.ai-claude-config-mode.text or "";
       };
-    in {
-      inherit plan;
-      planFile = "${pkgs.writeText "files-ai-plan.json" (builtins.toJSON plan)}";
-      scripts = map (key: config.home.activation.${key}.text) (builtins.filter (key: config.home.activation ? ${key}) ["ai-files-prune" "ai-files-apply"]);
-      mode = config.home.activation.ai-claude-config-mode.text or "";
-    };
-  in
-    # Keep the receipt discoverable even on a first activation with Claude off.
-    assert lib.all (config: config.ai.claude.legacyLedgers == [legacy]) [enabled disabled never];
-    assert builtins.elem legacy never.ai.legacyLedgers;
-    assert !(disabled.ai.files ? ".claude.json") && !(devenv.ai.files ? ".claude.json");
-    assert !(disabled.home.activation ? ai-claude-config-mode) && !(devenv.tasks ? "ai:claude-config-mode");
-    # Old mode and unpin entries both followed linkGeneration (the default
-    # writer.after). Materialized keeps that edge and adds apply -> mode.
-    assert enabled.home.activation.ai-claude-config-mode.after == ["ai-files-ready"];
-    # When disabled, prune retires prior flags without apply.
-    assert !(disabled.home.activation ? ai-files-apply);
-    assert enabled.home.activation ? ai-files-prune; {
-      disabled = generate disabled;
-      enabled = generate enabled;
-      settings = flags;
-    })
-  declarations;
+    in
+      # Keep the receipt discoverable even on a first activation with Claude off.
+      assert lib.all (config: config.ai.claude.legacyLedgers == [legacy]) [enabled disabled never];
+      assert builtins.elem legacy never.ai.legacyLedgers;
+      assert !(disabled.ai.files ? ".claude.json") && !(devenv.ai.files ? ".claude.json");
+      assert !(disabled.home.activation ? ai-claude-config-mode) && !(devenv.tasks ? "ai:claude-config-mode");
+      # Old mode and unpin entries both followed linkGeneration (the default
+      # writer.after). Materialized keeps that edge and adds apply -> mode.
+      assert enabled.home.activation.ai-claude-config-mode.after == ["ai-files-ready"];
+      # When disabled, prune retires prior flags without apply.
+      assert !(disabled.home.activation ? ai-files-apply);
+      assert enabled.home.activation ? ai-files-prune; {
+        disabled = generate disabled;
+        enabled = generate enabled;
+        settings = flags;
+      })
+    declarations;
   fixtureJson = builtins.toJSON {
     inherit fixture legacy;
     bash = "${pkgs.bash}/bin/bash";

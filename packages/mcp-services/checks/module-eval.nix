@@ -72,29 +72,29 @@
         nix-instantiate --eval --strict ${probe} --argstr row "$1"
       }
       ${lib.concatStringsSep "\n" (lib.mapAttrsToList (label: row: let
-        argument = lib.escapeShellArg label;
-      in
-        if row ? expected
-        then "run_case ${argument}"
-        else ''
-          if run_case ${argument} 2>actual.stderr; then
-            echo "FAIL: expected a settings assertion failure" >&2
-            exit 1
-          fi
-          ${lib.concatMapStringsSep "\n" (message: ''
-            if ! grep -F -- ${lib.escapeShellArg message} actual.stderr; then
-              cat actual.stderr >&2
+          argument = lib.escapeShellArg label;
+        in
+          if row ? expected
+          then "run_case ${argument}"
+          else ''
+            if run_case ${argument} 2>actual.stderr; then
+              echo "FAIL: expected a settings assertion failure" >&2
               exit 1
             fi
-          '') (["MCP server ${server} settings assertions failed:"] ++ row.required)}
-          ${lib.concatMapStringsSep "\n" (message: ''
-            if grep -F -- ${lib.escapeShellArg message} actual.stderr; then
-              echo "FAIL: diagnostic includes a passing assertion" >&2
-              exit 1
-            fi
-          '') (row.forbidden or [])}
-        '')
-      rows)}
+            ${lib.concatMapStringsSep "\n" (message: ''
+              if ! grep -F -- ${lib.escapeShellArg message} actual.stderr; then
+                cat actual.stderr >&2
+                exit 1
+              fi
+            '') (["MCP server ${server} settings assertions failed:"] ++ row.required)}
+            ${lib.concatMapStringsSep "\n" (message: ''
+              if grep -F -- ${lib.escapeShellArg message} actual.stderr; then
+                echo "FAIL: diagnostic includes a passing assertion" >&2
+                exit 1
+              fi
+            '') (row.forbidden or [])}
+          '')
+        rows)}
       echo "PASS: ${name}" > "$out"
     '';
 

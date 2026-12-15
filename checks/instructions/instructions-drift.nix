@@ -63,9 +63,10 @@
         ++ (harness.ownPlan "copilot" "files-apply" evaluated).targets);
     # The shared AGENTS.md composer's files, as the files engine writes them.
     composed = harness.ownPlan "internal" "files-apply";
-    failedAssertions = lib.concatMap (evaluated:
-      map (assertion: assertion.message) (lib.filter (assertion: !assertion.assertion) evaluated.config.assertions))
-    evaluations;
+    failedAssertions =
+      lib.concatMap (evaluated:
+        map (assertion: assertion.message) (lib.filter (assertion: !assertion.assertion) evaluated.config.assertions))
+      evaluations;
 
     agentsMd = (lib.findFirst (target: target.path == "AGENTS.md") (throw "instructions-drift: the composer writes no AGENTS.md") (composed localRepo).targets).content.source;
     # The Copilot instruction files the files engine copies, as the built files
@@ -181,16 +182,17 @@
       };
       # The module exposes the assertion record; inspect its reason instead of
       # treating any failure to evaluate as evidence that the guard fired.
-      shadowRows = lib.mapAttrs (_: {
-        path,
-        replacement,
-        runtime,
-      }: let
-        result = shadowAssertion (fragmentOverride runtime (disable // replacement));
-      in
-        !result.assertion
-        && lib.hasPrefix "dev/ai.nix: ${path} replaces the architecture-fragment rule at the same key." result.message)
-      shadowCases;
+      shadowRows =
+        lib.mapAttrs (_: {
+          path,
+          replacement,
+          runtime,
+        }: let
+          result = shadowAssertion (fragmentOverride runtime (disable // replacement));
+        in
+          !result.assertion
+          && lib.hasPrefix "dev/ai.nix: ${path} replaces the architecture-fragment rule at the same key." result.message)
+        shadowCases;
       disablesAllowed =
         (shadowAssertion (lib.foldl' lib.recursiveUpdate {} (
           map (runtime: fragmentOverride runtime disable) shadowRuntimes
@@ -243,38 +245,39 @@
         // lib.mapAttrs' (runtime: lib.nameValuePair "${runtime} receives its program routers") observation.localRouters)))
       // {passthru = {inherit observation;};};
 
-    instructions-drift = assert lib.assertMsg (copilotContext != null || !(builtins.pathExists "${self}/.github/copilot-instructions.md"))
-    "instructions-drift: tracked .github/copilot-instructions.md has no generated writer; remove the stale instruction file.";
-    assert lib.assertMsg (instructionPlans repo == instructionPlans repoCI && instructionPlans localRepo == instructionPlans localRepoCI)
-    "instructions-drift: dev/ai.nix writes different instruction files when isCI is set; the committed bytes must not depend on the environment.";
-    assert lib.assertMsg (failedAssertions == [])
-    "instructions-drift: dev/ai.nix fails its own module assertions:\n${lib.concatStringsSep "\n" failedAssertions}";
-    # These repository configurations make no unsupported requests. Keep the
-    # warning expectation independent of the support declarations so losing
-    # delivery does not also make the resulting warning expected.
-    assert lib.assertMsg (lib.all (evaluated: evaluated.config.warnings == []) evaluations)
-    "instructions-drift: dev/ai.nix warns:\n${lib.concatMapStringsSep "\n" (evaluated: lib.concatStringsSep "\n" evaluated.config.warnings) evaluations}";
-      pkgs.runCommand "instructions-drift" {} ''
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
-        diff="${pkgs.diffutils}/bin/diff"
-        sed="${pkgs.gnused}/bin/sed"
-        tmp="$(${pkgs.coreutils}/bin/mktemp -d)"
-        failed=0
+    instructions-drift =
+      assert lib.assertMsg (copilotContext != null || !(builtins.pathExists "${self}/.github/copilot-instructions.md"))
+      "instructions-drift: tracked .github/copilot-instructions.md has no generated writer; remove the stale instruction file.";
+      assert lib.assertMsg (instructionPlans repo == instructionPlans repoCI && instructionPlans localRepo == instructionPlans localRepoCI)
+      "instructions-drift: dev/ai.nix writes different instruction files when isCI is set; the committed bytes must not depend on the environment.";
+      assert lib.assertMsg (failedAssertions == [])
+      "instructions-drift: dev/ai.nix fails its own module assertions:\n${lib.concatStringsSep "\n" failedAssertions}";
+      # These repository configurations make no unsupported requests. Keep the
+      # warning expectation independent of the support declarations so losing
+      # delivery does not also make the resulting warning expected.
+      assert lib.assertMsg (lib.all (evaluated: evaluated.config.warnings == []) evaluations)
+      "instructions-drift: dev/ai.nix warns:\n${lib.concatMapStringsSep "\n" (evaluated: lib.concatStringsSep "\n" evaluated.config.warnings) evaluations}";
+        pkgs.runCommand "instructions-drift" {} ''
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          diff="${pkgs.diffutils}/bin/diff"
+          sed="${pkgs.gnused}/bin/sed"
+          tmp="$(${pkgs.coreutils}/bin/mktemp -d)"
+          failed=0
 
-        ${builtins.concatStringsSep "\n" (map compareOne files)}
+          ${builtins.concatStringsSep "\n" (map compareOne files)}
 
-        agentsMd=${agentsMd}
-        ${lib.concatMapStrings containsRule ruleNeedles}
+          agentsMd=${agentsMd}
+          ${lib.concatMapStrings containsRule ruleNeedles}
 
-        if [ "$failed" -ne 0 ]; then
-          echo "" >&2
-          echo "Tracked generated files are out of sync with what writes them." >&2
-          echo "Regenerate, then 'git add' the results — flakes only see tracked files." >&2
-          exit 1
-        fi
+          if [ "$failed" -ne 0 ]; then
+            echo "" >&2
+            echo "Tracked generated files are out of sync with what writes them." >&2
+            echo "Regenerate, then 'git add' the results — flakes only see tracked files." >&2
+            exit 1
+          fi
 
-        echo "ok — every tracked generated file matches its writer" > $out
-      '';
+          echo "ok — every tracked generated file matches its writer" > $out
+        '';
   };
 }

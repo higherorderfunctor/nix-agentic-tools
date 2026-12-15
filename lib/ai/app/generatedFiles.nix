@@ -144,20 +144,21 @@ in {
     else
       generated.mkTree {
         name = "ai-${backend}-${runtime}-generated";
-        files = lib.mapAttrs (path: entry:
-          (
-            if entry.content ? value
-            then renderers.${entry.format} ("ai-generated-" + lib.replaceStrings ["/"] ["-"] path) entry.content.value
-            else entry.content
-          )
-          // {
-            inherit (entry) surface;
-            type =
-              if entry.recursive
-              then "raw"
-              else entry.format;
-          })
-        entries;
+        files =
+          lib.mapAttrs (path: entry:
+            (
+              if entry.content ? value
+              then renderers.${entry.format} ("ai-generated-" + lib.replaceStrings ["/"] ["-"] path) entry.content.value
+              else entry.content
+            )
+            // {
+              inherit (entry) surface;
+              type =
+                if entry.recursive
+                then "raw"
+                else entry.format;
+            })
+          entries;
         maxBytes = lib.filterAttrs (path: _limit: entries ? ${path}) maxBytes;
         inherit checks runtime;
         inherit (config.ai) guards;

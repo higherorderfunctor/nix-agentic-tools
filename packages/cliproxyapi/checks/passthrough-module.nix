@@ -104,63 +104,65 @@
   ];
   # Native loader receives only synthetic values, through the shared fill engine.
   rendered = cliproxyapi.render (evaluate harness.evalHm {}).config.ai.cliproxyapi.instances.main.settings;
-  values = lib.mapAttrs (_: reference:
-    if reference == path
-    then "/client/v4/accounts/synthetic-account/ai/run/@cf/cloudflare/clef"
-    else "synthetic-key")
-  rendered.secrets;
+  values =
+    lib.mapAttrs (_: reference:
+      if reference == path
+      then "/client/v4/accounts/synthetic-account/ai/run/@cf/cloudflare/clef"
+      else "synthetic-key")
+    rendered.secrets;
   nativeConfig = fill values rendered.content;
-  moduleChecks = lib.mapAttrs (backendName: backend:
-    harness.mkTest "passthrough-module-${backendName}" (let
-      result = evaluate backend {};
-      output = cliproxyapi.render result.config.ai.cliproxyapi.instances.main.settings;
-      settings = builtins.fromJSON output.content;
-      # Force only the declared URL restriction for the type refusal. The
-      # conditional element reaches the separate merged-value assertion.
-      narrowed = entries:
-        evaluate backend {
-          settings.access.key-allowlist = [
-            {
-              api-key = secret "restricted-client";
-              credentials = [
-                {
-                  base-urls = entries;
-                  kind = "apikey";
-                  provider = "passthrough-cloudflare";
-                }
-              ];
-            }
-          ];
-        };
-      readUrls = evaluated: let
-        entries = evaluated.config.ai.cliproxyapi.instances.main.settings.access.key-allowlist;
-        restricted = lib.findFirst (entry: entry.api-key == secret "restricted-client") null entries;
-      in
-        (lib.head restricted.credentials).base-urls;
-      urls = ["https://api.cloudflare.com"];
-      valid = narrowed urls;
-      cases = {
-        "allowlist URL restriction accepted" = failures valid == [] && readUrls valid == urls;
-        "allowlist accepts a null URL that the renderer would drop" = harness.rejectsChange readUrls {
-          inherit valid;
-          expected = urls;
-          invalid = narrowed [null];
-        };
-        "allowlist loses the assertion when mkIf removes its URL restriction" = let
-          empty = narrowed [(lib.mkIf false "https://api.cloudflare.com")];
+  moduleChecks =
+    lib.mapAttrs (backendName: backend:
+      harness.mkTest "passthrough-module-${backendName}" (let
+        result = evaluate backend {};
+        output = cliproxyapi.render result.config.ai.cliproxyapi.instances.main.settings;
+        settings = builtins.fromJSON output.content;
+        # Force only the declared URL restriction for the type refusal. The
+        # conditional element reaches the separate merged-value assertion.
+        narrowed = entries:
+          evaluate backend {
+            settings.access.key-allowlist = [
+              {
+                api-key = secret "restricted-client";
+                credentials = [
+                  {
+                    base-urls = entries;
+                    kind = "apikey";
+                    provider = "passthrough-cloudflare";
+                  }
+                ];
+              }
+            ];
+          };
+        readUrls = evaluated: let
+          entries = evaluated.config.ai.cliproxyapi.instances.main.settings.access.key-allowlist;
+          restricted = lib.findFirst (entry: entry.api-key == secret "restricted-client") null entries;
         in
-          readUrls empty
-          == []
-          && failures empty == ["ai.cliproxyapi.instances.main: settings.access.key-allowlist[].credentials[].base-urls merged to an empty list, which CPA reads as no restriction on that dimension and admits every credential of the provider and kind. Leave the option unset to leave it unrestricted, or list at least one value."];
-        "client access retained" = settings.access.api-keys == ["{$CLIPROXYAPI_ACCESS_API_KEYS_0}"];
-        "client routed credentials exclude passthrough" = result.config.ai.internal.inferenceInstances.main.clients.main.credentials == [];
-        "literal rules retain distinct named identities" = (lib.head settings.access.key-allowlist).credentials == expectedRules;
-        "lowering loses a group, adds a group or alters its fields" = failures result == [] && settings.api-keys.passthrough == [expectedCloudflare expectedSystemOne];
-        "named path references render with shared engine" = output.secrets.CLIPROXYAPI_API_KEYS_PASSTHROUGH_0_PATH == path;
-      };
-    in
-      harness.checkRows "${backendName}: passthrough module" cases))
-  backends;
+          (lib.head restricted.credentials).base-urls;
+        urls = ["https://api.cloudflare.com"];
+        valid = narrowed urls;
+        cases = {
+          "allowlist URL restriction accepted" = failures valid == [] && readUrls valid == urls;
+          "allowlist accepts a null URL that the renderer would drop" = harness.rejectsChange readUrls {
+            inherit valid;
+            expected = urls;
+            invalid = narrowed [null];
+          };
+          "allowlist loses the assertion when mkIf removes its URL restriction" = let
+            empty = narrowed [(lib.mkIf false "https://api.cloudflare.com")];
+          in
+            readUrls empty
+            == []
+            && failures empty == ["ai.cliproxyapi.instances.main: settings.access.key-allowlist[].credentials[].base-urls merged to an empty list, which CPA reads as no restriction on that dimension and admits every credential of the provider and kind. Leave the option unset to leave it unrestricted, or list at least one value."];
+          "client access retained" = settings.access.api-keys == ["{$CLIPROXYAPI_ACCESS_API_KEYS_0}"];
+          "client routed credentials exclude passthrough" = result.config.ai.internal.inferenceInstances.main.clients.main.credentials == [];
+          "literal rules retain distinct named identities" = (lib.head settings.access.key-allowlist).credentials == expectedRules;
+          "lowering loses a group, adds a group or alters its fields" = failures result == [] && settings.api-keys.passthrough == [expectedCloudflare expectedSystemOne];
+          "named path references render with shared engine" = output.secrets.CLIPROXYAPI_API_KEYS_PASSTHROUGH_0_PATH == path;
+        };
+      in
+        harness.checkRows "${backendName}: passthrough module" cases))
+    backends;
   native = (extractedLib {inherit pkgs;}).goTest {
     name = "cliproxyapi-passthrough-module-native";
     package = self.ciPackages.${pkgs.stdenv.hostPlatform.system}.cliproxyapi;

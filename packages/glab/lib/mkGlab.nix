@@ -54,14 +54,14 @@
     lib.concatStringsSep "\n"
     (builtins.filter (s: s != "")
       (map (name:
-        redact.assign {
-          inherit pkgs;
-          export = true;
-          option = "glab.${name}";
-          value = cfg.${name} or null;
-          variable = envVarOf name;
-        })
-      invocationSecretKeys));
+          redact.assign {
+            inherit pkgs;
+            export = true;
+            option = "glab.${name}";
+            value = cfg.${name} or null;
+            variable = envVarOf name;
+          })
+        invocationSecretKeys));
 
   # Non-secret settings: plain exports, no store-visibility concern.
   # Booleans become "true"/"false", which is what glab's own bool parser
@@ -79,18 +79,18 @@
   settingExports =
     lib.concatStringsSep "\n"
     (lib.mapAttrsToList (name: value: ''
-      ${envVarOf name}=${lib.escapeShellArg (renderValue value)}
-      export ${envVarOf name}'')
-    (lib.filterAttrs (_: v: v != null) cfg.settings));
+        ${envVarOf name}=${lib.escapeShellArg (renderValue value)}
+        export ${envVarOf name}'')
+      (lib.filterAttrs (_: v: v != null) cfg.settings));
 
   # extraSettings uses the uppercase fallback, matching what glab does
   # for any key with no explicit EnvVars override.
   extraExports =
     lib.concatStringsSep "\n"
     (lib.mapAttrsToList (name: value: ''
-      ${lib.toUpper name}=${lib.escapeShellArg value}
-      export ${lib.toUpper name}'')
-    cfg.extraSettings);
+        ${lib.toUpper name}=${lib.escapeShellArg value}
+        export ${lib.toUpper name}'')
+      cfg.extraSettings);
 
   exports =
     lib.concatStringsSep "\n"

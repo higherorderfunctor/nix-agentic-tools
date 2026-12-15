@@ -464,13 +464,13 @@
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :
           ${lib.concatStringsSep "\n" (lib.mapAttrsToList (host: variable:
-            redact.assign {
-              inherit pkgs variable;
-              option = lib.showOption ["ai" "kimchi" "gitTokens" host];
-              value = gitTokens.${host};
-              export = true;
-            })
-          tokenVars)}
+              redact.assign {
+                inherit pkgs variable;
+                option = lib.showOption ["ai" "kimchi" "gitTokens" host];
+                value = gitTokens.${host};
+                export = true;
+              })
+            tokenVars)}
           exec ${pkgs.jq}/bin/jq -n --slurpfile declared ${pkgs.writeText "kimchi-config.json" (builtins.toJSON filteredSettings)} ${lib.escapeShellArg "$declared[0] * {gitTokens: {${lib.concatStringsSep ", " (lib.mapAttrsToList (host: var: "${builtins.toJSON host}: env.${var}") tokenVars)}}}"}
         '';
       };
@@ -561,13 +561,14 @@
         ai.kimchi.native.harnessSettings.packages = map (name: "${packagesDir}/${name}") (builtins.attrNames cfg.extensions);
       })
       {
-        ai.kimchi._generatedFiles = lib.mapAttrs' (name: extension:
-          lib.nameValuePair "${harness}/${packagesDir}/${name}" {
-            content.source = lib.ai.linkDirectory pkgs "kimchi-extension-${lib.strings.sanitizeDerivationName name}" extension;
-            format = "raw";
-            method = "symlink";
-          })
-        cfg.extensions;
+        ai.kimchi._generatedFiles =
+          lib.mapAttrs' (name: extension:
+            lib.nameValuePair "${harness}/${packagesDir}/${name}" {
+              content.source = lib.ai.linkDirectory pkgs "kimchi-extension-${lib.strings.sanitizeDerivationName name}" extension;
+              format = "raw";
+              method = "symlink";
+            })
+          cfg.extensions;
       }
 
       # Pi v1.3.0's ThinkingLevel covers the normalized enum
@@ -595,17 +596,18 @@
           ++ [
             (settingsCopy "mcpServers" "${mcpAndSkillsDir}/mcp.json" {
               content.value = lib.optionalAttrs (mergedServers != {}) {
-                mcpServers = lib.mapAttrs (name: server: let
-                  rendered = lib.ai.renderServer pkgs name server;
-                in
-                  # pi-mcp-adapter 5.3.1 src/types.ts: requestTimeoutMs.
-                  # https://www.npmjs.com/package/pi-mcp-adapter/v/5.3.1
-                  if (server.url or null) == null
-                  then
-                    removeAttrs rendered ["timeout"]
-                    // lib.optionalAttrs (rendered ? timeout && supportsStdioTimeout server) {requestTimeoutMs = rendered.timeout;}
-                  else rendered)
-                mergedServers;
+                mcpServers =
+                  lib.mapAttrs (name: server: let
+                    rendered = lib.ai.renderServer pkgs name server;
+                  in
+                    # pi-mcp-adapter 5.3.1 src/types.ts: requestTimeoutMs.
+                    # https://www.npmjs.com/package/pi-mcp-adapter/v/5.3.1
+                    if (server.url or null) == null
+                    then
+                      removeAttrs rendered ["timeout"]
+                      // lib.optionalAttrs (rendered ? timeout && supportsStdioTimeout server) {requestTimeoutMs = rendered.timeout;}
+                    else rendered)
+                  mergedServers;
               };
             })
             (settingsCopy "settings" "${permissionsDir}/permissions.json" {content.value = filteredPermissions;})
@@ -670,20 +672,21 @@
       # list would fail on the first unmatched name.
       # lib/ai/delivery-warnings.nix names the native remedy.
       {
-        ai.kimchi._generatedFiles = lib.mapAttrs' (name: value:
-          lib.nameValuePair "${agentsDir}/${name}.md" {
-            # A store-path string, as a flake input yields, is a source too;
-            # `builtins.isPath` alone would write the path as the agent's text.
-            content = lib.mkDefault (lib.ai.agent.renderFile false name (
-              if lib.ai.agent.isSemantic value
-              then value // {tools = null;}
-              else value
-            ));
-            format = "markdown";
-            method = "ro";
-            surface = "agents";
-          })
-        mergedAgents;
+        ai.kimchi._generatedFiles =
+          lib.mapAttrs' (name: value:
+            lib.nameValuePair "${agentsDir}/${name}.md" {
+              # A store-path string, as a flake input yields, is a source too;
+              # `builtins.isPath` alone would write the path as the agent's text.
+              content = lib.mkDefault (lib.ai.agent.renderFile false name (
+                if lib.ai.agent.isSemantic value
+                then value // {tools = null;}
+                else value
+              ));
+              format = "markdown";
+              method = "ro";
+              surface = "agents";
+            })
+          mergedAgents;
       }
 
       # .kimchi/hooks.json — devenv only, because Kimchi reads lifecycle hooks
@@ -985,10 +988,11 @@ in
         if backend == "devenv"
         then projectContextFilename
         else userContextPath cfg;
-      rules = lib.mapAttrs (_name: _rule:
-        if backend == "devenv"
-        then projectContextFilename
-        else userContextPath cfg)
-      mergedRules;
+      rules =
+        lib.mapAttrs (_name: _rule:
+          if backend == "devenv"
+          then projectContextFilename
+          else userContextPath cfg)
+        mergedRules;
     };
   }

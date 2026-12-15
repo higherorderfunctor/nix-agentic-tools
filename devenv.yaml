@@ -44,7 +44,7 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   nixpkgs:
-    url: github:NixOS/nixpkgs/a349d4b3ce421fa2a68b233bf13609665ebf0884
+    url: github:NixOS/nixpkgs/39b5f66b5e5b20ccd09f8bb68dfb44126068fe94
   nixpkgs-stable:
     url: github:NixOS/nixpkgs/30b364446a7aa3aeffd1995c318a599063e6d541
   rust-overlay:

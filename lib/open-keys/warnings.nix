@@ -79,15 +79,15 @@
         inherit name;
         distance = lib.strings.levenshtein (lib.toLower key) (lib.toLower name);
       }) (builtins.filter (name: (let
-        delta = stringLength name - size;
-      in
-        (
-          if delta < 0
-          then -delta
-          else delta
-        )
-        <= threshold))
-      candidates);
+          delta = stringLength name - size;
+        in
+          (
+            if delta < 0
+            then -delta
+            else delta
+          )
+          <= threshold))
+        candidates);
     best =
       lib.foldl' (acc: candidate:
         if candidate.distance <= threshold && (acc == null || candidate.distance < acc.distance)
@@ -173,9 +173,10 @@ in {
       allowed;
     allFindings = find known value;
     matches = entry: finding: entry.path == finding.path || entry.path == finding.patternPath;
-    findings = builtins.filter (finding:
-      !(lib.any (entry: matches entry finding) entries))
-    allFindings;
+    findings =
+      builtins.filter (finding:
+        !(lib.any (entry: matches entry finding) entries))
+      allFindings;
     statuses = map (entry: entry // {status = entryStatus known entry.path;}) entries;
     stale = builtins.filter (entry: entry.status != null) statuses;
     unused = builtins.filter (entry: entry.status == null && !(lib.any (matches entry) allFindings)) statuses;

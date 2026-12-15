@@ -31,9 +31,10 @@
   processServer = serverName: server: let
     headers = server.headers or {};
     url = server.url or null;
-    headerResults = mapAttrs (headerName:
-      renderValue serverName "header_${headerName}" (var: "\${env:${var}}"))
-    headers;
+    headerResults =
+      mapAttrs (headerName:
+        renderValue serverName "header_${headerName}" (var: "\${env:${var}}"))
+      headers;
     urlResult =
       if url == null
       then null

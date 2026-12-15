@@ -121,12 +121,13 @@
   });
   shim = pkgs.writeText "activation-hm-run.sh" harness.hmRunShim;
 in {
-  checks.ai-module-activation-hm = assert graphRows;
-  assert validationRows;
-    pkgs.runCommandLocal "ai-module-activation-hm" {} ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      ${pkgs.python3}/bin/python3 -I ${./activation-hm.py} ${fixture} ${pkgs.bash}/bin/bash ${shim}
-      ${pkgs.coreutils}/bin/printf 'PASS: activation HM\n' > "$out"
-    '';
+  checks.ai-module-activation-hm =
+    assert graphRows;
+    assert validationRows;
+      pkgs.runCommandLocal "ai-module-activation-hm" {} ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        ${pkgs.python3}/bin/python3 -I ${./activation-hm.py} ${fixture} ${pkgs.bash}/bin/bash ${shim}
+        ${pkgs.coreutils}/bin/printf 'PASS: activation HM\n' > "$out"
+      '';
 }

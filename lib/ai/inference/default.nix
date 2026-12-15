@@ -192,18 +192,21 @@ in {
   # selects, otherwise only the fields the runtime changed, so an opt-out
   # ignores what it inherits. An unchanged copy is asserted at `ai.settings.inference`.
   runtimeAssertionsFor = registry: path: root: selection: let
-    own = lib.mapAttrs (field: value:
-      if value == root.${field}
-      then null
-      else value)
-    selection;
+    own =
+      lib.mapAttrs (field: value:
+        if value == root.${field}
+        then null
+        else value)
+      selection;
   in
     lib.optionals (selection != root) (assertionsFor registry path (
       if isSelected selection
       then selection
       else own
     ));
-  selectionOption = {root ? false}:
+  selectionOption = {
+    root ? false,
+  }:
     mkOption {
       type = types.submodule {options = selectionOptions;};
       default = {};

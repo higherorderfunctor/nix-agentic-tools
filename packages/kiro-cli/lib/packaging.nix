@@ -10,7 +10,7 @@ rec {
     worktrees ? {},
     ...
   } @ patches:
-  # tryEval can catch this assertion, but not an unexpected-function-argument error.
+    # tryEval can catch this assertion, but not an unexpected-function-argument error.
     assert removeAttrs patches (builtins.attrNames (builtins.functionArgs normalizeBundlePatches)) == {};
     assert builtins.isAttrs prompts;
     assert builtins.isList replace && builtins.all builtins.isString replace;

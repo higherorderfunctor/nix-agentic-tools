@@ -56,14 +56,14 @@
   launch = route:
     lib.concatMapStringsSep (phrase "Launch fallback" {}) (technique:
       # Validate each route even when its display phrase is disabled.
-        builtins.seq technique (phrase "Launch route" {
-          inherit (technique.node) modelArg;
-          model =
-            if technique.model.isPattern
-            then phrase "Model pattern" {match = technique.model.value;}
-            else "`${technique.model.value}`";
-          technique = technique.name;
-        }))
+      builtins.seq technique (phrase "Launch route" {
+        inherit (technique.node) modelArg;
+        model =
+          if technique.model.isPattern
+          then phrase "Model pattern" {match = technique.model.value;}
+          else "`${technique.model.value}`";
+        technique = technique.name;
+      }))
     route.techniques;
   poolSuffix = route: lib.optionalString (route.pool != null) (phrase "Pool binding" {inherit (route) pool;});
   reach = route:
@@ -114,10 +114,11 @@
         members}
     '';
   techniqueBlock = target: externalOnly: asList: let
-    nodes = lib.filterAttrs (_: node:
-      node.enable
-      && (!externalOnly || builtins.elem node.kind ["external" "introspect" "usage"]))
-    techniques.${target};
+    nodes =
+      lib.filterAttrs (_: node:
+        node.enable
+        && (!externalOnly || builtins.elem node.kind ["external" "introspect" "usage"]))
+      techniques.${target};
     delegates = lib.filterAttrs (_: node: builtins.elem node.kind delegateKinds) nodes;
     info = lib.filterAttrs (_: node: builtins.elem node.kind ["introspect" "usage"]) nodes;
     hasCommand = lib.any (node: node.command != null) (builtins.attrValues delegates);

@@ -83,12 +83,13 @@
     "renderer apply waits for secret readiness as well as links" = run.home.activation.ai-files-apply.after == ["linkGeneration" "sops-nix" "ai-files-prune"];
   };
 in {
-  checks.ai-module-files-hm = assert reservedEntries;
-  assert sinkRows;
-    pkgs.runCommandLocal "ai-module-files-hm" {} ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      ${python}/bin/python3 -I ${./hm.py} ${fixture} ${pkgs.bash}/bin/bash ${runShim}
-      ${pkgs.coreutils}/bin/printf 'PASS: files hm\n' > "$out"
-    '';
+  checks.ai-module-files-hm =
+    assert reservedEntries;
+    assert sinkRows;
+      pkgs.runCommandLocal "ai-module-files-hm" {} ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        ${python}/bin/python3 -I ${./hm.py} ${fixture} ${pkgs.bash}/bin/bash ${runShim}
+        ${pkgs.coreutils}/bin/printf 'PASS: files hm\n' > "$out"
+      '';
 }

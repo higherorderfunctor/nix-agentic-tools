@@ -217,14 +217,15 @@
         if opt == null || !(lib.isOption opt)
         then []
         else lib.filter isPackageDefinition (opt.definitionsWithLocations or []);
-      claims = lib.concatMap (definition:
-        map (key: {
-          file = toString definition.file;
-          inherit key;
-          owner = packageOwnerOf definition.file;
-          id = "${lib.showOption optionPath}.${key}";
-        }) (builtins.attrNames definition.value))
-      definitions;
+      claims =
+        lib.concatMap (definition:
+          map (key: {
+            file = toString definition.file;
+            inherit key;
+            owner = packageOwnerOf definition.file;
+            id = "${lib.showOption optionPath}.${key}";
+          }) (builtins.attrNames definition.value))
+        definitions;
     in
       claims;
   in

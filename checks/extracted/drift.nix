@@ -93,13 +93,13 @@
   script = case: (check case).buildCommand;
   # Unmet `regenerate` expectations, each naming its case.
   regenerating = lib.concatLists (lib.mapAttrsToList (label: case: let
-    # The store paths only: matching needs no build of what they name.
-    text = builtins.unsafeDiscardStringContext (check case).regenerate.text;
-    carries = path: lib.hasInfix (builtins.unsafeDiscardStringContext "${path}") text;
-  in
-    map (path: "${label} does not carry ${path}") (builtins.filter (path: !carries path) case.regenerate.names or [])
-    ++ map (path: "${label} carries ${path}") (builtins.filter carries case.regenerate.omits or []))
-  (lib.filterAttrs (_: case: case ? regenerate) cases));
+      # The store paths only: matching needs no build of what they name.
+      text = builtins.unsafeDiscardStringContext (check case).regenerate.text;
+      carries = path: lib.hasInfix (builtins.unsafeDiscardStringContext "${path}") text;
+    in
+      map (path: "${label} does not carry ${path}") (builtins.filter (path: !carries path) case.regenerate.names or [])
+      ++ map (path: "${label} carries ${path}") (builtins.filter carries case.regenerate.omits or []))
+    (lib.filterAttrs (_: case: case ? regenerate) cases));
   named = system: "the ${system} side of ${sidecar}";
   run = label: case:
     runner {

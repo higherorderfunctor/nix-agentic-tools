@@ -225,11 +225,12 @@
       facts = import ./lib/extracted/facts.nix {inherit lib;};
       owners = import ./checks/extracted/owners.nix;
       ownerCheck = name: self.checks.${system}."${name}-extracted".passthru;
-      selected = lib.filterAttrs (name: dir:
-        if system == "x86_64-linux"
-        then self.ciPackages.${system}.${name}.passthru ? extracted && (ownerCheck name).handled != []
-        else facts.hostRunOn system dir)
-      owners;
+      selected =
+        lib.filterAttrs (name: dir:
+          if system == "x86_64-linux"
+          then self.ciPackages.${system}.${name}.passthru ? extracted && (ownerCheck name).handled != []
+          else facts.hostRunOn system dir)
+        owners;
     in
       lib.mapAttrs (name: _: let
         selectionInput = self.ciPackages.${system}.${name}.passthru.extractedSelectionInput or null;

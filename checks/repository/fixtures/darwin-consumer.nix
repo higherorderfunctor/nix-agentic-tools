@@ -30,8 +30,8 @@
   inherit (import ../../../lib/testing/mcp-fixtures.nix {inherit lib pkgs;}) proxySampleServer;
   specimen = import ../../runtime-files/specimen.nix {inherit lib;};
   runtimeModules = mode:
-  # Shared inputs are declared once; only the backend-specific native
-  # options and runtime enable switch come from each runtime's specimen.
+    # Shared inputs are declared once; only the backend-specific native
+    # options and runtime enable switch come from each runtime's specimen.
     [{ai = removeAttrs (specimen mode "claude").ai ["claude"];}]
     ++ map (runtime: let
       sample = specimen mode runtime;

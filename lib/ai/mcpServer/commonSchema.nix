@@ -28,13 +28,10 @@
   redact = import ../../redact {inherit lib;};
   httpValue = redact.types.maybeRedacted lib.types.str;
   # The header list is pure; schema evaluation needs no package set.
-  inherit
-    (import ../caddy.nix {
-      inherit lib;
-      pkgs = null;
-    })
-    strippedHopHeaders
-    ;
+  inherit (import ../caddy.nix {
+    inherit lib;
+    pkgs = null;
+  }) strippedHopHeaders;
   fileHeader = lib.types.submodule {
     options = {
       file = lib.mkOption {
