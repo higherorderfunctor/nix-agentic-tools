@@ -160,6 +160,7 @@ in {
 
       # The bridge owns the listener; its stdio child must not receive HTTP args.
       module-mcp-services-bridge-pins-bind-host = mkTest "mcp-services-bridge-pins-bind-host" (let
+        port = toString (harness.mcpLib.loadServer "context7-mcp").meta.defaultPort;
         bridgeCase = serverOverrides: expectedHost: let
           result = evalHm {
             services.mcp-servers.servers.context7-mcp =
@@ -179,14 +180,14 @@ in {
             "--host"
             expectedHost
             "--port"
-            "19750"
+            port
             "--"
             "${server.package}/bin/context7-mcp"
             "--transport"
             "stdio"
             "--extra"
           ]
-          && services.mcp-servers.mcpConfig.mcpServers.context7-mcp.url == "http://${expectedHost}:19750/mcp";
+          && services.mcp-servers.mcpConfig.mcpServers.context7-mcp.url == "http://${expectedHost}:${port}/mcp";
       in
         checkRows "managed MCP bridge listener and client URL" {
           "a host override reaches both the proxy and the client" = bridgeCase {service.host = "127.0.0.2";} "127.0.0.2";
