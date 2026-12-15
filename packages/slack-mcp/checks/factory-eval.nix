@@ -44,6 +44,8 @@
   manifest = manifestOf direct.settings;
   canvas = {writes = ["Canvas create/update"];};
   todoWrite = {writes = ["Create/update a to-do"];};
+  pinReadScope = "pins:read";
+  pinWrite = {writes = ["Pin/unpin a message"];};
   mcpFile = ev: ev.config.ai.kiro.files."${ev.config.ai.kiro.configDir}/settings/mcp.json";
 in {
   checks =
@@ -164,6 +166,7 @@ in {
                 "im:read"
                 "mpim:history"
                 "mpim:read"
+                pinReadScope
                 "reactions:read"
                 "search:read.files"
                 "search:read.im"
@@ -178,6 +181,11 @@ in {
             "putting the to-do write row under reads is rejected" = rejectsChange (readSelection "reads") {
               expected = reads;
               invalid = {reads = todoWrite.writes;};
+              valid = {inherit reads;};
+            };
+            "putting the pin write row under reads is rejected" = rejectsChange (readSelection "reads") {
+              expected = reads;
+              invalid = {reads = pinWrite.writes;};
               valid = {inherit reads;};
             };
             "putting the Canvas write row under reads is rejected" = rejectsChange (readSelection "reads") {
@@ -202,6 +210,7 @@ in {
                 };
             }).manifest;
           json = builtins.toJSON manifest.manifest;
+          pins = {reads = ["List pins"];};
         in
           checkRows "Slack app manifest fields" {
             "MCP is enabled so the app can use the server" = trimmed.settings.is_mcp_enabled;
@@ -213,6 +222,9 @@ in {
               scopesOf {reads = ["List to-dos"];}
               == ["todos:read"]
               && scopesOf (todoWrite // {reads = [];}) == ["todos:write"];
+            "listing pins requests only its read scope" = scopesOf pins == [pinReadScope];
+            "omitting the pin read scope grants no scopes for listing pins" = scopesOf (pins // {omitScopes = [pinReadScope];}) == [];
+            "opting into pin changes without reads requests only the write scope" = scopesOf (pinWrite // {reads = [];}) == ["pins:write"];
             "Canvas opt-in adds both scopes while omitScopes removes only the selected history scopes" = trimmed.oauth_config.scopes.user == ["canvases:read" "canvases:write" "channels:history" "groups:history" "search:read.users"];
           }
       );
