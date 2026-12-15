@@ -221,6 +221,11 @@ in
   '';
     package.overrideAttrs (finalAttrs: prev: {
       inherit pnpmInstallFlags pnpmWorkspaces prePnpmInstall;
+      # pnpm 12.10.0 already contains upstream 6bfdae0f, which nixpkgs
+      # backports for 12.9.0. Keep any other source patches it adds.
+      patches = lib.filter (patch:
+        !(lib.versionAtLeast sources.version "12.10.0"
+          && (patch.url or "") == "https://github.com/pnpm/pnpm/commit/6bfdae0fbb280b0774e1e8a2cf75932692e81cf8.patch?full_index=1")) (prev.patches or []);
       pnpmDeps = pkgs.fetchPnpmDeps {
         inherit (finalAttrs) src version;
         inherit pnpmInstallFlags pnpmWorkspaces prePnpmInstall;
