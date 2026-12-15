@@ -1,7 +1,7 @@
 # CLIProxyAPI extraction: the v8 configuration shape
 
-> **Last verified:** 2026-11-23 — Z.ai extraction distinguishes Coding Plan
-> identities from ordinary Model API offers.
+> **Last verified:** 2026-12-15 — in 8.1.27 Meta and xAI reuse the Codex key
+> struct and clear the HTTP-to-WebSocket flag during key normalization.
 
 ## Why reflection also needs the v8 tables
 

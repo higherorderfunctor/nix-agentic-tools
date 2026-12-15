@@ -17,8 +17,8 @@
         inherit (shipped) src;
         inherit (packageLib) patchFlags;
         patches = [
-          # Preserve the downstream 64 KiB and 200 ms limits across
-          # the upstream race-aware timing and allocation-budget changes.
+          # Relax only the upstream timing limits; the allocation and count
+          # assertions beside them stay as upstream wrote them.
           ./ci-timing.patch
           ./executor-regressions.patch
         ];
