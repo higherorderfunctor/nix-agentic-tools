@@ -174,6 +174,54 @@ fn configured_policy(base: &Path, port: u16, bundle: &Path) -> Result<Selection,
     config.interception_policy(&base.join("config.json"))
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn redirected_tls_checks_name_port_and_address_before_dialing() {
+    let Some(directory) = crate::private_root::trusted_root() else {
+        return;
+    };
+    let base = RuntimeBase::home(directory.path().into()).unwrap();
+    let instance = "selected".parse().unwrap();
+    let connector = TlsConnector::from(client_config(&init(&base, &instance).unwrap()));
+    let bundle = directory.path().join("roots.pem");
+    fs::write(&bundle, fixture_certificate("localhost").1).unwrap();
+    let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let selection = configured_policy(directory.path(), port, &bundle).unwrap();
+    let interceptor = selection.interceptor().unwrap();
+
+    for (name, address, expected) in [
+        ("other.test", ([127, 0, 0, 1], port), "unselected"),
+        (
+            "localhost",
+            ([127, 0, 0, 1], if port == 1 { 2 } else { 1 }),
+            "unselected",
+        ),
+        ("localhost", ([127, 0, 0, 2], port), "address"),
+    ] {
+        let (client, server) = duplex(8192);
+        let handshake = connector.connect(ServerName::try_from(name).unwrap(), client);
+        let relay = interceptor.relay_redirected(server, address.into());
+        let (handshake, relay) = timeout(CONNECT_TIMEOUT, async { tokio::join!(handshake, relay) })
+            .await
+            .unwrap();
+        assert!(handshake.is_err());
+        match (expected, relay) {
+            ("unselected", Err(ExchangeError::Unselected)) => {}
+            (
+                "address",
+                Err(ExchangeError::Connect(crate::upstream::UpstreamError::Destination)),
+            ) => {}
+            (_, outcome) => panic!("unexpected result for {name} at {address:?}: {outcome:?}"),
+        }
+    }
+    assert!(
+        timeout(std::time::Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+}
+
 /// A configured root bundle builds a policy only when every block is a complete certificate.
 #[test]
 fn configured_root_bundle_accepts_only_complete_certificates() {

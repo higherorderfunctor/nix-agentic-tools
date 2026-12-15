@@ -87,6 +87,12 @@ pub(crate) struct Interceptor {
     upstream: TlsConnector,
 }
 
+enum RelayTarget {
+    Connect(ConnectTarget),
+    #[cfg(target_os = "linux")]
+    Redirected(std::net::SocketAddr),
+}
+
 const HTTP1: &[u8] = b"http/1.1";
 const HTTP2: &[u8] = b"h2";
 
@@ -154,39 +160,74 @@ impl Interceptor {
         })
     }
     pub(crate) fn contains(&self, target: &ConnectTarget) -> bool {
-        self.selected_destination(target).is_some()
+        target
+            .dns_destination()
+            .is_some_and(|(name, port)| self.selects(name, port))
     }
-    /// Return the canonical DNS name and port only if the policy selects that pair.
-    fn selected_destination<'a>(&self, target: &'a ConnectTarget) -> Option<(&'a str, u16)> {
-        target.dns_destination().filter(|&(host, port)| {
-            self.destinations
-                .get(host)
-                .is_some_and(|d| d.ports.contains(&port))
-        })
+
+    fn selects(&self, name: &str, port: u16) -> bool {
+        self.destinations
+            .get(name)
+            .is_some_and(|destination| destination.ports.contains(&port))
     }
-    /// After CONNECT acceptance, authenticate origin TLS before completing client TLS and serving inner HTTP.
+
+    /// A CONNECT tunnel supplies the expected origin name before the client hello.
     pub(crate) async fn relay(
         &self,
         client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
         target: ConnectTarget,
     ) -> Result<(), ExchangeError> {
-        let (name, port) = self
-            .selected_destination(&target)
-            .ok_or(ExchangeError::Unselected)?;
-        let host = name.to_owned();
+        if !self.contains(&target) {
+            return Err(ExchangeError::Unselected);
+        }
+        self.exchange(client, RelayTarget::Connect(target)).await
+    }
+
+    /// A redirected flow supplies its TCP destination. TLS supplies the name.
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn relay_redirected(
+        &self,
+        client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+        destination: std::net::SocketAddr,
+    ) -> Result<(), ExchangeError> {
+        self.exchange(client, RelayTarget::Redirected(destination))
+            .await
+    }
+
+    /// Authenticate origin TLS before completing client TLS and serving inner HTTP.
+    async fn exchange(
+        &self,
+        client: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+        target: RelayTarget,
+    ) -> Result<(), ExchangeError> {
         let tasks = http::OriginTasks::default();
-        let (client, origin) = timeout(CONNECT_TIMEOUT, async {
+        let (client, origin, host, port) = timeout(CONNECT_TIMEOUT, async {
             let hello = LazyConfigAcceptor::new(Acceptor::default(), client).await?;
-            if !hello
+            let name = hello
                 .client_hello()
                 .server_name()
-                .is_some_and(|s| s.eq_ignore_ascii_case(&host))
-            {
-                return Err(ExchangeError::Name);
-            }
+                .ok_or(ExchangeError::Name)?
+                .to_ascii_lowercase();
             let server_name =
-                ServerName::try_from(host.clone()).map_err(|_| ExchangeError::Name)?;
-            let socket = connect_upstream(target).await?;
+                ServerName::try_from(name.clone()).map_err(|_| ExchangeError::Name)?;
+            let (port, socket) = match target {
+                RelayTarget::Connect(target) => {
+                    let (host, port) = target.dns_destination().ok_or(ExchangeError::Unselected)?;
+                    if name != host {
+                        return Err(ExchangeError::Name);
+                    }
+                    (port, connect_upstream(target).await?)
+                }
+                #[cfg(target_os = "linux")]
+                RelayTarget::Redirected(destination) => {
+                    let port = destination.port();
+                    if !self.selects(&name, port) {
+                        return Err(ExchangeError::Unselected);
+                    }
+                    let socket = crate::upstream::connect_redirected(&name, destination).await?;
+                    (port, socket)
+                }
+            };
             let origin = self
                 .upstream
                 .connect(server_name, socket)
@@ -195,9 +236,9 @@ impl Interceptor {
             let h2 = origin.get_ref().1.alpn_protocol() == Some(HTTP2);
             let origin = tasks.connect(origin, h2).await?;
             let client = hello
-                .into_stream(self.leaf_at(&host, OffsetDateTime::now_utc())?)
+                .into_stream(self.leaf_at(&name, OffsetDateTime::now_utc())?)
                 .await?;
-            Ok::<_, ExchangeError>((client, origin))
+            Ok::<_, ExchangeError>((client, origin, name, port))
         })
         .await??;
         http::serve(client, origin, host, port).await?;
