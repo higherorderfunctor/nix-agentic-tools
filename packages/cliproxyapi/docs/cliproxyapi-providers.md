@@ -1,7 +1,8 @@
 ## ai.settings.inference providers: CLIProxyAPI upstream credentials
 
-> **Last verified:** 2026-11-27 — OAuth routes supply Claude Code picker rows.
-> Credential names in row descriptions are for display only. The
+> **Last verified:** 2026-12-12 — OpenCode Go matches exact offer ids first and
+> refuses ambiguous canonical aliases. OAuth routes supply Claude Code picker
+> rows. Credential names in row descriptions are for display only. The
 > `module-ai-inference-instance-clients` check verifies the per-model windows
 > set by `apiKey.apis.responses.modelContextLengths`, and the rendering and
 > refusals of `apiKey.cloakMode`.
@@ -178,12 +179,20 @@ their transport defaults. A maker-wide offer is refused at the credential's
 offered list and changes rendered credential defaults.
 `ai.cliproxyapi.servedModels.<vendor>.<canonical-id>` maps each identity to
 exact served spellings, supplied by the vendor owner and extensible by
-consumers. OpenCode Go matches the declared id or a served spelling to an
-extracted model's id or canonical id, and refuses a declared model with no
-extracted transport entry. Zhipuai serves the first spelling that appears in its
-extracted catalog, or the declared id for a custom identity. The full extracted
-Go catalog supplies credential defaults; explicit API and model overrides select
-what a consumer serves.
+consumers. OpenCode Go picks the extracted offer for a declared model in this
+order (`constructFrom` in `packages/cliproxyapi/lib/vendors/opencode-go.nix`):
+
+1. An offer whose id equals the declared id.
+2. Offers whose id is a served spelling.
+3. Offers whose `canonical_id` is the declared id or a served spelling.
+
+The first step that finds anything decides. If it finds more than one offer, or
+no step finds any, construction fails; the ambiguity error says to use an exact
+Go offer id. Several offers can share a canonical id, so a canonical alias works
+only while it names a single offer. Zhipuai serves the first spelling that
+appears in its extracted catalog, or the declared id for a custom identity. The
+full extracted Go catalog supplies credential defaults; explicit API and model
+overrides select what a consumer serves.
 
 Set `excludeMakers` on an individual API-key credential to keep it off models
 served by other subscriptions, while retaining the vendor's evolving defaults:
