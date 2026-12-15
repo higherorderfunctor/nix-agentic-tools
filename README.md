@@ -203,7 +203,7 @@ git-branchless, git-absorb, and git-revise.
 ## Packages
 
 <details>
-<summary><strong>MCP Servers</strong> (14 servers)</summary>
+<summary><strong>MCP Servers</strong> (15 servers)</summary>
 
 <!-- prettier-ignore -->
 | Server | Description | Credentials |
@@ -218,6 +218,7 @@ git-branchless, git-absorb, and git-revise.
 | `kagi-mcp` | Kagi search and summarization | Required |
 | `mcp-language-server` | LSP-to-MCP bridge | None |
 | `mcp-proxy` | stdio-to-HTTP bridge proxy | None |
+| `ms-365-mcp` | Microsoft 365 mail, calendar and files through Microsoft Graph | Required |
 | `nixos-mcp` | NixOS and Nix documentation | None |
 | `semble-mcp` | Local semantic and lexical code search | None |
 | `slack-mcp` | Slack search, messages, canvases and lists (remote) | Required |

@@ -1,0 +1,17 @@
+{
+  "cli.options.<name>": {
+    "source": "host-run",
+    "systems": ["x86_64-linux"],
+    "type": "object"
+  },
+  "cli.options.<name>.value": {
+    "source": "host-run",
+    "systems": ["x86_64-linux"],
+    "type": "string"
+  },
+  "permissions.<name>": {
+    "source": "host-run",
+    "systems": ["x86_64-linux"],
+    "type": "set"
+  }
+}

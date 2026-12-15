@@ -33,6 +33,7 @@ interprocedural
 intraprocedural
 IPPROTO
 ITIMER
+keytar
 libxcb
 linalg
 Menlo
@@ -57,12 +58,15 @@ PYTHONDONTWRITEBYTECODE
 qll
 setitimer
 setsid
+signoffs
 socketpair
+Softeria
 SYSTEMONE
 TERMUX
 TIOCSCTTY
 TIOCSWINSZ
 toon
+transpiles
 TYPESAFE
 ufeff
 uncarried

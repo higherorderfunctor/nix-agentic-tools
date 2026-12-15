@@ -12,6 +12,7 @@
   kimchi = ../../packages/kimchi/extracted;
   kiro-cli = ../../packages/kiro-cli/extracted;
   kiro-model-catalog = ../../packages/kiro-model-catalog/extracted;
+  ms-365-mcp = ../../packages/ms-365-mcp/extracted;
   semble = ../../packages/semble/extracted;
   slack-mcp = ../../packages/slack-mcp/extracted;
 }
