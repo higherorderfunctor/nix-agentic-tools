@@ -203,7 +203,7 @@ git-branchless, git-absorb, and git-revise.
 ## Packages
 
 <details>
-<summary><strong>MCP Servers</strong> (14 servers)</summary>
+<summary><strong>MCP Servers</strong> (15 servers)</summary>
 
 <!-- prettier-ignore -->
 | Server | Description | Credentials |
@@ -216,6 +216,7 @@ git-branchless, git-absorb, and git-revise.
 | `github-mcp` | GitHub platform integration | Required |
 | `gitlab-mcp` | GitLab platform integration | Required |
 | `kagi-mcp` | Kagi search and summarization | Required |
+| `mcp-grafana` | Grafana dashboards, queries and alerting | Required |
 | `mcp-language-server` | LSP-to-MCP bridge | None |
 | `mcp-proxy` | stdio-to-HTTP bridge proxy | None |
 | `nixos-mcp` | NixOS and Nix documentation | None |
