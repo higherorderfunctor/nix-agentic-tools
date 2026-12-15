@@ -9,7 +9,6 @@ import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
-from unittest import mock
 
 spec = importlib.util.spec_from_file_location("snapshot", sys.argv.pop(1))
 snapshot = importlib.util.module_from_spec(spec)
@@ -117,42 +116,6 @@ class DocumentationSnapshot(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "changed during update"):
             snapshot.update(self.explicit, self.pin, nix, "2099-01-01", edit_during_fetch)
         self.assertEqual(self.pin.read_text(), edited)
-
-    def test_handoff_precedes_publish_and_preview_never_pushes(self):
-        # Only Nix's store add and Cachix are replaced; hashing stays real.
-        expected = "/nix/store/" + "a" * 32 + "-fixture-2099-01-01"
-        real_output, real_run = subprocess.check_output, subprocess.run
-        config = {k: v for k, v in self.explicit.items() if k != "validate"}
-        rows = {
-            "store add returns other bytes": ({}, "b" * 32, None, RuntimeError),
-            "live push fails": ({"CACHIX_MAIN_PINS_WRITE": "true"}, "a" * 32, subprocess.CalledProcessError(1, "cachix"), subprocess.CalledProcessError),
-            "preview publishes without Cachix": ({}, "a" * 32, None, None),
-        }
-        for name, (env, added, push_error, error) in rows.items():
-            self.pin.write_text(pin_text())
-            cachix = []
-
-            def run(command, **kwargs):
-                if command[0] != "cachix":
-                    return real_run(command, **kwargs)
-                cachix.append(command)
-                raise push_error
-
-            def output(command, **kwargs):
-                return expected.replace("a" * 32, added) + "\n" if "add" in command else real_output(command, **kwargs)
-
-            with self.subTest(name=name), mock.patch.dict(os.environ, {"NAT_SNAPSHOT_HANDOFF": "fixture-cache", **env}), \
-                    mock.patch.object(snapshot, "fixed_path", return_value=expected), \
-                    mock.patch.object(snapshot.subprocess, "check_output", side_effect=output), \
-                    mock.patch.object(snapshot.subprocess, "run", side_effect=run):
-                if error:
-                    with self.assertRaises(error):
-                        snapshot.update(config, self.pin, nix, "2099-01-01", self.fetch)
-                    self.assertEqual(self.pin.read_text(), pin_text())
-                else:
-                    snapshot.update(config, self.pin, nix, "2099-01-01", self.fetch)
-                    self.assertNotEqual(self.pin.read_text(), pin_text())
-                self.assertEqual(len(cachix), int(push_error is not None))
 
     def test_update_refuses_ambiguous_pin(self):
         ambiguous = self.pin.read_text() + '  contentHash = "duplicate";\n'

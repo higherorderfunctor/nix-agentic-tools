@@ -179,44 +179,6 @@ def publish(pin, original, replacement):
             temporary.unlink(missing_ok=True)
 
 
-def fixed_path(nix_store, output_hash, name, recursive=True):
-    """Store path Nix assigns fixed output `name` with SRI `output_hash`.
-
-    Shared with dev/scripts/ci-packages.py and cachix-main.py so the updater
-    and the retention job agree on one naming formula.
-    """
-    mode = ["--recursive"] if recursive else []
-    algorithm = output_hash.split("-", 1)[0]
-    return subprocess.check_output([nix_store, "--print-fixed-path", *mode, algorithm, output_hash, name], text=True).strip()
-
-
-def hand_off(nix, name, output, output_hash):
-    """Hold the accepted snapshot in Cachix before its recipe changes.
-
-    Trusted update CI opts in with NAT_SNAPSHOT_HANDOFF=<cache>; local runs
-    stay credential-free. Live only when CACHIX_MAIN_PINS_WRITE is `true`.
-    Any failure raises before `publish`, so the recipe stays unchanged.
-    """
-    cache = os.environ.get("NAT_SNAPSHOT_HANDOFF")
-    if not cache:
-        return
-    expected = fixed_path(str(Path(nix).with_name("nix-store")), output_hash, name)
-    pin = "pending-docs-" + PurePosixPath(expected).name.split("-", 1)[0]
-    # The added path is derived from the NAR hash, so equal paths prove the
-    # store bytes hash to the recipe's `hash`.
-    added = subprocess.check_output([nix, "--extra-experimental-features", "nix-command", "store", "add", "--mode", "nar", "--hash-algo", "sha256", "--name", name, str(output)], text=True).strip()
-    if added != expected:
-        raise RuntimeError(f"store add returned {added}, expected {expected}")
-    if os.environ.get("CACHIX_MAIN_PINS_WRITE") != "true":
-        print(f"preview: would push {added} and pin {pin} in {cache}; not yet protected")
-        return
-    subprocess.run(["cachix", "push", cache, added], check=True)
-    subprocess.run(["cachix", "pin", cache, pin, added, "--keep-revisions", "1"], check=True)
-    if json.loads(subprocess.check_output(["cachix", "pins", "get", cache, pin, "--json"]))["lastRevision"]["storePath"] != added:
-        raise RuntimeError(f"pin {pin} does not read back {added}")
-    urllib.request.urlopen(f"https://{cache}.cachix.org/{pin.removeprefix('pending-docs-')}.narinfo", timeout=60).close()
-
-
 def update(config, pin, nix, snapshot_date=None, fetch_page=fetch):
     original = pin.read_text(encoding="utf-8")
     fields = pin_fields(original)
@@ -238,7 +200,6 @@ def update(config, pin, nix, snapshot_date=None, fetch_page=fetch):
         updated = original
         for key, value in (("contentHash", digest), ("hash", output_hash), ("snapshotDate", date)):
             updated = re.sub(rf'^  {key} = "[^"\n]+";$', f'  {key} = "{value}";', updated, count=1, flags=re.MULTILINE)
-        hand_off(nix, f"{config['name']}-{date}", output, output_hash)
         publish(pin, original, updated)
     print(f"{config['name']}: {fields['snapshotDate']} -> {date}")
     return True

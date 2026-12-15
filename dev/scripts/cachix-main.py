@@ -1,256 +1,122 @@
 #!/usr/bin/env python3
-"""Pin main's public package inventory in Cachix, one manifest per native system.
+"""Pin what main publishes in Cachix, one manifest store object per system.
 
-Subcommands run in order in ci.yml's `cachix-main-pins` job: `assemble` checks
-same-run receipts, `preflight` walks narinfo closures and audits them,
-`realise` substitutes every path, `manifest` registers the reference manifest,
-and `publish` pins it. Nothing is pushed or pinned unless
+ci.yml's `cachix-main-pins` job runs `manifest` once the package shards and
+publish-hestia have pushed: per system it evaluates the packages they built
+(plus Linux Hestia), adds every fixed-output input of their build graphs,
+substitutes both sets and registers a text object whose references are exactly
+that inventory. `publish` pins each manifest as main-<system>, and only when
 CACHIX_MAIN_PINS_WRITE is exactly `true`.
 """
 
 import argparse
-import concurrent.futures
 import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
-
-from artifacts import downloaded
 
 SPEC = importlib.util.spec_from_file_location("ci_packages", Path(__file__).with_name("ci-packages.py"))
 ci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ci)
 
 CACHE = "nix-agentic-tools"
-KEEP = {"tag": "Revisions", "contents": 1}
+# The `pushFilter` of every credentialed cachix-action step in the workflows:
+# a path it matches was never published, so there is nothing to pin.
+# test-ci-packages.py holds the workflows to this pattern.
+UNPUBLISHED = re.compile(r"kiro-cli|codeql")
 
 
-def fail(errors):
-    """Annotate every error and stop; one missing path fails the job."""
-    for error in errors:
-        print(f"::error::{error}")
-    if errors:
-        sys.exit(1)
+def fail(message):
+    """Annotate `message` and end the job."""
+    print(f"::error::{message}")
+    sys.exit(1)
 
 
-def expected_snapshots():
-    """{name: fixed path} for every mkSnapshot recipe site at this checkout."""
-    sites = subprocess.check_output(["git", "grep", "-l", r"\.mkSnapshot {", "--", "*.nix"], text=True).split()
-    expected = {}
-    for site in sites:
-        text = Path(site).read_text()
-        names = re.findall(r'\.mkSnapshot \{\n\s+name = "([^"\n]+)";$', text, re.MULTILINE)
-        if len(names) != 1:
-            raise ValueError(f"unrecognized mkSnapshot site: {site}")
-        fields = ci.snapshot.pin_fields(text)
-        expected[names[0]] = ci.snapshot.fixed_path("nix-store", fields["hash"], f"{names[0]}-{fields['snapshotDate']}")
-    return expected
+def json_output(command):
+    """Parsed stdout of `command`, which must print JSON."""
+    return json.loads(subprocess.check_output(command, text=True))
 
 
-def assemble(receipts, systems, count, run, sha, snapshots):
-    """Per-system inventory from receipts that prove one complete run, or the errors."""
-    errors, inventory = [], {}
-    for receipt in receipts:
-        if (receipt["run"], receipt["sha"], receipt["system"] in systems) != (run, sha, True):
-            errors.append(f"stale or foreign receipt: run {receipt['run']} sha {receipt['sha']} system {receipt['system']}")
-    hestia = [r for r in receipts if r["plan"] is None]
-    if [(r["system"], list(r["roots"].values())) for r in hestia] != [("x86_64-linux", [["ci-hestia"]])]:
-        errors.append(f"expected exactly one Linux Hestia receipt at {sha}")
-    for system in systems:
-        mine = [r for r in receipts if r["system"] == system]
-        shards = [r for r in mine if r["plan"] is not None]
-        try:
-            ci.validate_coverage([r["plan"] for r in shards], count)
-        except ValueError as error:
-            errors.append(f"{system} at {sha}: {error}")
-        for shard in shards:
-            public = {name for name in shard["plan"]["packages"] if not ci.PUBLICATION_DENY.search(name)}
-            attrs = {attr for selected in shard["roots"].values() for attr in selected}
-            if attrs != public:
-                errors.append(f"{system} shard {shard['plan']['index']} at {sha}: roots differ from plan: {sorted(public ^ attrs)}")
-        roots = {ci.store_path(p): a for r in mine for p, a in r["roots"].items()}
-        fixed = {ci.store_path(p): v for r in mine for p, v in r["fixed"].items()}
-        denied = {ci.store_path(p) for r in mine for p in r["denied"]}
-        errors += [f"{system} at {sha}: snapshot {name} {path} is not a fixed input" for name, path in snapshots.items() if path not in fixed]
-        errors += [f"{system} at {sha}: denied payload selected: {path}" for path in sorted(denied & (roots.keys() | fixed.keys()))]
-        inventory[system] = {"denied": sorted(denied), "fixed": fixed, "roots": roots}
-    return inventory, errors
+def derivations(installables, recursive=False):
+    """{drv: derivation} from `nix derivation show` of `installables`, or of their closure when `recursive`."""
+    command = ["nix", "derivation", "show", "--json", *(["--recursive"] if recursive else []), *installables]
+    shown = json_output(command)
+    if shown["version"] != 4:
+        fail(f"unsupported derivation JSON version {shown['version']}")
+    return shown["derivations"]
+
+
+def outputs(drvs):
+    """Paths of the outputs of the store derivation paths `drvs`, whether built or not."""
+    return subprocess.check_output(["nix-store", "--query", "--outputs", *drvs], text=True).split()
+
+
+def fixed_outputs(derivations):
+    """Paths of the outputs that carry a content hash in recursive `nix derivation show` JSON."""
+    return outputs([f"/nix/store/{drv}" for drv, derivation in derivations.items()
+                    if any("hash" in output for output in derivation["outputs"].values())])
+
+
+def inventory(system):
+    """Paths to pin for `system`: what its package shards build plus Linux Hestia, and every fixed input of their graphs, minus unpublished paths."""
+    names = json_output(["nix", "eval", "--json", f".#.ciPackages.{system}", "--apply", "builtins.attrNames"])
+    planned = sorted(ci.partition(names, 0, 1)["universe"] + (["ci-hestia"] if system == "x86_64-linux" else []))
+    built = [f"/nix/store/{drv}" for drv in derivations([f".#.ciPackages.{system}.{attr}" for attr in planned])]
+    return sorted(path for path in outputs(built) + fixed_outputs(derivations(built, recursive=True)) if not UNPUBLISHED.search(path))
 
 
 def nix_config():
     """flake.nix `nixConfig`, the one source of this repository's substituters and keys."""
-    return json.loads(subprocess.check_output(["nix-instantiate", "--eval", "--strict", "--json", "--expr", "(import ./flake.nix).nixConfig"]))
-
-
-def substituters():
-    """Project cache first, then flake.nix's other substituters, then cache.nixos.org."""
-    project = f"https://{CACHE}.cachix.org"
-    return [project, *(url for url in nix_config()["extra-substituters"] if url != project), "https://cache.nixos.org"]
-
-
-def lookup(path, caches):
-    """Narinfo facts from the first cache holding `path`, None when all answer 404."""
-    for cache in caches:
-        for attempt in range(3):
-            try:
-                with urllib.request.urlopen(f"{cache}/{Path(path).name.split('-', 1)[0]}.narinfo", timeout=30) as response:
-                    fields = dict(line.split(": ", 1) for line in response.read().decode().splitlines() if ": " in line)
-                return {"fileSize": int(fields["FileSize"]) if "FileSize" in fields else None, "narSize": int(fields["NarSize"]),
-                        "provider": cache, "references": [ci.store_path(r) for r in fields.get("References", "").split()]}
-            except urllib.error.HTTPError as error:
-                if error.code == 404:
-                    break
-                if attempt == 2:
-                    raise
-            except OSError:
-                if attempt == 2:
-                    raise
-            time.sleep(2 ** attempt)
-    return None
-
-
-def closure(paths, caches):
-    """Memoized recursive narinfo walk: ({path: facts}, missing, transport errors)."""
-    facts, missing, failed, pending = {}, [], {}, set(paths)
-    with concurrent.futures.ThreadPoolExecutor(16) as pool:
-        while pending:
-            batch = sorted(pending)
-            futures = {path: pool.submit(lookup, path, caches) for path in batch}
-            pending = set()
-            for path, future in futures.items():
-                try:
-                    found = future.result()
-                except OSError as error:
-                    failed[path] = str(error)
-                    continue
-                if found is None:
-                    missing.append(path)
-                    continue
-                facts[path] = found
-                pending.update(found["references"])
-            pending -= facts.keys() | set(missing) | failed.keys()
-    return facts, missing, failed
-
-
-def preflight(inventory, caches, free):
-    """Size, provider and audit report over every system's closure, and its errors."""
-    report, errors, union = {}, [], {}
-    for system, held in inventory.items():
-        facts, missing, failed = closure(held["roots"].keys() | held["fixed"].keys(), caches)
-        union.update(facts)
-        errors += [f"{system}: missing from every substituter: {path}" for path in missing]
-        errors += [f"{system}: narinfo lookup failed for {path}: {error}" for path, error in failed.items()]
-        errors += [f"{system}: forbidden path in public closure: {path}" for path in facts
-                   if ci.PUBLICATION_DENY.search(path) or path in held["denied"]]
-        selected = {p: {"class": "root", "from": a} for p, a in held["roots"].items()}
-        selected |= {p: {"class": "fixed", "from": v} for p, v in held["fixed"].items()}
-        for path, row in selected.items():
-            row["provider"] = facts.get(path, {}).get("provider", "unknown")
-        report[system] = summary(facts) | {"fixed": len(held["fixed"]), "missing": missing, "roots": len(held["roots"]), "selected": selected}
-    report["union"] = summary(union)
-    if report["union"]["narSize"] > free:
-        errors.append(f"materializing needs {report['union']['narSize']} bytes unpacked; /nix has {free} free")
-    return report, errors
-
-
-def summary(facts):
-    """Counts and sizes, split by whether the project cache retains each path."""
-    retained = [f for f in facts.values() if f["provider"].startswith(f"https://{CACHE}.")]
-    sizes = [f["fileSize"] for f in retained]
-    return {"external": len(facts) - len(retained), "narSize": sum(f["narSize"] for f in facts.values()), "paths": len(facts),
-            "retained": len(retained), "retainedFileSize": "unknown" if None in sizes else sum(sizes)}
+    return json_output(["nix-instantiate", "--eval", "--strict", "--json", "--expr", "(import ./flake.nix).nixConfig"])
 
 
 def manifest(system, paths, work):
-    """Register a text store object whose direct references are exactly `paths`."""
+    """Store path of a text object whose references are exactly the valid store `paths`; fails otherwise."""
     listing = work / f"{system}.json"
-    listing.write_text(json.dumps(sorted(paths)))
-    expression = (f"builtins.toFile \"{CACHE}-main-{system}\" (builtins.concatStringsSep \"\\n\""
+    listing.write_text(json.dumps(paths))
+    expression = (f'builtins.toFile "{CACHE}-main-{system}" (builtins.concatStringsSep "\\n"'
                   f" (map builtins.storePath (builtins.fromJSON (builtins.readFile {listing}))))")
-    path = json.loads(subprocess.check_output(["nix-instantiate", "--eval", "--strict", "--read-write-mode", "--json", "--expr", expression]))
+    path = json_output(["nix-instantiate", "--eval", "--read-write-mode", "--json", "--expr", expression])
     references = subprocess.check_output(["nix-store", "--query", "--references", path], text=True).split()
-    if sorted(references) != sorted(paths):
-        fail([f"{system}: manifest {path} references differ from the inventory by {sorted(set(references) ^ set(paths))}"])
+    if sorted(references) != paths:
+        fail(f"main-{system}: manifest {path} references differ from the inventory by {sorted(set(references) ^ set(paths))}")
     return path
 
 
-def pin_state(name):
-    """Latest revision of pin `name`, or None when it does not exist."""
-    result = subprocess.run(["cachix", "pins", "get", CACHE, name, "--json"], capture_output=True, text=True)
-    return json.loads(result.stdout) if result.returncode == 0 else None
-
-
-def publish(manifests, snapshots, sha):
-    """Advance each main pin while main still points at `sha`, then demote staged docs pins."""
-    advanced = []
-    try:
-        advance(manifests, sha, advanced)
-    except subprocess.CalledProcessError as error:
-        fail([f"{error.cmd[:3]} failed at {sha}; advanced: {advanced or 'none'}; rerun retries idempotently"])
-    for path in snapshots.values():
-        name = "pending-docs-" + Path(path).name.split("-", 1)[0]
-        state = pin_state(name)
-        if state and state["lastRevision"]["storePath"] == path and state["keep"] == KEEP:
-            subprocess.run(["cachix", "pin", CACHE, name, path, "--keep-days", "1"], check=True)
-    print(f"pinned {', '.join(advanced)} at {sha}")
-
-
-def advance(manifests, sha, advanced):
-    """Push and pin each manifest, appending each pin name to `advanced` once it reads back."""
-    for system, path in manifests.items():
+def publish(manifests, sha):
+    """Push and pin each manifest as main-<system> while origin/main still equals `sha`."""
+    for pin, path in manifests.items():
         head = subprocess.check_output(["git", "ls-remote", "origin", "refs/heads/main"], text=True).split()[0]
         if head != sha:
-            fail([f"main moved to {head}; not pinning {sha} (advanced: {advanced or 'none'})"])
-        name, state = f"main-{system}", pin_state(f"main-{system}")
-        if not state or state["lastRevision"]["storePath"] != path or state["keep"] != KEEP:
-            subprocess.run(["cachix", "push", CACHE, path], check=True)
-            subprocess.run(["cachix", "pin", CACHE, name, path, "--keep-revisions", "1"], check=True)
-            state = pin_state(name)
-        if not state or (state["lastRevision"]["storePath"], state["keep"]) != (path, KEEP):
-            fail([f"{name} did not read back {path} (advanced: {advanced or 'none'})"])
-        advanced.append(name)
+            fail(f"main is {head}, not {sha}: {pin} left unchanged")
+        subprocess.run(["cachix", "push", CACHE, path], check=True)
+        subprocess.run(["cachix", "pin", CACHE, pin, path, "--keep-revisions", "1"], check=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["assemble", "preflight", "realise", "manifest", "publish"])
-    parser.add_argument("work", type=Path, help="directory holding downloaded receipts and this job's outputs")
+    parser.add_argument("command", choices=["manifest", "publish"])
+    parser.add_argument("work", type=Path, help="directory holding this job's manifests.json")
     args = parser.parse_args()
-    work, sha = args.work, os.environ["GITHUB_SHA"]
-    if args.command == "assemble":
-        receipts = [json.loads(p.read_text()) for p in downloaded(work / "receipts", "retention.json")]
-        inventory, errors = assemble(receipts, os.environ["EXPECTED_SYSTEMS"].split(), int(os.environ["SHARD_COUNT"]),
-                                     os.environ["GITHUB_RUN_ID"], sha, expected_snapshots())
-        (work / "inventory.json").write_text(json.dumps(inventory, indent=2, sort_keys=True))
-        fail(errors)
-    inventory = json.loads((work / "inventory.json").read_text())
-    pinned = {system: sorted(held["roots"].keys() | held["fixed"].keys()) for system, held in inventory.items()}
-    if args.command == "preflight":
-        report, errors = preflight(inventory, substituters(), shutil.disk_usage("/nix").free)
-        (work / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True))
-        print(json.dumps({k: {n: v for n, v in row.items() if n != "selected"} for k, row in report.items()}, indent=2, sort_keys=True))
-        fail(errors)
-    elif args.command == "realise":
+    manifests = args.work / "manifests.json"
+    if args.command == "manifest":
+        args.work.mkdir(exist_ok=True)
+        config = nix_config()
         options = ["--option", "builders", "", "--option", "max-jobs", "0", "--option", "fallback", "false",
-                   "--option", "extra-substituters", " ".join(substituters()),
-                   "--option", "extra-trusted-public-keys", " ".join(nix_config()["extra-trusted-public-keys"])]
-        union = sorted({path for paths in pinned.values() for path in paths})
-        for start in range(0, len(union), 500):
-            subprocess.run(["nix-store", "--realise", *options, *union[start:start + 500]], check=True, stdout=subprocess.DEVNULL)
-    elif args.command == "manifest":
-        manifests = {system: manifest(system, paths, work) for system, paths in pinned.items()}
-        (work / "manifests.json").write_text(json.dumps(manifests, indent=2, sort_keys=True))
-        for system, path in manifests.items():
-            print(f"would pin main-{system} -> {path} ({len(pinned[system])} direct references) at {sha}")
+                   "--option", "extra-substituters", " ".join(config["extra-substituters"]),
+                   "--option", "extra-trusted-public-keys", " ".join(config["extra-trusted-public-keys"])]
+        built = {}
+        for system in sorted(json_output(["nix", "eval", "--json", ".#ciPackages", "--apply", "builtins.attrNames"])):
+            paths = inventory(system)
+            subprocess.run(["nix-store", "--realise", *options, *paths], check=True, stdout=subprocess.DEVNULL)
+            built[f"main-{system}"] = manifest(system, paths, args.work)
+            print(f"main-{system}: {len(paths)} direct references", flush=True)
+        manifests.write_text(json.dumps(built, indent=2, sort_keys=True))
     elif os.environ.get("CACHIX_MAIN_PINS_WRITE") == "true":
-        publish(json.loads((work / "manifests.json").read_text()), expected_snapshots(), sha)
+        publish(json.loads(manifests.read_text()), os.environ["GITHUB_SHA"])
     else:
         print("preview: CACHIX_MAIN_PINS_WRITE is not `true`; nothing pushed or pinned")
 

@@ -1,20 +1,12 @@
 #!/usr/bin/env python3
-"""Partition native package validation, reject incomplete build results and
-record main's retention receipts (consumed by cachix-main.py)."""
+"""Partition native package validation and reject incomplete build results."""
 
 import argparse
-import importlib.util
 import json
-import os
 import re
-import subprocess
 from pathlib import Path
 
 from artifacts import downloaded
-
-SNAPSHOT_SPEC = importlib.util.spec_from_file_location("snapshot", Path(__file__).parents[2] / "lib/web-docs/snapshot.py")
-snapshot = importlib.util.module_from_spec(SNAPSHOT_SPEC)
-SNAPSHOT_SPEC.loader.exec_module(snapshot)
 
 # Generated documents are checked by `test`. Patched Hestia has a dedicated
 # early cache-writing job; patched Kiro has jobs without cache uploads. The
@@ -28,12 +20,6 @@ EXCLUDED = {
     "repo-readme",
 }
 EXCLUDED_PREFIXES = ("codeql-",)
-# Store names never published; test-ci-packages.py holds every cachix-action
-# `pushFilter` to this pattern.
-PUBLICATION_DENY = re.compile(r"kiro-cli|codeql")
-STORE_PATH = re.compile(r"/nix/store/[0-9a-df-np-sv-z]{32}-[A-Za-z0-9+._?=-]+")
-# `nix derivation show` wraps this schema version; older Nix prints a bare map.
-DERIVATION_SCHEMA = 4
 
 
 def checked_names(names):
@@ -127,106 +113,6 @@ def validate_coverage(plans, count):
         raise ValueError("package coverage is incomplete or duplicated")
 
 
-def store_path(path):
-    """Absolute store path for an absolute or basename `path`; refuses anything else."""
-    if isinstance(path, str) and not path.startswith("/"):
-        path = f"/nix/store/{path}"
-    if not isinstance(path, str) or not STORE_PATH.fullmatch(path):
-        raise ValueError(f"malformed store path: {path!r}")
-    return path
-
-
-def fixed_outputs(name, outputs):
-    """Paths of the outputs that carry a fixed hash, from either derivation schema."""
-    paths = []
-    for output, spec in outputs.items():
-        if not spec.get("hash"):
-            continue
-        if "path" in spec:
-            paths.append(store_path(spec["path"]))
-            continue
-        if spec.get("method") not in {"flat", "nar"}:
-            raise ValueError(f"unsupported fixed-output method in {name}: {spec}")
-        full = name if output == "out" else f"{name}-{output}"
-        paths.append(snapshot.fixed_path("nix-store", spec["hash"], full, spec["method"] == "nar"))
-    return paths
-
-
-def derivation_graph(shown):
-    """`nix derivation show -r` JSON as {drv: (name, input drvs, fixed outputs)}."""
-    if "derivations" in shown:
-        if shown.get("version") != DERIVATION_SCHEMA:
-            raise ValueError(f"unsupported derivation JSON version: {shown.get('version')}")
-        shown = shown["derivations"]
-    graph = {}
-    for key, drv in shown.items():
-        inputs = drv["inputs"]["drvs"] if "inputs" in drv else drv["inputDrvs"]
-        graph[store_path(key)] = (drv["name"], sorted(map(store_path, inputs)), fixed_outputs(drv["name"], drv["outputs"]))
-    return graph
-
-
-def retention_inventory(roots, derivations, graph):
-    """Publishable roots plus every fixed output their build graphs consume.
-
-    `roots` maps output paths to the attributes that selected them and
-    `derivations` maps their drvs to one such attribute. Denied derivations
-    are never traversed, and a fixed output a denied derivation consumes stays
-    denied even when an allowed edge reaches it too. Generic inputs a denied
-    derivation reaches only indirectly stay public.
-    """
-    denied = {drv for drv, (name, _, _) in graph.items() if PUBLICATION_DENY.search(name)}
-    payloads = {path for drv in denied for path in graph[drv][2]}
-    payloads |= {path for drv in denied for edge in graph[drv][1] for path in graph[edge][2]}
-    fixed, seen = {}, set()
-    pending = [(drv, attr) for drv, attr in derivations.items()]
-    while pending:
-        drv, parent = pending.pop()
-        if drv in seen or drv in denied:
-            continue
-        if drv not in graph:
-            raise ValueError(f"truncated derivation graph: {drv} (from {parent})")
-        seen.add(drv)
-        for path in graph[drv][2]:
-            fixed.setdefault(path, {"drv": drv, "parent": parent})
-        pending.extend((edge, drv) for edge in graph[drv][1])
-    public = {path: attrs for path, attrs in roots.items() if not PUBLICATION_DENY.search(" ".join([path, *attrs]))}
-    return {"denied": sorted(payloads), "fixed": {path: fixed[path] for path in sorted(set(fixed) - payloads)}, "roots": public}
-
-
-def planned_roots(plan, results):
-    """Every named output and derivation of each verified planned package."""
-    validate_results(plan, results)
-    roots, derivations = {}, {}
-    for row in result_rows(results):
-        if row.get("type") != "EVAL":
-            continue
-        if not isinstance(row.get("outputs"), dict) or not row["outputs"] or not row.get("drvPath"):
-            raise ValueError(f"EVAL row lacks outputs or drvPath: {row['attr']}")
-        if PUBLICATION_DENY.search(row["attr"]):
-            continue
-        for path in row["outputs"].values():
-            roots.setdefault(store_path(path), []).append(row["attr"])
-        derivations[store_path(row["drvPath"])] = row["attr"]
-    return roots, derivations
-
-
-def hestia_roots(package):
-    """The published Hestia package and its realized deriver."""
-    deriver = subprocess.check_output(["nix-store", "--query", "--deriver", package], text=True).strip()
-    if not Path(deriver).is_file():
-        raise ValueError(f"Hestia deriver is unknown: {deriver}")
-    return {store_path(package): ["ci-hestia"]}, {store_path(deriver): "ci-hestia"}
-
-
-def retention_receipt(roots, derivations, plan=None):
-    """Same-run receipt for this system's protected inventory."""
-    shown = json.loads(subprocess.check_output(["nix", "derivation", "show", "--recursive", *derivations]))
-    return {
-        **retention_inventory(roots, derivations, derivation_graph(shown)),
-        "plan": plan, "run": os.environ["GITHUB_RUN_ID"], "sha": os.environ["GITHUB_SHA"], "system": os.environ["SYSTEM"],
-    }
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -244,11 +130,6 @@ def main():
     update_verify = sub.add_parser("update-verify")
     update_verify.add_argument("packages", type=Path)
     update_verify.add_argument("results", type=Path)
-    retention = sub.add_parser("retention")
-    retention.add_argument("output", type=Path)
-    retention.add_argument("--hestia")
-    retention.add_argument("--plan", type=Path)
-    retention.add_argument("--results", type=Path)
     coverage = sub.add_parser("coverage")
     coverage.add_argument("directory", type=Path)
     coverage.add_argument("count", type=int)
@@ -263,13 +144,6 @@ def main():
         print(select_expression(packages))
     elif args.command == "verify":
         validate_results(json.loads(args.plan.read_text()), json.loads(args.results.read_text()))
-    elif args.command == "retention":
-        if args.hestia:
-            receipt = retention_receipt(*hestia_roots(args.hestia))
-        else:
-            plan = json.loads(args.plan.read_text())
-            receipt = retention_receipt(*planned_roots(plan, json.loads(args.results.read_text())), plan)
-        args.output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     elif args.command == "update-verify":
         validate_result_coverage(json.loads(args.packages.read_text()), json.loads(args.results.read_text()))
     else:

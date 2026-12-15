@@ -18,13 +18,13 @@ SPEC = importlib.util.spec_from_file_location("ci_packages", Path(__file__).with
 ci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ci)
 
-PINS_SPEC = importlib.util.spec_from_file_location("cachix_main", Path(__file__).with_name("cachix-main.py"))
-pins = importlib.util.module_from_spec(PINS_SPEC)
-PINS_SPEC.loader.exec_module(pins)
-
 EXTRACTED_SPEC = importlib.util.spec_from_file_location("ci_extracted_facts", Path(__file__).with_name("ci-extracted-facts.py"))
 extracted = importlib.util.module_from_spec(EXTRACTED_SPEC)
 EXTRACTED_SPEC.loader.exec_module(extracted)
+
+PINS_SPEC = importlib.util.spec_from_file_location("cachix_main", Path(__file__).with_name("cachix-main.py"))
+pins = importlib.util.module_from_spec(PINS_SPEC)
+PINS_SPEC.loader.exec_module(pins)
 
 
 class ExtractedSelectionTest(unittest.TestCase):
@@ -479,7 +479,7 @@ class CachixPushFilterTest(unittest.TestCase):
                 step = chunk.split("\n      - ", 1)[0]
                 if "CACHIX_AUTH_TOKEN" in step:
                     steps += 1
-                    self.assertIn(f"pushFilter: {ci.PUBLICATION_DENY.pattern}\n", step + "\n", workflow.name)
+                    self.assertIn(f"pushFilter: {pins.UNPUBLISHED.pattern}\n", step + "\n", workflow.name)
         self.assertGreater(steps, 0)
 
     def test_proprietary_kiro_update_lanes_do_not_push(self):
@@ -492,6 +492,46 @@ class CachixPushFilterTest(unittest.TestCase):
             "skipPush: ${{ matrix.name == 'devenv' || matrix.name == 'kiro-model-catalog' }}",
             normalized,
         )
+
+
+class MainPinsTest(unittest.TestCase):
+    def test_fixed_outputs_covers_every_fixed_derivation_only(self):
+        # A snapshot source nested anywhere in the graph must be pinned, while
+        # a floating content-addressed output has no path before it is built.
+        shown = {
+            "aaa0-app.drv": {"name": "app", "outputs": {"out": {"path": "/nix/store/aaa0-app"}}},
+            "bbb0-docs.drv": {"name": "docs", "outputs": {"out": {"method": "nar", "hash": "sha256-bbb="}}},
+            "ccc0-float.drv": {"name": "float", "outputs": {"out": {"method": "nar", "hashAlgo": "sha256"}}},
+        }
+        with mock.patch.object(pins.subprocess, "check_output", return_value="/nix/store/bbb1-docs\n") as output:
+            self.assertEqual(pins.fixed_outputs(shown), ["/nix/store/bbb1-docs"])
+        output.assert_called_once_with(["nix-store", "--query", "--outputs", "/nix/store/bbb0-docs.drv"], text=True)
+
+    def test_publish_pins_only_while_main_is_the_run_sha(self):
+        manifests = {"main-x86_64-linux": "/nix/store/m-linux", "main-aarch64-darwin": "/nix/store/m-darwin"}
+        for head in ("fed", "abc"):
+            with self.subTest(head=head), \
+                    mock.patch.object(pins.subprocess, "check_output", return_value=f"{head}\trefs/heads/main\n"), \
+                    mock.patch.object(pins.subprocess, "run") as run, mock.patch("builtins.print"):
+                if head != "abc":
+                    with self.assertRaises(SystemExit):
+                        pins.publish(manifests, "abc")
+                    run.assert_not_called()
+                    continue
+                pins.publish(manifests, "abc")
+                self.assertEqual(run.call_args_list, [call for pin, path in manifests.items() for call in (
+                    mock.call(["cachix", "push", pins.CACHE, path], check=True),
+                    mock.call(["cachix", "pin", pins.CACHE, pin, path, "--keep-revisions", "1"], check=True))])
+
+    def test_preview_pins_nothing_unless_the_variable_is_exactly_true(self):
+        # The workflow sets the variable to an empty string when it is unset;
+        # any value but `true` must leave the cache alone.
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.dict(os.environ, {"CACHIX_MAIN_PINS_WRITE": "True"}), \
+                mock.patch.object(pins.sys, "argv", ["cachix-main.py", "publish", work]), \
+                mock.patch.object(pins.subprocess, "run") as run, mock.patch("builtins.print"):
+            pins.main()
+        run.assert_not_called()
 
 
 class CacheAssertionTest(unittest.TestCase):
@@ -768,142 +808,6 @@ class CoverageTest(unittest.TestCase):
         ):
             with self.subTest(results=incomplete), self.assertRaises(ValueError):
                 ci.validate_result_coverage(expected, incomplete)
-
-
-def store(name):
-    return f"/nix/store/{name[0] * 32}-{name}"
-
-
-def drv(name, inputs=(), fixed=None):
-    outputs = {"out": {"hash": fixed, "method": "nar"} if fixed else {"path": store(name)[11:]}}
-    return {"inputs": {"drvs": {store(i + ".drv")[11:]: {"outputs": ["out"]} for i in inputs}, "srcs": []}, "name": name, "outputs": outputs}
-
-
-class RetentionTest(unittest.TestCase):
-    # A real FOD (nixpkgs stage0-posix) in both `nix derivation show` schemas.
-    STAGE0 = ("stage0-posix-1.9.1-source", "sha256-UNoyb2teqH26VM7YoOcazyqZ0AlDae045aWc31ZHFdw=",
-              "/nix/store/4f7nm8dblrdy74gmsl62b25rjrh4jcz3-stage0-posix-1.9.1-source")  # cspell:disable-line
-
-    def test_archived_shards_select_every_public_output(self):
-        for folder in sorted(Path(__file__).with_name("fixtures").glob("build-results/*")):
-            plan, results = (json.loads((folder / f).read_text()) for f in ("plan.json", "results.json"))
-            with self.subTest(folder=folder.name):
-                roots, derivations = ci.planned_roots(plan, results)
-                attrs = {attr for selected in roots.values() for attr in selected}
-                self.assertEqual(attrs, {n for n in plan["packages"] if not ci.PUBLICATION_DENY.search(n)})
-                evaluated = next(row for row in results["results"] if row["type"] == "EVAL")
-                del evaluated["outputs"]
-                with self.assertRaisesRegex(ValueError, "lacks outputs"):
-                    ci.planned_roots(plan, results)
-
-    def test_both_derivation_schemas_give_the_fixed_path(self):
-        name, sri, path = self.STAGE0
-        legacy = {path + ".drv": {"inputDrvs": {}, "name": name, "outputs": {"out": {"hash": "50da", "hashAlgo": "r:sha256", "path": path}}}}
-        current = {"derivations": {path[11:] + ".drv": drv(name, fixed=sri)}, "version": 4}
-        for shown in (legacy, current):
-            self.assertEqual(ci.derivation_graph(shown)[path + ".drv"][2], [path])
-        with self.assertRaisesRegex(ValueError, "version"):
-            ci.derivation_graph({**current, "version": 5})
-
-    def graph(self):
-        snapshot = self.STAGE0[1]
-        return ci.derivation_graph({"version": 4, "derivations": {store(d + ".drv")[11:]: v for d, v in {
-            "app": drv("app", ["slack", "gcc"]), "slack": drv("slack", ["docs"]), "docs": drv("docs", fixed=snapshot),
-            "kiro-cli": drv("kiro-cli", ["source", "gcc", "inner"]), "source": drv("source", fixed=snapshot.replace("U", "V")),
-            "inner": drv("inner", ["blob"]), "blob": drv("blob", fixed=snapshot.replace("U", "X")),
-            "gcc": drv("gcc", ["gcc-src"]), "gcc-src": drv("gcc-src", fixed=snapshot.replace("U", "W")),
-        }.items()}})
-
-    def test_inventory_keeps_nested_fixed_inputs_and_denies_kiro_payloads(self):
-        roots = {store("app"): ["app"], store("kiro-cli"): ["kiro-cli"]}
-        drvs = {store("app.drv"): "app", store("kiro-cli.drv"): "kiro-cli", store("source.drv"): "shared"}
-        inventory = ci.retention_inventory(roots, drvs, self.graph())
-        self.assertEqual(list(inventory["roots"]), [store("app")])
-        parents = {v["drv"]: v["parent"] for v in inventory["fixed"].values()}
-        self.assertEqual(parents, {store("docs.drv"): store("slack.drv"), store("gcc-src.drv"): store("gcc.drv")})
-        self.assertEqual(len(inventory["denied"]), 1)
-        with self.assertRaisesRegex(ValueError, "truncated"):
-            ci.retention_inventory(roots, {store("lost.drv"): "lost"}, self.graph())
-
-    def receipts(self):
-        # Like the real run, only the shard building slack-mcp carries its source.
-        source = {"/nix/store/" + "s" * 32 + "-slack-mcp-documentation-1": {}}
-        shard = lambda system, i: {"denied": [], "fixed": source if i == 0 else {}, "plan": ci.partition(["a", "b"], i, 2),
-                                   "roots": {store(f"{'ab'[i]}-{system}"): ["ab"[i]]}, "run": "7", "sha": "abc", "system": system}
-        hestia = {"denied": [], "fixed": {}, "plan": None, "roots": {store("hestia"): ["ci-hestia"]}, "run": "7", "sha": "abc", "system": "x86_64-linux"}
-        return [shard(s, i) for s in ("x86_64-linux", "aarch64-darwin") for i in (0, 1)] + [hestia]
-
-    def test_assembly_requires_one_complete_same_run_inventory(self):
-        snapshots = {"slack-mcp-documentation": "/nix/store/" + "s" * 32 + "-slack-mcp-documentation-1"}
-        assemble = lambda receipts: " ".join(pins.assemble(receipts, ["x86_64-linux", "aarch64-darwin"], 2, "7", "abc", snapshots)[1])
-        self.assertEqual(assemble(self.receipts()), "")
-        mutations = {
-            "mixed SHA": (lambda r: r[0].update(sha="old"), "stale or foreign receipt"),
-            "stale run": (lambda r: r[1].update(run="6"), "stale or foreign receipt"),
-            "incomplete system": (lambda r: r.pop(3), "aarch64-darwin at abc: missing or duplicate"),
-            "duplicate index": (lambda r: r.__setitem__(3, r[2]), "aarch64-darwin at abc: missing or duplicate"),
-            "no Hestia": (lambda r: r.pop(), "Linux Hestia receipt"),
-            "missing Slack source": (lambda r: r[0].update(fixed={}), "x86_64-linux at abc: snapshot slack-mcp-documentation"),
-            "denied payload selected": (lambda r: r[0].update(denied=[store("a-x86_64-linux")]), "denied payload selected"),
-        }
-        for name, (mutate, reason) in mutations.items():
-            receipts = copy.deepcopy(self.receipts())
-            mutate(receipts)
-            with self.subTest(name=name):
-                self.assertIn(reason, assemble(receipts))
-
-    def test_preflight_separates_missing_transport_forbidden_and_disk(self):
-        facts = {store("a"): {"fileSize": 1, "narSize": 5, "provider": "https://nix-agentic-tools.cachix.org", "references": [store("kiro-cli-x")]},
-                 store("kiro-cli-x"): {"fileSize": None, "narSize": 5, "provider": "https://cache.nixos.org", "references": []}}
-        answers = {**facts, store("gone"): None, store("flaky"): OSError("timeout")}
-
-        def lookup(path, _):
-            if isinstance(answers[path], Exception):
-                raise answers[path]
-            return answers[path]
-
-        inventory = {"x86_64-linux": {"denied": [], "fixed": {store("gone"): {}, store("flaky"): {}}, "roots": {store("a"): ["a"]}}}
-        with mock.patch.object(pins, "lookup", side_effect=lookup):
-            report, errors = pins.preflight(inventory, [], free=6)
-        expected = ["missing from every substituter", "narinfo lookup failed", "forbidden path in public closure", "materializing needs 10 bytes"]
-        self.assertEqual(len(errors), len(expected))
-        for error, reason in zip(errors, expected):
-            self.assertIn(reason, error)
-        self.assertEqual(report["union"]["retainedFileSize"], 1)
-
-    def test_publish_never_regresses_and_reports_partial_success(self):
-        manifests = {"x86_64-linux": store("m-linux"), "aarch64-darwin": store("m-darwin")}
-        calls = []
-
-        def run(command, **_):
-            calls.append(command)
-            if command[1] == "pins":
-                pinned = command[4] == "main-x86_64-linux" and any(c[1] == "pin" for c in calls)
-                return subprocess.CompletedProcess(command, 0 if pinned else 1, json.dumps({"keep": pins.KEEP, "lastRevision": {"storePath": store("m-linux")}}))
-            if command[1] == "pin" and command[3] == "main-aarch64-darwin":
-                raise subprocess.CalledProcessError(1, command)
-            return subprocess.CompletedProcess(command, 0)
-
-        for head, advanced in (("newer", "none"), ("abc", "['main-x86_64-linux']")):
-            calls.clear()
-            with self.subTest(head=head), mock.patch.object(pins.subprocess, "run", side_effect=run), \
-                    mock.patch.object(pins.subprocess, "check_output", return_value=f"{head}\trefs/heads/main\n"), \
-                    mock.patch("builtins.print") as printed, self.assertRaises(SystemExit):
-                pins.publish(manifests, {}, "abc")
-            self.assertIn(f"advanced: {advanced}", printed.call_args.args[0])
-            self.assertEqual(head == "newer", not any(c[1] in {"push", "pin"} for c in calls))
-
-    def test_preview_mutates_nothing_and_matrix_systems_match(self):
-        with tempfile.TemporaryDirectory() as work:
-            (Path(work) / "inventory.json").write_text("{}")
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": "abc", "CACHIX_MAIN_PINS_WRITE": "True"}), \
-                    mock.patch.object(pins.sys, "argv", ["cachix-main.py", "publish", work]), \
-                    mock.patch.object(pins.subprocess, "run") as run, mock.patch("builtins.print"):
-                pins.main()
-            run.assert_not_called()
-        job = (Path(__file__).parents[2] / ".github/workflows/ci.yml").read_text().split("\n  cachix-main-pins:\n", 1)[1]
-        systems = job.split("EXPECTED_SYSTEMS: ", 1)[1].split("\n", 1)[0]
-        self.assertIn(f"system: [{', '.join(systems.split())}]", (Path(__file__).parents[2] / ".github/workflows/ci.yml").read_text())
 
 
 if __name__ == "__main__":
