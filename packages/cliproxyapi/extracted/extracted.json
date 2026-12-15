@@ -248,6 +248,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.claude[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.claude[].keys[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.claude[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -366,6 +371,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.claude[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.claude[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.claude[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -508,6 +518,10 @@
       "type": "map"
     },
     "api-keys.codex[].keys[].headers.<name>": { "type": "string" },
+    "api-keys.codex[].keys[].http-to-websockets": {
+      "description": "HTTPToWebsockets routes non-websocket (HTTP) downstream requests through the Codex upstream websocket transport.",
+      "type": "bool"
+    },
     "api-keys.codex[].keys[].models": {
       "description": "Models defines upstream model names and aliases for request routing.",
       "type": "list"
@@ -566,6 +580,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.codex[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.codex[].keys[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.codex[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -679,6 +698,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.codex[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.codex[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.codex[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -862,6 +886,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.gemini[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.gemini[].keys[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.gemini[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -967,6 +996,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.gemini[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.gemini[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.gemini[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -1152,6 +1186,13 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.interactions[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.interactions[].keys[].models[].thinking.modes[]": {
+      "type": "string"
+    },
     "api-keys.interactions[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -1259,6 +1300,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.interactions[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.interactions[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.interactions[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -1448,6 +1494,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.meta[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.meta[].keys[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.meta[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -1561,6 +1612,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.meta[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.meta[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.meta[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -1755,6 +1811,13 @@
     "api-keys.openai-compatibility[].models[].thinking.min": {
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
+    },
+    "api-keys.openai-compatibility[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.openai-compatibility[].models[].thinking.modes[]": {
+      "type": "string"
     },
     "api-keys.openai-compatibility[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
@@ -1990,6 +2053,10 @@
       "description": "ForceMapping rewrites upstream response model fields back to Alias.",
       "type": "bool"
     },
+    "api-keys.vertex[].keys[].models[].max-context-length": {
+      "description": "MaxContextLength overrides the context window advertised to Codex clients.",
+      "type": "int"
+    },
     "api-keys.vertex[].keys[].models[].name": {
       "description": "Name is the actual model name used by the external provider.",
       "type": "string"
@@ -2023,6 +2090,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.vertex[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.vertex[].keys[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.vertex[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -2078,6 +2150,10 @@
       "description": "Status matches the HTTP status code of the upstream response (e.g. 400).",
       "type": "int"
     },
+    "api-keys.vertex[].keys[].stream-function-call-arguments": {
+      "description": "StreamFunctionCallArguments opts in to argument deltas on native Vertex streams.",
+      "type": "bool"
+    },
     "api-keys.vertex[].keys[].weight": {
       "description": "Weight controls proportional selection under weighted-round-robin.\nAn omitted value defaults to 1; non-positive values exclude this credential; maximum 1,000,000.",
       "type": "int"
@@ -2098,6 +2174,10 @@
     "api-keys.vertex[].models[].force-mapping": {
       "description": "ForceMapping rewrites upstream response model fields back to Alias.",
       "type": "bool"
+    },
+    "api-keys.vertex[].models[].max-context-length": {
+      "description": "MaxContextLength overrides the context window advertised to Codex clients.",
+      "type": "int"
     },
     "api-keys.vertex[].models[].name": {
       "description": "Name is the actual model name used by the external provider.",
@@ -2132,6 +2212,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.vertex[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.vertex[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.vertex[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -2177,6 +2262,10 @@
     "api-keys.vertex[].request-scoped-errors[].status": {
       "description": "Status matches the HTTP status code of the upstream response (e.g. 400).",
       "type": "int"
+    },
+    "api-keys.vertex[].stream-function-call-arguments": {
+      "description": "StreamFunctionCallArguments opts in to argument deltas on native Vertex streams.",
+      "type": "bool"
     },
     "api-keys.xai": {
       "description": "XAIKey defines xAI API key configurations using the same structure as Codex API keys.",
@@ -2319,6 +2408,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.xai[].keys[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.xai[].keys[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.xai[].keys[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -2432,6 +2526,11 @@
       "description": "Min is the minimum allowed thinking budget (inclusive).",
       "type": "int"
     },
+    "api-keys.xai[].models[].thinking.modes": {
+      "description": "Modes declares client work modes, not ordered reasoning effort levels.",
+      "type": "list"
+    },
+    "api-keys.xai[].models[].thinking.modes[]": { "type": "string" },
     "api-keys.xai[].models[].thinking.zero-allowed": {
       "description": "ZeroAllowed indicates whether 0 is a valid value (to disable thinking).",
       "type": "bool"
@@ -2744,7 +2843,7 @@
     },
     "oauth.providers.codex": {
       "description": "Codex configures provider-wide Codex request behavior.",
-      "template": "Codex provider behavior.",
+      "template": "Codex provider behavior.\nPer-account transport flags belong in the OAuth JSON file, not in this section:\n\"websockets\": true for downstream WebSockets, \"http_to_websockets\": true for HTTP.",
       "type": "object"
     },
     "oauth.providers.codex.header-defaults": {
@@ -3696,6 +3795,11 @@
     "upstream.claude.tool-search": {
       "description": "ToolSearch enables Codex client tool_search on Claude Responses routes:\nAnthropic native tool search where the credential supports it, a pre-tool_search\ntranslation elsewhere, and per-credential search advertising in the Codex\ncatalog. Default false keeps the translation that predates tool_search support.",
       "template": "When true, enable Codex client tool_search on Claude Responses routes. Credentials on\napi.anthropic.com (or keys with native-tool-search: true) receive it as Anthropic native\ntool search (defer_loading + tool_reference), which keeps the prompt-cache prefix stable\nacross tool discoveries; other credentials fall back to the plain translation. The Codex\nmodel catalog advertises supports_search_tool for a Claude model only when every\ncredential serving it supports native tool search.\nDefault false keeps the translation and catalog behavior that predate tool_search support.",
+      "type": "bool"
+    },
+    "upstream.claude.upstream-request-compression": {
+      "description": "UpstreamRequestCompression enables gzip request bodies for https://api.anthropic.com.",
+      "template": "Compress request bodies of 4096 bytes or more sent to https://api.anthropic.com\nwith gzip, matching Claude Code; gzip is the only request encoding Anthropic\naccepts (zstd is rejected with 400, br with 415). Custom base URLs (Kimi,\ngateways) are never compressed, and payloads that do not shrink stay plaintext.\nA 415, or a 400 whose error names the encoding, is retried once uncompressed.\nDefault: false.",
       "type": "bool"
     },
     "upstream.codex": { "type": "object" },

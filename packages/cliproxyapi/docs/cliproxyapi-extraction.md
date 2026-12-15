@@ -1,7 +1,7 @@
 # CLIProxyAPI extraction: the v8 configuration shape
 
-> **Last verified:** 2026-11-23 — Z.ai extraction distinguishes Coding Plan
-> identities from ordinary Model API offers.
+> **Last verified:** 2026-12-15 — in 8.1.27 Meta and xAI reuse the Codex key
+> struct and clear the HTTP-to-WebSocket flag during key normalization.
 
 ## Why reflection also needs the v8 tables
 
@@ -78,7 +78,11 @@ keeps accepted group fields in the generated settings type without another field
 list. `isV8GroupedFamily` supplies the grouped-family decision to v8 loading,
 serialization and extraction. OpenAI compatibility and passthrough keep their
 group structs with `api-key-entries` renamed to `keys`. The v8 group loader does
-not read `auth-index`, so those fields are omitted.
+not read `auth-index`, so those fields are omitted. In 8.1.27, Meta and xAI
+reuse the Codex key struct but
+[clear the HTTP-to-WebSocket flag during key normalization](https://github.com/router-for-me/CLIProxyAPI/blob/v8.1.27/internal/config/config_normalization.go#L415-L430).
+The extractor advertises the flag on Codex keys only and checks that its shape
+agrees with the native loader.
 
 ## Measured data
 
