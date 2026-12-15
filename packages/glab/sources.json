@@ -1,6 +1,6 @@
 {
-  "version": "1.139.0",
-  "srcHash": "sha256-EY53iCvin2QrTJMttzRUhY0+RR2cjO2nB16TIXR6BIo=",
+  "version": "1.140.0",
+  "srcHash": "sha256-ig9ywRoOcC/aohEETfJcsfpt7a/KYQWZHRlZPipJtgM=",
   "goFloor": "1.27.0",
-  "vendorHash": "sha256-cTflgAXBi4uWBLLDxEP6S+a9imPdqwbtaPMJtM1R9BA="
+  "vendorHash": "sha256-ytUdDONslF/rI276VStE0SpOS7goEvKSE5GNDMhF98s="
 }
