@@ -76,8 +76,8 @@
     guide_url="https://raw.githubusercontent.com/${docsRepo}/$guide_rev/${guidePath}"
     guide_hash=$(${pkgs.nix}/bin/nix store prefetch-file --json "$guide_url" | ${pkgs.jq}/bin/jq -er '.hash')
     guide_tmp=$(${pkgs.coreutils}/bin/mktemp)
-    ${pkgs.jq}/bin/jq --arg hash "$guide_hash" --arg rev "$guide_rev" --arg url "$guide_url" \
-      '.extraction.operationsGuide = {hash: $hash, rev: $rev, url: $url}' "${sourcesFile}" > "$guide_tmp"
+    ${pkgs.jq}/bin/jq --arg hash "$guide_hash" --arg url "$guide_url" \
+      '.extraction.operationsGuide = {hash: $hash, url: $url}' "${sourcesFile}" > "$guide_tmp"
     ${pkgs.coreutils}/bin/mv "$guide_tmp" "${sourcesFile}"
   '';
   goUpdate = packageLib.mkGoUpdateExtract {

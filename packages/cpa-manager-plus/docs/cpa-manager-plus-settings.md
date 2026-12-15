@@ -1,9 +1,9 @@
 # CPA Manager Plus typed settings
 
-> **Last verified:** 2026-11-11 — `patches/passthrough-view.patch` shows CPA
+> **Last verified:** 2026-12-15 — `patches/passthrough-view.patch` shows CPA
 > passthrough groups read-only from
-> `/v8/management/config/api-keys/passthrough`; 28 config.json keys and 32
-> environment variables give the settings type through
+> `/v8/management/config/api-keys/passthrough`; 1.14.11's 29 config.json keys
+> and 32 environment variables give the settings type through
 > `lib/extracted/options.nix`; the render loads through patched Manager Plus
 > 1.14.7's `LoadWithoutCreatingDefault`; `config.defaultTheme` reaches the panel
 > through `/usage-service/info`; `ai.cpa-manager-plus.instances` renders it at

@@ -7,7 +7,6 @@
   "extraction": {
     "operationsGuide": {
       "hash": "sha256-YcL1dqBWlOUMuv1WKkUTP5DXU+VESsJlUS4EjhFSHjE=",
-      "rev": "8293db8ee5b76ec37226258010ab5f844302afab",
       "url": "https://raw.githubusercontent.com/cpamp-hq/docs/8293db8ee5b76ec37226258010ab5f844302afab/en/operations/manager-server.md"
     }
   }
