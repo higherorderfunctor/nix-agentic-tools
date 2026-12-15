@@ -190,7 +190,6 @@
 
     dependencies = with ps; [
       numpy
-      orjson
       tqdm
     ];
 
@@ -280,8 +279,8 @@ in
         mcp
         model2vec
         numpy
-        orjson
         pathspec
+        pydantic
         questionary
         semble-grammars
         tqdm

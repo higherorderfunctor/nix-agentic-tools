@@ -3,7 +3,7 @@ index 3719ea9..fa4a0ae 100644
 --- a/src/semble/cache.py
 +++ b/src/semble/cache.py
 @@ -18,3 +18,3 @@ from semble.index.types import CACHE_FORMAT_VERSION, FileManifestEntry, Persiste
- from semble.types import Chunk, ContentType
+ from semble.types import CHUNKS_ADAPTER, ContentType
 -from semble.utils import is_git_url, resolve_model_name, resolve_sparse_model_name
 +from semble.utils import DEFAULT_MODEL_NAME, is_git_url, resolve_model_name, resolve_sparse_model_name
 
