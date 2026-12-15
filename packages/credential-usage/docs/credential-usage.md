@@ -18,7 +18,7 @@ supplies the transport. The consumer turns Reader output into decisions.
   on one origin.
 - `python/credential_usage/envelope.py` is the contract a Reader prints: one
   `Envelope` per account and capture. See "The envelope" below.
-- `checks/runner` holds the process suite.
+- `checks/runner` checks envelope validation and process outcomes.
 - `lib/default.nix` exposes the Python module builder as
   `lib.ai.credential-usage.pythonModule`.
 
@@ -41,11 +41,32 @@ A Reader prints one JSON `Envelope` on stdout for one account. Its fields:
   `observed`, `unknown` with a reason, or `unsupported`. Only an observed slot
   can carry entries or claim empty, so a failed read never looks like zero.
 
-The models reject unknown fields, NaN and infinities, and timestamps without an
-offset. Types are the contract: a Reader that builds an `Envelope` it can't
-validate fails in strict Pyright or at construction, not in a consumer. Reset
-and credit policy (spend or hold) belongs to the consumer's configuration, not
-the Reader.
+An `invalid-utilization` window may retain the vendor's `reportedUsage`: a
+`percent` with its out-of-range `used` value, or a `quantity` with `used`,
+`limit` and `unit`. Neither is a pacing share. Reset lots keep `quantity`,
+`usable`, every `expiresAt` digit and any `target` or `restoredPercent` with its
+`basis`, never inferred. A reset `expiresAt` is `YYYY-MM-DDTHH:MM:SS`, any
+fraction of a second, then `Z` or `±HH:MM`; Python Readers may pass a UTC
+`(datetime, digits)` pair instead. Lots without a `handle` are
+`anonymous-reset`, with an `id` hashed from their facts; list identical lots
+once. Unknown reset inventory distinguishes applicability, eligibility and
+unavailable details.
+
+The spend slot is observed exactly when measured cost is present, including
+zero. A cap or switch does not change its state. `accountedSpend` is null
+without measured cost. Its optional `interval` gives the actual `startsAt` and
+`endsAt` (equal for an empty range). Report `spendLimit` independently, even at
+zero: `amount`, `currency` and any known `resetsAt`. The currency must match any
+measured spend.
+
+Credit lots keep native amount, unit, scope and expiry. Their `resetsAt` refill
+is optional and omitted when unknown. Claude extra usage (#3991) can report
+`creditsUsable: false` even when the prepaid read fails. Omit the switch if
+unknown.
+
+Strict Pyright checks Reader code. The models reject unknown fields, non-finite
+numbers and timestamps without an offset at construction. Consumers decide
+whether to spend or hold credits and resets.
 
 ## Deadline
 
@@ -55,7 +76,8 @@ exports that timeout to the Reader as `CREDENTIAL_USAGE_READER_TIMEOUT`.
 left, less half a second to print. A request with no time left fails at once. So
 an optional read that stalls reports its slot `unknown`, and the windows already
 read still print. Per-request timeouts default to 10 s, no longer than the
-runner's deadline.
+runner's deadline. Standalone callers can set `bound_standalone_calls=True` to
+give each request its own wall-clock timeout, even for a trickling response.
 
 ## Consumers
 
