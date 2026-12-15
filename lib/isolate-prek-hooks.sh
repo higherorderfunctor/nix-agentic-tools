@@ -36,15 +36,20 @@ GUARD
 # Rewrite only prek-generated hooks: branchless and other hooks carry neither
 # marker and are untouched. Strip any previous marker block before injecting
 # the current one, so migrations and repeated runs are idempotent.
+# A prek hook's own exec line runs prek ("$PREK", or an unquoted path ending in prek) and
+# passes --config; matching that command, not the file or its arguments, leaves
+# other hooks that merely mention prek untouched.
+# shellcheck disable=SC2016 # \$PREK is the hook's literal variable name.
+prek_exec='^[[:space:]]*exec ("\$PREK"|([^[:space:]]*/)?prek)[[:space:]].*--config='
 for hook in "$hooks_dir"/*; do
 	[ -f "$hook" ] || continue
-	grep -q 'prek' "$hook" || continue
-	grep -q -- '--config=' "$hook" || continue
+	grep -Eq "$prek_exec" "$hook" || continue
 
 	tmp="$(mktemp "$hooks_dir/.devenv-hook.XXXXXX")"
 	trap 'rm -f "$tmp"' EXIT
-	# shellcheck disable=SC2016 # $_devenv_config is literal hook-time shell.
-	sed 's#--config="[^"]*"#--config="$_devenv_config"#' "$hook" |
+	# prek <0.6 quotes the config path; 0.6 writes it bare and relative. Either
+	# way it becomes the literal hook-time variable $_devenv_config.
+	sed -E "\\#$prek_exec# s#--config=(\"[^\"]*\"|[^[:space:]]+)#--config=\"\$_devenv_config\"#" "$hook" |
 		{
 			in_guard=""
 			injected=""
