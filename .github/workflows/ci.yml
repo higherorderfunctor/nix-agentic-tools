@@ -164,6 +164,42 @@ jobs:
           ls -d /nix/store/*-nix-eval-jobs-* 2>/dev/null || echo '(nix-eval-jobs not realized)'
           sudo -n lsof /nix/var/nix/db/big-lock || echo '(no lock holders reported or lsof unavailable)'
           nix config show || echo '(nix config show failed)'
+  # Post-merge, never a required check: pins what main publishes so Cachix
+  # cannot evict it (dev/fragments/flake/binary-cache.md). It previews unless
+  # the repository variable CACHIX_MAIN_PINS_WRITE is exactly `true`.
+  cachix-main-pins:
+    needs: [publish-hestia, build-packages]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: cachix-main-pins
+      cancel-in-progress: false
+    env:
+      CACHIX_MAIN_PINS_WRITE: ${{ vars.CACHIX_MAIN_PINS_WRITE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/install-nix
+      - name: Build one manifest per system
+        run: |
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          python3 dev/scripts/cachix-main.py manifest "$RUNNER_TEMP/pins"
+      - name: Install Cachix CLI
+        if: env.CACHIX_MAIN_PINS_WRITE == 'true'
+        run: |
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          nix profile add --inputs-from . nixpkgs#cachix
+      - name: Pin the manifests
+        env:
+          CACHIX_AUTH_TOKEN:
+            ${{ vars.CACHIX_MAIN_PINS_WRITE == 'true' &&
+            secrets.CACHIX_AUTH_TOKEN || '' }}
+        run: |
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          python3 dev/scripts/cachix-main.py publish "$RUNNER_TEMP/pins"
   # Plan from the facts declarations consumed by owner drift checks. A failed
   # comparison runs every selected owner, including when the base is missing.
   plan-extracted-facts:
