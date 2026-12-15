@@ -210,6 +210,10 @@ in {
     # with that reason and nothing lands under `<projectDir>/agents`.
     module-copilot-devenv-agents-gap = mkTest "copilot-devenv-agents-gap" (
       let
+        copilot = import ../lib/mkCopilot.nix {
+          lib = harness.hmLib;
+          inherit pkgs;
+        };
         result = evalDevenv (lib.recursiveUpdate populated {
           ai.agents.reviewer = {
             description = "Reviews the change";
@@ -217,7 +221,7 @@ in {
           };
         });
       in
-        builtins.elem "ai.agents is set but devenv does not deliver it to copilot (reason: github.com code review never reads .github/agents.)" result.config.warnings
+        builtins.elem "ai.agents is set but devenv does not deliver it to copilot (reason: ${copilot.surfaceSupport.agents.reason})" result.config.warnings
         && !(lib.any (lib.hasPrefix ".github/agents") (builtins.attrNames (deliveredFiles result.config)))
     );
 
