@@ -62,9 +62,9 @@ strings, because a plain text store add records no references, and fails unless
 `nix-store --query --references` of the manifest equals the inventory.
 
 Pins advance only while `origin/main` still equals the run's SHA, and the job's
-concurrency group keeps runs from overlapping. `cachix push` uploads every path
-of the manifest's closure the cache lacks, so the first live run also uploads
-the nixpkgs runtime paths the shards substitute rather than build.
+concurrency group keeps runs from overlapping. `cachix push` skips paths the
+cache or its upstreams already hold, and cache.nixos.org paths stay external, so
+pinning adds no storage: it only stops eviction of what the shards pushed.
 
 Nothing is pushed or pinned unless the repository variable
 `CACHIX_MAIN_PINS_WRITE` is exactly `true`; a preview run prints what it would

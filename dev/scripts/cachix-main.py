@@ -42,7 +42,7 @@ def json_output(command):
 
 def derivations(installables, recursive=False):
     """{drv: derivation} from `nix derivation show` of `installables`, or of their closure when `recursive`."""
-    command = ["nix", "derivation", "show", "--json", *(["--recursive"] if recursive else []), *installables]
+    command = ["nix", "derivation", "show", *(["--recursive"] if recursive else []), *installables]
     shown = json_output(command)
     if shown["version"] != 4:
         fail(f"unsupported derivation JSON version {shown['version']}")
