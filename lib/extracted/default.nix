@@ -120,8 +120,9 @@ in {
   # A Go owner's raw: its extractor test, joined to one package of a
   # buildGoModule package's source with ./go/nat_shared_test.go, which takes
   # the test's package clause. The test writes an object of surfaces to
-  # $NAT_EXTRACT_OUT.
+  # $NAT_EXTRACT_OUT. Extra env entries are forwarded to the test.
   goTestExtract = {
+    env ? {},
     package,
     packagePath,
     testFile,
@@ -129,7 +130,7 @@ in {
     clause = lib.findFirst (lib.hasPrefix "package ") (throw "${toString testFile}: no package clause") (lib.splitString "\n" (builtins.readFile testFile));
   in
     goTest {
-      env.NAT_EXTRACT_OUT = "raw.json";
+      env = env // {NAT_EXTRACT_OUT = "raw.json";};
       sources = {
         "nat_extract_test.go" = testFile;
         "nat_shared_test.go" = pkgs.writeText "nat_shared_test.go" (builtins.replaceStrings ["\npackage nat\n"] ["\n${clause}\n"] (builtins.readFile ./go/nat_shared_test.go));

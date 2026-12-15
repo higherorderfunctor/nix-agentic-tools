@@ -40,6 +40,7 @@
         ../../../lib/open-keys
         ../../../lib/redact
         ../../../packages/git-intel-mcp/modules/mcp-server.nix
+        ../../../packages/gitlab-mcp/lib/settings-diagnostics.nix
         ../../../packages/gitlab-mcp/modules/mcp-server.nix
       ];
     };
@@ -99,7 +100,7 @@
     '';
 
   gitlabInstance = "https://gitlab.example.com";
-  gitlabMutexMessage = "gitlab-mcp: settings.instanceUrl and settings.apiUrl are mutually exclusive";
+  gitlabMutexMessage = (import ../../gitlab-mcp/lib/settings-diagnostics.nix).endpointMutex;
   gitlabControl = settings: expected: {inherit expected settings;};
   gitlabConflict = apiUrl: {
     required = [gitlabMutexMessage];
@@ -160,6 +161,7 @@ in {
 
       # The bridge owns the listener; its stdio child must not receive HTTP args.
       module-mcp-services-bridge-pins-bind-host = mkTest "mcp-services-bridge-pins-bind-host" (let
+        port = toString (harness.mcpLib.loadServer "context7-mcp").meta.defaultPort;
         bridgeCase = serverOverrides: expectedHost: let
           result = evalHm {
             services.mcp-servers.servers.context7-mcp =
@@ -179,14 +181,14 @@ in {
             "--host"
             expectedHost
             "--port"
-            "19750"
+            port
             "--"
             "${server.package}/bin/context7-mcp"
             "--transport"
             "stdio"
             "--extra"
           ]
-          && services.mcp-servers.mcpConfig.mcpServers.context7-mcp.url == "http://${expectedHost}:19750/mcp";
+          && services.mcp-servers.mcpConfig.mcpServers.context7-mcp.url == "http://${expectedHost}:${port}/mcp";
       in
         checkRows "managed MCP bridge listener and client URL" {
           "a host override reaches both the proxy and the client" = bridgeCase {service.host = "127.0.0.2";} "127.0.0.2";
@@ -222,12 +224,13 @@ in {
       });
 
       module-mcp-services-port-collision = mkTest "mcp-services-port-collision" (let
+        port = (import ../../effect-mcp/modules/mcp-server.nix {inherit lib;}).meta.defaultPort;
         failureMessages = config: map (entry: entry.message) (builtins.filter (entry: !entry.assertion) config.assertions);
       in
         checkRows "managed MCP port claims" {
           "matching ports identify both daemon claims" =
-            failureMessages (twoManagedServers {service.port = 19754;})
-            == ["ai.claims.port.19754: claimed by mcp-services:mcp-context7-mcp.ports.main and mcp-services:mcp-effect-mcp.ports.main"];
+            failureMessages (twoManagedServers {service.port = port;})
+            == ["ai.claims.port.${toString port}: claimed by mcp-services:mcp-context7-mcp.ports.main and mcp-services:mcp-effect-mcp.ports.main"];
         });
 
       module-mcp-settings-assertion-messages = settingsCheck "mcp-settings-assertion-messages" "git-intel-mcp" {

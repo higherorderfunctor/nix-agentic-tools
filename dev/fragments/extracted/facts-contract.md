@@ -1,7 +1,8 @@
 # Extracted facts: the contract
 
-> **Last verified:** 2026-10-29 — Linux CI compares all handled extractions;
-> failed planning falls back to owner names without forcing checks.
+> **Last verified:** 2026-12-12 — Linux CI compares all handled extractions;
+> failed planning falls back to owner names without forcing checks;
+> `goTestExtract` forwards extra test env.
 
 A fact is something the repo measured about a tool it packages: a settings key,
 a model id, a hook trigger, a byte limit, whether a patch applies. Facts are
@@ -320,9 +321,9 @@ side, forming a fork wherever it now differs.
 PR CI is its only automated caller (`facts-architecture.md`, The pipeline).
 
 A Go owner's `passthru.extracted` is
-`goTestExtract { package; packagePath; testFile; }`: through `goTest` it joins
-`testFile` and `go/nat_shared_test.go` (given the test's package clause) to
-`packagePath` under the buildGoModule `package`'s `modRoot`, runs
+`goTestExtract { env ? {}; package; packagePath; testFile; }`: through `goTest`
+it joins `testFile` and `go/nat_shared_test.go` (given the test's package
+clause) to `packagePath` under the buildGoModule `package`'s `modRoot`, runs
 `TestNatExtract` offline with the package's toolchain and vendor tree, and keeps
 the object of surfaces the test writes to `$NAT_EXTRACT_OUT`.
 

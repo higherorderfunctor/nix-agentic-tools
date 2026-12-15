@@ -1,7 +1,7 @@
 {
-  "version": "0.4.6",
+  "version": "0.5.0",
   "src": {
-    "url": "https://files.pythonhosted.org/packages/source/v/vicinity/vicinity-0.4.6.tar.gz",
-    "hash": "sha256-zj4z2rPm8/Ao3PuEFINtGfYA9XDVwMznIOrQiKA0PK0="
+    "url": "https://files.pythonhosted.org/packages/source/v/vicinity/vicinity-0.5.0.tar.gz",
+    "hash": "sha256-gqJEXtnlQGLv+w0mya+5pa75pE66l552Fstjk2p+Ank="
   }
 }

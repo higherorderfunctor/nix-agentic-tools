@@ -10,10 +10,10 @@ Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
 Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
 
 diff --git a/config.example.yaml b/config.example.yaml
-index 08651e4..985eda0 100644
+index 4622b28..638abba 100644
 --- a/config.example.yaml
 +++ b/config.example.yaml
-@@ -1016,6 +1016,20 @@ upstream:
+@@ -1088,6 +1088,20 @@ upstream:
  #         - api-key: "..."
  #           weight: 5 # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
  #
@@ -617,7 +617,7 @@ index 0000000..bf9e29d
 +	}
 +}
 diff --git a/internal/api/server_routes.go b/internal/api/server_routes.go
-index d8005a9..11c3b16 100644
+index 8032394..f779595 100644
 --- a/internal/api/server_routes.go
 +++ b/internal/api/server_routes.go
 @@ -31,6 +31,7 @@ import (
@@ -637,10 +637,10 @@ index d8005a9..11c3b16 100644
  		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
  		v1.POST("/completions", openaiHandlers.Completions)
 diff --git a/internal/config/config.go b/internal/config/config.go
-index f9e632f..1280c6d 100644
+index 050c2b1..fc9f868 100644
 --- a/internal/config/config.go
 +++ b/internal/config/config.go
-@@ -203,6 +203,9 @@ type Config struct {
+@@ -209,6 +209,9 @@ type Config struct {
  	// OpenAICompatibility defines OpenAI API compatibility configurations for external providers.
  	OpenAICompatibility []OpenAICompatibility `yaml:"openai-compatibility" json:"openai-compatibility"`
  
@@ -651,17 +651,18 @@ index f9e632f..1280c6d 100644
  	// Used for services that use Vertex AI-style paths but with simple API key authentication.
  	VertexCompatAPIKey []VertexCompatKey `yaml:"vertex-api-key" json:"vertex-api-key"`
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
+index 79dd5cf..1c4fd57 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
-@@ -72,6 +72,7 @@
+@@ -72,6 +72,7 @@ var v8KeyFamilies = []configPath{
  	{"vertex-api-key", "vertex"}, {"codex-api-key", "codex"},
  	{"claude-api-key", "claude"}, {"xai-api-key", "xai"}, {"meta-api-key", "meta"},
  	{"openai-compatibility", "openai-compatibility"},
 +	{"passthrough", "passthrough"},
  }
  
- func buildV8Paths() []configPath {
-@@ -391,6 +392,13 @@
+ // CredentialKeyFamily describes a supported API-key group and its flat config key.
+@@ -416,6 +417,13 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
  	return root, nil
  }
  
@@ -675,7 +676,7 @@ diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
  // isV8GroupKeyField is shared with the settings extractor: a field accepted
  // on a provider group must also appear in that group's generated schema.
  func isV8GroupKeyField(provider, field string) bool {
-@@ -432,7 +440,7 @@
+@@ -462,7 +470,7 @@ func ExpandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
  		if err := validateWeightSequenceNode(keys, "api-keys."+provider+".keys"); err != nil {
  			return nil, err
  		}
@@ -684,7 +685,7 @@ diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
  			if yamlPath(group, "disable-image-generation") != nil {
  				return nil, fmt.Errorf("api-keys.%s: unsupported group field disable-image-generation", provider)
  			}
-@@ -521,7 +529,7 @@
+@@ -551,7 +559,7 @@ func GroupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
  	out := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
  	for index, entry := range keys.Content {
  		group := deepCopyNode(entry)
@@ -695,6 +696,7 @@ diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
  				entries = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 diff --git a/internal/config/config_v8_grouped_family_test.go b/internal/config/config_v8_grouped_family_test.go
 new file mode 100644
+index 0000000..338b950
 --- /dev/null
 +++ b/internal/config/config_v8_grouped_family_test.go
 @@ -0,0 +1,81 @@
@@ -752,14 +754,14 @@ new file mode 100644
 +		}
 +		return doc.Content[0]
 +	}
-+	expanded, err := expandV8Groups(decode(grouped), "openai-compatibility")
++	expanded, err := ExpandV8Groups(decode(grouped), "openai-compatibility")
 +	if err != nil {
 +		t.Fatal(err)
 +	}
 +	if !nodesStructurallyEqual(expanded, decode(legacy)) {
 +		t.Fatal("compatibility loading changed the legacy grouped shape")
 +	}
-+	serialized := groupLegacyKeys(decode(legacy), "openai-compatibility")
++	serialized := GroupLegacyKeys(decode(legacy), "openai-compatibility")
 +	if !nodesStructurallyEqual(serialized, decode(grouped)) {
 +		t.Fatal("compatibility serialization changed the v8 grouped shape")
 +	}
@@ -774,13 +776,13 @@ new file mode 100644
 +		if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
 +			t.Fatal(err)
 +		}
-+		if _, err := expandV8Groups(doc.Content[0], "passthrough"); err == nil {
++		if _, err := ExpandV8Groups(doc.Content[0], "passthrough"); err == nil {
 +			t.Fatalf("passthrough accepted image generation override: %s", raw)
 +		}
 +	}
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index 8d04d16..acfcbfe 100644
+index 9f8efbf..746ca22 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
 @@ -57,6 +57,10 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
@@ -794,7 +796,7 @@ index 8d04d16..acfcbfe 100644
  	if err == nil {
  		err = validateCredentialWeightsNode(docs[0].Content[0])
  	}
-@@ -116,6 +120,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+@@ -121,6 +125,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
  	if errValidate := cfg.ValidateClaudeToolAliases(); errValidate != nil {
  		return nil, errValidate
  	}
@@ -806,7 +808,7 @@ index 8d04d16..acfcbfe 100644
  	}
 diff --git a/internal/config/passthrough.go b/internal/config/passthrough.go
 new file mode 100644
-index 0000000..79b91d0
+index 0000000..b79f851
 --- /dev/null
 +++ b/internal/config/passthrough.go
 @@ -0,0 +1,185 @@
@@ -950,7 +952,7 @@ index 0000000..79b91d0
 +	}
 +	root := doc.Content[0]
 +	// Leave invalid/cyclic aliases and duplicate keys to the ordinary loader.
-+	// Decode before expanding aliases and merges into the nodes expandV8Groups needs.
++	// Decode before expanding aliases and merges into the nodes ExpandV8Groups needs.
 +	var shape map[string]any
 +	if err := root.Decode(&shape); err != nil {
 +		return nil
@@ -960,7 +962,7 @@ index 0000000..79b91d0
 +	if groups == nil {
 +		groups = yamlPath(root, "passthrough")
 +	} else {
-+		expanded, err := expandV8Groups(groups, "passthrough")
++		expanded, err := ExpandV8Groups(groups, "passthrough")
 +		if err != nil {
 +			return fmt.Errorf("api-keys.passthrough: invalid groups or keys")
 +		}
@@ -1182,10 +1184,10 @@ index 0000000..1eab4a5
 +	}
 +}
 diff --git a/internal/registry/model_registry.go b/internal/registry/model_registry.go
-index 84ec75b..2647ada 100644
+index 482a51e..09b4677 100644
 --- a/internal/registry/model_registry.go
 +++ b/internal/registry/model_registry.go
-@@ -1697,6 +1697,43 @@ func modelRegistrationAvailability(registration *ModelRegistration, now time.Tim
+@@ -1803,6 +1803,43 @@ func modelRegistrationAvailability(registration *ModelRegistration, now time.Tim
  	return available, expiresAt
  }
  
@@ -1229,7 +1231,7 @@ index 84ec75b..2647ada 100644
  // GetAvailableModelInfos returns cloned metadata for all currently available models.
  func (r *ModelRegistry) GetAvailableModelInfos() []*ModelInfo {
  	now := r.now()
-@@ -1706,10 +1743,11 @@ func (r *ModelRegistry) GetAvailableModelInfos() []*ModelInfo {
+@@ -1812,10 +1849,11 @@ func (r *ModelRegistry) GetAvailableModelInfos() []*ModelInfo {
  	result := make([]*ModelInfo, 0, len(r.models))
  	for _, registration := range r.models {
  		available, _ := modelRegistrationAvailability(registration, now)
@@ -1243,7 +1245,7 @@ index 84ec75b..2647ada 100644
  	}
  	sort.Slice(result, func(i, j int) bool {
  		return strings.TrimSpace(result[i].ID) < strings.TrimSpace(result[j].ID)
-@@ -1730,7 +1768,7 @@ func (r *ModelRegistry) buildAvailableModelsLocked(handlerType string, now time.
+@@ -1836,7 +1874,7 @@ func (r *ModelRegistry) buildAvailableModelsLocked(handlerType string, now time.
  			continue
  		}
  
@@ -1252,7 +1254,7 @@ index 84ec75b..2647ada 100644
  		if model != nil {
  			models = append(models, model)
  		}
-@@ -1784,6 +1822,9 @@ func cloneModelMapValue(value any) any {
+@@ -1890,6 +1928,9 @@ func cloneModelMapValue(value any) any {
  //   - []*ModelInfo: List of available models for the provider
  func (r *ModelRegistry) GetAvailableModelsByProvider(provider string) []*ModelInfo {
  	provider = strings.ToLower(strings.TrimSpace(provider))
@@ -1664,10 +1666,10 @@ index 0000000..67d306d
 +	}
 +}
 diff --git a/internal/watcher/synthesizer/config.go b/internal/watcher/synthesizer/config.go
-index fef5d8b..1117bb7 100644
+index 5c529f5..f5cc709 100644
 --- a/internal/watcher/synthesizer/config.go
 +++ b/internal/watcher/synthesizer/config.go
-@@ -96,6 +96,11 @@ func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth,
+@@ -70,6 +70,11 @@ func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth,
  		return nil, fmt.Errorf("synthesize config API key auths: %w", errValidate)
  	}
  
@@ -1681,10 +1683,10 @@ index fef5d8b..1117bb7 100644
  	// Native Interactions API Keys
 diff --git a/internal/watcher/synthesizer/passthrough.go b/internal/watcher/synthesizer/passthrough.go
 new file mode 100644
-index 0000000..b8661e6
+index 0000000..b18bfd6
 --- /dev/null
 +++ b/internal/watcher/synthesizer/passthrough.go
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,42 @@
 +package synthesizer
 +
 +import (
@@ -1694,8 +1696,8 @@ index 0000000..b8661e6
 +	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 +)
 +
-+func (s *ConfigSynthesizer) synthesizePassthrough(ctx *SynthesisContext) []*coreauth.Auth {
-+	var out []*coreauth.Auth
++func (s *ConfigSynthesizer) synthesizePassthrough(ctx *SynthesisContext) []ConfigCredential {
++	var out []ConfigCredential
 +	for i, group := range ctx.Config.Passthrough {
 +		if group.Disabled {
 +			continue
@@ -1718,20 +1720,21 @@ index 0000000..b8661e6
 +			}
 +			addRequestRetryToMetadata(group.RequestRetry, metadata)
 +			addRequestScopedErrorsToMetadata(group.RequestScopedErrors, metadata)
-+			out = append(out, &coreauth.Auth{
++			a := &coreauth.Auth{
 +				ID: id, Provider: provider, Label: group.Name, Status: coreauth.StatusActive,
 +				Attributes: attrs, Metadata: metadata, CreatedAt: ctx.Now, UpdatedAt: ctx.Now,
-+			})
++			}
++			out = append(out, ConfigCredential{Auth: a, Family: "passthrough", Index: i, KeyIndex: j})
 +		}
 +	}
 +	return out
 +}
 diff --git a/internal/watcher/synthesizer/passthrough_test.go b/internal/watcher/synthesizer/passthrough_test.go
 new file mode 100644
-index 0000000..919cabd
+index 0000000..c316e84
 --- /dev/null
 +++ b/internal/watcher/synthesizer/passthrough_test.go
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,156 @@
 +package synthesizer
 +
 +import (
@@ -1786,6 +1789,28 @@ index 0000000..919cabd
 +	remaining := passthroughAuths(t, cfg)
 +	if len(remaining) != 1 || remaining[0].ID != first[2].ID || remaining[0].Attributes["config_index"] != "1" {
 +		t.Fatal("disabled group synthesized or shifted identity")
++	}
++}
++
++func TestPassthroughCredentialOrigins(t *testing.T) {
++	cfg := passthroughGroups()
++	cfg.Passthrough[0], cfg.Passthrough[1] = cfg.Passthrough[1], cfg.Passthrough[0]
++	cfg.Passthrough[0].Disabled = true
++	// The SDK calls this same production entry point with a nil generator.
++	rows, err := NewConfigSynthesizer().ConfigCredentials(&SynthesisContext{Config: cfg, Now: time.Unix(1, 0)})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(rows) != 2 {
++		t.Fatalf("got %d credentials, want 2", len(rows))
++	}
++	for j, row := range rows {
++		if row.Family != "passthrough" || row.Index != 1 || row.KeyIndex != j {
++			t.Errorf("row %d: origin %s %d/%d, want passthrough 1/%d", j, row.Family, row.Index, row.KeyIndex, j)
++		}
++		if row.Auth == nil || row.Auth.Provider != "passthrough-free" || row.Auth.ID == "" {
++			t.Errorf("row %d: missing or incorrectly routed credential", j)
++		}
 +	}
 +}
 +
@@ -1867,9 +1892,10 @@ index 0000000..919cabd
 +	}
 +}
 diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_execution.go
+index c95226e..01cef37 100644
 --- a/sdk/api/handlers/handlers_execution.go
 +++ b/sdk/api/handlers/handlers_execution.go
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,7 @@ import (
  	"github.com/MoeForge/moego/json"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
@@ -1877,7 +1903,7 @@ diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
  	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
  	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -69,7 +70,9 @@
+@@ -69,7 +70,9 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	var providers []string
  	var errMsg *interfaces.ErrorMessage
  	normalizedModel := modelName
@@ -1888,7 +1914,7 @@ diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_
  		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
  	} else {
  		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
-@@ -118,7 +121,16 @@
+@@ -119,7 +122,16 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	opts.Metadata = reqMeta
  	ctx = enrichContextWithSessionHierarchy(ctx, opts.Headers, req.Payload, opts.Metadata)
  	var interceptErr *interfaces.ErrorMessage
@@ -1906,7 +1932,7 @@ diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_
  	if interceptErr != nil {
  		lifecycle.completeError(ctx, interceptErr)
  		return nil, nil, interceptErr
-@@ -150,7 +162,10 @@
+@@ -151,7 +163,10 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	rawResponseHeaders := cloneHeader(resp.Headers)
  	passthroughHeaders := executionPassthroughHeaders(h.CurrentConfig(), execOptions.InternalSource)
  	responseHeaders := downstreamHeadersFromExecutor(rawResponseHeaders, passthroughHeaders)
@@ -1920,7 +1946,7 @@ diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_
  }
 diff --git a/sdk/api/handlers/handlers_passthrough_test.go b/sdk/api/handlers/handlers_passthrough_test.go
 new file mode 100644
-index 0000000..f14a1cd
+index 0000000..7bc5bc9
 --- /dev/null
 +++ b/sdk/api/handlers/handlers_passthrough_test.go
 @@ -0,0 +1,40 @@
@@ -1965,10 +1991,10 @@ index 0000000..f14a1cd
 +	}
 +}
 diff --git a/sdk/api/handlers/handlers_routing.go b/sdk/api/handlers/handlers_routing.go
-index 25d8fda..fb8c7d1 100644
+index 13a8cb6..cf6bb0a 100644
 --- a/sdk/api/handlers/handlers_routing.go
 +++ b/sdk/api/handlers/handlers_routing.go
-@@ -11,6 +11,7 @@ import (
+@@ -12,6 +12,7 @@ import (
  
  	. "github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
@@ -1976,7 +2002,7 @@ index 25d8fda..fb8c7d1 100644
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
  	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -59,6 +60,14 @@ func preferExecutionProvider(providers []string, preferred string) []string {
+@@ -60,6 +61,14 @@ func preferExecutionProvider(providers []string, preferred string) []string {
  }
  
  func adjustExecutionProvidersForEntryProtocol(entryProtocol string, providers []string) []string {
@@ -1991,7 +2017,7 @@ index 25d8fda..fb8c7d1 100644
  	if entryProtocol == Interactions {
  		return preferExecutionProvider(providers, GeminiInteractions)
  	}
-@@ -367,6 +376,9 @@ func modelRoutersEnabled(host PluginModelRouterHost, skipPluginID string) bool {
+@@ -420,6 +429,9 @@ func modelRoutersEnabled(host PluginModelRouterHost, skipPluginID string) bool {
  
  func (h *BaseAPIHandler) applyModelRouter(ctx context.Context, handlerType, modelName string, rawJSON []byte, stream bool, alt string, execOptions modelExecutionOptions) modelRouteDecision {
  	var decision modelRouteDecision
@@ -2048,20 +2074,21 @@ index 0000000..2c3f9af
 +	c.Data(http.StatusOK, "application/json", response)
 +}
 diff --git a/sdk/cliproxy/auth/conductor_models.go b/sdk/cliproxy/auth/conductor_models.go
-index d42d72c..5125d4e 100644
+index 69c94e2..f8c062f 100644
 --- a/sdk/cliproxy/auth/conductor_models.go
 +++ b/sdk/cliproxy/auth/conductor_models.go
-@@ -626,6 +626,9 @@ func configuredModelAliasEntries(cfg *internalconfig.Config, auth *Auth) []model
+@@ -645,6 +645,10 @@ func configuredModelAliasEntries(cfg *internalconfig.Config, auth *Auth) []model
+ 	if cfg == nil || auth == nil {
  		return nil
  	}
- 	provider := strings.ToLower(strings.TrimSpace(auth.Provider))
++	provider := strings.ToLower(strings.TrimSpace(auth.Provider))
 +	if group := cfg.PassthroughGroup(provider, auth.Attributes["config_index"]); group != nil {
-+		return asModelAliasEntries(group.Models)
++		return ModelAliasEntries(group.Models)
 +	}
- 	var models []modelAliasEntry
- 	switch provider {
- 	case "gemini":
-@@ -787,6 +790,9 @@ func (m *Manager) rebuildAPIKeyModelAliasLocked(cfg *internalconfig.Config) {
+ 	gemini := func(k *internalconfig.GeminiKey) []internalconfig.GeminiModel { return k.Models }
+ 	codex := func(k *internalconfig.CodexKey) []internalconfig.CodexModel { return k.Models }
+ 	sources := ModelAliasSources{
+@@ -780,6 +784,9 @@ func (m *Manager) rebuildAPIKeyModelAliasLocked(cfg *internalconfig.Config) {
  
  		byAlias := make(map[string]string)
  		provider := strings.ToLower(strings.TrimSpace(auth.Provider))
@@ -2099,7 +2126,7 @@ index 0000000..b5cd3d0
 +	return model.String(), nil
 +}
 diff --git a/sdk/cliproxy/service_executors.go b/sdk/cliproxy/service_executors.go
-index 889f595..0406145 100644
+index f9164b5..718050a 100644
 --- a/sdk/cliproxy/service_executors.go
 +++ b/sdk/cliproxy/service_executors.go
 @@ -7,6 +7,7 @@ import (
@@ -2110,7 +2137,7 @@ index 889f595..0406145 100644
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
  	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-@@ -269,6 +270,14 @@ func (s *Service) registerAvailableExecutors(ctx context.Context, opts executorR
+@@ -282,6 +283,14 @@ func (s *Service) registerAvailableExecutors(ctx context.Context, opts executorR
  	if ctx.Err() != nil {
  		return
  	}
@@ -2125,7 +2152,7 @@ index 889f595..0406145 100644
  	// Keep all Service-owned executor registration paths here so native, Home,
  	// auth-derived, and plugin executors stay in the same binding order.
  	if opts.includeBaseline {
-@@ -360,6 +369,14 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
+@@ -374,6 +383,14 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
  	if a.Disabled {
  		return
  	}
@@ -2141,10 +2168,10 @@ index 889f595..0406145 100644
  		if compatProviderKey == "" {
  			compatProviderKey = strings.ToLower(strings.TrimSpace(a.Provider))
 diff --git a/sdk/cliproxy/service_models.go b/sdk/cliproxy/service_models.go
-index b28582c..9e5cc0d 100644
+index 272789c..4d80802 100644
 --- a/sdk/cliproxy/service_models.go
 +++ b/sdk/cliproxy/service_models.go
-@@ -58,6 +58,23 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
+@@ -59,6 +59,23 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
  			return true
  		}
  	}

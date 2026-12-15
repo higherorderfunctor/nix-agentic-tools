@@ -1462,6 +1462,7 @@ in {
     # entry carries a secret that the runtime entry replaces and never renders.
     module-codex-mcp-oauth-client-secret-fail = mkTest "codex-mcp-oauth-client-secret-fail" (
       let
+        secretReason = (import ../../../lib/open-keys/patterns.nix).secret;
         oauth = {
           client_id = "confidential-client";
           client_secret = "must-not-reach-the-store";
@@ -1512,7 +1513,7 @@ in {
           == builtins.length (builtins.attrNames paths)
           && lib.all lib.id (lib.mapAttrsToList (path: remedy:
               builtins.any (assertion:
-                lib.hasPrefix "${path}.oauth.client_secret cannot be set: secret fields carry confidential authentication material." assertion.message
+                lib.hasPrefix "${path}.oauth.client_secret cannot be set: ${secretReason}." assertion.message
                 && lib.hasSuffix "." assertion.message
                 && lib.hasInfix "world-readable Nix store" assertion.message
                 && lib.hasInfix "environment-variable or file reference" assertion.message

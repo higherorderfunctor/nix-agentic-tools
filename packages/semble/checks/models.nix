@@ -31,6 +31,7 @@
     content = "docs";
     description = "Prose: READMEs and guides.";
   };
+  docsSummary = lib.removeSuffix "." docs.description;
   codeConfig = {
     model = codeConfigModel;
     content = ["config" "code"];
@@ -337,7 +338,7 @@ in {
         == []
         # The same set as defaultContent is reachable by omitting `content`.
         && warningsFor {defaultContent = ["code" "config"];} == []
-        && lib.hasInfix "for a call without `content` (Prose: READMEs and guides); `content: \"all\"` (Prose: READMEs and guides)." mcpDescription
+        && lib.hasInfix "for a call without `content` (${docsSummary}); `content: \"all\"` (${docsSummary})." mcpDescription
         && !(lib.hasInfix "--content" mcpDescription)
         && !(lib.hasInfix "code config" mcpDescription)
     );
@@ -464,14 +465,14 @@ in {
         && vanilla.config.ai.claude.agents.semble-search.description == records.semanticAgent.description
         && lib.all (text: count routingIntro text == 1 && count templateIntro text == 1 && !(lib.hasInfix "--model" text)) prompts
         && lib.hasPrefix "${routingIntro} `code config`. `--content` replaces that set for one call." rule
-        && lib.hasInfix "- `--content docs`: Prose: READMEs and guides." rule
+        && lib.hasInfix "- `--content docs`: ${docs.description}" rule
         && lib.hasInfix "- `--content code config` (plain `semble search`)\n" rule
         # A disabled entry is not listed.
         && count "- `--content" rule == 2
         && lib.hasInfix "Any other set uses the default model, and the CLI prints a warning." rule
-        && lib.hasInfix "This setup has dedicated embedding models for --content docs (Prose: READMEs and guides); --content code config." agent.description
+        && lib.hasInfix "This setup has dedicated embedding models for --content docs (${docsSummary}); --content code config." agent.description
         && agent.description == kiroAgent.description
-        && lib.hasInfix "`content: \"docs\"` (Prose: READMEs and guides)" mcpAgent.description
+        && lib.hasInfix "`content: \"docs\"` (${docsSummary})" mcpAgent.description
         && mcpAgent.instructions.source == ../mcp-agent-instructions.md
         && lib.hasPrefix "${routingIntro} `docs`. `--content` replaces that set for one call.\n\nUse `semble search`" contentOnlyRule
         && !(lib.hasInfix "embedding model" contentOnlyRule)

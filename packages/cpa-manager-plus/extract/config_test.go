@@ -311,7 +311,7 @@ func natGuide(t *testing.T, path string) map[string]string {
 	inside := false
 	for _, line := range strings.Split(string(text), "\n") {
 		if strings.HasPrefix(line, "## ") {
-			inside = line == "## Environment Variables"
+			inside = line == "## Environment variables"
 			continue
 		}
 		if match := natRow.FindStringSubmatch(line); inside && match != nil {
@@ -430,6 +430,10 @@ func natSorted(values []string) []string {
 }
 
 func TestNatExtract(t *testing.T) {
+	guide := os.Getenv("NAT_OPERATIONS_GUIDE")
+	if guide == "" {
+		t.Fatal("NAT_OPERATIONS_GUIDE must point to the pinned operations guide")
+	}
 	config := map[string]natNode{}
 	natConfig(t, config, reflect.TypeOf(fileConfig{}), "")
 	config["defaultTheme"] = natNode{Enum: defaultThemes, Type: config["defaultTheme"].Type}
@@ -438,7 +442,6 @@ func TestNatExtract(t *testing.T) {
 		fields[field.Name] = key
 	})
 	environment := natEnvironment(t, natParse(t, filepath.Join("..", "..")), fields)
-	guide := filepath.Join("..", "..", "..", "docs", "en", "operations", "manager-server.md")
 	for name, description := range natGuide(t, guide) {
 		variable, ok := environment[name]
 		if !ok {
