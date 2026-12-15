@@ -3,9 +3,10 @@
 # those entries' URLs into sources.json.
 let
   manifestUrl = "https://desktop-release.q.us-east-1.amazonaws.com/latest/manifest.json";
+in rec {
   # `download` in the manifest is relative to this base.
   releaseBase = "https://desktop-release.q.us-east-1.amazonaws.com";
-in rec {
+
   # Manifest entry per Nix system, by exact field values. targetTriple is what
   # tells the glibc build from the musl tarball, which share os, architecture,
   # variant and fileType. This table is the only list of supported systems: the
