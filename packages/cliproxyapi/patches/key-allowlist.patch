@@ -1139,15 +1139,15 @@ index dc4e1f6..7073d3f 100644
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  	if committedID := committedAntigravityCredentialID(ctx); committedID != "" {
  		if pinnedAuthID != "" && pinnedAuthID != committedID {
-@@ -2672,7 +2694,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
+@@ -2694,7 +2716,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
  	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
- 
- 	m.mu.RLock()
+ 	pluginSchedulerActive := isPluginSchedulerActive(pluginScheduler)
+ 	sessionBindingAdvisor := snapshotSessionBindingAdvisor(pluginScheduler)
 @@ -2714,7 +2736,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  			continue
  		}
