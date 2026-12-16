@@ -1070,6 +1070,7 @@
     { "maturity": "stable", "name": "browser_use_external" },
     { "maturity": "stable", "name": "browser_use_full_cdp_access" },
     { "maturity": "under development", "name": "catalog_apps_instructions" },
+    { "maturity": "under development", "name": "chatgpt_account_switching" },
     { "maturity": "under development", "name": "chronicle" },
     { "maturity": "stable", "name": "cli_daybreak" },
     { "maturity": "under development", "name": "cli_resume_account_check" },
@@ -1196,6 +1197,7 @@
     { "maturity": "under development", "name": "guardianv3.shadow_enabled" },
     { "maturity": "stable", "name": "hide_model_catalog_in_context" },
     { "maturity": "stable", "name": "hooks" },
+    { "maturity": "under development", "name": "host_skills_read" },
     { "maturity": "removed", "name": "image_detail_original" },
     { "maturity": "stable", "name": "image_generation" },
     { "maturity": "under development", "name": "image_generation_animation" },
@@ -1251,6 +1253,7 @@
       "name": "omit_tool_namespace_descriptions"
     },
     { "maturity": "under development", "name": "output_token_replay" },
+    { "maturity": "under development", "name": "pathless_host_skills" },
     { "maturity": "under development", "name": "per_environment_context" },
     { "maturity": "removed", "name": "personality" },
     { "maturity": "stable", "name": "pets" },
@@ -1262,6 +1265,7 @@
     { "maturity": "under development", "name": "powershell_shell_version" },
     { "maturity": "stable", "name": "prediction_preserve_parent_tools" },
     { "maturity": "under development", "name": "prefer_mxc" },
+    { "maturity": "under development", "name": "prefer_search_mcp" },
     { "maturity": "experimental", "name": "prevent_idle_sleep" },
     { "maturity": "under development", "name": "psp" },
     { "maturity": "removed", "name": "realtime_conversation" },
@@ -1284,6 +1288,10 @@
       "name": "retain_client_developer_messages"
     },
     { "maturity": "stable", "name": "retain_client_tool_outputs" },
+    {
+      "maturity": "under development",
+      "name": "reuse_executor_config_for_mcp"
+    },
     { "maturity": "under development", "name": "rollout_budget" },
     { "maturity": "under development", "name": "runtime_agent_instances" },
     { "maturity": "under development", "name": "runtime_metrics" },
@@ -1329,8 +1337,8 @@
     { "maturity": "removed", "name": "transcript_v2" },
     { "maturity": "removed", "name": "tui_app_server" },
     { "maturity": "under development", "name": "tui_dots" },
-    { "maturity": "experimental", "name": "tui_extensions_statusline" },
-    { "maturity": "experimental", "name": "tui_multi_backend" },
+    { "maturity": "stable", "name": "tui_extensions_statusline" },
+    { "maturity": "stable", "name": "tui_multi_backend" },
     { "maturity": "stable", "name": "tui_workspace" },
     { "maturity": "stable", "name": "ultrafast_mode" },
     { "maturity": "removed", "name": "unavailable_dummy_tools" },
