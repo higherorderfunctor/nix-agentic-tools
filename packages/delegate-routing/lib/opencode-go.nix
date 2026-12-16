@@ -71,6 +71,14 @@
   matchesId = family: id: builtins.match (globRegex family.match) id != null;
   matches = family: lib.filter (matchesId family) catalog;
 
+  deepseekFlashFit = {
+    avoidFor = "sole correctness judge; hardest autonomous tasks without review";
+    defaultEffort = "high";
+    effort = "high; low for mechanical tasks; max only after a task-specific check";
+    tier = "strong";
+    useFor = "bounded implementation; tests drafted against explicit behavior; image-assisted repository tasks";
+  };
+
   families = {
     go-beam-contributor = {
       avoidFor = "sole judging; reasoning across huge documents; time-critical work that depends on free capacity; data that cannot be used for training or retained for 30 days";
@@ -88,13 +96,13 @@
       tier = "strong";
       useFor = "bounded code repair and implementation; repository investigation with independent verification";
     };
-    "go-deepseek-v4.1-flash" = {
-      avoidFor = "sole correctness judge; hardest autonomous tasks without review";
-      defaultEffort = "high";
-      effort = "high; low for mechanical tasks; max only after a task-specific check";
+    "go-deepseek-v4.1-flash" = deepseekFlashFit // {
       match = "deepseek-v4.1-flash";
-      tier = "strong";
-      useFor = "bounded implementation; tests drafted against explicit behavior; image-assisted repository tasks";
+    };
+    # The pinned catalog serves the same checkpoint under two separately
+    # priced offers. Keep exact matches so each retains its own pool hint.
+    "go-deepseek-v4.1-flash-fast" = deepseekFlashFit // {
+      match = "deepseek-v4.1-flash-fast";
     };
     go-gemini-4-argon = {
       avoidFor = "routine cheap work; trusting full 1M recall; output over 65K tokens through Go";
