@@ -2594,6 +2594,11 @@
       "template": "When false (default), only models that natively declare freeform apply_patch advertise it.\nWhen true, non-template and bridged models supported by every routing executor also advertise \"freeform\".",
       "type": "bool"
     },
+    "client.codex.extra-user-agents": {
+      "description": "ExtraUserAgents extends the built-in Codex client User-Agent allowlist with\nadditional client identifiers (for example, \"orca_desktop\" or \"orca_desktop/\").\nBuilt-in Codex client User-Agents remain always recognized regardless of this setting.",
+      "type": "list"
+    },
+    "client.codex.extra-user-agents[]": { "type": "string" },
     "client.codex.optimize-multi-agent-v2": {
       "description": "OptimizeMultiAgentV2 optimizes official Codex multi-agent requests across providers.\nDefault false leaves the client's multi-agent behavior unchanged.",
       "template": "When true, optimize Codex Desktop, codex-tui, and codex_cli_rs requests for multi-agent v2.\nThis refreshes Codex spawn_agent model details, removes message parameter encryption,\nnormalizes encrypted agent_message content for Codex, and converts agent_message input\ninto standard user messages for non-Codex upstream protocols.\nDefault false. Applies to both OAuth and API-key credentials across providers.\nLegacy provider paths migrate here; this path wins conflicts, including explicit false.",
@@ -2601,7 +2606,7 @@
     },
     "client.codex.web-search-result-cache": {
       "description": "WebSearchResultCache configures caching of upstream web search results for\nCodex Responses clients that drop search results from replayed history.",
-      "template": "Cache upstream web search results per session so replayed Codex web_search_call items\nthat omit results still retain search results in later turns.",
+      "template": "Additional client User-Agent identifiers (case-insensitive product prefixes, e.g. \"orca_desktop\"\nor \"orca_desktop/\") recognized as Codex clients on top of the built-in Codex client User-Agents.\nBuilt-in Codex client User-Agents are always recognized regardless of this setting.\nCache upstream web search results per session so replayed Codex web_search_call items\nthat omit results still retain search results in later turns.",
       "type": "object"
     },
     "client.codex.web-search-result-cache.enabled": {
@@ -2691,6 +2696,11 @@
     "models.codex-catalog": { "type": "string" },
     "models.devin-catalog": { "type": "string" },
     "multimedia": { "template": "Image and video behavior.", "type": "object" },
+    "multimedia.codex-video": {
+      "description": "CodexVideo enables temporary MP4 uploads and server-side Responses video reads.",
+      "template": "Experimental: stage MP4 files in memory for Codex OAuth video reads.\nRequires authenticated callers. See docs/codex-video.md before enabling.",
+      "type": "bool"
+    },
     "multimedia.disable-image-generation": {
       "description": "DisableImageGeneration controls whether the built-in image_generation tool is injected/allowed.\n\nSupported values:\n  - false (default): image_generation is enabled everywhere (normal behavior).\n  - true: image_generation is disabled everywhere. The server stops injecting it, removes it from request payloads,\n    and returns 404 for /v1/images/generations and /v1/images/edits.\n  - \"chat\": disable image_generation injection for all non-images endpoints (e.g. /v1/responses, /v1/chat/completions),\n    while keeping /v1/images/generations and /v1/images/edits enabled and preserving image_generation there.\n  - \"passthrough\": do not modify the tool list on non-images endpoints — keep image_generation if the client\n    sent it and do not inject it otherwise; on /v1/images/generations and /v1/images/edits behave like \"chat\".",
       "template": "disable-image-generation supports: false (default), true, \"chat\", or \"passthrough\".\nNative Codex Responses-Lite routes reject forced hosted image_generation with HTTP 400; use the Images API instead.\nExplicit \"passthrough\" keeps forwarding these requests without capability validation.",
