@@ -96,14 +96,18 @@
       tier = "strong";
       useFor = "bounded code repair and implementation; repository investigation with independent verification";
     };
-    "go-deepseek-v4.1-flash" = deepseekFlashFit // {
-      match = "deepseek-v4.1-flash";
-    };
+    "go-deepseek-v4.1-flash" =
+      deepseekFlashFit
+      // {
+        match = "deepseek-v4.1-flash";
+      };
     # The pinned catalog serves the same checkpoint under two separately
     # priced offers. Keep exact matches so each retains its own pool hint.
-    "go-deepseek-v4.1-flash-fast" = deepseekFlashFit // {
-      match = "deepseek-v4.1-flash-fast";
-    };
+    "go-deepseek-v4.1-flash-fast" =
+      deepseekFlashFit
+      // {
+        match = "deepseek-v4.1-flash-fast";
+      };
     go-gemini-4-argon = {
       avoidFor = "routine cheap work; trusting full 1M recall; output over 65K tokens through Go";
       defaultEffort = "medium";
