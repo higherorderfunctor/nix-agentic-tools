@@ -634,8 +634,8 @@ index 8032394..f779595 100644
  		})
 +		v1.POST("/passthrough", (&passthrough.Handler{BaseAPIHandler: s.handlers}).Execute)
  		v1.POST("/decisions", openaiHandlers.Decisions)
- 		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
- 		v1.POST("/completions", openaiHandlers.Completions)
+ 		v1.POST("/files", openaiResponsesHandlers.UploadVideo)
+ 		v1.DELETE("/files/:file_id", openaiResponsesHandlers.DeleteVideo)
 diff --git a/internal/config/config.go b/internal/config/config.go
 index 050c2b1..fc9f868 100644
 --- a/internal/config/config.go
