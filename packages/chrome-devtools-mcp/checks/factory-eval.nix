@@ -20,6 +20,7 @@
     idleTimeout = "30m";
     performanceCrux = false;
     redactNetworkHeaders = true;
+    screencastFps = 24;
     screenshotFormat = "jpeg";
     screenshotMaxWidth = 1280;
     usageStatistics = false;
@@ -32,6 +33,7 @@
     "--idleTimeout=30m"
     "--performanceCrux=false"
     "--redactNetworkHeaders=true"
+    "--screencastFps=${toString settings.screencastFps}"
     "--screenshotFormat=jpeg"
     "--screenshotMaxWidth=1280"
     "--usageStatistics=false"
@@ -215,6 +217,7 @@ in {
           }
           // idleTimeoutRows
           // {
+            "screencastFps rejects zero" = rejectsValue "screencastFps" settings.screencastFps 0;
             "screenshotMaxWidth rejects zero" = rejectsValue "screenshotMaxWidth" 1280 0;
             "workspace rejects a list with a null member" = rejectsValue "workspace" settings.workspace [null];
             "workspace rejects an empty list that would render no flag" = rejectsValue "workspace" settings.workspace [];
