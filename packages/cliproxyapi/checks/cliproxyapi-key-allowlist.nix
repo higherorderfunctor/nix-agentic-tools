@@ -6,8 +6,8 @@
 # hot reload that meets them keeps the running config. HTTP handler tests cover
 # routed catalogs and pagination, with fake registry credentials only. The auth
 # package also gets key_allowlist_loops_test.go, which fails when a range over
-# Manager.auths has no predicate call in its own body; other shapes still need
-# review on a CPA bump.
+# Manager.auths has no predicate call in its own body outside the verified
+# non-selection cases; the loop scan does not prove credential flow.
 {
   extractedLib,
   lib,

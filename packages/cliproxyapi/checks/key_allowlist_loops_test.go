@@ -5,8 +5,10 @@
 package auth
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -19,7 +21,7 @@ import (
 // schedulerPicksFilter is why a loop that only feeds the scheduler needs no
 // allows call: every scheduler pick builds its predicate with
 // scheduledAuthPredicate. Re-check the cited lines on each CPA bump.
-const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:492,505,592,601,636 at CPA 8.1.27); re-check on bump"
+const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:492,505,592,601,636 at CPA 8.1.29); re-check on bump"
 
 // Functions that range over the credential pool without an allowlist
 // predicate, each with the reason it does not choose a request's credential.
@@ -72,6 +74,65 @@ func (m *Manager) keyAllowlistBypassClosure(eligibility authSelectionEligibility
 	}
 }
 `
+
+// A video prefilter subtracts IDs from an initially empty request-local
+// exclusion set. Do not scope that subtraction to a snapshot of the client-key
+// policy: a subsequent scheduler pick can observe a newer policy. Match the
+// complete statement (not its enclosing function) and require the exclusion
+// map's local declaration. Any extra work or refactor requires fresh review.
+func keyAllowlistVideoExclusionOnly(unit ast.Node, loop *ast.RangeStmt) bool {
+	if len(loop.Body.List) != 1 {
+		return false
+	}
+	guard, ok := loop.Body.List[0].(*ast.IfStmt)
+	if !ok || len(guard.Body.List) != 1 {
+		return false
+	}
+	assign, ok := guard.Body.List[0].(*ast.AssignStmt)
+	if !ok || len(assign.Lhs) != 1 {
+		return false
+	}
+	index, ok := assign.Lhs[0].(*ast.IndexExpr)
+	if !ok {
+		return false
+	}
+	tried, ok := index.X.(*ast.Ident)
+	if !ok || tried.Obj == nil {
+		return false
+	}
+	decl, ok := tried.Obj.Decl.(*ast.AssignStmt)
+	if !ok || decl.Pos() < unit.Pos() || decl.End() >= loop.Pos() {
+		return false
+	}
+	// Any preceding use could have reassigned, populated, or exposed the
+	// map. Inspect closures too: merely capturing it earlier is refused.
+	pristine := true
+	ast.Inspect(unit, func(node ast.Node) bool {
+		if node == nil || node.Pos() >= loop.Pos() || node == decl {
+			return false
+		}
+		if ident, ok := node.(*ast.Ident); ok && ident.Obj == tried.Obj {
+			pristine = false
+		}
+		return pristine
+	})
+	if !pristine {
+		return false
+	}
+	canonical := func(node ast.Node) string {
+		var buf bytes.Buffer
+		if err := format.Node(&buf, token.NewFileSet(), node); err != nil {
+			return ""
+		}
+		return buf.String()
+	}
+	return canonical(decl) == "tried := make(map[string]struct{})" &&
+		canonical(loop) == `for id, candidate := range m.auths {
+	if candidate.Provider == "codex" && !SupportsCodexVideo(ctx, candidate, opts.Headers) {
+		tried[id] = struct{}{}
+	}
+}`
+}
 
 // keyAllowlistLoopsWithoutAllows type-checks the package from source and
 // returns every unit holding a range statement over the Manager's credential
@@ -184,7 +245,7 @@ func keyAllowlistLoopsWithoutAllows(t *testing.T, fixture bool) []string {
 				scan(fmt.Sprintf("%s.func%d", name, closures), node.Body)
 				return false
 			case *ast.RangeStmt:
-				if rangesPool(node.X) && !callsPredicate(node.Body) {
+				if rangesPool(node.X) && !callsPredicate(node.Body) && !keyAllowlistVideoExclusionOnly(unit, node) {
 					bare = true
 				}
 			}
@@ -231,6 +292,50 @@ func (emptyImporter) Import(path string) (*types.Package, error) {
 	pkg := types.NewPackage(path, filepath.Base(path))
 	pkg.MarkComplete()
 	return pkg, nil
+}
+
+func TestKeyAllowlistVideoExclusionMustOnlySubtract(t *testing.T) {
+	const source = `package auth
+func (m *Manager) sample() {
+	tried := make(map[string]struct{})
+	for id, candidate := range m.auths {
+		if candidate.Provider == "codex" && !SupportsCodexVideo(ctx, candidate, opts.Headers) {
+			tried[id] = struct{}{}
+		}
+	}
+}`
+	for _, tc := range []struct {
+		name, old, replacement string
+		want                   bool
+	}{
+		{name: "subtract-only", want: true},
+		{"dispatch", "tried[id] = struct{}{}", "dispatch(candidate); tried[id] = struct{}{}", false},
+		{"introduce alternate selection", "tried[id] = struct{}{}", "tried[id] = struct{}{}; selected = candidate", false},
+		{"write a different index", "tried[id]", "tried[candidate.ID]", false},
+		{"reuse another map", "tried := make(map[string]struct{})", "tried := selected", false},
+		{"prior escape", "for id, candidate", "expose(tried); for id, candidate", false},
+		{"prior population", "for id, candidate", "tried[\"first\"] = struct{}{}; for id, candidate", false},
+		{"alternate branch", "tried[id] = struct{}{}", "tried[id] = struct{}{} } else { dispatch(candidate)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := source
+			if tc.old != "" {
+				input = strings.Replace(source, tc.old, tc.replacement, 1)
+				if input == source {
+					t.Fatal("mutation not applied")
+				}
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", input, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unit := file.Decls[0].(*ast.FuncDecl).Body
+			loop := unit.List[len(unit.List)-1].(*ast.RangeStmt)
+			if got := keyAllowlistVideoExclusionOnly(unit, loop); got != tc.want {
+				t.Fatalf("exclusion-only = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestKeyAllowlistCandidateLoopsCallAllows(t *testing.T) {
