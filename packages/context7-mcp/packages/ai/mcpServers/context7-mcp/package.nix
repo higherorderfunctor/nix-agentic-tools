@@ -10,17 +10,17 @@
 }: let
   vu = packageLib;
 
-  rev = "c2b859dde4cb3b207dd6bfda261bddc07e279226";
+  rev = "eeccf1bb2e0707ab9bc101eee1c69b6fb85cd30e";
   src = pkgs.fetchFromGitHub {
     owner = "upstash";
     repo = "context7";
     inherit rev;
-    hash = "sha256-Gh80FaH0uUcmQmCuc9cd2dD8X1brAaLFxlr7y//gBss=";
+    hash = "sha256-8xe1B4Ek+idsLtQE0WNi2eF5YHoikpkFq/kW/+3Snk8=";
   };
 in
   (pkgs.context7-mcp.override {pnpm_10 = pkgs.ai.generic.pnpm_10;}).overrideAttrs (finalAttrs: _prev: let
     # upstream: readPackageJsonVersion @ packages/mcp/package.json
-    upstreamVersion = "4.9.13";
+    upstreamVersion = "4.9.14";
   in {
     version = vu.mkVersion {
       upstream = upstreamVersion;
