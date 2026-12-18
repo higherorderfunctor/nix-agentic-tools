@@ -29,7 +29,7 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   microvm:
-    url: github:microvm-nix/microvm.nix/c6b40aba8af7524390a4010e403786e6215ac9e6
+    url: github:microvm-nix/microvm.nix/030f2256cafaefee7b3545829b563a4ac86244dc
     inputs:
       nixpkgs:
         follows: nixpkgs
