@@ -71,10 +71,11 @@
       "codex app-server": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--startup-sign-out"], "valueName": null },
+          { "names": ["--log-dir"], "valueName": "DIR" },
           { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--startup-oauth"], "valueName": null },
+          { "names": ["--startup-sign-out"], "valueName": null },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--startup-oauth"], "valueName": null },
           { "names": ["--print-startup-config"], "valueName": null },
           {
             "names": ["--startup-client-info"],
@@ -321,7 +322,9 @@
       "codex exec": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
+          { "names": ["--subagents"], "valueName": null },
           { "names": ["--enable"], "valueName": "FEATURE" },
+          { "names": ["--no-subagents"], "valueName": null },
           { "names": ["--disable"], "valueName": "FEATURE" },
           { "names": ["--cloud"], "valueName": null },
           { "names": ["--env"], "valueName": "ENV_ID" },
@@ -430,8 +433,8 @@
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--commit"], "valueName": "SHA" },
           { "names": ["--disable"], "valueName": "FEATURE" },
-          { "names": ["--cloud"], "valueName": null },
           { "names": ["--title"], "valueName": "TITLE" },
+          { "names": ["--cloud"], "valueName": null },
           { "names": ["--env"], "valueName": "ENV_ID" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
@@ -1120,7 +1123,7 @@
     },
     { "maturity": "stable", "name": "defer_async_user_messaging" },
     { "maturity": "under development", "name": "defer_current_time_tool" },
-    { "maturity": "under development", "name": "defer_environment_context" },
+    { "maturity": "removed", "name": "defer_environment_context" },
     { "maturity": "stable", "name": "defer_goal_tools" },
     { "maturity": "under development", "name": "defer_image_generation" },
     { "maturity": "under development", "name": "defer_mailbox_preemption" },
@@ -1141,7 +1144,7 @@
       "name": "executor_capability_discovery_v2"
     },
     { "maturity": "removed", "name": "experimental_windows_sandbox" },
-    { "maturity": "under development", "name": "external_agent_memory_import" },
+    { "maturity": "stable", "name": "external_agent_memory_import" },
     { "maturity": "removed", "name": "external_migration" },
     { "maturity": "stable", "name": "fast_mode" },
     { "maturity": "under development", "name": "file_backed_tool_audio" },
