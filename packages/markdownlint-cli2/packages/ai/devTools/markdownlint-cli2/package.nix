@@ -43,9 +43,9 @@
   # Bumped in place by `nix-update --generate-lockfile` (see the
   # owner registry.nix row). Keep the literals on their own lines:
   # nix-update rewrites them by pattern.
-  version = "0.24.2";
-  srcHash = "sha256-9mRNYWYKAPJ4OKuPUd3I4LJ6q6Nnv7drqhLcygH3pZs=";
-  npmDepsHash = "sha256-OfbJtkd8pzLg0Kytx4ENIbbJT8WBdxNUonMcwNwS+ts=";
+  version = "0.25.0";
+  srcHash = "sha256-6JxCcv3CswlfREauodeT43jGnzqSyvHB53fG8VM/6Pk=";
+  npmDepsHash = "sha256-5m2QKwdYv+tZbU/VYWw30pKwby0UDdm4eVOgQjreikA=";
 in
   pkgs.markdownlint-cli2.override (_: {
     buildNpmPackage = args:
