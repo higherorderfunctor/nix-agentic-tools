@@ -1,11 +1,11 @@
 {
-  "version": "1.4.5",
+  "version": "1.5.0",
   "aarch64-darwin": {
-    "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip",
-    "hash": "sha256-tda8LhPK8U5XyJZh6J79Bz/xYWW0G/5DiCYWQQYJzRA="
+    "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip",
+    "hash": "sha256-8ZTCyXwYzzseVbW+hrzG8x2PthThltomaYbfRAJ+bmc="
   },
   "x86_64-linux": {
-    "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip",
-    "hash": "sha256-lFWbO1KJlaSUUvnyQEzsdPLv19BuCgAKjNIUsCw2Zus="
+    "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip",
+    "hash": "sha256-qIJw1DASw90L9B8Zd691OFHDg7F5yImuHbqCLENTO44="
   }
 }
