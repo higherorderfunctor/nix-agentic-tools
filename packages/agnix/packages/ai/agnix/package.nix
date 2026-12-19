@@ -28,12 +28,12 @@
     recipeFile = repoPath ./package.nix;
   };
 
-  rev = "87d49661ebf205df4940f82709c70c165f9a26f6";
+  rev = "4eb6d635d4ded667e3abbb40fb48501954d7279a";
   src = fetchFromGitHub {
     owner = "agent-sh";
     repo = "agnix";
     inherit rev;
-    hash = "sha256-h6lFL6jm52Aa/YwHbipDZx8madcC+kF5+j4Iuo07VLI=";
+    hash = "sha256-Iu878ZIuC2L68/DSjH1hqXtqhnfKZX2BRapxTAj5L3E=";
   };
 in
   rustPlatform.buildRustPackage {
@@ -44,7 +44,7 @@ in
       inherit rev;
     };
     inherit src;
-    cargoHash = "sha256-n51QOdoV1/sjrZpN45NHX3P2Aao2SkM2ORMzZpRH9kQ=";
+    cargoHash = "sha256-vvuMe3+PxOEMmkOHth9V9ERCAZjul0hUEIFnkV+xUIY=";
 
     nativeBuildInputs = [pkgs.pkg-config];
     buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
