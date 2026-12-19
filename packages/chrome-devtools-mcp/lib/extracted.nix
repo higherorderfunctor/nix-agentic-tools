@@ -42,10 +42,8 @@
     executablePath = setting "executablePath" "--executablePath";
     experimentalDataFormat = excluded "hidden experimental structured-data format";
     experimentalDevtools = setting "experimentalDevtools" "--experimentalDevtools";
-    experimentalFfmpegPath = setting "experimentalFfmpegPath" "--experimentalFfmpegPath";
     experimentalIncludeAllPages = setting "experimentalIncludeAllPages" "--experimentalIncludeAllPages";
     experimentalInteropTools = excluded "hidden experimental interoperability tools";
-    experimentalScreencast = setting "experimentalScreencast" "--experimentalScreencast";
     experimentalStructuredContent = setting "experimentalStructuredContent" "--experimentalStructuredContent";
     experimentalToonFormat = excluded "hidden deprecated alias of experimentalDataFormat";
     experimentalVision = setting "experimentalVision" "--experimentalVision";
