@@ -307,7 +307,7 @@ in rec {
 
     # path -> node -> { option = <declaration> | null; report = …; }
     walkOption = path: node:
-    # Hand-authored wins, and the whole subtree belongs to it.
+      # Hand-authored wins, and the whole subtree belongs to it.
       if lib.elem path externalPaths
       then {
         option = null;

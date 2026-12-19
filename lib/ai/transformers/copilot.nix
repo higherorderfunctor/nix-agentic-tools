@@ -17,7 +17,10 @@ in rec {
         link = _ctx: node: "[${node.label or node.target}](${node.target})";
         include = _ctx: node: throw "Copilot transformer: include nodes not supported (path=${node.path}); inline the fragment instead";
       };
-    frontmatterData = {paths ? null, ...}: let
+    frontmatterData = {
+      paths ? null,
+      ...
+    }: let
       applyTo =
         if paths == null
         then "**"

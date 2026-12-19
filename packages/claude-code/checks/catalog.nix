@@ -33,29 +33,31 @@
   };
   hasVendorOffer = catalog: catalog.vendors.claude.maker == "anthropic" && catalog.vendors.claude.models == null;
   # Test enabled and disabled production option shapes with the same identity expectations.
-  backendChecks = lib.mapAttrs (backend: evaluate:
-    harness.mkTest "claude-code-catalog-${backend}" (let
-      catalogs = map (enable: (evaluate [{ai.claude.enable = enable;}]).config.ai.catalog) [false true];
-      changed = (evaluate [configured]).config.ai.catalog;
-      vendorOverride = (evaluate [{ai.catalog.vendors.claude.maker = "configured-maker";}]).config.ai.catalog;
-    in
-      harness.checkRows "${backend} Claude catalog" {
-        "missing backend import or enable-gated facts" = lib.all (catalog:
-          lib.all (id: catalog.models ? ${id} && catalog.models.${id}.maker == "anthropic" && lib.elem "claude-code:models" catalog.models.${id}.source) ids)
-        catalogs;
-        "shared CPA identity or evidence overwritten" =
-          overlaps
-          != []
-          && lib.all (catalog:
-            lib.all (id:
-              lib.elem "cliproxyapi:opencodeGo.models.${id}" catalog.models.${id}.source)
-            overlaps)
-          catalogs;
-        "user leaf override blocked by owner priority" = changed.models.${chosen}.maker == "configured-maker" && changed.models.${chosen}.source == ["configured evidence"];
-        "vendor leaf override blocked by owner priority" = vendorOverride.vendors.claude.maker == "configured-maker";
-        "vendor offer is finite or runtime-gated" = lib.all hasVendorOffer catalogs;
-      }))
-  backends;
+  backendChecks =
+    lib.mapAttrs (backend: evaluate:
+      harness.mkTest "claude-code-catalog-${backend}" (let
+        catalogs = map (enable: (evaluate [{ai.claude.enable = enable;}]).config.ai.catalog) [false true];
+        changed = (evaluate [configured]).config.ai.catalog;
+        vendorOverride = (evaluate [{ai.catalog.vendors.claude.maker = "configured-maker";}]).config.ai.catalog;
+      in
+        harness.checkRows "${backend} Claude catalog" {
+          "missing backend import or enable-gated facts" =
+            lib.all (catalog:
+              lib.all (id: catalog.models ? ${id} && catalog.models.${id}.maker == "anthropic" && lib.elem "claude-code:models" catalog.models.${id}.source) ids)
+            catalogs;
+          "shared CPA identity or evidence overwritten" =
+            overlaps
+            != []
+            && lib.all (catalog:
+              lib.all (id:
+                lib.elem "cliproxyapi:opencodeGo.models.${id}" catalog.models.${id}.source)
+              overlaps)
+            catalogs;
+          "user leaf override blocked by owner priority" = changed.models.${chosen}.maker == "configured-maker" && changed.models.${chosen}.source == ["configured evidence"];
+          "vendor leaf override blocked by owner priority" = vendorOverride.vendors.claude.maker == "configured-maker";
+          "vendor offer is finite or runtime-gated" = lib.all hasVendorOffer catalogs;
+        }))
+    backends;
   checks =
     backendChecks
     // {

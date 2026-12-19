@@ -154,13 +154,14 @@ in rec {
     rootPackages ? {},
     rootSource ? "<workspace>",
   }: let
-    claims = map (claim:
-      claim
-      // {
-        keyPath = [(lib.last claim.keyPath)];
-        value = lib.getAttrFromPath claim.keyPath pkgs;
-      })
-    packageWorld.eligibleClaims;
+    claims =
+      map (claim:
+        claim
+        // {
+          keyPath = [(lib.last claim.keyPath)];
+          value = lib.getAttrFromPath claim.keyPath pkgs;
+        })
+      packageWorld.eligibleClaims;
     rootClaims =
       lib.mapAttrsToList (name: value: {
         keyPath = [name];
@@ -226,11 +227,12 @@ in rec {
         then readDir modulesPath
         else {};
       moduleNames = sortNames (attrNames moduleEntries);
-      unknownModules = filter (moduleName:
-        !elem moduleName ["devenv" "homeManager"]
-        && !(moduleEntries.${moduleName} == "regular" && moduleName == "README.md")
-        && !(moduleEntries.${moduleName} == "regular" && hasSuffix ".nix" moduleName))
-      moduleNames;
+      unknownModules =
+        filter (moduleName:
+          !elem moduleName ["devenv" "homeManager"]
+          && !(moduleEntries.${moduleName} == "regular" && moduleName == "README.md")
+          && !(moduleEntries.${moduleName} == "regular" && hasSuffix ".nix" moduleName))
+        moduleNames;
       invalidModules = filter (
         moduleName: let
           modulePath = modulesPath + "/${moduleName}";
@@ -372,18 +374,19 @@ in rec {
             then imported context
             else imported;
         }) (contributionsFor index "library");
-    claims = concatMap (claim:
-      assert ensure (ordinaryAttrs claim.value) "owner '${claim.owner}' library at '${toString claim.source}' must return an attribute set";
-        map (keyPath: {
-          inherit keyPath;
-          inherit (claim) owner source;
-        })
-        (
-          if claim.value == {}
-          then []
-          else libraryPaths [] claim.value
-        ))
-    sources;
+    claims =
+      concatMap (claim:
+        assert ensure (ordinaryAttrs claim.value) "owner '${claim.owner}' library at '${toString claim.source}' must return an attribute set";
+          map (keyPath: {
+            inherit keyPath;
+            inherit (claim) owner source;
+          })
+          (
+            if claim.value == {}
+            then []
+            else libraryPaths [] claim.value
+          ))
+      sources;
     exclusive = mergeExclusiveClaims "library" claims;
     options = foldl' lib.recursiveUpdate {} (map (
         claim:
@@ -514,43 +517,45 @@ in rec {
     definitionsFor = claimPath: evaluated:
       (attrByPath claimPath {} evaluated.options).definitionsWithLocations or [];
     rootEvaluation = evaluate claimArgs [];
-    rootOwnershipClaims = concatMap (claimPath: let
-      definitions = definitionsFor claimPath rootEvaluation;
-      keys = unique (concatMap (definition: attrNames definition.value) definitions);
-    in
-      map (key: let
-        definition = builtins.head (filter (candidate: candidate.value ? ${key}) definitions);
-      in {
-        keyPath = claimPath ++ [key];
-        owner = "root policy";
-        source = definition.file;
-      })
-      keys)
-    claimPaths;
-    ownershipClaims = concatMap (claim: let
-      isolated = evaluate claimArgs [(args: callOwnerModule claim args)];
-    in
+    rootOwnershipClaims =
       concatMap (claimPath: let
-        rootDefinitions = definitionsFor claimPath rootEvaluation;
-        ownerDefinitions = filter (
-          definition:
-            !builtins.any (
-              rootDefinition:
-                definition.file
-                == rootDefinition.file
-                && valuesEqual definition.value rootDefinition.value
-            )
-            rootDefinitions
-        ) (definitionsFor claimPath isolated);
-        keys = unique (concatMap (definition: attrNames definition.value) ownerDefinitions);
+        definitions = definitionsFor claimPath rootEvaluation;
+        keys = unique (concatMap (definition: attrNames definition.value) definitions);
       in
-        map (key: {
+        map (key: let
+          definition = builtins.head (filter (candidate: candidate.value ? ${key}) definitions);
+        in {
           keyPath = claimPath ++ [key];
-          inherit (claim) owner source;
+          owner = "root policy";
+          source = definition.file;
         })
         keys)
-      claimPaths)
-    sourceClaims;
+      claimPaths;
+    ownershipClaims =
+      concatMap (claim: let
+        isolated = evaluate claimArgs [(args: callOwnerModule claim args)];
+      in
+        concatMap (claimPath: let
+          rootDefinitions = definitionsFor claimPath rootEvaluation;
+          ownerDefinitions = filter (
+            definition:
+              !builtins.any (
+                rootDefinition:
+                  definition.file
+                  == rootDefinition.file
+                  && valuesEqual definition.value rootDefinition.value
+              )
+              rootDefinitions
+          ) (definitionsFor claimPath isolated);
+          keys = unique (concatMap (definition: attrNames definition.value) ownerDefinitions);
+        in
+          map (key: {
+            keyPath = claimPath ++ [key];
+            inherit (claim) owner source;
+          })
+          keys)
+        claimPaths)
+      sourceClaims;
     exclusive = mergeExclusiveClaims "registry" (rootOwnershipClaims ++ ownershipClaims);
   in
     deepSeq exclusive {
@@ -596,19 +601,20 @@ in rec {
         config = evaluated.config // {inherit (evaluated) _module;};
         inherit (evaluated) options;
       };
-    checkClaims = concatMap (claim: let
-      isolated = evaluate claimContext [claim.module];
-    in
-      map (name: {
-        keyPath = [name];
-        inherit (claim) owner source;
-        value = isolated.config.checks.${name};
-      }) (attrNames isolated.config.checks))
-    contributions;
+    checkClaims =
+      concatMap (claim: let
+        isolated = evaluate claimContext [claim.module];
+      in
+        map (name: {
+          keyPath = [name];
+          inherit (claim) owner source;
+          value = isolated.config.checks.${name};
+        }) (attrNames isolated.config.checks))
+      contributions;
     exclusive = mergeExclusiveClaims "checks" checkClaims;
     byName = listToAttrs (map (claim:
-      nameValuePair (builtins.head claim.keyPath) claim)
-    checkClaims);
+        nameValuePair (builtins.head claim.keyPath) claim)
+      checkClaims);
   in {
     # Testing inputs stay lazy and independently accessible: the harness uses
     # them while the check modules construct their derivations.

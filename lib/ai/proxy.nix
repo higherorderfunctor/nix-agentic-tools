@@ -15,12 +15,13 @@
     https = "http";
   };
   fields = builtins.attrNames peers;
-  protocolOptions = lib.mapAttrs (_: _:
-    lib.mkOption {
-      type = lib.types.nullOr lib.types.nonEmptyStr;
-      default = null;
-    })
-  peers;
+  protocolOptions =
+    lib.mapAttrs (_: _:
+      lib.mkOption {
+        type = lib.types.nullOr lib.types.nonEmptyStr;
+        default = null;
+      })
+    peers;
   selected = registry: selection:
     if selection.instance == null
     then {}
@@ -52,23 +53,23 @@ in {
     // lib.optionalAttrs (instance != null && (proxy.http != null || proxy.https != null)) {NO_PROXY = "127.0.0.1,localhost,::1";};
   options = registry: config: options:
     (lib.mapAttrs (field: peer:
-      protocolOptions.${field}
-      // {
-        default =
-          if ((selected registry config).${field} or null) != null
-          then (selected registry config).${field}
-          else if options.${peer}.highestPrio < 1500
-          then config.${peer}
-          else null;
-        defaultText = lib.literalExpression "the selected instance's ${field} origin, otherwise the explicitly defined ${peer} value or null";
-        description = ''
-          Network proxy for ${lib.toUpper field} traffic, delivered as
-          `${lib.toUpper field}_PROXY`. See
-          [Network Proxy](https://github.com/higherorderfunctor/nix-agentic-tools/blob/main/dev/fragments/ai-proxy/ai-proxy.md)
-          for instance selection, defaults and runtime delivery.
-        '';
-      })
-    peers)
+        protocolOptions.${field}
+        // {
+          default =
+            if ((selected registry config).${field} or null) != null
+            then (selected registry config).${field}
+            else if options.${peer}.highestPrio < 1500
+            then config.${peer}
+            else null;
+          defaultText = lib.literalExpression "the selected instance's ${field} origin, otherwise the explicitly defined ${peer} value or null";
+          description = ''
+            Network proxy for ${lib.toUpper field} traffic, delivered as
+            `${lib.toUpper field}_PROXY`. See
+            [Network Proxy](https://github.com/higherorderfunctor/nix-agentic-tools/blob/main/dev/fragments/ai-proxy/ai-proxy.md)
+            for instance selection, defaults and runtime delivery.
+          '';
+        })
+      peers)
     // {
       instance = lib.mkOption {
         type = lib.types.nullOr lib.types.nonEmptyStr;
@@ -80,11 +81,11 @@ in {
     type = lib.types.attrsOf (lib.types.submodule {
       options =
         (lib.mapAttrs (field: _:
-          lib.mkOption {
-            type = lib.types.nonEmptyStr;
-            description = "Instance origin for ${lib.toUpper field} traffic.";
-          })
-        peers)
+            lib.mkOption {
+              type = lib.types.nonEmptyStr;
+              description = "Instance origin for ${lib.toUpper field} traffic.";
+            })
+          peers)
         // {
           enable = lib.mkOption {
             type = lib.types.bool;

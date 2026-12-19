@@ -46,14 +46,15 @@ in rec {
     rules,
     runtime,
   }: let
-    routedRules = lib.mapAttrs (name: rule:
-      rule
-      // {
-        inclusion = resolveInclusion {
-          inherit name rule runtime;
-        };
-      })
-    rules;
+    routedRules =
+      lib.mapAttrs (name: rule:
+        rule
+        // {
+          inclusion = resolveInclusion {
+            inherit name rule runtime;
+          };
+        })
+      rules;
     indexedRules = lib.filterAttrs (_name: isIndexedRule) routedRules;
   in {
     hasOnDemandIndex = lib.any (
@@ -106,23 +107,26 @@ in rec {
   }: let
     isRelativeFile = ref: builtins.match "([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+" ref != null;
     rootPrefix = lib.concatStrings (lib.replicate (builtins.length (lib.splitString "/" filename) - 1) "../");
-    rootIndex = lib.mapAttrs (_: entry:
-      entry
-      // {
-        references = map (ref:
-          if isRelativeFile ref
-          then rootPrefix + ref
-          else ref)
-        entry.references;
-      })
-    index;
-    eligible = lib.filterAttrs (_: entry:
-      entry.inclusion
-      == "fileMatch"
-      && entry.references != []
-      && lib.all isRelativeFile entry.references
-      && builtins.length (lib.unique (map builtins.dirOf entry.references)) == 1)
-    index;
+    rootIndex =
+      lib.mapAttrs (_: entry:
+        entry
+        // {
+          references =
+            map (ref:
+              if isRelativeFile ref
+              then rootPrefix + ref
+              else ref)
+            entry.references;
+        })
+      index;
+    eligible =
+      lib.filterAttrs (_: entry:
+        entry.inclusion
+        == "fileMatch"
+        && entry.references != []
+        && lib.all isRelativeFile entry.references
+        && builtins.length (lib.unique (map builtins.dirOf entry.references)) == 1)
+      index;
     candidates = lib.groupBy (name: builtins.dirOf (builtins.head eligible.${name}.references)) (lib.attrNames eligible);
     # Prefer the document group (packages/kimchi/docs -> kimchi). Preserve the
     # full directory hierarchy when two parents have the same readable name.

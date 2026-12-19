@@ -6,7 +6,7 @@
   ...
 }: let
   nonWriters = {
-    "lib/ai/app/generatedFiles.nix" = ["files = lib.mapAttrs (path: entry:"];
+    "lib/ai/app/generatedFiles.nix" = ["files = renderedFiles;"];
     "lib/ai/app/sharedAgentsMd.nix" = ["files = lib.mkMerge [" "files = lib.mkOption {visible = false;};"];
     "lib/options-doc.nix" = ["enterTest = lib.mkOption {" "files = lib.mkOption {" "home = {" "launchd.agents = lib.mkOption {" "processes = lib.mkOption {" "systemd.user = {" "tasks = lib.mkOption {"];
     "lib/testing/factory-harness.nix" = ["files = lib.mkOption {" "home = {"];
@@ -18,7 +18,7 @@
     "packages/semble/modules/options.nix" = [''files = ["config.json" "model.safetensors" "modules.json" "tokenizer.json"];''];
   };
   exceptions = pkgs.writeText "native-sink-non-writers" (lib.concatStringsSep "\n" (lib.concatLists (lib.mapAttrsToList (path: map (line: "${path}:${line}")) nonWriters)) + "\n");
-  negatives = ["lib/probe.nix"] ++ map (owner: "packages/${owner}/modules/probe.nix") ["beads" "git" "git-branchless" "glab" "mcp-services" "semble"];
+  negatives = ["lib/ai/app/generatedFiles.nix" "lib/probe.nix"] ++ map (owner: "packages/${owner}/modules/probe.nix") ["beads" "git" "git-branchless" "glab" "mcp-services" "semble"];
   script = ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
@@ -62,6 +62,9 @@
     for path in ${lib.escapeShellArgs negatives}; do
       lines=('files.probe = {};')
       case "$path" in
+        lib/ai/app/generatedFiles.nix)
+          lines+=('files = {probe = {};};')
+          ;;
         lib/probe.nix)
           lines+=('enterTest.probe = {};' 'home = {};' 'home.activation.probe = {};' 'home.file.probe = {};' 'launchd.agents.probe = {};' 'processes.probe = {};' 'systemd.user.probe = {};' 'tasks.probe = {};')
           ;;

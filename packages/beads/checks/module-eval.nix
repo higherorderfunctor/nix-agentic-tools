@@ -17,8 +17,8 @@
   in {
     inherit packages processes tasks;
     failures = map (assertion: assertion.message) (lib.filter (assertion:
-      lib.hasPrefix "services.beads." assertion.message && !assertion.assertion)
-    assertions);
+        lib.hasPrefix "services.beads." assertion.message && !assertion.assertion)
+      assertions);
   };
   packageFixture = name: attrs:
     pkgs.runCommand name attrs ''

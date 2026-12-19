@@ -220,17 +220,17 @@ in {
         parents = lib.attrNames childNames;
         ruleNames = ["alpha" "beta"];
         index = lib.listToAttrs (lib.concatMap (parent:
-          map (name: {
-            name = "${parent}-${name}";
-            value = {
-              description = "";
-              inclusion = "fileMatch";
-              matcher = ["src/${name}/**"];
-              references = sourceRefs parent;
-            };
-          })
-          ruleNames)
-        parents);
+            map (name: {
+              name = "${parent}-${name}";
+              value = {
+                description = "";
+                inclusion = "fileMatch";
+                matcher = ["src/${name}/**"];
+                references = sourceRefs parent;
+              };
+            })
+            ruleNames)
+          parents);
         targets = {
           "AGENTS.md" = ".agents/rules/";
           "CUSTOM.md" = ".agents/rules/targets/CUSTOM_dot_md/";
@@ -265,13 +265,13 @@ in {
               "root links resolve to every child" = resolvedLinks target root == lib.sort builtins.lessThan (map (parent: "/workspace/${childPath parent}") parents);
             }
             // lib.listToAttrs (map (parent: let
-              child = tier.children.${childPath parent} or "";
-              expected = lib.sort builtins.lessThan (map (ref: "/workspace/${ref}") (sourceRefs parent));
-            in
-              lib.nameValuePair "both rules in the child for ${parent} link to their source documents" (
-                lib.all (name: resolvedLinks (childPath parent) (ruleSection child "${parent}-${name}") == expected) ruleNames
-              ))
-            linkParents));
+                child = tier.children.${childPath parent} or "";
+                expected = lib.sort builtins.lessThan (map (ref: "/workspace/${ref}") (sourceRefs parent));
+              in
+                lib.nameValuePair "both rules in the child for ${parent} link to their source documents" (
+                  lib.all (name: resolvedLinks (childPath parent) (ruleSection child "${parent}-${name}") == expected) ruleNames
+                ))
+              linkParents));
       in
         checkRows "AGENTS.md tier namespaces" (lib.mapAttrs checkTarget targets)
     );

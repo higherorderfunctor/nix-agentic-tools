@@ -11,13 +11,13 @@
           '.projects[$p].hasTrustDialogAccepted == true' \
           "''${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.claude.json" >/dev/null 2>&1; then
           set -- ${lib.concatMapStringsSep " " (dir:
-        "--add-dir "
-        + (
-          if lib.hasPrefix "~/" dir
-          then ''"$HOME"/${lib.escapeShellArg (lib.removePrefix "~/" dir)}''
-          else lib.escapeShellArg dir
-        ))
-      dirs} "$@"
+          "--add-dir "
+          + (
+            if lib.hasPrefix "~/" dir
+            then ''"$HOME"/${lib.escapeShellArg (lib.removePrefix "~/" dir)}''
+            else lib.escapeShellArg dir
+          ))
+        dirs} "$@"
         fi
       fi
     ''}";

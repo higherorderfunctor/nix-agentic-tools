@@ -58,8 +58,9 @@
         lib.all (runtime: program.runtimes.${runtime}.enable == null) harnessNames;
     };
 in {
-  checks = lib.mapAttrs' (backend: evaluate:
-    lib.nameValuePair "module-peer-communication-${backend}"
-    (mkTest "peer-communication-${backend}" (checkRows "peer communication (${backend})" (rows backend evaluate))))
-  backends;
+  checks =
+    lib.mapAttrs' (backend: evaluate:
+      lib.nameValuePair "module-peer-communication-${backend}"
+      (mkTest "peer-communication-${backend}" (checkRows "peer communication (${backend})" (rows backend evaluate))))
+    backends;
 }

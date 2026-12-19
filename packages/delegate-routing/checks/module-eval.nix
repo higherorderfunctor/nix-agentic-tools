@@ -2080,40 +2080,41 @@
       );
     # Execute the delivered hook so escaping or an incorrect native payload cannot pass on option shape alone.
     "module-delegate-routing-${name}-reminder-payload" = let
-      samples = lib.concatMap (runtime:
-        map (sample: {
-          command = builtins.head (reminderCommands sample.evaluation runtime);
-          expected =
-            if runtime == "kiro"
-            then sample.text
-            else
-              builtins.toJSON {
-                hookSpecificOutput = {
-                  additionalContext = sample.text;
-                  hookEventName = "UserPromptSubmit";
+      samples =
+        lib.concatMap (runtime:
+          map (sample: {
+            command = builtins.head (reminderCommands sample.evaluation runtime);
+            expected =
+              if runtime == "kiro"
+              then sample.text
+              else
+                builtins.toJSON {
+                  hookSpecificOutput = {
+                    additionalContext = sample.text;
+                    hookEventName = "UserPromptSubmit";
+                  };
                 };
-              };
-        }) (map (pair: {
-            evaluation = builtins.head pair;
-            text = builtins.elemAt pair 1;
-          }) [
-            # Reject missing lines, portable-only gating and ignored runtime text.
-            [result "${reminderBaseText}\n${orchestratorLine}"]
-            [orchestratorOff reminderBaseText]
-            [(orchestratorRuntimeOff runtime) reminderBaseText]
-            [
-              (orchestratorRuntimeOff (
-                if runtime == "claude"
-                then "codex"
-                else "claude"
-              ))
-              "${reminderBaseText}\n${orchestratorLine}"
-            ]
-            [(orchestratorRuntimeText runtime) "${reminderBaseText}\nI want runtime guidance kept in one line."]
-            [reminderCustom "${reminderCustomText}\n${orchestratorLine}"]
-            [reminderSource "${builtins.readFile reminderSourcePath}\n${orchestratorLine}"]
-          ]))
-      hookRuntimes;
+          }) (map (pair: {
+              evaluation = builtins.head pair;
+              text = builtins.elemAt pair 1;
+            }) [
+              # Reject missing lines, portable-only gating and ignored runtime text.
+              [result "${reminderBaseText}\n${orchestratorLine}"]
+              [orchestratorOff reminderBaseText]
+              [(orchestratorRuntimeOff runtime) reminderBaseText]
+              [
+                (orchestratorRuntimeOff (
+                  if runtime == "claude"
+                  then "codex"
+                  else "claude"
+                ))
+                "${reminderBaseText}\n${orchestratorLine}"
+              ]
+              [(orchestratorRuntimeText runtime) "${reminderBaseText}\nI want runtime guidance kept in one line."]
+              [reminderCustom "${reminderCustomText}\n${orchestratorLine}"]
+              [reminderSource "${builtins.readFile reminderSourcePath}\n${orchestratorLine}"]
+            ]))
+        hookRuntimes;
     in
       pkgs.runCommand "delegate-routing-${name}-reminder-payload" {} ''
         set -euETo pipefail

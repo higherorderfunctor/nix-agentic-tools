@@ -239,9 +239,9 @@
   mcpWarnings = state:
     lib.optionals (state.selected "mcp" || mcpSubagent state)
     (lib.concatLists (lib.imap1 (index: entry:
-      lib.optional (entry.enable && !(records.mcpReachable (routingFor state) entry.content))
-      "`models.${toString index}` (content ${lib.concatStringsSep " " (lib.toList entry.content)}) is unreachable through MCP: an MCP call's `content` is one category or \"all\", and this set is not `defaultContent` either. Only the CLI can select it.")
-    state.cfg.models));
+        lib.optional (entry.enable && !(records.mcpReachable (routingFor state) entry.content))
+        "`models.${toString index}` (content ${lib.concatStringsSep " " (lib.toList entry.content)}) is unreachable through MCP: an MCP call's `content` is one category or \"all\", and this set is not `defaultContent` either. Only the CLI can select it.")
+      state.cfg.models));
 
   # Warnings for active runtimes, one line per distinct message.
   warningMessages = let
@@ -293,17 +293,18 @@ in {
     [
       ({
           ai.programs.semble = {inherit finalPackage;};
-          assertions = lib.concatMap (state:
-            map (message: {
-              assertion = false;
-              message = "ai.programs.semble.runtimes.${state.runtime}: ${message}";
-            })
-            state.errors
-            ++ lib.optional (mcpSubagent state && !(state.selected "mcp")) {
-              assertion = state.runtime == "kiro";
-              message = "ai.programs.semble.runtimes.${state.runtime}: subagent.interface = \"mcp\" with mcp.enable = false needs an MCP server private to the agent, which only Kiro supports. ${state.runtime} cannot scope a server to one agent: enable mcp or use subagent.interface = \"cli\".";
-            })
-          stateList;
+          assertions =
+            lib.concatMap (state:
+              map (message: {
+                assertion = false;
+                message = "ai.programs.semble.runtimes.${state.runtime}: ${message}";
+              })
+              state.errors
+              ++ lib.optional (mcpSubagent state && !(state.selected "mcp")) {
+                assertion = state.runtime == "kiro";
+                message = "ai.programs.semble.runtimes.${state.runtime}: subagent.interface = \"mcp\" with mcp.enable = false needs an MCP server private to the agent, which only Kiro supports. ${state.runtime} cannot scope a server to one agent: enable mcp or use subagent.interface = \"cli\".";
+              })
+            stateList;
         }
         // lib.optionalAttrs (options ? warnings) {
           warnings = warningMessages;

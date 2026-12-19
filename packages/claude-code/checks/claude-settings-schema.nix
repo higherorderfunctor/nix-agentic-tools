@@ -154,12 +154,13 @@
       })
       emptinessRules);
   in {
-    claude-settings-schema = assert checkRows "Claude ${claudeVersion} settings schema report" reportRows;
-    assert checkRows "Claude ${claudeVersion} composed settings" behaviorRows;
-      pkgs.runCommandLocal "claude-settings-schema-check" {} ''
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
-        echo "ok — ${toString (builtins.length (lib.attrNames surface.options))} native.settings options, no stale or shadowed exception-table rows, ${toString (builtins.length (lib.attrNames behaviorRows))} composed-surface cases green" > "$out"
-      '';
+    claude-settings-schema =
+      assert checkRows "Claude ${claudeVersion} settings schema report" reportRows;
+      assert checkRows "Claude ${claudeVersion} composed settings" behaviorRows;
+        pkgs.runCommandLocal "claude-settings-schema-check" {} ''
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          echo "ok — ${toString (builtins.length (lib.attrNames surface.options))} native.settings options, no stale or shadowed exception-table rows, ${toString (builtins.length (lib.attrNames behaviorRows))} composed-surface cases green" > "$out"
+        '';
   };
 }

@@ -50,8 +50,8 @@
   serverFiles =
     builtins.listToAttrs
     (map (name:
-      nameValuePair name (mcpLib.loadServer name))
-    serverNames);
+        nameValuePair name (mcpLib.loadServer name))
+      serverNames);
 
   # ── Package resolution ─────────────────────────────────────────────
   # Defaults come from this flake's package tree (ai.internal.packages),
@@ -148,15 +148,16 @@ in {
 
   # ── Options ────────────────────────────────────────────────────────
   options.services.mcp-servers = {
-    servers = mapAttrs (name: serverDef:
-      mkOption {
-        type = types.submodule (mkServiceModule {
-          inherit name packageText serverDef resolvePackage;
-        });
-        default = {};
-        description = "Configuration for the ${name} MCP server.";
-      })
-    serverFiles;
+    servers =
+      mapAttrs (name: serverDef:
+        mkOption {
+          type = types.submodule (mkServiceModule {
+            inherit name packageText serverDef resolvePackage;
+          });
+          default = {};
+          description = "Configuration for the ${name} MCP server.";
+        })
+      serverFiles;
 
     mcpConfig = mkOption {
       type = types.attrsOf types.anything;
@@ -188,31 +189,33 @@ in {
 
     assertions = let
       credAssertions = concatLists (mapAttrsToList (name: srv: let
-        serverDef = serverFiles.${name};
-        credVars = serverDef.meta.credentialVars or {};
-        evaluatedSettings = mcpLib.evalSettings name srv.settings;
-      in
-        concatLists (mapAttrsToList (optName: spec:
-          lib.optional spec.required {
-            assertion = evaluatedSettings.${optName} != null;
-            message = "services.mcp-servers.servers.${name}.settings.${optName}: credentials are required (use redact.file or redact.command)";
-          })
-        credVars))
-      enabledServers);
+          serverDef = serverFiles.${name};
+          credVars = serverDef.meta.credentialVars or {};
+          evaluatedSettings = mcpLib.evalSettings name srv.settings;
+        in
+          concatLists (mapAttrsToList (optName: spec:
+              lib.optional spec.required {
+                assertion = evaluatedSettings.${optName} != null;
+                message = "services.mcp-servers.servers.${name}.settings.${optName}: credentials are required (use redact.file or redact.command)";
+              })
+            credVars))
+        enabledServers);
     in
       credAssertions;
 
-    ai.mcp-services.services = mapAttrs' (name: srv: let
-      evaluatedSettings = mcpLib.evalSettings name srv.settings;
-      credentials = mapAttrs' (option: spec:
-        nameValuePair spec.envVar evaluatedSettings.${option})
-      (filterAttrs (option: _: evaluatedSettings.${option} != null) (credentialVarsFor name));
-    in
-      nameValuePair ("mcp-" + name) {
-        command = serviceCommand name srv;
-        environment = effectiveEnvFor name srv "http" // credentials;
-        ports.main = srv.service.port;
-      })
-    serviceServers;
+    ai.mcp-services.services =
+      mapAttrs' (name: srv: let
+        evaluatedSettings = mcpLib.evalSettings name srv.settings;
+        credentials =
+          mapAttrs' (option: spec:
+            nameValuePair spec.envVar evaluatedSettings.${option})
+          (filterAttrs (option: _: evaluatedSettings.${option} != null) (credentialVarsFor name));
+      in
+        nameValuePair ("mcp-" + name) {
+          command = serviceCommand name srv;
+          environment = effectiveEnvFor name srv "http" // credentials;
+          ports.main = srv.service.port;
+        })
+      serviceServers;
   };
 }

@@ -89,13 +89,13 @@
           // lib.optionalAttrs (method != "symlink") {source = ../docs/DESIGN.md;};
       }).tasks."ai:files-prune".before;
   nativeOverrides = checkRows "devenv native file overrides" (builtins.listToAttrs (lib.concatMap (method:
-    map (copyMode:
-      lib.nameValuePair "${method} rejects native ${copyMode}" (rejectsChange (pruneBefore method) {
-        valid = "symlink";
-        invalid = copyMode;
-        expected = ["ai:link-check"];
-      })) ["copy" "seed"])
-  ["ro" "rw" "symlink"]));
+      map (copyMode:
+        lib.nameValuePair "${method} rejects native ${copyMode}" (rejectsChange (pruneBefore method) {
+          valid = "symlink";
+          invalid = copyMode;
+          expected = ["ai:link-check"];
+        })) ["copy" "seed"])
+    ["ro" "rw" "symlink"]));
   python = pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit]);
   # Every task an absent entry would have anchored must point past it.
   check = label: config: expectedFiles: emitted: {
@@ -156,14 +156,15 @@
   };
   fixture = pkgs.writeText "ai-module-files-devenv.json" fixtureJson;
 in {
-  checks.ai-module-files-devenv = assert nativeOverrides;
-  assert sinkRows;
-    pkgs.runCommandLocal "ai-module-files-devenv" {
-      passthru = {inherit fixtureJson;};
-    } ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      ${python}/bin/python3 -I ${./devenv.py} ${fixture} ${pkgs.bash}/bin/bash
-      ${pkgs.coreutils}/bin/printf 'PASS: files devenv\n' > "$out"
-    '';
+  checks.ai-module-files-devenv =
+    assert nativeOverrides;
+    assert sinkRows;
+      pkgs.runCommandLocal "ai-module-files-devenv" {
+        passthru = {inherit fixtureJson;};
+      } ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        ${python}/bin/python3 -I ${./devenv.py} ${fixture} ${pkgs.bash}/bin/bash
+        ${pkgs.coreutils}/bin/printf 'PASS: files devenv\n' > "$out"
+      '';
 }

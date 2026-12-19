@@ -179,7 +179,10 @@
     inherit rootsFor;
     treefmtNix = inputs.treefmt-nix;
   };
-  checkWorldFor = {rootModules ? [], ...} @ context: let
+  checkWorldFor = {
+    rootModules ? [],
+    ...
+  } @ context: let
     claimContext = {
       inherit inputs lib;
       inherit (packageWorldFor context.pkgs) packages;

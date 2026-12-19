@@ -22,53 +22,55 @@
     hm = harness.evalHmModules;
   };
   # Each runtime state must expose the same static contribution and accept user leaves.
-  checks = lib.mapAttrs (backend: evaluate:
-    mkTest "chatgpt-codex-catalog-${backend}" (lib.all (enable: let
-      base = {ai.codex.enable = enable;};
-      catalog = (evaluate [base]).config.ai.catalog;
-      chosen = lib.head ids;
-      configured =
-        (evaluate [
-          base
-          {
-            ai.catalog = {
-              models = {
-                ${chosen} = {
-                  maker = "configured-maker";
-                  source = ["configured evidence"];
+  checks =
+    lib.mapAttrs (backend: evaluate:
+      mkTest "chatgpt-codex-catalog-${backend}" (lib.all (enable: let
+        base = {ai.codex.enable = enable;};
+        catalog = (evaluate [base]).config.ai.catalog;
+        chosen = lib.head ids;
+        configured =
+          (evaluate [
+            base
+            {
+              ai.catalog = {
+                models = {
+                  ${chosen} = {
+                    maker = "configured-maker";
+                    source = ["configured evidence"];
+                  };
                 };
               };
-            };
-          }
-        ]).config.ai.catalog;
-      vendorOverride =
-        (evaluate [
-          base
-          {
-            ai.catalog.vendors.codex.maker = "configured-maker";
-          }
-        ]).config.ai.catalog.vendors.codex;
-      makerWideOffer = {
-        maker = "openai";
-        models = null;
-      };
-    in
-      checkRows "${backend}, enable=${lib.boolToString enable}" {
-        "Codex inventory changes with runtime enablement or loses attribution" =
-          lib.filter (id: lib.elem "chatgpt-codex:models" catalog.models.${id}.source) (builtins.attrNames catalog.models)
-          == lib.sort builtins.lessThan ids
-          && lib.all (id: catalog.models.${id}.maker == "openai") ids;
-        "configured model leaves are replaced by owner defaults" =
-          configured.models.${chosen}.maker
-          == "configured-maker"
-          && configured.models.${chosen}.source == ["configured evidence"];
-        "CPA overlap loses its second evidence source" = lib.all (id:
-          lib.elem "cliproxyapi:opencodeGo.models.${id}" catalog.models.${id}.source)
-        overlap;
-        "vendor default maker is not overridden" = vendorOverride.maker == "configured-maker";
-        "vendor offer is narrowed to the extracted inventory" = catalog.vendors.codex == makerWideOffer;
-      }) [false true]))
-  backends;
+            }
+          ]).config.ai.catalog;
+        vendorOverride =
+          (evaluate [
+            base
+            {
+              ai.catalog.vendors.codex.maker = "configured-maker";
+            }
+          ]).config.ai.catalog.vendors.codex;
+        makerWideOffer = {
+          maker = "openai";
+          models = null;
+        };
+      in
+        checkRows "${backend}, enable=${lib.boolToString enable}" {
+          "Codex inventory changes with runtime enablement or loses attribution" =
+            lib.filter (id: lib.elem "chatgpt-codex:models" catalog.models.${id}.source) (builtins.attrNames catalog.models)
+            == lib.sort builtins.lessThan ids
+            && lib.all (id: catalog.models.${id}.maker == "openai") ids;
+          "configured model leaves are replaced by owner defaults" =
+            configured.models.${chosen}.maker
+            == "configured-maker"
+            && configured.models.${chosen}.source == ["configured evidence"];
+          "CPA overlap loses its second evidence source" =
+            lib.all (id:
+              lib.elem "cliproxyapi:opencodeGo.models.${id}" catalog.models.${id}.source)
+            overlap;
+          "vendor default maker is not overridden" = vendorOverride.maker == "configured-maker";
+          "vendor offer is narrowed to the extracted inventory" = catalog.vendors.codex == makerWideOffer;
+        }) [false true]))
+    backends;
 in {
   # One owner check covers both backend imports without pinning model ids.
   checks.chatgpt-codex-catalog = pkgs.linkFarm "chatgpt-codex-catalog" (lib.mapAttrsToList (name: path: {inherit name path;}) checks);

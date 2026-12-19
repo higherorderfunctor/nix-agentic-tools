@@ -57,14 +57,14 @@ backend: {
       (lib.filter (block: !(edgesPrintable (baseUrlOf block))) (blocksOf family)))
     families
     ++ lib.concatLists (lib.mapAttrsToList (provider: definition:
-      lib.concatMap (api: let
-        inherit (providersLib.apis.${api}) family;
-        url = definition.apis.${api}.base-url;
-      in
-        lib.optional (lib.count (block: baseUrlOf block == url) (blocksOf family) > 1)
-        "ai.cliproxyapi.instances.${name}.credentials.${provider}.apiKey.apis.${api}.base-url `${url}` is also the base URL of another settings.api-keys.${family} block, which the provider's allowlist rule would reach too. Give each block its own base URL.")
-      (harnessApis definition))
-    (providersLib.apiKeys instance))
+        lib.concatMap (api: let
+          inherit (providersLib.apis.${api}) family;
+          url = definition.apis.${api}.base-url;
+        in
+          lib.optional (lib.count (block: baseUrlOf block == url) (blocksOf family) > 1)
+          "ai.cliproxyapi.instances.${name}.credentials.${provider}.apiKey.apis.${api}.base-url `${url}` is also the base URL of another settings.api-keys.${family} block, which the provider's allowlist rule would reach too. Give each block its own base URL.")
+        (harnessApis definition))
+      (providersLib.apiKeys instance))
     # API-key names become CPA compatibility provider identities.
     ++ map (provider: "ai.cliproxyapi.instances.${name}.credentials.${provider}: an API-key credential name must be letters, digits, `.`, `_` and `-`, starting with a letter or digit.")
     (builtins.filter (provider: builtins.match "[A-Za-z0-9][A-Za-z0-9._-]*" provider == null) (builtins.attrNames (providersLib.apiKeys instance)));
@@ -78,15 +78,16 @@ backend: {
       clients =
         lib.mapAttrs (clientName: client: {
           inherit (client) key;
-          credentials = lib.concatMap (choice: let
-            result = providersLib.route instance "ai.cliproxyapi.instances.${name}.clientKeys.${clientName}.routes" choice;
-          in
-            lib.optional (builtins.hasAttr choice.credential instance.credentials && (!(result ? api) || providersLib.apis.${result.api}.harnessApi)) ({
-                name = choice.credential;
-                models = result.models or [];
-              }
-              // lib.optionalAttrs (choice.pickerModels != []) {inherit (choice) pickerModels;}))
-          client.routes;
+          credentials =
+            lib.concatMap (choice: let
+              result = providersLib.route instance "ai.cliproxyapi.instances.${name}.clientKeys.${clientName}.routes" choice;
+            in
+              lib.optional (builtins.hasAttr choice.credential instance.credentials && (!(result ? api) || providersLib.apis.${result.api}.harnessApi)) ({
+                  name = choice.credential;
+                  models = result.models or [];
+                }
+                // lib.optionalAttrs (choice.pickerModels != []) {inherit (choice) pickerModels;}))
+            client.routes;
         })
         instance.clientKeys;
       inherit (instance) enable;
@@ -182,94 +183,94 @@ in {
     # refuses any null entry.
     assertions =
       lib.concatLists (lib.mapAttrsToList (name: instance: let
-        setting = path: lib.attrByPath path null instance.settings;
-        present = lib.filter (item: item != null);
-        allowlist = lib.defaultTo [] (setting ["access" "key-allowlist"]);
-        allowlistEnabled = allowlist != [];
-        entries = present allowlist;
-        credentialsOf = entry: present (lib.defaultTo [] entry.credentials);
-        rules = lib.concatMap credentialsOf entries;
-        aliasMaps =
-          map (block: lib.filterAttrs (_: value: value != null) (lib.defaultTo {} (block.tool-aliases or null)))
-          (lib.concatMap (block: [block] ++ present (lib.defaultTo [] (block.keys or null))) (present (lib.defaultTo [] (setting ["api-keys" "claude"]))));
-        validAliases = aliases: let
-          sources = builtins.attrNames aliases;
-          targets = builtins.attrValues aliases;
+          setting = path: lib.attrByPath path null instance.settings;
+          present = lib.filter (item: item != null);
+          allowlist = lib.defaultTo [] (setting ["access" "key-allowlist"]);
+          allowlistEnabled = allowlist != [];
+          entries = present allowlist;
+          credentialsOf = entry: present (lib.defaultTo [] entry.credentials);
+          rules = lib.concatMap credentialsOf entries;
+          aliasMaps =
+            map (block: lib.filterAttrs (_: value: value != null) (lib.defaultTo {} (block.tool-aliases or null)))
+            (lib.concatMap (block: [block] ++ present (lib.defaultTo [] (block.keys or null))) (present (lib.defaultTo [] (setting ["api-keys" "claude"]))));
+          validAliases = aliases: let
+            sources = builtins.attrNames aliases;
+            targets = builtins.attrValues aliases;
+          in
+            lib.all (name: builtins.match "[A-Za-z0-9_-]{1,64}" name != null) (sources ++ targets)
+            && lib.length targets == lib.length (lib.unique targets)
+            && lib.all (source: source == aliases.${source} || !(builtins.hasAttr aliases.${source} aliases)) sources;
+          emptied = field: lib.filter (rule: rule.${field} == []) rules;
+          unmatchable = entry: lib.filter (rule: rule.kind == "oauth" && lib.defaultTo [] rule."base-urls" != []) (credentialsOf entry);
+          refusal = where: "${where} has a rule with kind = \"oauth\" and base-urls, which can never match: base-urls compare an API-key credential's base URL and never match an OAuth login. Use kind = \"apikey\" or drop base-urls.";
+          offending = lib.filter (entry: unmatchable entry != []) entries;
         in
-          lib.all (name: builtins.match "[A-Za-z0-9_-]{1,64}" name != null) (sources ++ targets)
-          && lib.length targets == lib.length (lib.unique targets)
-          && lib.all (source: source == aliases.${source} || !(builtins.hasAttr aliases.${source} aliases)) sources;
-        emptied = field: lib.filter (rule: rule.${field} == []) rules;
-        unmatchable = entry: lib.filter (rule: rule.kind == "oauth" && lib.defaultTo [] rule."base-urls" != []) (credentialsOf entry);
-        refusal = where: "${where} has a rule with kind = \"oauth\" and base-urls, which can never match: base-urls compare an API-key credential's base URL and never match an OAuth login. Use kind = \"apikey\" or drop base-urls.";
-        offending = lib.filter (entry: unmatchable entry != []) entries;
-      in
-        lib.optionals instance.enable ([
-            {
-              assertion = lib.all validAliases aliasMaps;
-              message = "ai.cliproxyapi.instances.${name}.settings.api-keys.claude[].tool-aliases requires 1-64 letters, digits, underscores or hyphens per name, unique upstream names, and no upstream name that is another alias source. Collisions with caller-declared tools are refused at request time.";
-            }
-            {
-              assertion = !allowlistEnabled || setting ["oauth" "providers" "antigravity" "refresh-mode"] != "lazy";
-              message = ''ai.cliproxyapi.instances.${name}: settings.oauth.providers.antigravity.refresh-mode = "lazy" is incompatible with settings.access.key-allowlist: on-demand discovery searches the whole Antigravity credential pool and can refresh or probe credentials outside the client key's allowlist. Use "proactive" or leave refresh-mode unset.'';
-            }
-            {
-              assertion = !allowlistEnabled || setting ["plugins" "enabled"] != true;
-              message = "ai.cliproxyapi.instances.${name}: settings.plugins.enabled = true voids settings.access.key-allowlist: plugin executors choose credentials outside it and can read every credential through host.auth.get. Disable plugins or drop the allowlist.";
-            }
-            {
-              assertion = !(lib.elem null allowlist);
-              message = "ai.cliproxyapi.instances.${name}: settings.access.key-allowlist has a null entry, which the renderer drops: a list of only nulls renders as [] and switches enforcement off for every key. Remove the null entry, or set the list to [] to switch the allowlist off.";
-            }
-            {
-              assertion = offending == [];
-              message = "ai.cliproxyapi.instances.${name}: ${refusal "settings.access.key-allowlist"}";
-            }
-            {
-              assertion = lib.all (rule: !(lib.elem null (lib.defaultTo [] rule.accounts))) rules;
-              message = "ai.cliproxyapi.instances.${name}: settings.access.key-allowlist[].credentials[].accounts contains null, which the renderer drops and could remove the account restriction. List account references only.";
-            }
-          ]
-          ++ map (field: {
-            assertion = emptied field == [];
-            message = "ai.cliproxyapi.instances.${name}: settings.access.key-allowlist[].credentials[].${field} merged to an empty list, which CPA reads as no restriction on that dimension and admits every credential of the provider and kind. Leave the option unset to leave it unrestricted, or list at least one value.";
-          }) ["accounts" "base-urls" "ids"]
-          ++ lib.mapAttrsToList (credentialName: credential: {
-            assertion = (credential.oauth != null) != (credential.apiKey != null);
-            message = "ai.cliproxyapi.instances.${name}.credentials.${credentialName}: declare exactly one of oauth or apiKey.";
-          })
-          instance.credentials
-          # nonEmptyListOf checks definitions, so a list of only `mkIf false`
-          # elements merges to [] past it and would render `models: []`; the
-          # resolved list is checked here.
-          ++ lib.concatLists (lib.mapAttrsToList (credentialName: apiKey:
-            map (api: {
-              assertion = !(lib.elem (providersLib.modelsOf apiKey api) [null []]);
-              message = "ai.cliproxyapi.instances.${name}.credentials.${credentialName}.apiKey serves API `${api}` without models. Set apiKey.apis.${api}.models${lib.optionalString (!providersLib.apis.${api}.modelObjects) " or apiKey.models"}; a list whose elements all sit under a false mkIf merges to [] and counts as none.";
-            }) (builtins.attrNames (providersLib.served apiKey)))
-          (providersLib.apiKeys instance))
-          # cloakMode renders only on api-keys.claude keys; refuse it where it would be a no-op.
-          ++ lib.mapAttrsToList (credentialName: apiKey: {
-            assertion = apiKey.cloakMode == null || providersLib.served apiKey ? anthropic;
-            message = "ai.cliproxyapi.instances.${name}.credentials.${credentialName}.apiKey.cloakMode applies only to the Anthropic API (api-keys.claude), which this credential does not serve. Remove cloakMode, or declare apiKey.apis.anthropic.";
-          })
-          (providersLib.apiKeys instance)
-          ++ lib.concatLists (lib.mapAttrsToList (clientName: client:
-            map (choice: let
-              result = providersLib.route instance "ai.cliproxyapi.instances.${name}.clientKeys.${clientName}.routes" choice;
-            in {
-              assertion = !(result ? problem);
-              message = result.problem or "";
+          lib.optionals instance.enable ([
+              {
+                assertion = lib.all validAliases aliasMaps;
+                message = "ai.cliproxyapi.instances.${name}.settings.api-keys.claude[].tool-aliases requires 1-64 letters, digits, underscores or hyphens per name, unique upstream names, and no upstream name that is another alias source. Collisions with caller-declared tools are refused at request time.";
+              }
+              {
+                assertion = !allowlistEnabled || setting ["oauth" "providers" "antigravity" "refresh-mode"] != "lazy";
+                message = ''ai.cliproxyapi.instances.${name}: settings.oauth.providers.antigravity.refresh-mode = "lazy" is incompatible with settings.access.key-allowlist: on-demand discovery searches the whole Antigravity credential pool and can refresh or probe credentials outside the client key's allowlist. Use "proactive" or leave refresh-mode unset.'';
+              }
+              {
+                assertion = !allowlistEnabled || setting ["plugins" "enabled"] != true;
+                message = "ai.cliproxyapi.instances.${name}: settings.plugins.enabled = true voids settings.access.key-allowlist: plugin executors choose credentials outside it and can read every credential through host.auth.get. Disable plugins or drop the allowlist.";
+              }
+              {
+                assertion = !(lib.elem null allowlist);
+                message = "ai.cliproxyapi.instances.${name}: settings.access.key-allowlist has a null entry, which the renderer drops: a list of only nulls renders as [] and switches enforcement off for every key. Remove the null entry, or set the list to [] to switch the allowlist off.";
+              }
+              {
+                assertion = offending == [];
+                message = "ai.cliproxyapi.instances.${name}: ${refusal "settings.access.key-allowlist"}";
+              }
+              {
+                assertion = lib.all (rule: !(lib.elem null (lib.defaultTo [] rule.accounts))) rules;
+                message = "ai.cliproxyapi.instances.${name}: settings.access.key-allowlist[].credentials[].accounts contains null, which the renderer drops and could remove the account restriction. List account references only.";
+              }
+            ]
+            ++ map (field: {
+              assertion = emptied field == [];
+              message = "ai.cliproxyapi.instances.${name}: settings.access.key-allowlist[].credentials[].${field} merged to an empty list, which CPA reads as no restriction on that dimension and admits every credential of the provider and kind. Leave the option unset to leave it unrestricted, or list at least one value.";
+            }) ["accounts" "base-urls" "ids"]
+            ++ lib.mapAttrsToList (credentialName: credential: {
+              assertion = (credential.oauth != null) != (credential.apiKey != null);
+              message = "ai.cliproxyapi.instances.${name}.credentials.${credentialName}: declare exactly one of oauth or apiKey.";
             })
-            client.routes)
-          instance.clientKeys)
-          # Disabled instances and unresolved routes are excluded by the checker;
-          # existing route diagnostics above remain the first refusal.
-          ++ map (message: {
-            assertion = false;
-            inherit message;
-          }) (exclusive name instance)))
-      config.ai.cliproxyapi.instances)
+            instance.credentials
+            # nonEmptyListOf checks definitions, so a list of only `mkIf false`
+            # elements merges to [] past it and would render `models: []`; the
+            # resolved list is checked here.
+            ++ lib.concatLists (lib.mapAttrsToList (credentialName: apiKey:
+                map (api: {
+                  assertion = !(lib.elem (providersLib.modelsOf apiKey api) [null []]);
+                  message = "ai.cliproxyapi.instances.${name}.credentials.${credentialName}.apiKey serves API `${api}` without models. Set apiKey.apis.${api}.models${lib.optionalString (!providersLib.apis.${api}.modelObjects) " or apiKey.models"}; a list whose elements all sit under a false mkIf merges to [] and counts as none.";
+                }) (builtins.attrNames (providersLib.served apiKey)))
+              (providersLib.apiKeys instance))
+            # cloakMode renders only on api-keys.claude keys; refuse it where it would be a no-op.
+            ++ lib.mapAttrsToList (credentialName: apiKey: {
+              assertion = apiKey.cloakMode == null || providersLib.served apiKey ? anthropic;
+              message = "ai.cliproxyapi.instances.${name}.credentials.${credentialName}.apiKey.cloakMode applies only to the Anthropic API (api-keys.claude), which this credential does not serve. Remove cloakMode, or declare apiKey.apis.anthropic.";
+            })
+            (providersLib.apiKeys instance)
+            ++ lib.concatLists (lib.mapAttrsToList (clientName: client:
+                map (choice: let
+                  result = providersLib.route instance "ai.cliproxyapi.instances.${name}.clientKeys.${clientName}.routes" choice;
+                in {
+                  assertion = !(result ? problem);
+                  message = result.problem or "";
+                })
+                client.routes)
+              instance.clientKeys)
+            # Disabled instances and unresolved routes are excluded by the checker;
+            # existing route diagnostics above remain the first refusal.
+            ++ map (message: {
+              assertion = false;
+              inherit message;
+            }) (exclusive name instance)))
+        config.ai.cliproxyapi.instances)
       ++ map (message: {
         assertion = false;
         inherit message;

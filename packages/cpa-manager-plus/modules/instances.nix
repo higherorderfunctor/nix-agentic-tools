@@ -135,27 +135,27 @@ in {
   ];
 
   config.assertions = lib.concatLists (lib.mapAttrsToList (name: instance:
-    lib.optional (instance.enable && instance.upstream != null) (let
-      selected = select config name instance;
-    in {
-      assertion = selected ? url;
-      message = selected.problem or "";
-    })
-    # Either variable shadows adminKeyFile at bootstrap (config.go
-    # readSecret), which reads it on the first start only, while every later
-    # start resets the credential from adminKeyFile: two sources would seed
-    # one key and reset to another.
-    ++ map (variable: {
-      assertion = !instance.enable || instance.settings.environment.${variable} == null;
-      message = "ai.cpa-manager-plus.instances.${name}.settings.environment.${variable}: set settings.config.adminKeyFile instead; Manager Plus reads ${variable} only on its first start, while the instance applies adminKeyFile on every start.";
-    })
-    adminKeyVariables
-    # The first-start test reads `database`, which is the database Manager
-    # Plus opens only when every input it reads is as written; dataDir,
-    # `stateDir` by default, is always read when the others are unset.
-    ++ lib.optionals (instance.settings.config.adminKeyFile != null) (lib.mapAttrsToList (option: value: {
-      assertion = asWritten value || option != "settings.config.dataDir" && !given value;
-      message = "ai.cpa-manager-plus.instances.${name}.${option}: with settings.config.adminKeyFile set, must be an absolute path with no empty, `.` or `..` segment and no trailing whitespace, which Manager Plus opens as written; not `${toString value}`.";
-    }) (databaseInputs instance)))
-  config.ai.cpa-manager-plus.instances);
+      lib.optional (instance.enable && instance.upstream != null) (let
+        selected = select config name instance;
+      in {
+        assertion = selected ? url;
+        message = selected.problem or "";
+      })
+      # Either variable shadows adminKeyFile at bootstrap (config.go
+      # readSecret), which reads it on the first start only, while every later
+      # start resets the credential from adminKeyFile: two sources would seed
+      # one key and reset to another.
+      ++ map (variable: {
+        assertion = !instance.enable || instance.settings.environment.${variable} == null;
+        message = "ai.cpa-manager-plus.instances.${name}.settings.environment.${variable}: set settings.config.adminKeyFile instead; Manager Plus reads ${variable} only on its first start, while the instance applies adminKeyFile on every start.";
+      })
+      adminKeyVariables
+      # The first-start test reads `database`, which is the database Manager
+      # Plus opens only when every input it reads is as written; dataDir,
+      # `stateDir` by default, is always read when the others are unset.
+      ++ lib.optionals (instance.settings.config.adminKeyFile != null) (lib.mapAttrsToList (option: value: {
+        assertion = asWritten value || option != "settings.config.dataDir" && !given value;
+        message = "ai.cpa-manager-plus.instances.${name}.${option}: with settings.config.adminKeyFile set, must be an absolute path with no empty, `.` or `..` segment and no trailing whitespace, which Manager Plus opens as written; not `${toString value}`.";
+      }) (databaseInputs instance)))
+    config.ai.cpa-manager-plus.instances);
 }

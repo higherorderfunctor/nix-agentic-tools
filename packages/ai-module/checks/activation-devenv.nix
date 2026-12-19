@@ -137,14 +137,15 @@
   };
   fixture = pkgs.writeText "activation-devenv.json" fixtureJson;
 in {
-  checks.ai-module-activation-devenv = assert graphRows;
-  assert validationRows;
-    pkgs.runCommandLocal "ai-module-activation-devenv" {
-      passthru = {inherit fixtureJson;};
-    } ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      ${pkgs.python3}/bin/python3 -I ${./activation-devenv.py} ${fixture} ${pkgs.bash}/bin/bash
-      ${pkgs.coreutils}/bin/printf 'PASS: activation devenv\n' > "$out"
-    '';
+  checks.ai-module-activation-devenv =
+    assert graphRows;
+    assert validationRows;
+      pkgs.runCommandLocal "ai-module-activation-devenv" {
+        passthru = {inherit fixtureJson;};
+      } ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        ${pkgs.python3}/bin/python3 -I ${./activation-devenv.py} ${fixture} ${pkgs.bash}/bin/bash
+        ${pkgs.coreutils}/bin/printf 'PASS: activation devenv\n' > "$out"
+      '';
 }

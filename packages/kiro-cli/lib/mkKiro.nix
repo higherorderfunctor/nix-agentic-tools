@@ -476,8 +476,8 @@
 
   markdownNestedFields = normalized:
     builtins.attrNames (lib.filterAttrs (_field: value:
-      !(frontmatterScalar value || (lib.isList value && builtins.all frontmatterScalar value)))
-    (removeAttrs normalized ["prompt"]));
+        !(frontmatterScalar value || (lib.isList value && builtins.all frontmatterScalar value)))
+      (removeAttrs normalized ["prompt"]));
 
   mkNativeAgentPlan = name: record: let
     normalized = normalizeAgent name record;
@@ -488,12 +488,12 @@
 
   mkAgentFormatAssertions = plans:
     lib.concatLists (lib.mapAttrsToList (name: plan:
-      lib.optionals (plan.record.format == "markdown") (map (field: {
-          assertion = false;
-          message = "ai.kiro.native.agents.${name}: Markdown cannot represent nested field `${field}`; JSON carries it. Set `format = \"json\"` or remove the field.";
-        })
-        plan.nestedFields))
-    plans);
+        lib.optionals (plan.record.format == "markdown") (map (field: {
+            assertion = false;
+            message = "ai.kiro.native.agents.${name}: Markdown cannot represent nested field `${field}`; JSON carries it. Set `format = \"json\"` or remove the field.";
+          })
+          plan.nestedFields))
+      plans);
 
   validNativeAgentPlans = plans:
     lib.filterAttrs (_name: plan:
@@ -814,13 +814,14 @@
   #   "use_aws" / other bare tokens -> dropped (aws_tool removed in v3)
   mkPermissionRules = cfg: let
     trusted = cfg.cli.trustedMcpTools;
-    mcpMatches = map (t: let
-      body = lib.removePrefix "@" t;
-    in
-      if lib.hasInfix "/" body
-      then body
-      else "${body}/*")
-    (builtins.filter (lib.hasPrefix "@") trusted);
+    mcpMatches =
+      map (t: let
+        body = lib.removePrefix "@" t;
+      in
+        if lib.hasInfix "/" body
+        then body
+        else "${body}/*")
+      (builtins.filter (lib.hasPrefix "@") trusted);
     bare = builtins.filter (t: !(lib.hasPrefix "@" t)) trusted;
     hasSubagent = builtins.elem "subagent" bare;
     dropped = builtins.filter (t: t != "subagent") bare;
@@ -1133,15 +1134,15 @@
         lib.foldl' (acc: entry:
           acc // {${entry.name} = lib.concatStringsSep ", " (lib.unique ((lib.optional (acc ? ${entry.name}) acc.${entry.name}) ++ [entry.value]));}) {}
         (lib.concatLists (lib.mapAttrsToList (name: server:
-          lib.mapAttrsToList (header: _: {
-            name = (import ./mcpSecrets.nix {inherit lib;}).deriveEnvVar name "header_${header}";
-            value = "${
-              if builtins.hasAttr name cfg.mcpServers
-              then "ai.kiro.mcpServers"
-              else "ai.mcpServers"
-            }.${name}.headers.${header}";
-          }) (lib.filterAttrs (_: builtins.isAttrs) (server.headers or {})))
-        mergedServers));
+            lib.mapAttrsToList (header: _: {
+              name = (import ./mcpSecrets.nix {inherit lib;}).deriveEnvVar name "header_${header}";
+              value = "${
+                if builtins.hasAttr name cfg.mcpServers
+                then "ai.kiro.mcpServers"
+                else "ai.mcpServers"
+              }.${name}.headers.${header}";
+            }) (lib.filterAttrs (_: builtins.isAttrs) (server.headers or {})))
+          mergedServers));
     };
 in
   lib.ai.app.mkRuntime {
@@ -1660,9 +1661,9 @@ in
           lib.optional (hook.action.type == "agent" && hook.timeout != null)
           (message ["ai" "kiro" "hooks" name "timeout"] "Agent hook actions have no subprocess timeout.")
           ++ lib.concatLists (lib.mapAttrsToList (field: set:
-            lib.optional set
-            (message ["ai" "kiro" "hooks" name "action" field] "The selected action.type uses the other action payload."))
-          ignored)
+              lib.optional set
+              (message ["ai" "kiro" "hooks" name "action" field] "The selected action.type uses the other action payload."))
+            ignored)
         )) (builtins.attrNames cfg.hooks);
       nativeAgentPlans = lib.mapAttrs mkNativeAgentPlan nativeAgents;
       globalKiroHome = mergedEnvironmentVariables.KIRO_HOME or (config.home.sessionVariables.KIRO_HOME or "");
@@ -1803,11 +1804,11 @@ in
           (lib.optionalAttrs (kiroRulesDelivered backend) (kiroToolPolicy mergedServers))
           (lib.optionalAttrs (!isHm && options ? enterShell) {
             enterShell = lib.concatStrings (lib.mapAttrsToList (name: setting:
-              lib.optionalString (cfg.cli.${name}.enable && needsGlobalNotice setting) ''
-                ${pkgs.python3}/bin/python ${./global-feature-notice.py} "''${KIRO_HOME:-$HOME/.kiro}" \
-                  ${lib.escapeShellArg name} ${lib.escapeShellArg "chat.${setting}"}
-              '')
-            featureSettingImplications);
+                lib.optionalString (cfg.cli.${name}.enable && needsGlobalNotice setting) ''
+                  ${pkgs.python3}/bin/python ${./global-feature-notice.py} "''${KIRO_HOME:-$HOME/.kiro}" \
+                    ${lib.escapeShellArg name} ${lib.escapeShellArg "chat.${setting}"}
+                '')
+              featureSettingImplications);
           })
           (lib.mkIf cfg.cli.usageTracking.enable {
             ai.kiro.services.kiro-usage = usageTracking.service cfg.cli.usageTracking;
@@ -1934,11 +1935,12 @@ in
       }
       else {
         context = cfg.context.filename;
-        rules = lib.mapAttrs (name: rule:
-          if isSharedRule name rule
-          then cfg.context.filename
-          else steeringPath cfg name)
-        mergedRules;
+        rules =
+          lib.mapAttrs (name: rule:
+            if isSharedRule name rule
+            then cfg.context.filename
+            else steeringPath cfg name)
+          mergedRules;
       };
     migrationConfig = kiroMigrationConfig;
     # Only unscoped always-on rules; steering carries the rest.

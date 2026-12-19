@@ -6,12 +6,12 @@
   strictShellApplication = import ../../../lib/strict-shell-application.nix;
   claimAssertions = claims:
     lib.concatLists (lib.mapAttrsToList (group: keys:
-      lib.mapAttrsToList (key: owners: {
-        assertion = builtins.length owners <= 1;
-        message = "ai.claims.${group}.${key}: claimed by ${lib.concatStringsSep " and " (lib.sort lib.lessThan owners)}";
-      })
-      keys)
-    claims);
+        lib.mapAttrsToList (key: owners: {
+          assertion = builtins.length owners <= 1;
+          message = "ai.claims.${group}.${key}: claimed by ${lib.concatStringsSep " and " (lib.sort lib.lessThan owners)}";
+        })
+        keys)
+      claims);
   defaulted = type: default: lib.mkOption {inherit type default;};
   identifier = "[A-Za-z_][A-Za-z0-9_]*";
   # A config file rendered at start: JSON text whose secrets are whole-string
@@ -93,13 +93,13 @@
       target = exported;
     }) (lib.filterAttrs (_: redact.isAsFile) entry.environment);
     fileSlots = lib.concatLists (lib.mapAttrsToList (key: file:
-      lib.mapAttrsToList (secret: value: {
-        inherit key secret value;
-        option = "ai.services.${name}.files.${key}.secrets.${secret}";
-        target = "${key}-${secret}";
-      })
-      (checkFile "ai.services.${name}.files.${key}" file).secrets)
-    entry.files);
+        lib.mapAttrsToList (secret: value: {
+          inherit key secret value;
+          option = "ai.services.${name}.files.${key}.secrets.${secret}";
+          target = "${key}-${secret}";
+        })
+        (checkFile "ai.services.${name}.files.${key}" file).secrets)
+      entry.files);
     named = slot:
       if builtins.match fileName slot.target == null
       then throw "${slot.option}: a secret file is named after it, and file names must match ${fileName}"
@@ -229,12 +229,12 @@
           # shellcheck disable=SC2016,SC2089,SC2090
           {
           ${lib.concatStringsSep "\n" (lib.mapAttrsToList (variable: value:
-            redact.assign {
-              inherit pkgs value variable;
-              export = true;
-              option = "ai.services.${name}.environment.${variable}";
-            })
-          (lib.filterAttrs (_: value: !redact.isAsFile value) entry.environment))}
+              redact.assign {
+                inherit pkgs value variable;
+                export = true;
+                option = "ai.services.${name}.environment.${variable}";
+              })
+            (lib.filterAttrs (_: value: !redact.isAsFile value) entry.environment))}
           ${lib.optionalString (slots != [] || files != {}) (runtimeDirectory pkgs name)}${lib.concatMapStringsSep "\n" (readSlot pkgs) slots}
           ${lib.concatMapStrings (slot: lib.optionalString (slot ? exported) "export ${slot.exported}=\"\$${slot.variable}\"\n") slots}:
           }
@@ -270,14 +270,15 @@
   }: let
     # Each provider unit defined here, with the targets it is wanted by. A unit
     # declared but not defined in this configuration contributes no target.
-    defined = lib.concatMap (unit: let
-      name = lib.removeSuffix ".service" unit;
-    in
-      lib.optional (builtins.hasAttr name userServices) {
-        inherit unit;
-        targets = lib.sort lib.lessThan (lib.unique (userServices.${name}.Install.WantedBy or []));
-      })
-    providerUnits;
+    defined =
+      lib.concatMap (unit: let
+        name = lib.removeSuffix ".service" unit;
+      in
+        lib.optional (builtins.hasAttr name userServices) {
+          inherit unit;
+          targets = lib.sort lib.lessThan (lib.unique (userServices.${name}.Install.WantedBy or []));
+        })
+      providerUnits;
     # A reader pulls every provider in through Wants=, so under the union of
     # two providers' targets it would start one provider early, under the
     # other's target. Readers follow one target set or evaluation stops.

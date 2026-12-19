@@ -115,18 +115,20 @@
       };
     };
   };
-  tiers = lib.mapAttrs (filename: value:
-    agentsmd.tierIndex {
-      inherit filename;
-      inherit (value) audiences hasOnDemandIndex index;
-    })
-  config.ai.internal.agentsMd;
-  allRendered = lib.mapAttrs (filename: value:
-    agentsmd.renderKeyed {
-      inherit (value) audiences context hasOnDemandIndex rules;
-      inherit (tiers.${filename}) index indexGroups;
-    })
-  config.ai.internal.agentsMd;
+  tiers =
+    lib.mapAttrs (filename: value:
+      agentsmd.tierIndex {
+        inherit filename;
+        inherit (value) audiences hasOnDemandIndex index;
+      })
+    config.ai.internal.agentsMd;
+  allRendered =
+    lib.mapAttrs (filename: value:
+      agentsmd.renderKeyed {
+        inherit (value) audiences context hasOnDemandIndex rules;
+        inherit (tiers.${filename}) index indexGroups;
+      })
+    config.ai.internal.agentsMd;
   generatedRendered =
     lib.filterAttrs (
       filename: _text: config.ai.internal.agentsMd.${filename}.hasContent

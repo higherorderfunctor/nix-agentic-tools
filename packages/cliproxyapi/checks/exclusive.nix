@@ -425,11 +425,12 @@
     "shared passthrough URL coalesces grants" = sameMembers passthroughExpected cases."passthrough fallback refused".instance;
   };
   # One owner check combines table results without maintaining a rendered-order snapshot.
-  checks = lib.mapAttrs (backend: evaluate:
-    harness.mkTest "cliproxyapi-exclusive-${backend}"
-    (harness.checkRows "${backend}: exclusive credentials"
-      (lib.mapAttrs (_: run evaluate) (cases // ownerCases) // grants evaluate)))
-  backends;
+  checks =
+    lib.mapAttrs (backend: evaluate:
+      harness.mkTest "cliproxyapi-exclusive-${backend}"
+      (harness.checkRows "${backend}: exclusive credentials"
+        (lib.mapAttrs (_: run evaluate) (cases // ownerCases) // grants evaluate)))
+    backends;
 in {
   checks.cliproxyapi-exclusive = pkgs.linkFarm "cliproxyapi-exclusive" (lib.mapAttrsToList (name: path: {inherit name path;}) checks);
 }

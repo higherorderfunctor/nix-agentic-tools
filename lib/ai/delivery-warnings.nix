@@ -80,12 +80,13 @@
     then (value.enable or null) == true || nonEmpty (removeAttrs value ["enable"])
     else nonEmpty value;
   message = path: reason: "${lib.showOption path} is set but ${backend} does not deliver it to ${runtime} (reason: ${reason})";
-  gapRows = builtins.filter (row:
-    row.ecosystem
-    == runtime
-    && row.mode == backend
-    && (row.primitive == "notApplicable" || row ? deliveryGap))
-  (lib.concatMap policy.writersOf policy.rows);
+  gapRows =
+    builtins.filter (row:
+      row.ecosystem
+      == runtime
+      && row.mode == backend
+      && (row.primitive == "notApplicable" || row ? deliveryGap))
+    (lib.concatMap policy.writersOf policy.rows);
   normalizedPath = path:
     builtins.length path
     >= 2
@@ -95,12 +96,13 @@
     inherit appRecord backend config entries message nonEmpty present;
     sharedSurfaces = config.ai.internal.sharedSurfaces;
   };
-  rowWarnings = lib.concatMap (row:
-    map (path: message path (row.deliveryGap or row.reason))
-    (builtins.filter (path:
-      !(normalizedPath path)
-      && present path (get path)) (row.inputOptions or [])))
-  gapRows;
+  rowWarnings =
+    lib.concatMap (row:
+      map (path: message path (row.deliveryGap or row.reason))
+      (builtins.filter (path:
+        !(normalizedPath path)
+        && present path (get path)) (row.inputOptions or [])))
+    gapRows;
   entries = pool:
     lib.optionals (supports pool) (
       (lib.mapAttrsToList (name: value: {
@@ -168,11 +170,12 @@
       if shared
       then entry._contentPrio < (lib.mkDefault null).priority
       else generatedReplaced path;
-    owner = overridingRuntime (candidate:
-      if !entry.enable
-      then !candidate.enable
-      else candidate._contentPrio == entry._contentPrio)
-    path;
+    owner =
+      overridingRuntime (candidate:
+        if !entry.enable
+        then !candidate.enable
+        else candidate._contentPrio == entry._contentPrio)
+      path;
     option = suffix: lib.showOption (["ai"] ++ lib.optional (owner != null) owner ++ ["files" path] ++ suffix);
   in
     if !entry.enable
@@ -198,14 +201,14 @@
     lib.optionals (path != null && dropReason path != null)
     (map (unit: offMessage unit path "${lib.showOption (["ai" runtime] ++ namespaces.pool appRecord "context" ++ ["normalized" "context"])} = lib.mkForce null") contextUnits);
   offRuleWarnings = lib.concatLists (lib.mapAttrsToList (name: path: let
-    unit =
-      if lib.defaultTo {} (poolValue "rules") ? ${name}
-      then poolPath "rules" ++ [name]
-      else ["ai" "rules" name];
-  in
-    lib.optional (dropReason path != null)
-    (offMessage unit path "${lib.showOption (poolPath "rules" ++ [name "enable"])} = false"))
-  (contentTargets.rules or {}));
+      unit =
+        if lib.defaultTo {} (poolValue "rules") ? ${name}
+        then poolPath "rules" ++ [name]
+        else ["ai" "rules" name];
+    in
+      lib.optional (dropReason path != null)
+      (offMessage unit path "${lib.showOption (poolPath "rules" ++ [name "enable"])} = false"))
+    (contentTargets.rules or {}));
 in
   if !cfg.enable
   then []

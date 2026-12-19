@@ -216,8 +216,8 @@ in {
         typedDefault = option: option != null && lib.isOption option && option.highestPrio == 1000;
         sections = builtins.intersectAttrs (lib.genAttrs tools (_: null)) expectedGitSettings.full;
         leaves = lib.concatLists (lib.mapAttrsToList (section: settings:
-          lib.collect lib.isList (lib.mapAttrsRecursive (path: _: [section] ++ path) settings))
-        sections);
+            lib.collect lib.isList (lib.mapAttrsRecursive (path: _: [section] ++ path) settings))
+          sections);
         leafRows = lib.listToAttrs (map (path: let
             section = builtins.head path;
             field = builtins.tail path;

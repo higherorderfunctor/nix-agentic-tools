@@ -13,7 +13,7 @@
       ai.kiro.cli = {enable = true;} // declaration;
     }).config.enterShell;
   commandText = declaration:
-  # Keep command boundaries while joining shell continuation lines.
+    # Keep command boundaries while joining shell continuation lines.
     lib.concatStringsSep " " (lib.filter builtins.isString (builtins.split "[ \t]*\\\\\n[ \t]*" (featureWarning declaration)));
   noticePrefix = "${featureNotice} \"\${KIRO_HOME:-$HOME/.kiro}\"";
   invokesNotice = feature: setting: declaration:

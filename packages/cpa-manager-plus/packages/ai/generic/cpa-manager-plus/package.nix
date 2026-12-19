@@ -115,13 +115,10 @@
     '';
   };
   goFloor = sources.goFloor or packageLib.goFloorUnknown;
-  inherit
-    (packageLib.mkGoToolchain {
-      floor = goFloor;
-      inherit pkgs pname;
-    })
-    buildGoModule
-    ;
+  inherit (packageLib.mkGoToolchain {
+    floor = goFloor;
+    inherit pkgs pname;
+  }) buildGoModule;
   package = buildGoModule {
     inherit modRoot pname src version;
     vendorHash = sources.vendorHash or lib.fakeHash;

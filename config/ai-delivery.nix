@@ -20,30 +20,31 @@
     surface = builtins.elemAt parts 0;
   };
   supportAbsences = builtins.listToAttrs (lib.concatMap (surface:
-    lib.concatMap (ecosystem:
-      lib.concatMap (mode: let
-        row = {inherit ecosystem mode surface;};
-        support = records.${ecosystem}.surfaceSupport.${surface} or {};
-      in
-        lib.optional (!delivered row) (lib.nameValuePair (key row)
-          ((absent (support.reason or (reasonsFor ecosystem).surface))
-            // {inputOptions = [["ai" surface]];})))
-      modes)
-    schema.ecosystems)
-  sharedSurfaces);
+      lib.concatMap (ecosystem:
+        lib.concatMap (mode: let
+          row = {inherit ecosystem mode surface;};
+          support = records.${ecosystem}.surfaceSupport.${surface} or {};
+        in
+          lib.optional (!delivered row) (lib.nameValuePair (key row)
+            ((absent (support.reason or (reasonsFor ecosystem).surface))
+              // {inputOptions = [["ai" surface]];})))
+        modes)
+      schema.ecosystems)
+    sharedSurfaces);
   handRows =
     schema.validateHand
     (lib.mapAttrsToList (cell: row: row // identity cell) facts.hand);
   # Every other cell delivers, unless its record withholds the surface and no
   # native writer serves it.
-  derivedRows = map (cell:
-    identity cell
-    // (
-      if supportAbsences ? ${cell} && !builtins.elem cell facts.nativeWriters
-      then supportAbsences.${cell}
-      else {primitive = "delivered";}
-    ))
-  (lib.subtractLists (builtins.attrNames facts.hand) schema.expectedKeys);
+  derivedRows =
+    map (cell:
+      identity cell
+      // (
+        if supportAbsences ? ${cell} && !builtins.elem cell facts.nativeWriters
+        then supportAbsences.${cell}
+        else {primitive = "delivered";}
+      ))
+    (lib.subtractLists (builtins.attrNames facts.hand) schema.expectedKeys);
   settingsGaps = ecosystem: support:
     map (field:
       (absent (reasonsFor ecosystem).settingsField) // {inputOptions = [["ai" "settings" field]];})
@@ -69,10 +70,11 @@
     // {inputOptions = facts.inputOptions row.surface row.ecosystem row.mode;}
     // lib.optionalAttrs (children != []) {additionalWriters = children;};
   rows = schema.validateRows (lib.sort (a: b: key a < key b) (map assemble (derivedRows ++ handRows)));
-  definitions = lib.foldl' (acc: row:
-    lib.recursiveUpdate acc
-    (lib.setAttrByPath [row.surface row.ecosystem row.mode] (builtins.removeAttrs row ["ecosystem" "mode" "surface"]))) {}
-  rows;
+  definitions =
+    lib.foldl' (acc: row:
+      lib.recursiveUpdate acc
+      (lib.setAttrByPath [row.surface row.ecosystem row.mode] (builtins.removeAttrs row ["ecosystem" "mode" "surface"]))) {}
+    rows;
 in
   builtins.seq rows {
     inherit definitions key keyedSurfaces modes rows settingsGaps writersOf;

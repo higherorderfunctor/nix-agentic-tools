@@ -108,27 +108,27 @@
   # Merged identities select vendor metadata; no transport facts leave this owner.
   constructFrom = offers: servedModels: merged:
     opencodeGo (lib.listToAttrs (map (id: let
-      spellings = [id] ++ (servedModels.${id} or []);
-      exact = lib.filter (name: lib.elem name spellings) (builtins.attrNames offers);
-      canonical = lib.filter (name: lib.elem (offers.${name}.canonical_id or null) spellings) (builtins.attrNames offers);
-      # Two differently priced offers can share a canonical identity. Prefer
-      # the exact id, then an exact served name, then an unambiguous canonical alias.
-      candidates =
-        if offers ? ${id}
-        then [id]
-        else if exact != []
-        then exact
-        else canonical;
-    in
-      if candidates == []
-      then throw "cliproxyapi opencode-go: catalog model `${id}` has unknown served ids ${builtins.toJSON spellings}; no extracted transport metadata."
-      else if lib.length candidates != 1
-      then throw "cliproxyapi opencode-go: catalog model `${id}` has ambiguous served ids ${builtins.toJSON candidates}; use an exact Go offer id."
-      else let
-        upstream = lib.head candidates;
+        spellings = [id] ++ (servedModels.${id} or []);
+        exact = lib.filter (name: lib.elem name spellings) (builtins.attrNames offers);
+        canonical = lib.filter (name: lib.elem (offers.${name}.canonical_id or null) spellings) (builtins.attrNames offers);
+        # Two differently priced offers can share a canonical identity. Prefer
+        # the exact id, then an exact served name, then an unambiguous canonical alias.
+        candidates =
+          if offers ? ${id}
+          then [id]
+          else if exact != []
+          then exact
+          else canonical;
       in
-        lib.nameValuePair upstream offers.${upstream})
-    merged.vendors.opencode-go.models));
+        if candidates == []
+        then throw "cliproxyapi opencode-go: catalog model `${id}` has unknown served ids ${builtins.toJSON spellings}; no extracted transport metadata."
+        else if lib.length candidates != 1
+        then throw "cliproxyapi opencode-go: catalog model `${id}` has ambiguous served ids ${builtins.toJSON candidates}; use an exact Go offer id."
+        else let
+          upstream = lib.head candidates;
+        in
+          lib.nameValuePair upstream offers.${upstream})
+      merged.vendors.opencode-go.models));
 in {
   construct = constructFrom extracted;
   # Static definitions are read by modules/catalog.nix and standalone construction.

@@ -75,7 +75,9 @@
   # the option arm. A caller that must (`gateOnSubcommand`'s
   # `positionalVar`) names a variable the scan sets to 1 when it found a
   # positional and to 0 otherwise; the text is unchanged without one.
-  subcommandScan = {positionalVar ? null}: valueFlags:
+  subcommandScan = {
+    positionalVar ? null,
+  }: valueFlags:
     lib.concatStringsSep "\n" (
       [
         # Plain (not indented) Nix strings throughout: `''…''` strips the common
@@ -231,7 +233,9 @@
   # past it is a positional — and last otherwise. `options` are
   # `optionPatterns` records plus `token`; injected words keep the list's
   # order. An empty list yields "".
-  injectOptionsWith = {shorts ? null}: options:
+  injectOptionsWith = {
+    shorts ? null,
+  }: options:
     if options == []
     then ""
     else

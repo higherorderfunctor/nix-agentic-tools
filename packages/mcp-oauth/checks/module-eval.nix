@@ -141,33 +141,34 @@
     }
     && proxy.checks;
   fixture = pkgs.writeText "mcp-oauth-backends.json" (builtins.toJSON {
-    backends = lib.mapAttrs (backend: config: let
-      name = "mcp-oauth-${cases.${backend}.name}";
-      unit = config.systemd.user.services.${name};
-      process = config.processes.${name};
-    in
-      (snapshot config name)
-      // {
-        installed =
-          lib.any (package:
-            "${package}/bin/mcp-oauth"
-            == wrapper config name
-            && (backend == "hm" || package.meta.priority == -10))
-          (
+    backends =
+      lib.mapAttrs (backend: config: let
+        name = "mcp-oauth-${cases.${backend}.name}";
+        unit = config.systemd.user.services.${name};
+        process = config.processes.${name};
+      in
+        (snapshot config name)
+        // {
+          installed =
+            lib.any (package:
+              "${package}/bin/mcp-oauth"
+              == wrapper config name
+              && (backend == "hm" || package.meta.priority == -10))
+            (
+              if backend == "hm"
+              then config.home.packages
+              else config.packages
+            );
+          launcher =
             if backend == "hm"
-            then config.home.packages
-            else config.packages
-          );
-        launcher =
-          if backend == "hm"
-          then unit.Service.ExecStart
-          else process.exec;
-        prerequisites =
-          if backend == "hm"
-          then {inherit (unit.Unit) After Wants;}
-          else {watchPaths = process.watch.paths;};
-      })
-    configs;
+            then unit.Service.ExecStart
+            else process.exec;
+          prerequisites =
+            if backend == "hm"
+            then {inherit (unit.Unit) After Wants;}
+            else {watchPaths = process.watch.paths;};
+        })
+      configs;
     cliSource = ../src;
     mounted = lib.genAttrs ["devenv" "hm"] (name: let
       cfg = (backend.mounted name {}).config;
