@@ -1,10 +1,10 @@
 ## Kimchi egress report
 
-> **Last verified:** 2026-11-05 — the producer-boundary fixture checks guard
+> **Last verified:** 2026-12-12 — the producer-boundary fixture checks guard
 > joins, explicit absence and preservation of legacy report fields. Scripts in
 > `packages/kimchi/extract/egress/` consume `egressScan`, `environment`,
 > `network`, `regionRegistry`, `requestGuards` and `resourceDefinitions` through
-> `lib.extracted`. The extraction runs `scan.mjs` 2.0.0 on the original pinned
+> `lib.extracted`. The extraction runs `scan.mjs` 2.1.0 on the original pinned
 > Kimchi and pi trees. QL compilation, fixture results and complete release
 > regeneration remain CI checks; PR CI regenerates the facts and report
 > together.
@@ -18,20 +18,20 @@ scripts live in `packages/kimchi/extract/egress/` and share `report.mjs`, whose
 
 ### Field provenance
 
-| Field                 | Producer       | Source                                                              |
-| --------------------- | -------------- | ------------------------------------------------------------------- |
-| `endpointVariables`   | `generate.mjs` | `network` env targets, each joined with its `environment` row       |
-| `hosts`               | `generate.mjs` | `network` target hosts and `unattributed` URL literals              |
-| `networkCallSites`    | `generate.mjs` | `network.callSites`, sorted                                         |
-| `regionRegistry`      | `generate.mjs` | `regionRegistry` exported fields and default, with locations        |
-| `requestGuards`       | `generate.mjs` | `requestGuards` joined to each `network.callSites` row              |
-| `resourceDefinitions` | `generate.mjs` | `resourceDefinitions` static ids, defaults and restart declarations |
-| `commands`            | `scan.mjs`     | TypeScript AST over the Kimchi and pi trees                         |
-| `dependencies`        | `scan.mjs`     | Kimchi's `package.json` and `sources.json`                          |
-| `goCallSites`         | `scan.mjs`     | regex over `tools/proxy-helper`                                     |
-| `goHosts`             | `scan.mjs`     | regex over `tools/proxy-helper`                                     |
-| `spawnCallSites`      | `scan.mjs`     | TypeScript AST over Kimchi's tree, callee names                     |
-| `urlPathLiterals`     | `scan.mjs`     | AST over Kimchi's tree, regex over pi's `dist` and the Go tree      |
+| Field                 | Producer       | Source                                                                                   |
+| --------------------- | -------------- | ---------------------------------------------------------------------------------------- |
+| `endpointVariables`   | `generate.mjs` | `network` env targets, each joined with its `environment` row                            |
+| `hosts`               | `generate.mjs` | `network` target hosts and `unattributed` URL literals                                   |
+| `networkCallSites`    | `generate.mjs` | `network.callSites`, sorted                                                              |
+| `regionRegistry`      | `generate.mjs` | `regionRegistry` exported fields and default, with locations                             |
+| `requestGuards`       | `generate.mjs` | `requestGuards` joined to each `network.callSites` row                                   |
+| `resourceDefinitions` | `generate.mjs` | `resourceDefinitions` static ids, defaults and restart declarations                      |
+| `commands`            | `scan.mjs`     | TypeScript AST over the Kimchi, bridge-closure and pi trees                              |
+| `dependencies`        | `scan.mjs`     | Kimchi's `package.json` and `sources.json`                                               |
+| `goCallSites`         | `scan.mjs`     | regex over `tools/proxy-helper`                                                          |
+| `goHosts`             | `scan.mjs`     | regex over `tools/proxy-helper`                                                          |
+| `spawnCallSites`      | `scan.mjs`     | TypeScript AST over Kimchi's and the bridge closure's trees, callee names                |
+| `urlPathLiterals`     | `scan.mjs`     | AST over Kimchi's and the bridge closure's trees, regex over pi's `dist` and the Go tree |
 
 A host's `files` are where its literal sits; its `callSites` are the call sites
 it reaches, empty for a literal no call site reads. File labels are the fact's

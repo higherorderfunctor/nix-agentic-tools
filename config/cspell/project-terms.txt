@@ -248,6 +248,7 @@ globalthis
 gluetun
 gnugrep
 gnumake
+gnupatch
 gnused
 gnutar
 gocache
@@ -451,6 +452,7 @@ qlpacks
 qwen
 rawfile
 rcodesign
+readjson
 reauthor
 recognised
 recproxy
@@ -632,4 +634,3 @@ zereight
 zeroblob
 zhipuai
 zstd
-gnupatch

@@ -5,15 +5,13 @@ the manifest name; unreadable or unnamed sources retain their path identity.
 diff --git a/dist/core/package-manager.js b/dist/core/package-manager.js
 --- a/dist/core/package-manager.js
 +++ b/dist/core/package-manager.js
-@@ -1398,11 +1398,19 @@
+@@ -1539,11 +1539,19 @@
              // Use host/path for identity to normalize SSH and HTTPS
              return `git:${parsed.host}/${parsed.path}`;
          }
 -        if (scope) {
 -            const baseDir = this.getBaseDirForScope(scope);
--            return `local:${this.resolvePathFromBase(parsed.path, baseDir)}`;
--        }
--        return `local:${this.resolvePath(parsed.path)}`;
+-            return `local:${getPathComparisonKey(this.resolvePathFromBase(parsed.path, baseDir))}`;
 +        const resolved = scope
 +            ? this.resolvePathFromBase(parsed.path, this.getBaseDirForScope(scope))
 +            : this.resolvePath(parsed.path);
@@ -22,11 +20,12 @@ diff --git a/dist/core/package-manager.js b/dist/core/package-manager.js
 +            if (typeof manifest?.name === "string" && manifest.name.length > 0) {
 +                return `npm:${manifest.name}`;
 +            }
-+        }
+         }
+-        return `local:${getPathComparisonKey(this.resolvePath(parsed.path))}`;
 +        catch {
 +            // Missing, unreadable, or invalid manifests keep the path identity.
 +        }
-+        return `local:${resolved}`;
++        return `local:${getPathComparisonKey(resolved)}`;
      }
      /**
       * Dedupe packages: if same package identity appears in both global and project,

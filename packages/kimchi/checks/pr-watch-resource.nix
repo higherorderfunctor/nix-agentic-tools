@@ -1,6 +1,6 @@
 # cspell:ignore unconfigured
-# Runs pr-watch-resource.mjs against the release tree, where pr-watch has no
-# resource and loads by default, and against patchedSource, where
+# Runs pr-watch-resource.mjs against the release tree, where the pr-watch
+# resource defaults on, and against patchedSource, where
 # remote-feature-toggles.patch keeps it off until the resource is enabled.
 {pkgs, ...}: let
   inherit (pkgs.ai.kimchi.passthru) extractionSources patchedSource;

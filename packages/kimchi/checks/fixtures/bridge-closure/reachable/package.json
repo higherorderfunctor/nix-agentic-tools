@@ -1,0 +1,10 @@
+{
+  "name": "@getkimchi/kimchi-bridge",
+  "type": "module",
+  "exports": {
+    "./reconcile": {
+      "types": "./src/reconcile/index.ts",
+      "default": "./src/reconcile/index.ts"
+    }
+  }
+}
