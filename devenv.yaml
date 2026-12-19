@@ -24,7 +24,7 @@ inputs:
   jail-nix:
     url: github:higherorderfunctor/jail.nix/7cd53acef3ad51b9c775be759f5643f8d3bcf6eb
   mcp-nixos:
-    url: github:utensils/mcp-nixos/f69640d452cde97a41cc2377962412a71004f2c5
+    url: github:utensils/mcp-nixos/12760b8e928839be51a807ec4f64de874bc4f83d
     inputs:
       nixpkgs:
         follows: nixpkgs
