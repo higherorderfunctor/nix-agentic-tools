@@ -90,7 +90,9 @@ in {
       } ''
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
-        node ${./additional-roots.mjs} ${server package.kas} ${pkgs.typescript_5}/lib/node_modules/typescript ${../src}
+        # The regression checks retain syntax trees for the stock and patched
+        # bundles together. Do not depend on V8's host-specific default heap.
+        node --max-old-space-size=4096 ${./additional-roots.mjs} ${server package.kas} ${pkgs.typescript_5}/lib/node_modules/typescript ${../src}
         touch "$out"
       '';
     kiro-kas-dispatch =
