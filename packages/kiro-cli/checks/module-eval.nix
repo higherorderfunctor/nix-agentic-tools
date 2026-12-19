@@ -14,6 +14,7 @@
     extracted.get (extracted.load {dir = ../extracted;}).aggregate;
   inherit (import ./helpers.nix {inherit lib pkgs harness;}) idempotentFlags kiroCliSettings kiroSteeringContent kiroWrappedDrvs renderKiroSecrets soleFork soleSame;
   cliOptions = import ../lib/cliOptions.nix {inherit lib;};
+  packageWarning = import ../lib/package-warning.nix {inherit lib;};
   # One value for each of the four launch options, valid by the extracted help.
   launchOptionValues = {
     acp.authMethod = "client";
@@ -183,7 +184,7 @@ in {
             acp.authMethod = "client";
             chat.wrap = "never";
           }
-          == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.acp.authMethod, ai.kiro.cli.chat.wrap. Unset them or set ai.kiro.cli.package."]) [evalHm evalDevenv]
+          == [(packageWarning ["ai.kiro.cli.acp.authMethod" "ai.kiro.cli.chat.wrap"])]) [evalHm evalDevenv]
     );
 
     module-kiro-wrapper-gate = mkTest "kiro-wrapper-gate" (
@@ -535,7 +536,7 @@ in {
             }).config.warnings;
         in
           warnings true
-          == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.tweaks.${name}. Unset them or set ai.kiro.cli.package."]
+          == [(packageWarning ["ai.kiro.cli.tweaks.${name}"])]
           && warnings false == [];
       in
         builtins.all (
@@ -560,7 +561,7 @@ in {
       in
         builtins.all (entry: entry.assertion) evaluated.config.assertions
         && evaluated.config.warnings
-        == ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.gitSshConfigWorkaround. Unset them or set ai.kiro.cli.package."]
+        == [(packageWarning ["ai.gitSshConfigWorkaround"])]
     );
 
     # Kiro persists settings such as effort only per model in `chat.modelDefaults`,
@@ -1239,7 +1240,7 @@ in {
               }
               // cli;
           }).config.warnings;
-        inertWarning = option: ["ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.kiro.cli.${option}. Unset them or set ai.kiro.cli.package."];
+        inertWarning = option: [(packageWarning ["ai.kiro.cli.${option}"])];
       in {
         "a custom selection forks the stock wrapper" = soleFork (drv {inherit prompts;}) (drv {});
         "a custom selection matches the explicit package manifest" = soleSame (drv {inherit prompts;}) (drv {package = patched;});
@@ -1321,7 +1322,7 @@ in {
           ai.kiro.cli = {inherit prompts;};
         })) (drv {ai.kiro.cli.package = explicit;});
         "an explicit request with a null package names the inert settings" =
-          lib.any (lib.hasInfix "these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.worktrees / ai.kiro.worktrees.")
+          builtins.elem (packageWarning ["ai.worktrees / ai.kiro.worktrees"])
           (eval {
             ai.worktrees.enable = true;
             ai.kiro.cli.package = null;
