@@ -79,7 +79,7 @@
     else if surface == "worktrees"
     then (value.enable or null) == true || nonEmpty (removeAttrs value ["enable"])
     else nonEmpty value;
-  message = path: reason: "${lib.showOption path} is set but ${backend} does not deliver it to ${runtime} (reason: ${reason})";
+  message = (import ./app/deliveryDiagnostic.nix {inherit lib;}).message backend runtime;
   gapRows = builtins.filter (row:
     row.ecosystem
     == runtime
