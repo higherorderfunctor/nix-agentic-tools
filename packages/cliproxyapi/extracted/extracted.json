@@ -2857,7 +2857,7 @@
       "type": "object"
     },
     "oauth.providers.codex.header-defaults": {
-      "description": "CodexHeaderDefaults configures fallback headers for Codex OAuth model requests.\nThese are used only when the client does not send its own headers.",
+      "description": "CodexHeaderDefaults configures header values for Codex OAuth model requests.\nUserAgent overrides the built-in cloaking User-Agent while cloaking is enabled and takes\nprecedence over client headers when disabled; BetaFeatures is a websocket fallback.",
       "type": "object"
     },
     "oauth.providers.codex.header-defaults.beta-features": { "type": "string" },
