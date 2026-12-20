@@ -1,8 +1,8 @@
 {
-  "version": "8.1.31",
+  "version": "8.1.32",
   "src": {
-    "url": "https://github.com/router-for-me/CLIProxyAPI/archive/v8.1.31.tar.gz",
-    "hash": "sha256-EHuL/g21TV6mA7b0eg1PaEAasC4A1mAW2P8hlmHYWGM="
+    "url": "https://github.com/router-for-me/CLIProxyAPI/archive/v8.1.32.tar.gz",
+    "hash": "sha256-KCVSZbHo7H6nFN/9H/Zmtxz3MkNwEvABeA3QoDubkz8="
   },
   "goFloor": "1.26.10",
   "vendorHash": "sha256-0Z+YLc70yYGHhsEqqLoHCsZe5n9lIFLiRQ+yzejqDfg="
