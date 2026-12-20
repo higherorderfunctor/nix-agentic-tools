@@ -464,7 +464,7 @@ index 9cbdbf6..c95226e 100644
 +		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
  	} else {
  		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
- 		providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
+ 		if errMsg == nil {
 diff --git a/sdk/api/handlers/handlers_interceptors.go b/sdk/api/handlers/handlers_interceptors.go
 index 92e6082..5f288eb 100644
 --- a/sdk/api/handlers/handlers_interceptors.go

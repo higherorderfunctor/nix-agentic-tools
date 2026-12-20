@@ -21,7 +21,7 @@ import (
 // schedulerPicksFilter is why a loop that only feeds the scheduler needs no
 // allows call: every scheduler pick builds its predicate with
 // scheduledAuthPredicate. Re-check the cited lines on each CPA bump.
-const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:493,506,593,602,637 at CPA 8.1.31); re-check on bump"
+const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:493,506,593,602,637 at CPA 8.1.32); re-check on bump"
 
 // Functions that range over the credential pool without an allowlist
 // predicate, each with the reason it does not choose a request's credential.
