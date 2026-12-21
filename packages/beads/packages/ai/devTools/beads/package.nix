@@ -3,7 +3,7 @@
 # inputs and package mechanics remain upstream-owned. This overlay changes both
 # pins atomically and extends Beads' ONE inherited wrapper with telemetry
 # controls; it never wraps the already-wrapped result again.
-# cspell:ignore dolthub gastownhall
+# cspell:ignore dolthub envfile gastownhall
 {
   pkgs,
   packageLib,
