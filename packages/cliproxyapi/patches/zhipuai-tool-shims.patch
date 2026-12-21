@@ -610,28 +610,27 @@ index 553d9c3..16bdcd4 100644
  		prepareClaudeOAuthToolNamesForUpstreamDoc(doc, mcpAliases)
  	}
 diff --git a/internal/runtime/executor/openai_compat_executor.go b/internal/runtime/executor/openai_compat_executor.go
-index b80da0a..15cbc64 100644
 --- a/internal/runtime/executor/openai_compat_executor.go
 +++ b/internal/runtime/executor/openai_compat_executor.go
-@@ -23,6 +23,7 @@ import (
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
+@@ -24,6 +24,7 @@
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
+ 	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
 +	responses "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/openai/responses"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
  	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
  	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -253,6 +254,9 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth
- 	// Ensure we at least record the request even if upstream doesn't return usage
- 	// Translate response back to source format when needed
- 	var param any
+@@ -258,6 +259,9 @@
+ 	if to == sdktranslator.FormatOpenAI && responseFormat == sdktranslator.FormatOpenAIResponse {
+ 		ctx = context.WithValue(ctx, translatorcommon.ChatApplyPatchKey{}, &patch)
+ 	}
 +	if compat != nil && compat.CodexShellArgCleanup {
 +		ctx = responses.WithCodexShellArgCleanup(ctx)
 +	}
  	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, body, &param)
  	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
- 		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
-@@ -374,6 +378,9 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
+ 		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage, diagnostic: patch.Diagnostic}
+@@ -379,6 +383,9 @@
  
  func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (_ *cliproxyexecutor.StreamResult, err error) {
  	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
@@ -913,18 +912,17 @@ index 0000000..5ab621a
 +	}
 +}
 diff --git a/internal/translator/openai/openai/responses/openai_openai-responses_response.go b/internal/translator/openai/openai/responses/openai_openai-responses_response.go
-index e8f87f0..c84bac4 100644
 --- a/internal/translator/openai/openai/responses/openai_openai-responses_response.go
 +++ b/internal/translator/openai/openai/responses/openai_openai-responses_response.go
-@@ -26,6 +26,7 @@ type oaiToResponsesStateMessage struct {
+@@ -26,6 +26,7 @@
  	OutputIndex int
  }
  type oaiToResponsesState struct {
 +	CodexShellArgCleanup bool
  	translatorcommon.ApplyPatchErrorState
  	ApplyPatchCalls map[string]*translatorcommon.ApplyPatchCallState
- 	// RequestEcho holds the request fields echoed into the completed
-@@ -416,7 +417,7 @@ func buildResponsesCompletedEvent(st *oaiToResponsesState, nextSeq func() int) [
+ 	patchHandler    translatorcommon.ChatApplyPatchHandler
+@@ -417,7 +418,7 @@
  			itemDoc := ojson.NewDocString(`{"id":"","type":"function_call","status":"completed","arguments":"","call_id":"","name":""}`)
  			_ = itemDoc.Set("id", fmt.Sprintf("fc_%s", callID))
  			_ = itemDoc.Set("status", toolStatus)
@@ -933,15 +931,15 @@ index e8f87f0..c84bac4 100644
  			_ = itemDoc.Set("call_id", callID)
  			st.ToolIndex.applyIdentityDoc(itemDoc, name, "")
  			outputItems = append(outputItems, completedOutputItem{index: st.FuncOutputIx[key], raw: itemDoc.Bytes()})
-@@ -482,6 +483,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
- 
- 	rawJSON = bytes.TrimSpace(rawJSON)
- 	if !st.RequestInitialized {
-+		st.CodexShellArgCleanup = ctx.Value(codexShellArgCleanupKey{}) == true
+@@ -503,6 +504,7 @@
  		requestRoot := util.ParseGJSONBytesNoCopy(bytes.Clone(pickRequestJSON(originalRequestRawJSON, requestRawJSON)))
  		st.ToolIndex = newResponsesToolIndex(requestRoot)
+ 		if ctx != nil {
++			st.CodexShellArgCleanup = ctx.Value(codexShellArgCleanupKey{}) == true
+ 			st.patchHandler, _ = ctx.Value(translatorcommon.ChatApplyPatchKey{}).(translatorcommon.ChatApplyPatchHandler)
+ 		}
  		st.RequestEcho = extractResponsesRequestEcho(requestRoot)
-@@ -928,6 +930,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
+@@ -1001,6 +1003,7 @@
  				st.FuncArgsDone[key] = true
  				continue
  			}
@@ -949,21 +947,15 @@ index e8f87f0..c84bac4 100644
  			fcDoneDoc := ojson.NewDocString(`{"type":"response.function_call_arguments.done","sequence_number":0,"item_id":"","output_index":0,"arguments":""}`)
  			_ = fcDoneDoc.Set("sequence_number", nextSeq())
  			_ = fcDoneDoc.Set("item_id", fmt.Sprintf("fc_%s", callID))
-@@ -1151,11 +1154,11 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
- 
- // ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream builds a single Responses JSON
- // from a non-streaming OpenAI Chat Completions response.
--func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(_ context.Context, _ string, originalRequestRawJSON, requestRawJSON, rawJSON []byte, param *any) []byte {
-+func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(ctx context.Context, _ string, originalRequestRawJSON, requestRawJSON, rawJSON []byte, param *any) []byte {
- 	root := util.ParseGJSONBytesNoCopy(rawJSON)
- 	requestForNamespace := pickRequestJSON(originalRequestRawJSON, requestRawJSON)
+@@ -1234,6 +1237,7 @@
  	toolIndex := newResponsesToolIndex(util.ParseGJSONBytesNoCopy(requestForNamespace))
--	st := &oaiToResponsesState{}
-+	st := &oaiToResponsesState{CodexShellArgCleanup: ctx.Value(codexShellArgCleanupKey{}) == true}
- 	if param != nil {
- 		*param = st
+ 	st := &oaiToResponsesState{}
+ 	if ctx != nil {
++		st.CodexShellArgCleanup = ctx.Value(codexShellArgCleanupKey{}) == true
+ 		st.patchHandler, _ = ctx.Value(translatorcommon.ChatApplyPatchKey{}).(translatorcommon.ChatApplyPatchHandler)
  	}
-@@ -1341,7 +1344,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(_ context.Co
+ 	if param != nil {
+@@ -1456,7 +1460,7 @@
  					itemDoc := ojson.NewDocString(`{"id":"","type":"function_call","status":"completed","arguments":"","call_id":"","name":""}`)
  					_ = itemDoc.Set("id", fmt.Sprintf("fc_%s", callID))
  					_ = itemDoc.Set("status", toolStatus)
