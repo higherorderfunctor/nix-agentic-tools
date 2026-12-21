@@ -1,9 +1,9 @@
 {
-  "version": "3.8.0",
+  "version": "3.9.0",
   "src": {
-    "url": "https://github.com/luckyPipewrench/pipelock/archive/v3.8.0.tar.gz",
-    "hash": "sha256-NHt6QiRivlEQmbiPnt+7YtN2YhxMbQpHpCSLLbX8Fxs="
+    "url": "https://github.com/luckyPipewrench/pipelock/archive/v3.9.0.tar.gz",
+    "hash": "sha256-B4yv1FCiCLfK/OCt+m1dHNPM/2VPzQubsKAO27m7MAA="
   },
   "goFloor": "1.26.0",
-  "vendorHash": "sha256-X4RgUEktnpE65Nkhv1pRjix6sRj/quyPflD9Cf/EuLM="
+  "vendorHash": "sha256-dVL/2Q9jbWA2TWN112E/Uzc4arBOgwKiWCCHDghLoXU="
 }
