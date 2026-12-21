@@ -533,6 +533,9 @@ in {
 
     module-rule-inclusion-defaults-preserve-rendering = mkTest "rule-inclusion-defaults-preserve-rendering" (
       let
+        alwaysText = "DEFAULT-ALWAYS.";
+        scopedText = "DEFAULT-SCOPED.";
+        matcher = "src/**";
         config = {
           ai = {
             claude.enable = true;
@@ -540,10 +543,10 @@ in {
             copilot.enable = true;
             kiro.cli.enable = true;
             rules = {
-              always.text = "DEFAULT-ALWAYS.";
+              always.text = alwaysText;
               scoped = {
-                matcher = ["src/**"];
-                text = "DEFAULT-SCOPED.";
+                matcher = [matcher];
+                text = scopedText;
               };
             };
           };
@@ -555,14 +558,14 @@ in {
         agentsMd = (markdownInput evaluated "AGENTS.md").text;
       in
         checkRows "default rule rendering" {
-          "Claude does not add matcher front matter to the unscoped rule" = claudeAlways == "DEFAULT-ALWAYS.";
-          "Copilot uses the implicit file matcher for applyTo" = lib.hasInfix ''applyTo: "src/**"'' copilotScoped;
+          "Claude does not add matcher front matter to the unscoped rule" = claudeAlways == alwaysText;
+          "Copilot uses the implicit file matcher for applyTo" = lib.hasInfix ''applyTo: "${matcher}"'' copilotScoped;
           "Kiro keeps the implicit fileMatch trigger and matcher" =
-            lib.hasInfix ''inclusion: "fileMatch"'' kiroScoped && lib.hasInfix "fileMatchPattern: \"src/**\"" kiroScoped;
-          "shared AGENTS.md retains the implicit always rule" = lib.hasInfix "<!-- rule: always -->" agentsMd && lib.hasInfix "DEFAULT-ALWAYS." agentsMd;
+            lib.hasInfix ''inclusion: "fileMatch"'' kiroScoped && lib.hasInfix "fileMatchPattern: \"${matcher}\"" kiroScoped;
+          "shared AGENTS.md retains the implicit always rule" = lib.hasInfix "<!-- rule: always -->" agentsMd && lib.hasInfix alwaysText agentsMd;
           "shared AGENTS.md retains the implicit scoped rule with its matcher" =
-            lib.hasInfix "_Apply this guidance only when working with files matching: `src/**`_" agentsMd
-            && lib.hasInfix "DEFAULT-SCOPED." agentsMd;
+            lib.hasInfix "_Apply this guidance only when working with files matching: `${matcher}`_" agentsMd
+            && lib.hasInfix scopedText agentsMd;
           "the shared declaration defaults a matching rule to fileMatch" = evaluated.config.ai.rules.scoped.inclusion == ["fileMatch"];
           "the shared declaration defaults an unscoped rule to always" = evaluated.config.ai.rules.always.inclusion == ["always"];
         }
