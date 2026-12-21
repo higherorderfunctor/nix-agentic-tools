@@ -137,6 +137,17 @@ in
         (
         set -euETo pipefail
         shopt -s inherit_errexit 2>/dev/null || :
+        # Each test simulates a fresh process; keep the warning cache in
+        # production, but isolate these assertions from earlier fixtures.
+        for name in \
+          TestLoadBeadsEnvFileRejectsCommands \
+          TestLoadBeadsEnvFileRefusesVariableExpansion \
+          TestPlantedEnvFileCannotRunCredentialCommand \
+          TestPlantedEnvFileCannotChooseDiagnosticsOutputFiles; do
+          declaration="func $name(t *testing.T) {"
+          substituteInPlace cmd/bd/envfile_test.go \
+            --replace-fail "$declaration" "$declaration"$'\n\tbeadsEnvIgnoredWarned.Clear()\n\tt.Cleanup(beadsEnvIgnoredWarned.Clear)'
+        done
         substituteInPlace cmd/bd/hook_index_env_test.go \
           --replace-fail '#!/usr/bin/env sh' '#!${pkgs.runtimeShell}' \
           --replace-fail '#!/bin/sh' '#!${pkgs.runtimeShell}'

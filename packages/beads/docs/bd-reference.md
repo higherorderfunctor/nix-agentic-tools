@@ -77,12 +77,12 @@ design-doc corpus than an issue tracker (see `dolt-git-remotes.md`).
   `TestInstallHooksBeads_WorktreeAccess`), a third on Darwin
   (`TestCleanupMergeArtifacts_CommandInjectionPrevention`), and the recipe sets
   `__darwinAllowLocalNetworking`. `[upstream]`
-- **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.4.0** from a
+- **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.4.1** from a
   source sidecar and thinly overrides the nixpkgs recipe from this flake's own
   nixpkgs (a consumer's only under `follows`), with its Go compiler from the
   locked go-overlay (`mkGoToolchain`) matching the derived `go.mod` floor (the
   higher `go` or `toolchain` directive). The sidecar owns the source hash,
-  vendor hash, and `go.mod` floor (**1.27.4**); the stable-release update script
+  vendor hash, and `go.mod` floor (**1.27.5**); the stable-release update script
   follows GitHub's `releases/latest` redirect and excludes prereleases. A
   sibling sidecar pins the exact Dolt exposed as `passthru.dolt`; two
   independent child updaters run behind the one Beads update target, so either
@@ -194,7 +194,7 @@ already current, so that pair exercised no destructive migration or
 post-migration bootstrap.
 
 The cross-version assertions were removed when both pins converged on 1.2.2. The
-repository now pins 1.4.0 while nixpkgs remains at 1.2.2, but the check does not
+repository now pins 1.4.1 while nixpkgs remains at 1.2.2, but the check does not
 exercise that pair. The older results remain dated observations about
 1.0.3/1.2.2. On a database the packaged client created itself, the check reads
 both migrate commands as JSON. `migrate --inspect --json` must report an
