@@ -8,11 +8,11 @@
   bun = pkgs.ai.generic.bun;
   vu = packageLib;
 
-  rev = "59d736555a684b41b5d6b9f0c495e74d657df9f3";
+  rev = "b710e45348b3f42ddfc27bf44aeca6bcdf27739f";
   src = fetchgit {
     url = "https://github.com/zereight/gitlab-mcp.git";
     inherit rev;
-    hash = "sha256-RblhPhfKX0O2vE5E1aoIPEXu5XhKC5Eit49dSNpSJYA=";
+    hash = "sha256-OebXhSR6JrKKnXJTvnMrEY2oGsdLQWag8+z0JknWlfE=";
   };
 in
   buildNpmPackage {
