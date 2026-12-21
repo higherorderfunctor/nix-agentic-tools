@@ -18,7 +18,7 @@
     hash = "sha256-ocn8QIl2fMIcedgT9WvaPNBMtYbP1cbfZMv0JKx+5e8=";
   };
 in
-  (pkgs.context7-mcp.override {pnpm_10 = pkgs.ai.generic.pnpm_10;}).overrideAttrs (finalAttrs: _prev: let
+  (pkgs.context7-mcp.override {pnpm_10 = pkgs.ai.generic.pnpm_10;}).overrideAttrs (finalAttrs: prev: let
     # upstream: readPackageJsonVersion @ packages/mcp/package.json
     upstreamVersion = "4.9.15";
   in {
@@ -27,6 +27,8 @@ in
       inherit rev;
     };
     inherit src;
+    # Rate-limit advice is now part of the task polling message as well as the direct response.
+    patches = (prev.patches or []) ++ [../../../../patches/retry-after-test.patch];
     doCheck = true;
     checkPhase = ''
       runHook preCheck
