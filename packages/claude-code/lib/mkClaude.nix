@@ -740,7 +740,7 @@ in
         # outside `native.settings`, so the unrecognized-key guard never sees it.
         (lib.mkIf (settingsDocument != {}) {
           ai.claude._generatedFiles.".claude/settings.json" = staged "settings" "json" {
-            value = {"$schema" = "https://json.schemastore.org/claude-code-settings.json";} // settingsDocument;
+            value = {"$schema" = import ./settings-schema-url.nix;} // settingsDocument;
           };
         })
         # Claude registers a marketplace it does not know from
