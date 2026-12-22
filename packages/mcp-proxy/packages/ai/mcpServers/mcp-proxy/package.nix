@@ -30,17 +30,17 @@
     };
   });
 
-  rev = "2d10405bea9b5cd59285a86766388b91dd5f08f6";
+  rev = "1fd9133e621332c8723b3a1bcfe43ae2c7308878";
   src = fetchFromGitHub {
     owner = "sparfenyuk";
     repo = "mcp-proxy";
     inherit rev;
-    hash = "sha256-ux7fd581aaDrTdlw4X1BbGAMEy/QG7IRCEmFpGGGmzU=";
+    hash = "sha256-ogz1Ot3DwtQU5ZfyFBHhcaXgZ/mVutHeo4uxPOeBzKg=";
   };
 in
   (pkgs.mcp-proxy.override {inherit python3Packages;}).overridePythonAttrs (old: let
     # upstream: readPyprojectVersion @ pyproject.toml
-    upstreamVersion = "0.15.2";
+    upstreamVersion = "0.15.3";
   in {
     version = vu.mkVersion {
       upstream = upstreamVersion;
