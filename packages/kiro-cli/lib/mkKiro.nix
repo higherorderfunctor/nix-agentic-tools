@@ -24,6 +24,7 @@
       else removeAttrs server ["timeout"]
     );
   packaging = import ./packaging.nix;
+  packageWarning = import ./package-warning.nix {inherit lib;};
   # Launcher/chat wrapper: idempotent flag injection plus the HM env bake.
   # Lifted out of this file so it has a seam a check can drive directly.
   # See packages/kiro-cli/lib/wrapPackage.nix.
@@ -1776,7 +1777,7 @@ in
         (lib.filter (reason: reason.active && reason.explicit) packageDependentReasons);
       packageWarnings =
         lib.optional (cfg.cli.package == null && inertPackageOptions != [])
-        "ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ${lib.concatStringsSep ", " inertPackageOptions}. Unset them or set ai.kiro.cli.package.";
+        (packageWarning inertPackageOptions);
       hasUrlSecret = kiroSecrets.urlSecretEnv != {};
       mcpRender = mkMcpJsonScript {
         # The task never changes cwd; only this renderer anchors relative
