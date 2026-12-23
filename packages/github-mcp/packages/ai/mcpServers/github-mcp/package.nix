@@ -11,12 +11,12 @@
 }: let
   vu = packageLib;
 
-  rev = "46c1ddea4b467d2f0c2e49a35b2c69c20db0c35f";
+  rev = "66db608f41cbc014282601e2fbb28179151754d3";
   src = pkgs.fetchFromGitHub {
     owner = "github";
     repo = "github-mcp-server";
     inherit rev;
-    hash = "sha256-ZVRX7BuAjQpvqqG8p3Qxuy+WoNlT/2UV104qxA7GJHw=";
+    hash = "sha256-KNsWFMOreTWnNbi+NtaOBW6Aj61fy5MxIVGoCE3pZgY=";
   };
 
   goFloor = "1.27.4";
