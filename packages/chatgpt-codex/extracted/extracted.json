@@ -71,10 +71,11 @@
       "codex app-server": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--log-dir"], "valueName": "DIR" },
+          { "names": ["--forced-login-method"], "valueName": "METHOD" },
           { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--startup-sign-out"], "valueName": null },
+          { "names": ["--log-dir"], "valueName": "DIR" },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--startup-sign-out"], "valueName": null },
           { "names": ["--startup-oauth"], "valueName": null },
           { "names": ["--print-startup-config"], "valueName": null },
           {
@@ -221,7 +222,6 @@
           },
           { "names": ["--dangerously-bypass-hook-trust"], "valueName": null },
           { "names": ["--cd", "-C"], "valueName": "DIR" },
-          { "names": ["--worktree"], "valueName": null },
           { "names": ["--add-dir"], "valueName": "DIR" },
           { "names": ["--strict-config"], "valueName": null },
           { "names": ["--config", "-c"], "valueName": "key=value" },
@@ -297,7 +297,6 @@
           },
           { "names": ["--dangerously-bypass-hook-trust"], "valueName": null },
           { "names": ["--cd", "-C"], "valueName": "DIR" },
-          { "names": ["--worktree"], "valueName": null },
           { "names": ["--add-dir"], "valueName": "DIR" },
           { "names": ["--strict-config"], "valueName": null },
           { "names": ["--config", "-c"], "valueName": "key=value" },
@@ -322,12 +321,26 @@
       "codex exec": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--subagents"], "valueName": null },
+          { "names": ["--web-search"], "valueName": "MODE" },
+          {
+            "names": ["--approvals-reviewer"],
+            "valueName": "APPROVALS_REVIEWER"
+          },
           { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--no-subagents"], "valueName": null },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--read-memories"], "valueName": null },
+          { "names": ["--no-read-memories"], "valueName": null },
+          { "names": ["--service-tier"], "valueName": "TIER" },
+          { "names": ["--subagents"], "valueName": null },
+          { "names": ["--no-subagents"], "valueName": null },
           { "names": ["--cloud"], "valueName": null },
           { "names": ["--env"], "valueName": "ENV_ID" },
+          {
+            "names": ["--reasoning-summary"],
+            "valueName": "REASONING_SUMMARY"
+          },
+          { "names": ["--verbosity"], "valueName": "VERBOSITY" },
+          { "names": ["--effort"], "valueName": "LEVEL" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -364,11 +377,23 @@
       "codex exec fork": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--image", "-i"], "valueName": "FILE" },
+          { "names": ["--web-search"], "valueName": "MODE" },
+          {
+            "names": ["--approvals-reviewer"],
+            "valueName": "APPROVALS_REVIEWER"
+          },
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--service-tier"], "valueName": "TIER" },
+          { "names": ["--image", "-i"], "valueName": "FILE" },
           { "names": ["--cloud"], "valueName": null },
           { "names": ["--env"], "valueName": "ENV_ID" },
+          {
+            "names": ["--reasoning-summary"],
+            "valueName": "REASONING_SUMMARY"
+          },
+          { "names": ["--verbosity"], "valueName": "VERBOSITY" },
+          { "names": ["--effort"], "valueName": "LEVEL" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -395,13 +420,24 @@
       "codex exec resume": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--last"], "valueName": null },
-          { "names": ["--all"], "valueName": null },
+          { "names": ["--web-search"], "valueName": "MODE" },
+          {
+            "names": ["--approvals-reviewer"],
+            "valueName": "APPROVALS_REVIEWER"
+          },
           { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--last"], "valueName": null },
+          { "names": ["--all"], "valueName": null },
           { "names": ["--image", "-i"], "valueName": "FILE" },
           { "names": ["--cloud"], "valueName": null },
           { "names": ["--env"], "valueName": "ENV_ID" },
+          {
+            "names": ["--reasoning-summary"],
+            "valueName": "REASONING_SUMMARY"
+          },
+          { "names": ["--verbosity"], "valueName": "VERBOSITY" },
+          { "names": ["--effort"], "valueName": "LEVEL" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -411,7 +447,6 @@
             "valueName": null
           },
           { "names": ["--dangerously-bypass-hook-trust"], "valueName": null },
-          { "names": ["--worktree"], "valueName": null },
           { "names": ["--thread-source"], "valueName": "SOURCE" },
           { "names": ["--cyber-access-program"], "valueName": "PROGRAM" },
           { "names": ["--skip-git-repo-check"], "valueName": null },
@@ -428,14 +463,23 @@
       "codex exec review": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
+          { "names": ["--read-memories"], "valueName": null },
+          { "names": ["--enable"], "valueName": "FEATURE" },
+          { "names": ["--no-read-memories"], "valueName": null },
+          { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--service-tier"], "valueName": "TIER" },
           { "names": ["--uncommitted"], "valueName": null },
           { "names": ["--base"], "valueName": "BRANCH" },
-          { "names": ["--enable"], "valueName": "FEATURE" },
           { "names": ["--commit"], "valueName": "SHA" },
-          { "names": ["--disable"], "valueName": "FEATURE" },
           { "names": ["--title"], "valueName": "TITLE" },
           { "names": ["--cloud"], "valueName": null },
           { "names": ["--env"], "valueName": "ENV_ID" },
+          {
+            "names": ["--reasoning-summary"],
+            "valueName": "REASONING_SUMMARY"
+          },
+          { "names": ["--verbosity"], "valueName": "VERBOSITY" },
+          { "names": ["--effort"], "valueName": "LEVEL" },
           { "names": ["--remote"], "valueName": "ADDR" },
           { "names": ["--remote-auth-token-env"], "valueName": "ENV_VAR" },
           { "names": ["--strict-config"], "valueName": null },
@@ -445,7 +489,6 @@
             "valueName": null
           },
           { "names": ["--dangerously-bypass-hook-trust"], "valueName": null },
-          { "names": ["--worktree"], "valueName": null },
           { "names": ["--thread-source"], "valueName": "SOURCE" },
           { "names": ["--cyber-access-program"], "valueName": "PROGRAM" },
           { "names": ["--skip-git-repo-check"], "valueName": null },
@@ -878,7 +921,6 @@
           },
           { "names": ["--dangerously-bypass-hook-trust"], "valueName": null },
           { "names": ["--cd", "-C"], "valueName": "DIR" },
-          { "names": ["--worktree"], "valueName": null },
           { "names": ["--add-dir"], "valueName": "DIR" },
           {
             "names": ["--ask-for-approval", "-a"],
@@ -894,10 +936,19 @@
       "codex review": {
         "flags": [
           { "names": ["--config", "-c"], "valueName": "key=value" },
-          { "names": ["--strict-config"], "valueName": null },
+          {
+            "names": ["--reasoning-summary"],
+            "valueName": "REASONING_SUMMARY"
+          },
           { "names": ["--enable"], "valueName": "FEATURE" },
-          { "names": ["--trust"], "valueName": null },
+          { "names": ["--verbosity"], "valueName": "VERBOSITY" },
           { "names": ["--disable"], "valueName": "FEATURE" },
+          { "names": ["--effort"], "valueName": "LEVEL" },
+          { "names": ["--strict-config"], "valueName": null },
+          { "names": ["--trust"], "valueName": null },
+          { "names": ["--read-memories"], "valueName": null },
+          { "names": ["--no-read-memories"], "valueName": null },
+          { "names": ["--service-tier"], "valueName": "TIER" },
           { "names": ["--uncommitted"], "valueName": null },
           { "names": ["--base"], "valueName": "BRANCH" },
           { "names": ["--commit"], "valueName": "SHA" },
@@ -982,7 +1033,6 @@
           },
           { "names": ["--dangerously-bypass-hook-trust"], "valueName": null },
           { "names": ["--cd", "-C"], "valueName": "DIR" },
-          { "names": ["--worktree"], "valueName": null },
           { "names": ["--add-dir"], "valueName": "DIR" },
           { "names": ["--strict-config"], "valueName": null },
           { "names": ["--config", "-c"], "valueName": "key=value" },
@@ -1043,7 +1093,7 @@
   "features": [
     { "maturity": "under development", "name": "agent_message_board" },
     { "maturity": "under development", "name": "agent_message_board_mcp" },
-    { "maturity": "experimental", "name": "analytics_plan_history" },
+    { "maturity": "removed", "name": "analytics_plan_history" },
     { "maturity": "stable", "name": "api_key_cyber_access_programs" },
     { "maturity": "stable", "name": "api_key_model_discovery" },
     {
@@ -1211,10 +1261,9 @@
     { "maturity": "stable", "name": "in_app_local_automation" },
     { "maturity": "stable", "name": "in_app_updates" },
     { "maturity": "stable", "name": "in_app_voice" },
-    { "maturity": "under development", "name": "incremental_exec_tools" },
+    { "maturity": "stable", "name": "incremental_exec_tools" },
     { "maturity": "stable", "name": "incremental_tools" },
     { "maturity": "stable", "name": "incremental_tools_legacy" },
-    { "maturity": "stable", "name": "incremental_tools_legacy_gcp" },
     { "maturity": "under development", "name": "instant_interrupt" },
     { "maturity": "under development", "name": "interrupt_on_cancel" },
     { "maturity": "removed", "name": "item_ids" },
@@ -1228,6 +1277,7 @@
     { "maturity": "experimental", "name": "login_shell_package_path" },
     { "maturity": "under development", "name": "mcp_2026_07_28" },
     { "maturity": "stable", "name": "mcp_connection_sharing" },
+    { "maturity": "under development", "name": "mcp_direct_call_mixed_output" },
     { "maturity": "stable", "name": "mcp_lazy_stdio_startup" },
     { "maturity": "stable", "name": "mcp_oauth_refresh_coordination" },
     { "maturity": "under development", "name": "mcp_refresh_reason_telemetry" },
@@ -1296,6 +1346,7 @@
       "name": "reuse_executor_config_for_mcp"
     },
     { "maturity": "under development", "name": "rollout_budget" },
+    { "maturity": "under development", "name": "rollout_image_blobs" },
     { "maturity": "under development", "name": "runtime_agent_instances" },
     { "maturity": "under development", "name": "runtime_metrics" },
     { "maturity": "under development", "name": "safe_image_decoder" },
@@ -1317,7 +1368,7 @@
     { "maturity": "removed", "name": "sqlite" },
     { "maturity": "removed", "name": "stable_environment_tools" },
     { "maturity": "under development", "name": "standalone_web_search" },
-    { "maturity": "under development", "name": "statsig_gates" },
+    { "maturity": "stable", "name": "statsig_gates" },
     { "maturity": "removed", "name": "steer" },
     { "maturity": "under development", "name": "step_model_switching" },
     {
