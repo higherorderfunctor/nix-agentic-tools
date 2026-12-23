@@ -1,7 +1,7 @@
 {
-  "version": "2.4.0",
+  "version": "2.4.1",
   "src": {
-    "url": "https://github.com/modelcontextprotocol/python-sdk/archive/v2.4.0.tar.gz",
-    "hash": "sha256-cFXJ+3ayyREDuqzaeF12Xz9wR678sVAUxTZpMeleO7Y="
+    "url": "https://github.com/modelcontextprotocol/python-sdk/archive/v2.4.1.tar.gz",
+    "hash": "sha256-24ZcIRpP0KxmNdjxzCoepyBTLjp4sOIsuWPGDvnPsKA="
   }
 }
