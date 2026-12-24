@@ -1,6 +1,6 @@
 {
-  "version": "0.4.3",
-  "srcHash": "sha256-jtbUjdbQwKJae12v3rhQ5272xhRTZKyI8+TOeKVhTJo=",
+  "version": "0.4.4",
+  "srcHash": "sha256-iW8ryTXAGXNA1vwZC/g9ISH7Qo4sNd3giAnteVIwmA0=",
   "rustToolchainChannel": "1.100.0",
-  "cargoHash": "sha256-m0UygpZWzv4Osf+3KXmhXEl9vi0LKtTYaYtSqfr2zbI="
+  "cargoHash": "sha256-NMq9LDFZedofT3N//Sjkvpk78Ura9IdY22arDnFLx+o="
 }
