@@ -35,9 +35,10 @@
     exclusive = credential: instance.credentials.${credential}.exclusive;
     normalized = lib.mapAttrs (offers instance) grouped;
     # Compare each distinct pair once, and only when one member opts in.
-    pairs = lib.concatMap (left:
-      map (right: {inherit left right;}) (lib.filter (right: left < right && (exclusive left || exclusive right)) names))
-    names;
+    pairs =
+      lib.concatMap (left:
+        map (right: {inherit left right;}) (lib.filter (right: left < right && (exclusive left || exclusive right)) names))
+      names;
     # Report missing maker facts and shared models for one participating credential pair.
     compare = {
       left,

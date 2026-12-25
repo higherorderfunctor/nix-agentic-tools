@@ -21,7 +21,9 @@ in {
       then throw "OAuth: unsafe account or instance ID"
       else value)
     accounts;
-  credentials = {scopesDefault ? null}: {
+  credentials = {
+    scopesDefault ? null,
+  }: {
     clientId = lib.mkOption {
       type = credentialType;
       description = "File reference for the sops client ID secret.";

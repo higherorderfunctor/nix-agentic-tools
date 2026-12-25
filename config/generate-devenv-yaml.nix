@@ -4,7 +4,9 @@
 # devenv manages its own lock — we just constrain what it locks to.
 #
 # Usage: nix eval --raw --impure --expr 'import ./config/generate-devenv-yaml.nix {}'
-{flakeLock ? builtins.fromJSON (builtins.readFile ../flake.lock)}: let
+{
+  flakeLock ? builtins.fromJSON (builtins.readFile ../flake.lock),
+}: let
   inherit (flakeLock) nodes;
   rootInputs = nodes.root.inputs;
 

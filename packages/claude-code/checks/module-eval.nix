@@ -604,22 +604,19 @@ in {
       # single-file skill, and `enable = false` drops a tree's leaves.
       module-claude-hm-skill-consumer-override-wins = mkTest "claude-hm-skill-consumer-override-wins" (
         let
-          inherit
-            (evalHm {
-              ai.claude = {
-                enable = true;
-                files = {
-                  ".claude/skills/probe/SKILL.md".content.text = "mine";
-                  ".claude/skills/stack-fix".enable = false;
-                };
+          inherit (evalHm {
+            ai.claude = {
+              enable = true;
+              files = {
+                ".claude/skills/probe/SKILL.md".content.text = "mine";
+                ".claude/skills/stack-fix".enable = false;
               };
-              ai.skills = {
-                probe = ./fixtures/claude-skills/skill-a/SKILL.md;
-                stack-fix = ../../stacked-workflows/skills/stack-fix;
-              };
-            })
-            config
-            ;
+            };
+            ai.skills = {
+              probe = ./fixtures/claude-skills/skill-a/SKILL.md;
+              stack-fix = ../../stacked-workflows/skills/stack-fix;
+            };
+          }) config;
         in
           config.ai.files.".claude/skills/probe/SKILL.md".content._choice
           == "text"

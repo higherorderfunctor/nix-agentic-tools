@@ -22,16 +22,17 @@ in {
         apply = options.safeNames;
         description = "Named owner instances.";
       };
-      config.ai.mcp-oauth.accounts = lib.mapAttrs' (instance: value:
-        lib.nameValuePair (accountName instance) (value.oauth
-          // {
-            provider = builtins.removeAttrs profile ["name" "scopes"];
-            login = {
-              inherit instance owner;
-              profile = profile.name;
-            };
-          }))
-      (lib.filterAttrs (_: value: value.enable) config.ai.${owner}.instances);
+      config.ai.mcp-oauth.accounts =
+        lib.mapAttrs' (instance: value:
+          lib.nameValuePair (accountName instance) (value.oauth
+            // {
+              provider = builtins.removeAttrs profile ["name" "scopes"];
+              login = {
+                inherit instance owner;
+                profile = profile.name;
+              };
+            }))
+        (lib.filterAttrs (_: value: value.enable) config.ai.${owner}.instances);
     };
   in {inherit accountName module;};
 }

@@ -123,17 +123,18 @@
   # the free ones keep ciPackages' drv, shows the probe is what refuses.
   overlaidWith = config: (foreignWith config).extend overlay;
   freeOverlaid = foreignFree.extend overlay;
-  freeMismatches = lib.concatMap (keyPath: let
-    name = lib.last keyPath;
-    result = evaluation (lib.getAttrFromPath keyPath freeOverlaid);
-    path = lib.concatStringsSep "." keyPath;
-  in
-    if isUnfree name
-    then lib.optional result.success "${path} is unfree and evaluated without an opt-in"
-    else
-      lib.optional (!(result.success && result.value == drvOf ciPackages.${name})) "${path} is free and does not give ciPackages' drv without an opt-in"
-      ++ lib.optional (!(lib.getAttrFromPath keyPath freeOverlaid).meta.available) "${path} is free and reports meta.available = false without an opt-in")
-  packagePaths;
+  freeMismatches =
+    lib.concatMap (keyPath: let
+      name = lib.last keyPath;
+      result = evaluation (lib.getAttrFromPath keyPath freeOverlaid);
+      path = lib.concatStringsSep "." keyPath;
+    in
+      if isUnfree name
+      then lib.optional result.success "${path} is unfree and evaluated without an opt-in"
+      else
+        lib.optional (!(result.success && result.value == drvOf ciPackages.${name})) "${path} is free and does not give ciPackages' drv without an opt-in"
+        ++ lib.optional (!(lib.getAttrFromPath keyPath freeOverlaid).meta.available) "${path} is free and reports meta.available = false without an opt-in")
+    packagePaths;
   claudeDrv = drvOf ciPackages.claude-code;
   givesClaude = set: let
     result = evaluation set.ai.claude-code;
@@ -270,9 +271,9 @@
     expected = builtins.unsafeDiscardStringContext (lib.getExe (guardsTable.table (base // {inherit (expectedRoots) ai;}) true).tableCells.program);
   in
     lib.concatLists (lib.mapAttrsToList (writer: path:
-      lib.optional (!harness.hasLiteral expected (harness.deliveredTree evaluated path).buildPhase)
-      "guard tableCells in the ${writer} tree is not built from this flake's rumdl")
-    (guardPaths backend));
+        lib.optional (!harness.hasLiteral expected (harness.deliveredTree evaluated path).buildPhase)
+        "guard tableCells in the ${writer} tree is not built from this flake's rumdl")
+      (guardPaths backend));
   # Sites whose value is not a root's leaf but is built from a root: a
   # service command naming mcp-proxy, a skill rendered from a content
   # package, a skill linking a docs snapshot. Each is pinned by its source:

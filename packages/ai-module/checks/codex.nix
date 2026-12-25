@@ -36,23 +36,20 @@
         enable,
         rules,
       }: let
-        inherit
-          ((evaluate {
-            ai.codex = {
-              inherit configDir enable;
-              agents.reviewer = {
-                description = "Review.";
-                instructions.text = "Read first.";
-              };
-              context.text = "CONTEXT";
-              execpolicyRules = lib.genAttrs rules (_: "POLICY\n");
-              hooks.Stop = [{hooks = [{command = "validate";}];}];
-              native.settings.model = "fixture";
-              skills.probe = ./fixtures/probe-skill;
+        inherit ((evaluate {
+          ai.codex = {
+            inherit configDir enable;
+            agents.reviewer = {
+              description = "Review.";
+              instructions.text = "Read first.";
             };
-          }))
-          config
-          ;
+            context.text = "CONTEXT";
+            execpolicyRules = lib.genAttrs rules (_: "POLICY\n");
+            hooks.Stop = [{hooks = [{command = "validate";}];}];
+            native.settings.model = "fixture";
+            skills.probe = ./fixtures/probe-skill;
+          };
+        })) config;
         plan = lib.filter (item: item.method != "symlink" && lib.hasPrefix "${prefix}/" item.path) (files.normalize {
           inherit backend;
           files = config.ai.files;
@@ -168,19 +165,20 @@
   fixtureJson = builtins.toJSON fixture;
 in {
   checks = {
-    ai-module-codex = assert lib.all (evaluate:
-      !((evaluate {
-        ai.codex.files."literal/codex".content.text = "disabled";
-      }).config.ai.files ? "literal/codex")) [evalHm evalDevenv];
-    assert collision false true == [];
-    assert collision true false == ["ai.claims.path.literal/codex: claimed by codex and probe"];
-      pkgs.runCommandLocal "ai-module-codex" {passthru = {inherit fixtureJson;};} ''
-        set -euETo pipefail
-        shopt -s inherit_errexit 2>/dev/null || :
-        ${pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit])}/bin/python3 -I ${./codex.py} \
-          ${../lib/files}/engine.py ${pkgs.writeText "codex-files.json" fixtureJson}
-        ${pkgs.coreutils}/bin/touch "$out"
-      '';
+    ai-module-codex =
+      assert lib.all (evaluate:
+        !((evaluate {
+          ai.codex.files."literal/codex".content.text = "disabled";
+        }).config.ai.files ? "literal/codex")) [evalHm evalDevenv];
+      assert collision false true == [];
+      assert collision true false == ["ai.claims.path.literal/codex: claimed by codex and probe"];
+        pkgs.runCommandLocal "ai-module-codex" {passthru = {inherit fixtureJson;};} ''
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
+          ${pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit])}/bin/python3 -I ${./codex.py} \
+            ${../lib/files}/engine.py ${pkgs.writeText "codex-files.json" fixtureJson}
+          ${pkgs.coreutils}/bin/touch "$out"
+        '';
     # Evaluating a derivation cannot reveal that an overridden source would
     # still be built. Realize each replacement tree to detect that dependency.
     ai-module-codex-context-lazy = let

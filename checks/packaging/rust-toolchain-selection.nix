@@ -13,7 +13,9 @@
     # outranks the stable patch in 1.86, and one outranks all stable releases.
     versions = ["1.86.0" "1.86.9" "1.86.10" "1.86.11rc1" "1.99.1" "1.100.0rc1"];
     stable = lib.genAttrs versions (version: {
-      default = lib.makeOverridable ({extensions ? []}: {
+      default = lib.makeOverridable ({
+        extensions ? [],
+      }: {
         inherit extensions version;
         outPath = "/fixture/rust-${version}";
       }) {};

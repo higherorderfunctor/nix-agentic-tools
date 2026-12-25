@@ -132,17 +132,18 @@ in {
         # turns this eval-only check into a multi-minute realization. The name
         # attribute carries the same `-wrapped` signal for free.
         drvName = drv: drv.name or "";
-        rows = lib.concatMapAttrs (backend: install:
-          lib.mapAttrs' (name: shape: let
-            installed = install name;
-          in
-            lib.nameValuePair "${backend}/${name} installs exactly one ${shape} package" (
-              builtins.length installed
-              == 1
-              && lib.hasSuffix "-wrapped" (drvName (builtins.head installed)) == (shape == "wrapped")
-            ))
-          shapes)
-        installedBy;
+        rows =
+          lib.concatMapAttrs (backend: install:
+            lib.mapAttrs' (name: shape: let
+              installed = install name;
+            in
+              lib.nameValuePair "${backend}/${name} installs exactly one ${shape} package" (
+                builtins.length installed
+                == 1
+                && lib.hasSuffix "-wrapped" (drvName (builtins.head installed)) == (shape == "wrapped")
+              ))
+            shapes)
+          installedBy;
       in
         checkRows "runtime install channel and shape" rows
     );
@@ -204,11 +205,11 @@ in {
         claudeDevenv = (evalDevenv (setEnable "claude" true)).config;
         isSandboxSafeSsh = lib.hasSuffix "/bin/ai-sandbox-safe-ssh";
         hmRows = builtins.listToAttrs (map (runtime: let
-          cfg = (evalHm (setEnable runtime true)).config;
-        in
-          lib.nameValuePair "hm/${runtime}: enabling the runtime selects sandbox-safe SSH"
-          (isSandboxSafeSsh cfg.programs.git.settings.core.sshCommand))
-        harnessNames);
+            cfg = (evalHm (setEnable runtime true)).config;
+          in
+            lib.nameValuePair "hm/${runtime}: enabling the runtime selects sandbox-safe SSH"
+            (isSandboxSafeSsh cfg.programs.git.settings.core.sshCommand))
+          harnessNames);
         disabledDevenv = (evalDevenv {}).config;
         optedOutHm =
           (evalHm {
@@ -417,26 +418,27 @@ in {
           default = lib.mkDefault;
           force = lib.mkForce;
         };
-        rows = lib.concatMapAttrs (backend: evaluate:
-          lib.concatMapAttrs (package: contributes:
-            lib.concatMapAttrs (priority: wrap: let
-              evaluated = evaluate {
-                ai = {
-                  claude.enable = true;
-                  codex.enable = true;
-                  programs.${package} = lib.mkMerge [
-                    (wrap {enable = true;})
-                    {runtimes.claude.enable = false;}
-                  ];
+        rows =
+          lib.concatMapAttrs (backend: evaluate:
+            lib.concatMapAttrs (package: contributes:
+              lib.concatMapAttrs (priority: wrap: let
+                evaluated = evaluate {
+                  ai = {
+                    claude.enable = true;
+                    codex.enable = true;
+                    programs.${package} = lib.mkMerge [
+                      (wrap {enable = true;})
+                      {runtimes.claude.enable = false;}
+                    ];
+                  };
                 };
-              };
-            in {
-              "${backend}/${package}/${priority}: Claude opt-out survives whole-record priority" = !(contributes evaluated.config.ai.claude);
-              "${backend}/${package}/${priority}: Claude opt-out does not suppress Codex" = contributes evaluated.config.ai.codex;
-            })
-            priorities)
-          packages)
-        backends;
+              in {
+                "${backend}/${package}/${priority}: Claude opt-out survives whole-record priority" = !(contributes evaluated.config.ai.claude);
+                "${backend}/${package}/${priority}: Claude opt-out does not suppress Codex" = contributes evaluated.config.ai.codex;
+              })
+              priorities)
+            packages)
+          backends;
       in
         checkRows "skill-package whole-record priorities" rows
     );
@@ -600,21 +602,22 @@ in {
           ["kiro" "rules"]
           ["rules"]
         ];
-        rows = lib.concatMapAttrs (backend: evaluate: let
-          nullablePaths = nullable backend;
-          config.ai = lib.mkMerge (
-            map (path: lib.setAttrByPath (path ++ ["removed"]) null) nullablePaths
-            ++ map (path: lib.setAttrByPath (path ++ ["removed" "enable"]) false) rules
-          );
-          evaluated = evaluate config;
-          removed = path: lib.getAttrFromPath (path ++ ["removed"]) evaluated.config.ai;
-          label = path: "${backend}/ai.${lib.concatStringsSep "." path}";
-        in
-          builtins.listToAttrs (
-            map (path: lib.nameValuePair "${label path}: accepts a null tombstone" (removed path == null)) nullablePaths
-            ++ map (path: lib.nameValuePair "${label path}: accepts an entry-local disable flag" (!(removed path).enable)) rules
-          ))
-        backends;
+        rows =
+          lib.concatMapAttrs (backend: evaluate: let
+            nullablePaths = nullable backend;
+            config.ai = lib.mkMerge (
+              map (path: lib.setAttrByPath (path ++ ["removed"]) null) nullablePaths
+              ++ map (path: lib.setAttrByPath (path ++ ["removed" "enable"]) false) rules
+            );
+            evaluated = evaluate config;
+            removed = path: lib.getAttrFromPath (path ++ ["removed"]) evaluated.config.ai;
+            label = path: "${backend}/ai.${lib.concatStringsSep "." path}";
+          in
+            builtins.listToAttrs (
+              map (path: lib.nameValuePair "${label path}: accepts a null tombstone" (removed path == null)) nullablePaths
+              ++ map (path: lib.nameValuePair "${label path}: accepts an entry-local disable flag" (!(removed path).enable)) rules
+            ))
+          backends;
       in
         checkRows "pool suppression types" rows
     );

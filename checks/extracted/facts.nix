@@ -365,19 +365,16 @@
     # actual value.
     expectations = let
       consumer = "delegate-routing";
-      inherit
-        (run {
-          declarations = {
-            "steering.maxChars" = static "count";
-            tools = static "set";
-          };
-          raws = both {
-            steering.maxChars = 50000;
-            tools = ["invoke_sub_agent" "read"];
-          };
-        })
-        aggregate
-        ;
+      inherit (run {
+        declarations = {
+          "steering.maxChars" = static "count";
+          tools = static "set";
+        };
+        raws = both {
+          steering.maxChars = 50000;
+          tools = ["invoke_sub_agent" "read"];
+        };
+      }) aggregate;
       failures = needs: (expect {inherit aggregate consumer needs;}).failures;
     in {
       contains-and-value-unmet =
@@ -515,8 +512,8 @@ in {
   checks = {
     extracted-facts = mkTest "extracted-facts" (
       checkRows "extracted-facts" (lib.concatMapAttrs (group: rows:
-        lib.mapAttrs' (row: lib.nameValuePair "${group}.${row}") rows)
-      groups)
+          lib.mapAttrs' (row: lib.nameValuePair "${group}.${row}") rows)
+        groups)
     );
     extracted-facts-index = pkgs.runCommand "extracted-facts-index" {} ''
       set -euETo pipefail

@@ -199,13 +199,13 @@
       malformedClassification =
         missing
         (lib.filter (key: let
-          row = classification.${key};
-        in
-          !(
-            (row ? name && row ? flag && builtins.isString row.name && builtins.isString row.flag && builtins.length (builtins.attrNames row) == 2)
-            || (row ? reason && builtins.isString row.reason && builtins.length (builtins.attrNames row) == 1)
-          ))
-        (builtins.attrNames classification))
+            row = classification.${key};
+          in
+            !(
+              (row ? name && row ? flag && builtins.isString row.name && builtins.isString row.flag && builtins.length (builtins.attrNames row) == 2)
+              || (row ? reason && builtins.isString row.reason && builtins.length (builtins.attrNames row) == 1)
+            ))
+          (builtins.attrNames classification))
         [];
       staleClassification = missing (builtins.attrNames classification) (builtins.attrNames options);
       unclassifiedOptions = missing (builtins.attrNames options) (builtins.attrNames classification);
@@ -222,15 +222,15 @@
 
   argsOf = values:
     lib.concatLists (map (key: let
-      row = classification.${key};
-      value = values.${row.name};
-    in
-      if value == null
-      then []
-      else if options.${key}.type == "array"
-      then map (item: "${row.flag}=${item}") value
-      else ["${row.flag}=${renderValue value}"])
-    (lib.sort (left: right: classification.${left}.flag < classification.${right}.flag) (builtins.attrNames settings)));
+        row = classification.${key};
+        value = values.${row.name};
+      in
+        if value == null
+        then []
+        else if options.${key}.type == "array"
+        then map (item: "${row.flag}=${item}") value
+        else ["${row.flag}=${renderValue value}"])
+      (lib.sort (left: right: classification.${left}.flag < classification.${right}.flag) (builtins.attrNames settings)));
   # With none of these, upstream looks for Google Chrome at fixed system paths
   # (/opt/google/chrome on Linux) and fails on the first tool call where it is
   # absent, as on NixOS. Refuse that implicit lookup at evaluation instead.
@@ -243,9 +243,9 @@
   # be set here; canonical option names map to public settings (e.g. workspace).
   conflictingSettings = values:
     lib.filter (names: builtins.length names > 1) (map (group:
-      map (key: settings.${key}.name)
-      (lib.filter (key: settings ? ${key} && isSet values.${settings.${key}.name}) group))
-    conflicts);
+        map (key: settings.${key}.name)
+        (lib.filter (key: settings ? ${key} && isSet values.${settings.${key}.name}) group))
+      conflicts);
 in {
   settingsOptions = generated.options;
 

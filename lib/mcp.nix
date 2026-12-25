@@ -105,14 +105,14 @@
 
   mkCredentialAssignments = pkgs: credentialVars: settings:
     lib.concatStringsSep "\n" (mapAttrsToList (optName: spec:
-      redact.assign {
-        inherit pkgs;
-        option = "settings.${optName}";
-        variable = spec.envVar;
-        value = settings.${optName};
-        export = true;
-      })
-    credentialVars);
+        redact.assign {
+          inherit pkgs;
+          option = "settings.${optName}";
+          variable = spec.envVar;
+          value = settings.${optName};
+          export = true;
+        })
+      credentialVars);
 
   # ── Secrets wrapper for stdio servers with credentials ─────────────
   # Returns a string (store path) for use directly as a command.
@@ -332,11 +332,12 @@
   # For the ai.* module path, write typed entries to ai.mcpServers and
   # let the per-ecosystem factory translate.
   mkStdioConfig = pkgs: serverConfigs: {
-    mcpServers = mapAttrs (name: cfg: let
-      typed = mkStdioEntry ({package = pkgs.ai.mcpServers.${name};} // cfg);
-    in
-      renderServer pkgs name typed)
-    serverConfigs;
+    mcpServers =
+      mapAttrs (name: cfg: let
+        typed = mkStdioEntry ({package = pkgs.ai.mcpServers.${name};} // cfg);
+      in
+        renderServer pkgs name typed)
+      serverConfigs;
   };
 in {
   inherit

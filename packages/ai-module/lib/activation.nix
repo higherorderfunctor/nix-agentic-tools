@@ -125,18 +125,19 @@
           (edge "ai:files-linked" "ai:files-ready")
           (edge "ai:files-ready" "devenv:enterShell")
         ];
-    entryEdges = lib.concatMap (key: let
-      entry = entries.${key};
-      name = nativeName backend key entry;
-    in
-      map (node: edge node name) (
-        if backend == "devenv"
-        then devenvAfter secretNodes entry
-        else lib.concatMap nodesFor entry.after ++ entry.afterNodes.hm
-      )
-      ++ lib.concatMap (point: map (node: edge name node) (nodesFor point)) entry.before
-      ++ map (node: edge name node) entry.beforeNodes.${backend})
-    keys;
+    entryEdges =
+      lib.concatMap (key: let
+        entry = entries.${key};
+        name = nativeName backend key entry;
+      in
+        map (node: edge node name) (
+          if backend == "devenv"
+          then devenvAfter secretNodes entry
+          else lib.concatMap nodesFor entry.after ++ entry.afterNodes.hm
+        )
+        ++ lib.concatMap (point: map (node: edge name node) (nodesFor point)) entry.before
+        ++ map (node: edge name node) entry.beforeNodes.${backend})
+      keys;
     allEdges = pointEdges ++ entryEdges;
     nodes = lib.unique (map (item: item.from) allEdges ++ map (item: item.to) allEdges);
     adjacency = builtins.listToAttrs (map (node: {

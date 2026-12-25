@@ -67,8 +67,8 @@
   normalizedPath = pool: poolOptionsPath pool ++ ["normalized" pool];
   placeNormalized = values:
     lib.foldl' lib.recursiveUpdate {} (lib.mapAttrsToList (pool: value:
-      lib.setAttrByPath (normalizedPath pool) value)
-    values);
+        lib.setAttrByPath (normalizedPath pool) value)
+      values);
   deliveryWarnings = import ../delivery-warnings.nix {inherit lib;} {
     inherit appRecord backend config;
     # Where this runtime's context and rules land, from its own path
@@ -249,20 +249,22 @@
   # Each field of a lowered record is its own mkDefault definition, so a
   # consumer who sets one field of `native.agents.<n>` overrides that field
   # and keeps the rest; a mkDefault on the whole record would be discarded.
-  nativeAgentDefaults = lib.mapAttrs (name: value:
-    lib.mapAttrs (_: lib.mkDefault) (appRecord.agentTransformer name (normalizeAgent value)))
-  (lib.getAttrFromPath (normalizedPath "agents") cfg);
+  nativeAgentDefaults =
+    lib.mapAttrs (name: value:
+      lib.mapAttrs (_: lib.mkDefault) (appRecord.agentTransformer name (normalizeAgent value)))
+    (lib.getAttrFromPath (normalizedPath "agents") cfg);
   # Kiro keeps its established runtime-local scalar `inclusion` override.
   # Root rules and every other runtime expose the portable priority list.
   # After root/runtime replacement has chosen one complete entry, normalize
   # Kiro's scalar (or null-derived matcher default) into that common list so
   # every emitter and shared AGENTS.md callback sees one rule shape.
-  normalizedRules = lib.mapAttrs (_: rule:
-    toNormalizedTextSource (rule
-      // {
-        inclusion = aiCommon.normalizeInclusion rule;
-      }))
-  mergedRules;
+  normalizedRules =
+    lib.mapAttrs (_: rule:
+      toNormalizedTextSource (rule
+        // {
+          inclusion = aiCommon.normalizeInclusion rule;
+        }))
+    mergedRules;
 
   # A whole-pool option default disappears when a consumer adds just one key.
   # Keep these folds as per-key definitions, so ordinary additions preserve
@@ -323,11 +325,11 @@
     worktrees = {
       type = aiCommon.resolvedWorktreeType;
       default = lib.filterAttrs (_: value: value != null) (lib.mapAttrs (field: topValue:
-        aiCommon.resolveOverride {
-          inherit topValue;
-          cliValue = poolCfg.worktrees.${field};
-        })
-      config.ai.worktrees);
+          aiCommon.resolveOverride {
+            inherit topValue;
+            cliValue = poolCfg.worktrees.${field};
+          })
+        config.ai.worktrees);
     };
   };
   checkRecord = import ./checkRecord.nix {inherit lib;};

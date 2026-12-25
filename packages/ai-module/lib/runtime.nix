@@ -79,8 +79,8 @@ in {
           {
             path = lib.genAttrs (lib.subtractLists shared (builtins.attrNames own.files)) (_: [name]);
             port = lib.mkMerge (lib.mapAttrsToList (service: entry:
-              lib.mkMerge (lib.mapAttrsToList (port: value: {${toString value} = ["${name}:${service}.ports.${port}"];}) entry.ports))
-            own.services);
+                lib.mkMerge (lib.mapAttrsToList (port: value: {${toString value} = ["${name}:${service}.ports.${port}"];}) entry.ports))
+              own.services);
             service = lib.genAttrs (builtins.attrNames own.services) (_: [name]);
           }
         ];

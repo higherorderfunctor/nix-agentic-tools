@@ -53,14 +53,15 @@
   };
   # Other harnesses can be reached only through external commands.
   launchTechniques = target: let
-    eligible = lib.filterAttrs (_: node:
-      node.enable
-      && node.launchRoute
-      && builtins.elem node.kind delegateKinds
-      && node.pinsModel == true
-      && node.pinsEffort == true
-      && (target == runtime || node.kind == "external"))
-    techniques.${target};
+    eligible =
+      lib.filterAttrs (_: node:
+        node.enable
+        && node.launchRoute
+        && builtins.elem node.kind delegateKinds
+        && node.pinsModel == true
+        && node.pinsEffort == true
+        && (target == runtime || node.kind == "external"))
+      techniques.${target};
   in
     builtins.sort
     (a: b: kindOrder.${eligible.${a}.kind} < kindOrder.${eligible.${b}.kind})
@@ -113,14 +114,16 @@
         }"
       else map technique names;
   };
-  routes = lib.concatMap (family:
-    map (reach family) (builtins.filter (target: builtins.elem family (selected target)) runtimes))
-  candidates;
+  routes =
+    lib.concatMap (family:
+      map (reach family) (builtins.filter (target: builtins.elem family (selected target)) runtimes))
+    candidates;
   resolvePickerEntry = entry: let
-    matches = builtins.filter (route:
-      builtins.hasAttr entry.technique techniques.${route.target}
-      && ((route.family.example.${route.target} or "") == entry.model || builtins.match (agentFiles.pattern route.family.match) entry.model != null))
-    routes;
+    matches =
+      builtins.filter (route:
+        builtins.hasAttr entry.technique techniques.${route.target}
+        && ((route.family.example.${route.target} or "") == entry.model || builtins.match (agentFiles.pattern route.family.match) entry.model != null))
+      routes;
     route = lib.head matches;
     node = techniques.${route.target}.${entry.technique};
     # A picker is a one-shot external command that pins model and effort; reach
@@ -182,11 +185,12 @@ in {
       picker.entries;
   familyNames = map (family: family.name) (selection.flatten families);
   # Reader scopes name configured families even outside this runtime's reach.
-  poolFamilies = lib.mapAttrs (pool: _:
-    lib.sort builtins.lessThan (lib.unique (map (family: family.name)
-      (builtins.filter (family: builtins.elem pool (builtins.attrValues (family.pools or {})))
-        (selection.flatten families)))))
-  pools;
+  poolFamilies =
+    lib.mapAttrs (pool: _:
+      lib.sort builtins.lessThan (lib.unique (map (family: family.name)
+        (builtins.filter (family: builtins.elem pool (builtins.attrValues (family.pools or {})))
+          (selection.flatten families)))))
+    pools;
   inherit routes;
   manualRoutes = lib.concatMap (target: map (family: reach family target) (selected target)) (lib.unique manualExternalDelegates);
   readers =

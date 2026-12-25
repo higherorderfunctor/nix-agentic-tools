@@ -100,8 +100,8 @@
   wrapper = mkWrapper "mcp-oauth" "";
   logins = lib.filter (login: login != null) (map (account: account.login) (builtins.attrValues accounts));
   loginWrappers = lib.unique (map (login:
-    mkWrapper "${login.profile}-login" "--owner ${lib.escapeShellArg login.owner} login")
-  logins);
+      mkWrapper "${login.profile}-login" "--owner ${lib.escapeShellArg login.owner} login")
+    logins);
 in {
   imports = [
     (import ../../ai-module/lib/runtime.nix {
@@ -124,16 +124,17 @@ in {
     {
       ai.mcp-oauth = {
         claims.path = map (account: account.state_dir) (builtins.attrValues accounts);
-        services = lib.mapAttrs' (name: _:
-          lib.nameValuePair "mcp-oauth-${name}" {
-            command = ["${wrapper}/bin/mcp-oauth" "daemon" name];
-            environment = {
-              MCP_OAUTH_CLIENT_ID = cfg.accounts.${name}.clientId;
-              MCP_OAUTH_CLIENT_SECRET = cfg.accounts.${name}.clientSecret;
-            };
-            restart = "on-failure";
-          })
-        accounts;
+        services =
+          lib.mapAttrs' (name: _:
+            lib.nameValuePair "mcp-oauth-${name}" {
+              command = ["${wrapper}/bin/mcp-oauth" "daemon" name];
+              environment = {
+                MCP_OAUTH_CLIENT_ID = cfg.accounts.${name}.clientId;
+                MCP_OAUTH_CLIENT_SECRET = cfg.accounts.${name}.clientSecret;
+              };
+              restart = "on-failure";
+            })
+          accounts;
       };
     }
   ]);

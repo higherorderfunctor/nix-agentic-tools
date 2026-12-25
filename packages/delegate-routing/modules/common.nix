@@ -106,10 +106,11 @@
     (lib.filter (target: builtins.elem target ["claude" "codex"]) (lib.unique (requiredTargets runtime ++ poolReaders)));
   # Workflow prompt changes need ai.kiro.cli.package != null: the
   # managed package is what carries the patched KAS bundle.
-  reachesKiro = lib.any (runtime:
-    sourceEnabled runtime
-    && builtins.elem "kiro" (requiredTargets runtime))
-  supportedRuntimes;
+  reachesKiro =
+    lib.any (runtime:
+      sourceEnabled runtime
+      && builtins.elem "kiro" (requiredTargets runtime))
+    supportedRuntimes;
   kiroTweaksDeclared = lib.hasAttrByPath ["ai" "kiro" "cli" "tweaks"] options;
   models = lib.genAttrs supportedRuntimes (runtime: config.ai.programs.delegate-routing.runtimes.${runtime}.models);
   techniques = familyFunctions.effectiveTechniques config;
@@ -447,9 +448,9 @@ in {
                 lib.mapAttrs (_: _: {
                   pools =
                     lib.genAttrs (lib.filter (runtime:
-                      lib.any (family: family.vendor == opencodeGo.vendor)
-                      (select portable.families models.${runtime}))
-                    supportedRuntimes)
+                        lib.any (family: family.vendor == opencodeGo.vendor)
+                        (select portable.families models.${runtime}))
+                      supportedRuntimes)
                     (_: lib.mkDefault portable.opencodeGo.pool);
                 })
                 opencodeGo.families;

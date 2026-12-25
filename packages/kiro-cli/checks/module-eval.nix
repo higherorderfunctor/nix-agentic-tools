@@ -387,8 +387,8 @@ in {
     in
       lib.all (backend:
         checkRows "${backend} friendly rollout wiring" (lib.mapAttrs' (name: case:
-          lib.nameValuePair "${name} selects only its native feature and setting" (check backend backends.${backend} name case))
-        cases))
+            lib.nameValuePair "${name} selects only its native feature and setting" (check backend backends.${backend} name case))
+          cases))
       (builtins.attrNames backends));
 
     # cli.json's complete dotted keys form one struct level. Unknown names warn
@@ -2229,13 +2229,10 @@ in {
     # Native files must not bring back the retired Kiro steering task.
     module-kiro-steering-retire-task-edges = mkTest "kiro-steering-retire-task-edges" (
       lib.all (files: let
-        inherit
-          ((evalDevenv {
-            ai.kiro.cli.enable = true;
-            inherit files;
-          }))
-          config
-          ;
+        inherit ((evalDevenv {
+          ai.kiro.cli.enable = true;
+          inherit files;
+        })) config;
       in
         !(config.tasks ? "ai:kiro:materialize-steering")) [{} {"probe.txt".text = "probe";}]
     );

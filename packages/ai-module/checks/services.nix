@@ -406,36 +406,37 @@ in {
             hm = "on-failure";
           };
         };
-        restartRows = lib.mapAttrs' (restart: expected: let
-          unit = hm.systemd.user.services.${restart};
-          process = devenv.processes.${restart};
-        in
-          lib.nameValuePair "plain service with restart=${restart} maps policy, shares the launcher and has no watcher" (
-            unit
-            == {
-              Install.WantedBy = ["default.target"];
-              Service = {
-                ExecStart = process.exec;
-                Restart = expected.hm;
-                RestartSec = 5;
-              };
-              Unit = {
-                After = ["network.target"];
-                Description = "${restart} (ai.services)";
-                StartLimitBurst = 5;
-                StartLimitIntervalSec = 300;
-              };
-            }
-            && process.restart
-            == {
-              max = 4;
-              on = expected.devenv;
-              window = 300;
-            }
-            && lib.hasSuffix "/bin/ai-service-${restart}" process.exec
-            && !(process ? watch)
-          ))
-        restartCases;
+        restartRows =
+          lib.mapAttrs' (restart: expected: let
+            unit = hm.systemd.user.services.${restart};
+            process = devenv.processes.${restart};
+          in
+            lib.nameValuePair "plain service with restart=${restart} maps policy, shares the launcher and has no watcher" (
+              unit
+              == {
+                Install.WantedBy = ["default.target"];
+                Service = {
+                  ExecStart = process.exec;
+                  Restart = expected.hm;
+                  RestartSec = 5;
+                };
+                Unit = {
+                  After = ["network.target"];
+                  Description = "${restart} (ai.services)";
+                  StartLimitBurst = 5;
+                  StartLimitIntervalSec = 300;
+                };
+              }
+              && process.restart
+              == {
+                max = 4;
+                on = expected.devenv;
+                window = 300;
+              }
+              && lib.hasSuffix "/bin/ai-service-${restart}" process.exec
+              && !(process ? watch)
+            ))
+          restartCases;
         plain = backends.evaluate "hm" {services.plain = daemon;};
         providerTargets = result: result.systemd.user.services.secret.Install.WantedBy;
         selfProvider = unit:

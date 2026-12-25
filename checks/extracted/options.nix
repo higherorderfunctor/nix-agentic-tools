@@ -480,9 +480,10 @@
     };
 
   owners = lib.filterAttrs (_: exported: builtins.isAttrs exported && exported ? settingsType) self.lib;
-  ownerCases = lib.mapAttrs' (owner: exported:
-    lib.nameValuePair "${owner}-report-is-empty" (lib.all (list: list == []) (builtins.attrValues exported.report)))
-  owners;
+  ownerCases =
+    lib.mapAttrs' (owner: exported:
+      lib.nameValuePair "${owner}-report-is-empty" (lib.all (list: list == []) (builtins.attrValues exported.report)))
+    owners;
 
   untypedCases = import ./untyped-settings.nix {inherit harness lib self;};
 in {

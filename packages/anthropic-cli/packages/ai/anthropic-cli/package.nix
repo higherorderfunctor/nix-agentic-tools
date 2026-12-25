@@ -15,14 +15,11 @@
     inherit pname sourcesFile;
   };
   goFloor = sources.goFloor or vu.goFloorUnknown;
-  inherit
-    (vu.mkGoToolchain {
-      floor = goFloor;
-      inherit pkgs;
-      inherit pname;
-    })
-    buildGoModule
-    ;
+  inherit (vu.mkGoToolchain {
+    floor = goFloor;
+    inherit pkgs;
+    inherit pname;
+  }) buildGoModule;
 in
   buildGoModule {
     inherit pname;

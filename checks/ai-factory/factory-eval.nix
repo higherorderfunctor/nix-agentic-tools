@@ -462,42 +462,42 @@ in {
           rootPath = "ai.settings.${field}";
         in
           checkRows field (lib.mapAttrs (location: {
-            namespace,
-            optionPrefix,
-          }: let
-            poolPath = ["testapp"] ++ namespace;
-            normalizedPath = poolPath ++ ["normalized" "settings" field];
-            normalized = lib.setAttrByPath normalizedPath (resolvedSettingSample field);
-            normalizedOption = "${optionPrefix}.normalized.settings.${field}";
-            runtime = lib.setAttrByPath (poolPath ++ ["settings" field]) (settingSample field);
-            runtimeOption = "${optionPrefix}.settings.${field}";
-            partialWarnings = backend: request: (evaluateSupport backend (partialRecord namespace) request true).config.warnings;
-            readNormalized = cfg: lib.getAttrFromPath normalizedPath cfg.ai;
-            backendRows = backend: let
-              evaluate = request: (evaluateSupport backend (unsupportedRecord namespace) request true).config;
-              standaloneWarning = path: [(deliveryWarning backend path fieldReason)];
-              supported = (evaluateSupport backend (supportedRecord namespace) root true).config;
-              runtimeConfig = evaluate runtime;
-              rootConfig = evaluate root;
+              namespace,
+              optionPrefix,
+            }: let
+              poolPath = ["testapp"] ++ namespace;
+              normalizedPath = poolPath ++ ["normalized" "settings" field];
+              normalized = lib.setAttrByPath normalizedPath (resolvedSettingSample field);
+              normalizedOption = "${optionPrefix}.normalized.settings.${field}";
+              runtime = lib.setAttrByPath (poolPath ++ ["settings" field]) (settingSample field);
+              runtimeOption = "${optionPrefix}.settings.${field}";
+              partialWarnings = backend: request: (evaluateSupport backend (partialRecord namespace) request true).config.warnings;
+              readNormalized = cfg: lib.getAttrFromPath normalizedPath cfg.ai;
+              backendRows = backend: let
+                evaluate = request: (evaluateSupport backend (unsupportedRecord namespace) request true).config;
+                standaloneWarning = path: [(deliveryWarning backend path fieldReason)];
+                supported = (evaluateSupport backend (supportedRecord namespace) root true).config;
+                runtimeConfig = evaluate runtime;
+                rootConfig = evaluate root;
+              in
+                checkRows "${field} ${location} ${backend}" {
+                  "declared field resolves the root sample" = readNormalized supported == resolvedSettingSample field;
+                  "declared field suppresses its unsupported diagnostic" = supported.warnings == [];
+                  "direct normalized input cannot bypass the diagnostic" = (evaluate normalized).warnings == standaloneWarning normalizedOption;
+                  "runtime request owns the diagnostic when both inputs are set" = (evaluate (lib.recursiveUpdate root runtime)).warnings == standaloneWarning runtimeOption;
+                  "unlisted root field does not reach normalized delivery" = readNormalized rootConfig == null;
+                  "unlisted root field warns at the root input" = rootConfig.warnings == standaloneWarning rootPath;
+                  "unlisted runtime field does not reach normalized delivery" = readNormalized runtimeConfig == null;
+                  "unlisted runtime field warns at the runtime input" = runtimeConfig.warnings == standaloneWarning runtimeOption;
+                };
             in
-              checkRows "${field} ${location} ${backend}" {
-                "declared field resolves the root sample" = readNormalized supported == resolvedSettingSample field;
-                "declared field suppresses its unsupported diagnostic" = supported.warnings == [];
-                "direct normalized input cannot bypass the diagnostic" = (evaluate normalized).warnings == standaloneWarning normalizedOption;
-                "runtime request owns the diagnostic when both inputs are set" = (evaluate (lib.recursiveUpdate root runtime)).warnings == standaloneWarning runtimeOption;
-                "unlisted root field does not reach normalized delivery" = readNormalized rootConfig == null;
-                "unlisted root field warns at the root input" = rootConfig.warnings == standaloneWarning rootPath;
-                "unlisted runtime field does not reach normalized delivery" = readNormalized runtimeConfig == null;
-                "unlisted runtime field warns at the runtime input" = runtimeConfig.warnings == standaloneWarning runtimeOption;
-              };
-          in
-            checkRows "${field} ${location}" {
-              "devenv reports backend exclusion on a direct normalized input" = partialWarnings "devenv" normalized == [(deliveryWarning "devenv" normalizedOption backendReason)];
-              "devenv reports backend exclusion rather than an unlisted root field" = partialWarnings "devenv" root == [(deliveryWarning "devenv" rootPath backendReason)];
-              "home manager reports an unlisted field rather than backend exclusion" = partialWarnings "hm" root == [(deliveryWarning "hm" rootPath fieldReason)];
-              "normalized field delivery by backend" = checkRows "backends" (lib.genAttrs backends backendRows);
-            })
-          locations);
+              checkRows "${field} ${location}" {
+                "devenv reports backend exclusion on a direct normalized input" = partialWarnings "devenv" normalized == [(deliveryWarning "devenv" normalizedOption backendReason)];
+                "devenv reports backend exclusion rather than an unlisted root field" = partialWarnings "devenv" root == [(deliveryWarning "devenv" rootPath backendReason)];
+                "home manager reports an unlisted field rather than backend exclusion" = partialWarnings "hm" root == [(deliveryWarning "hm" rootPath fieldReason)];
+                "normalized field delivery by backend" = checkRows "backends" (lib.genAttrs backends backendRows);
+              })
+            locations);
       in
         checkRows "normalized settings fields" (lib.genAttrs settingsFields fieldRows)
     );
@@ -727,22 +727,22 @@ in {
         };
       in
         checkRows "custom runtime direct proxy ownership" (lib.mapAttrs (backend: {
-          port,
-          url,
-        }: let
-          cfg = directProxy backend port;
-        in
-          checkRows backend ({
-              "client uses the declared runtime listener" = cfg.ai.testapp._observedServers.direct.url == url;
-              "runtime owns the direct service" = cfg.ai.testapp.services ? mcp-proxy-direct;
-            }
-            // lib.optionalAttrs (backend == "hm") {
-              "runtime is the sole claimant" = cfg.ai.claims.service.mcp-proxy-direct == ["testapp"];
-            }
-            // lib.optionalAttrs (backend == "devenv") {
-              "devenv direct owner has no failed assertions" = builtins.all (assertion: assertion.assertion) cfg.assertions;
-            }))
-        cases)
+            port,
+            url,
+          }: let
+            cfg = directProxy backend port;
+          in
+            checkRows backend ({
+                "client uses the declared runtime listener" = cfg.ai.testapp._observedServers.direct.url == url;
+                "runtime owns the direct service" = cfg.ai.testapp.services ? mcp-proxy-direct;
+              }
+              // lib.optionalAttrs (backend == "hm") {
+                "runtime is the sole claimant" = cfg.ai.claims.service.mcp-proxy-direct == ["testapp"];
+              }
+              // lib.optionalAttrs (backend == "devenv") {
+                "devenv direct owner has no failed assertions" = builtins.all (assertion: assertion.assertion) cfg.assertions;
+              }))
+          cases)
     );
 
     # Dynamic registration also closes the security boundary across arbitrary
