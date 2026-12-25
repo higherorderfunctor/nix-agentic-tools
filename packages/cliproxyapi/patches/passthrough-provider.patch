@@ -634,8 +634,8 @@ index 8032394..f779595 100644
  		})
 +		v1.POST("/passthrough", (&passthrough.Handler{BaseAPIHandler: s.handlers}).Execute)
  		v1.POST("/decisions", openaiHandlers.Decisions)
- 		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
- 		v1.POST("/completions", openaiHandlers.Completions)
+ 		v1.POST("/files", openaiResponsesHandlers.UploadVideo)
+ 		v1.DELETE("/files/:file_id", openaiResponsesHandlers.DeleteVideo)
 diff --git a/internal/config/config.go b/internal/config/config.go
 index 050c2b1..fc9f868 100644
 --- a/internal/config/config.go
@@ -1994,15 +1994,7 @@ diff --git a/sdk/api/handlers/handlers_routing.go b/sdk/api/handlers/handlers_ro
 index 13a8cb6..cf6bb0a 100644
 --- a/sdk/api/handlers/handlers_routing.go
 +++ b/sdk/api/handlers/handlers_routing.go
-@@ -12,6 +12,7 @@ import (
- 
- 	. "github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-+	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
- 	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -60,6 +61,14 @@ func preferExecutionProvider(providers []string, preferred string) []string {
+@@ -60,6 +60,14 @@ func preferExecutionProvider(providers []string, preferred string) []string {
  }
  
  func adjustExecutionProvidersForEntryProtocol(entryProtocol string, providers []string) []string {

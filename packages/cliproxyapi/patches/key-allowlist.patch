@@ -464,7 +464,7 @@ index 9cbdbf6..c95226e 100644
 +		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
  	} else {
  		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
- 		providers = adjustExecutionProvidersForEntryProtocol(entryProtocol, providers)
+ 		if errMsg == nil {
 diff --git a/sdk/api/handlers/handlers_interceptors.go b/sdk/api/handlers/handlers_interceptors.go
 index 92e6082..5f288eb 100644
 --- a/sdk/api/handlers/handlers_interceptors.go
@@ -1139,15 +1139,15 @@ index dc4e1f6..7073d3f 100644
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  	if committedID := committedAntigravityCredentialID(ctx); committedID != "" {
  		if pinnedAuthID != "" && pinnedAuthID != committedID {
-@@ -2672,7 +2694,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
+@@ -2694,7 +2716,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
  	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
- 
- 	m.mu.RLock()
+ 	pluginSchedulerActive := isPluginSchedulerActive(pluginScheduler)
+ 	sessionBindingAdvisor := snapshotSessionBindingAdvisor(pluginScheduler)
 @@ -2714,7 +2736,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  			continue
  		}
