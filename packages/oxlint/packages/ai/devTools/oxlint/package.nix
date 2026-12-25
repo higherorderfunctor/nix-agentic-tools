@@ -12,7 +12,7 @@
   repoPath,
   ...
 }: let
-  rustToolchainChannel = "1.100.1";
+  rustToolchainChannel = "1.101.0";
   rustPlatform = packageLib.mkRustPlatform {
     channel = rustToolchainChannel;
     inherit pkgs;
@@ -22,12 +22,12 @@
   vu = packageLib;
   tsgolint = import ../../../../../tsgolint/packages/ai/devTools/tsgolint/package.nix {inherit inputs packageLib pkgs repoPath;};
 
-  rev = "7f8f9da67605e2fc11ad62da88447478b4e1a714";
+  rev = "36f13e868abfde5d6281e71a31409e9b8ac1e36c";
   unpatchedSrc = pkgs.fetchFromGitHub {
     owner = "oxc-project";
     repo = "oxc";
     inherit rev;
-    hash = "sha256-7DQMTWPqly2tTaNOkZ8yS5J6SzT9lLe0LqnmNAMzyM0=";
+    hash = "sha256-t5Uf8+8IL029Wl5I5N3uZBXa437s0QQALnXwbMj6KuM=";
   };
   # Keep pnpm responsible for patching every peer variant. A name-only key
   # follows upstream versions; context application and the behavioral probe
@@ -70,7 +70,7 @@ in
     passthru = (prev.passthru or {}) // rustPlatform.passthru;
     cargoDeps = rustPlatform.fetchCargoVendor {
       inherit (finalAttrs) pname version src;
-      hash = "sha256-j4cPG8aDrNfMeOSiR0dmdmmYpLgNWTpITNYJ1muUsCc=";
+      hash = "sha256-l0ZJzjWeMA3/DdutV1YRWj3ZEYYbCnH4C+KXAfVwLPk=";
     };
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version src;
