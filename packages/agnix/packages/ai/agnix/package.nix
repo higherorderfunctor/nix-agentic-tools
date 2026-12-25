@@ -28,7 +28,7 @@
     recipeFile = repoPath ./package.nix;
   };
 
-  rev = "cde0609d496b05c8b16b7c294f7749a40773c164";
+  rev = "2f216e4e93df67558dabd6dc5b20203bf157eb35";
   src = fetchFromGitHub {
     owner = "agent-sh";
     repo = "agnix";
