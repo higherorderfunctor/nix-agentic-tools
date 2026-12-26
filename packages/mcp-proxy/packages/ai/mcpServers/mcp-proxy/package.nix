@@ -17,7 +17,7 @@
   mcpSourcesFile = ../../../../mcp-sources.json;
   mcpSources = builtins.fromJSON (builtins.readFile mcpSourcesFile);
   python3Packages = pkgs.python3Packages.overrideScope (_: prev: {
-    mcp = prev.mcp.overridePythonAttrs {
+    mcp = prev.mcp.overridePythonAttrs (old: {
       inherit (mcpSources) version;
       src = fetchFromGitHub {
         owner = "modelcontextprotocol";
@@ -25,7 +25,19 @@
         tag = "v${mcpSources.version}";
         inherit (mcpSources.src) hash;
       };
-    };
+      # The SDK's dev group includes Pillow for the image integration tests.
+      nativeCheckInputs = (old.nativeCheckInputs or []) ++ [prev.pillow];
+      # The stdio client intentionally does not inherit PYTHONPATH. Unlike
+      # upstream's virtualenv, the Nix test interpreter needs it to find its
+      # dependencies; pass just that variable to the affected test servers.
+      preCheck = (old.preCheck or "") + ''
+        substituteInPlace tests/interaction/transports/test_stdio.py \
+          --replace-fail 'cwd=_REPO_ROOT)' 'cwd=_REPO_ROOT, env={"PYTHONPATH": os.environ["PYTHONPATH"]})' \
+          --replace-fail 'args=["-c", script])' 'args=["-c", script], env={"PYTHONPATH": os.environ["PYTHONPATH"]})'
+        substituteInPlace tests/transports/stdio/test_environment.py \
+          --replace-fail 'args=["-c", SERVER], env=env)' 'args=["-c", SERVER], env={**(env or {}), "PYTHONPATH": os.environ["PYTHONPATH"]})'
+      '';
+    });
   });
 
   rev = "2bbe0a3dd96f67d8c57bf5b6317d12ac2e6c5efb";
