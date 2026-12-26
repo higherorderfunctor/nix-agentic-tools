@@ -10,16 +10,14 @@
 }: let
   inherit (pkgs) fetchFromGitHub;
   vu = packageLib;
-  # mcp-proxy requires mcp<2, and its floor can rise past nixpkgs' mcp_1.
-  # Keep nixpkgs' SDK 1 recipe but pin its source here; the
-  # fixPythonDependencies passthru moves this pin with each rev bump to the
-  # newest SDK 1 release the new pyproject allows. The pin replaces `mcp_1`
-  # because nixpkgs' recipe binds `mcp = final.mcp_1` in its own inner
-  # scope, which would shadow an `mcp` set here.
+  # mcp-proxy 0.16 uses SDK 2. Keep the native SDK 2 recipe and its
+  # mcp-types sibling, which takes the SDK source and version from mcp.
+  # The proxy's nixpkgs recipe locally aliases mcp to mcp_1, so replace
+  # its runtime dependencies below instead of changing the SDK 1 recipe.
   mcpSourcesFile = ../../../../mcp-sources.json;
   mcpSources = builtins.fromJSON (builtins.readFile mcpSourcesFile);
   python3Packages = pkgs.python3Packages.overrideScope (_: prev: {
-    mcp_1 = prev.mcp_1.overridePythonAttrs {
+    mcp = prev.mcp.overridePythonAttrs {
       inherit (mcpSources) version;
       src = fetchFromGitHub {
         owner = "modelcontextprotocol";
@@ -47,31 +45,23 @@ in
       inherit rev;
     };
     inherit src;
-    # Upstream added httpx-auth in v0.11.0. Append nixpkgs' OWN
-    # `python3Packages.httpx-auth`, never a variant of it.
-    #
-    # This used to append a private `overridePythonAttrs {doCheck = false;}`
-    # copy, for a jwt InsecureKeyLengthWarning test failure. That was safe
-    # only while nixpkgs sat on v0.10.0 and listed no httpx-auth of its own.
-    # nixpkgs d6524aa moved to 0.12.0 with `dependencies = [httpx-auth mcp
-    # uvicorn]`, so the private copy became a SECOND store path for the same
-    # `httpx_auth 0.23.1` and `pythonCatchConflictsPhase` failed:
-    #
-    #   Found duplicated packages in closure for dependency 'httpx_auth'
-    #
-    # Appending the identical derivation instead makes the entry a no-op
-    # duplicate on a nixpkgs that already carries it (one store path, so no
-    # conflict), while still supplying it on one that does not. Measured on
-    # sweep 34388647306 — the first sweep after the versionCheckHook fix,
-    # which is what let the build reach this phase at all.
-    #
-    # Upstream 0.13.2 also lists `cryptography` directly. nixpkgs' recipe
-    # does not, and pyjwt carries it only as an optional extra, so the
-    # runtime-deps check reports `cryptography not installed`. It is
-    # appended the same way, as nixpkgs' own derivation.
-    dependencies =
-      (old.dependencies or [])
-      ++ (with python3Packages; [cryptography httpx-auth]);
+    # SDK 2 and httpx2 replace SDK 1 and httpx-auth. Use the same scoped
+    # Python package set for the SDK and proxy to avoid duplicate closures.
+    dependencies = pkgs.lib.unique (
+      builtins.filter (dep: !(builtins.elem (dep.pname or "") ["mcp" "httpx-auth"])) (old.dependencies or [])
+      ++ (with python3Packages; [
+        anyio
+        certifi
+        cryptography
+        httpx2
+        mcp
+        pydantic-settings
+        pyjwt
+        python-multipart
+        starlette
+        uvicorn
+      ])
+    );
     # Upstream 0.13.2 also raised `certifi>=2026.10.19` to refresh its trust
     # bundle. nixpkgs' certifi replaces that bundle with the system cacert,
     # so the floor buys nothing here and only trips the runtime-deps check
