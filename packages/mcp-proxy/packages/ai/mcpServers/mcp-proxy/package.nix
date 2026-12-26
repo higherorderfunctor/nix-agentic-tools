@@ -30,13 +30,15 @@
       # The stdio client intentionally does not inherit PYTHONPATH. Unlike
       # upstream's virtualenv, the Nix test interpreter needs it to find its
       # dependencies; pass just that variable to the affected test servers.
-      preCheck = (old.preCheck or "") + ''
-        substituteInPlace tests/interaction/transports/test_stdio.py \
-          --replace-fail 'cwd=_REPO_ROOT)' 'cwd=_REPO_ROOT, env={"PYTHONPATH": os.environ["PYTHONPATH"]})' \
-          --replace-fail 'args=["-c", script])' 'args=["-c", script], env={"PYTHONPATH": os.environ["PYTHONPATH"]})'
-        substituteInPlace tests/transports/stdio/test_environment.py \
-          --replace-fail 'args=["-c", SERVER], env=env)' 'args=["-c", SERVER], env={**(env or {}), "PYTHONPATH": os.environ["PYTHONPATH"]})'
-      '';
+      preCheck =
+        (old.preCheck or "")
+        + ''
+          substituteInPlace tests/interaction/transports/test_stdio.py \
+            --replace-fail 'cwd=_REPO_ROOT)' 'cwd=_REPO_ROOT, env={"PYTHONPATH": os.environ["PYTHONPATH"]})' \
+            --replace-fail 'args=["-c", script])' 'args=["-c", script], env={"PYTHONPATH": os.environ["PYTHONPATH"]})'
+          substituteInPlace tests/transports/stdio/test_environment.py \
+            --replace-fail 'args=["-c", SERVER], env=env)' 'args=["-c", SERVER], env={**(env or {}), "PYTHONPATH": os.environ["PYTHONPATH"]})'
+        '';
     });
   });
 
