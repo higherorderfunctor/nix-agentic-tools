@@ -9,6 +9,7 @@
   checks = let
     inherit (pkgs.stdenv.hostPlatform) system;
     inherit (extractedLib {inherit pkgs;}) mkOwnerCheck;
+    typescriptModule = import ../lib/typescript.nix pkgs;
     package = self.ciPackages.${system}.kimchi;
     inherit (package.passthru) extractionSources extractionSourceUrls;
     extractor = ../extract/extract.mjs;
@@ -26,7 +27,7 @@
         --pi-package ${pi} \
         --pi-tui-package ${extractionSources.piTui} \
         --typebox-package ${extractionSources.typebox} \
-        --typescript ${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js
+        --typescript ${typescriptModule}
     '';
   in
     mkOwnerCheck {
@@ -81,8 +82,10 @@
           # Each inline mutant must fail with "is not bound to a local".
           # Counting these shapes as single named property reads could hide key
           # reads: a computed key, the whole object, required access, delete,
-          # a shadowed reader, a detached property, or a property used as the
-          # callee rather than an argument.
+          # a shadowed reader, or a computed local initializer. A read used as
+          # a conditional's condition is rejected too: it is neither a named
+          # read nor bound to a local. So is a property used as the callee
+          # rather than an argument.
           inline_rejected=()
           inline_mutant() {
             inline_rejected+=("$1")
@@ -100,12 +103,29 @@
           inline_call="return parseModelThinkingLevelDefaults($inline_config)"
           inline_mutant config-inline-shadow src/config.ts \
             "$inline_call" $'function readConfigObject(_path: string) { return {} }\n\t'"$inline_call"
-          inline_mutant config-inline-detached src/config.ts \
-            "$inline_call" "const saved = $inline_config;"$'\n\t'"return parseModelThinkingLevelDefaults(saved)"
+          # A local initializer is accepted: upstream itself reads
+          # `readConfigObject(configPath)?.webFetch` into a local, and that
+          # local holds one key's value, so no key read is hidden. A fresh
+          # property name proves it below: modelEffortDefaults is also read
+          # through updateConfigFile, so reusing it would pass without the
+          # local.
+          mutant "$kimchi" config-inline-local src/config.ts \
+            "$inline_call" 'const saved = readConfigObject(configPath)?.modelEffortDefaultsProbe;'$'\n\t'"return parseModelThinkingLevelDefaults(saved)"
+          inline_mutant config-inline-local-computed src/config.ts \
+            "$inline_call" 'const saved = readConfigObject(configPath)?.[String("modelEffortDefaults")];'$'\n\t'"return parseModelThinkingLevelDefaults(saved)"
+          inline_mutant config-conditional-condition src/config.ts \
+            'options?.strictJson ? readJson(configPath)' 'readConfigObject(configPath) ? readJson(configPath)'
           inline_mutant config-inline-callee src/config.ts \
             "$inline_config" "$inline_config()"
+          mutant "$kimchi" config-readjson-key src/config.ts \
+            'const candidate = raw.prReportingSync' $'const candidate = raw.prReportingSync\n\tvoid raw.prReportingProbe'
           mutant "$kimchi" config-inline-unattributable src/config.ts \
             "$inline_config" 'readConfigObject(resolve(AGENT_CONFIG_DIR, "state.json"))?.modelEffortDefaults'
+          # The consent-state ignore matches the whole `pr-cost-reporting` +
+          # `state.json` ending; another state.json must stay unattributable.
+          mutant "$kimchi" config-state-basename src/config.ts \
+            'join(agentDir, "pr-cost-reporting", "state.json")' \
+            'join(agentDir, "other-state", "state.json")'
           mutant "$kimchi" config-scalar-shape src/config.ts \
             'typeof parsed.llmEndpoint === "string"' 'typeof parsed.llmEndpoint === "number"'
           mutant "$kimchi" duplicate-live-schema src/agent-discovery/agents/claude-code.ts \
@@ -221,11 +241,23 @@
             fi
             echo "$label (exit 0): preserved the tui.timezone string guard" >> "$TMPDIR/proof"
           done
+          ${runExtractor ''"$kimchi"'' ''"$TMPDIR/baseline.json"'' ''"$pi"''}
+          ${runExtractor ''"$TMPDIR/config-inline-local-source"'' ''"$TMPDIR/config-inline-local.json"'' ''"$pi"''}
+          ${pkgs.jq}/bin/jq -e --slurpfile baseline "$TMPDIR/baseline.json" \
+            '(.config.keys | keys) == (($baseline[0].config.keys | keys) + ["modelEffortDefaultsProbe"] | sort)' \
+            "$TMPDIR/config-inline-local.json" > /dev/null
+          echo 'config-inline-local (exit 0): the local initializer read exactly the probed key' >> "$TMPDIR/proof"
+          ${runExtractor ''"$TMPDIR/config-readjson-key-source"'' ''"$TMPDIR/config-readjson-key.json"'' ''"$pi"''}
+          ${pkgs.jq}/bin/jq -e '.config.keys | has("prReportingProbe")' \
+            "$TMPDIR/config-readjson-key.json" > /dev/null
+          echo 'config-readjson-key (exit 0): a readJson-only read became a config key' >> "$TMPDIR/proof"
           for label in "''${inline_rejected[@]}"; do
             expect_rejection "$label" "$TMPDIR/$label-source" \
               'is not bound to a local' >> "$TMPDIR/proof"
           done
           expect_rejection config-inline-unattributable "$TMPDIR/config-inline-unattributable-source" \
+            'cannot attribute the JSON read' >> "$TMPDIR/proof"
+          expect_rejection config-state-basename "$TMPDIR/config-state-basename-source" \
             'cannot attribute the JSON read' >> "$TMPDIR/proof"
           # A second same-named declaration in a live module makes the schema
           # ambiguous, which must stop the extraction rather than pick one.

@@ -14,7 +14,8 @@
   engine,
   # Kimchi's GitHub release source, as fetched for extraction.
   kimchi,
-  # The npm packages carried for extraction (pi and its MCP adapter).
+  # The packages carried for extraction: pi, its MCP adapter and the
+  # kimchi-bridge import closure.
   dependencies,
   # Validated JSON from Kimchi's pnpm-workspace.yaml, shared with install-runtime.mjs.
   patchedDependencies,
@@ -47,7 +48,12 @@
       for tree in ${lib.escapeShellArgs (map toString dependencies)}; do
         dest="$out/${nodeModules}/$(jq -er .name "$tree/package.json")"
         mkdir -p "$dest" # bare-commands: ok (runCommand builder PATH)
-        cp -R --no-preserve=mode "$tree/dist" "$tree/package.json" "$dest/" # bare-commands: ok (runCommand builder PATH)
+        # kimchi-bridge ships TypeScript sources, not dist.
+        case "$dest" in
+          */@getkimchi/kimchi-bridge) code="$tree/src" ;;
+          *) code="$tree/dist" ;;
+        esac
+        cp -R --no-preserve=mode "$code" "$tree/package.json" "$dest/" # bare-commands: ok (runCommand builder PATH)
         # pi-mcp-adapter exports root TypeScript modules, which import its
         # other root sources; docs, examples and skills are not runtime code.
         find "$tree" -maxdepth 1 -type f \( -name '*.ts' -o -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) \

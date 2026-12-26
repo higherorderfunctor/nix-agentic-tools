@@ -1,12 +1,12 @@
 ## The environment fact from CodeQL
 
-> **Last verified:** 2026-11-25 — fixed names resolve through CommonJS property
-> assignments and destructured reexports, literal callback arrays and object
-> tables, and declared, arrow and function-expression key helpers. Guarded
-> literal-table keys resolve through uppercase and literal-text regex
-> replacement. Unresolved computed reads fail extraction unless their site is
-> reviewed; stale site rows and changed occurrence counts fail the same
-> transform.
+> **Last verified:** 2026-12-12 — literal arrays passed to a local helper
+> resolve their names. Fixed names resolve through CommonJS property assignments
+> and destructured reexports, literal callback arrays and object tables, and
+> declared, arrow and function-expression key helpers. Guarded literal-table
+> keys resolve through uppercase and literal-text regex replacement. Unresolved
+> computed reads fail extraction unless their site is reviewed; stale site rows
+> and changed occurrence counts fail the same transform.
 
 `extracted.json`'s `environment` surface is one fact the CodeQL database
 produces. `extract/environment.nix` runs the two-query pack
@@ -42,7 +42,11 @@ iteration. All table uses must belong to the traced definitions and loop
 domains; escaping or mutated tables, sparse arrays, spreads and unresolved
 elements fail. A `typeof key === "string"` conditional permits function
 alternatives only when they are function literals or direct declared helpers
-returning function literals.
+returning function literals. A literal array passed to a local helper's
+parameter resolves each element when the helper is not exported and every
+reference is a direct call with a fixed, non-spread array; Kimchi 1.59.0's
+`firstSet(env, ["KIMCHI_PROXY", ...])` in `src/http/proxy-env.ts` is the live
+case.
 
 `LaunchOverwrites.ql` names the variables `entry.ts` fixes on every launch, by
 the rules `launchOverwrites` applied: top-level statements in order, entering
@@ -98,10 +102,10 @@ with a reviewed declared fact.
 ### Reads beyond the former TypeScript extractor
 
 Destructuring `process.env` and a named `env` import from `node:process` count
-as real reads. Kimchi 1.43.1's `src/extensions/work-attribution/scope.ts:38`
-reads `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` through
-an object pattern; the carried pi bundle also reads `HOMEDRIVE`, `HOMEPATH` and
-`AWS_EXECUTION_ENV`.
+as real reads. Kimchi 1.59.0's kimchi-bridge
+`src/reconcile/work-attribution/scope.ts:43` reads `GIT_DIR`, `GIT_COMMON_DIR`,
+`GIT_WORK_TREE` and `GIT_INDEX_FILE` through an object pattern; the carried pi
+bundle also reads `HOMEDRIVE`, `HOMEPATH` and `AWS_EXECUTION_ENV`.
 
 The bundled std-env CI-provider table indexes a for-of tuple with
 `row[1] || row[0]`. The query resolves literal numeric tuple columns and

@@ -96,3 +96,15 @@ function regionEnvironment(region: { id: string }) {
   const regionTag = region.id.toUpperCase().replace(/-/g, "_");
   return readKey(`REGION_CLIENT_ID_${regionTag}`);
 }
+
+// Pinned proxy resolver: the names reach `env[name]` only through a helper's literal array arguments.
+function resolveProxy(env: Record<string, string | undefined> = process.env) {
+  return [firstSet(env, ["PROXY_PRIMARY", "PROXY_UPPER"]), firstSet(env, ["PROXY_PRIMARY", "proxy_lower"])];
+}
+function firstSet(env: Record<string, string | undefined>, names: string[]) {
+  for (const name of names) {
+    const value = env[name];
+    if (value !== undefined) return { value, source: name };
+  }
+  return undefined;
+}
