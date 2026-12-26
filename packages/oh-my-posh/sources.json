@@ -1,8 +1,8 @@
 {
-  "version": "33.5.1",
+  "version": "33.6.1",
   "src": {
-    "url": "https://github.com/JanDeDobbeleer/oh-my-posh/archive/v33.5.1.tar.gz",
-    "hash": "sha256-ORu4k3idBQnTq3Mz8psrxjMJ1c2VNBYnOwHqc9vYAe0="
+    "url": "https://github.com/JanDeDobbeleer/oh-my-posh/archive/v33.6.1.tar.gz",
+    "hash": "sha256-AbAoSu8fJznzfXB+MiorU9HjGuqQ1lvPGQBZnAS4ifo="
   },
   "goFloor": "1.27.0",
   "vendorHash": "sha256-9gVCquuGoX6W/1hEnNZHnstScwRolm4JvFwW2/JNBVs="
