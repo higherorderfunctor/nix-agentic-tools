@@ -1,9 +1,9 @@
 {
-  "version": "3.41.3",
+  "version": "3.41.4",
   "src": {
-    "url": "https://github.com/passteque/gluetun/archive/v3.41.3.tar.gz",
-    "hash": "sha256-75iE2fk74oDqRDhwsL2D6T/+4NO5pnQkXMRUl4ptSJk="
+    "url": "https://github.com/passteque/gluetun/archive/v3.41.4.tar.gz",
+    "hash": "sha256-1mF2/Dvu7NunxZiku8r9q1qp5w0D48QdAm+QfZo7SsA="
   },
-  "vendorHash": "sha256-5A72iEcbEpui4u3vv2A6DlGnVsd5ko1ngjL5z0YccMI=",
-  "goFloor": "1.25.0"
+  "goFloor": "1.27",
+  "vendorHash": "sha256-2YutbgXT1ztVWDMTnIMQpetKxr6dX/4QmKq1/rJVeGg="
 }
