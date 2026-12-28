@@ -132,22 +132,22 @@ the alternative-target check (`Manager.HasAlternativeTargetForModel`), retry,
 Codex continuity retries, cooldown waits, and terminal 429 reconciliation.
 `TestKeyAllowlistPoolCooldownTerminalError` verifies that a hidden credential
 which is active or has an earlier recovery cannot change an allowed sibling's
-reported reset time. `SelectAuth` always uses the
-legacy loop; mixed `Execute` with a built-in selector exercises the scheduler
-fast path. Plugin schedulers receive only surviving candidates. Home dispatch
-chooses credentials outside the predicate, so it is refused before CPA can
-release a Home LCP binding or request another credential. Antigravity credits
-fallback rejects refused credentials and keeps ownership-locked requests on
-their sole attempted credential. Every candidate still passes the shared
-client-key eligibility predicate. Decisions routing and its Pi model-list
-capability flag use the same client-key restrictions. Plugin executors and
-`host.auth.get` bypass eligibility, so enabling plugins must be refused.
-`checks/key_allowlist_loops_test.go`, a go/types scan joined to the auth
-package, fails on a `range` over `Manager.auths` whose own body calls no
-allowlist predicate, unless the function is on its commented exemption list. It
-does not see an indexed lookup (`m.auths[id]`), an alias of the map, the map
-passed to a helper, or a loop over a copy (`snapshotAuths`, `List`), so a bump
-that touches candidate selection still needs source review even if it is green.
+reported reset time. `SelectAuth` always uses the legacy loop; mixed `Execute`
+with a built-in selector exercises the scheduler fast path. Plugin schedulers
+receive only surviving candidates. Home dispatch chooses credentials outside the
+predicate, so it is refused before CPA can release a Home LCP binding or request
+another credential. Antigravity credits fallback rejects refused credentials and
+keeps ownership-locked requests on their sole attempted credential. Every
+candidate still passes the shared client-key eligibility predicate. Decisions
+routing and its Pi model-list capability flag use the same client-key
+restrictions. Plugin executors and `host.auth.get` bypass eligibility, so
+enabling plugins must be refused. `checks/key_allowlist_loops_test.go`, a
+go/types scan joined to the auth package, fails on a `range` over
+`Manager.auths` whose own body calls no allowlist predicate, unless the function
+is on its commented exemption list. It does not see an indexed lookup
+(`m.auths[id]`), an alias of the map, the map passed to a helper, or a loop over
+a copy (`snapshotAuths`, `List`), so a bump that touches candidate selection
+still needs source review even if it is green.
 
 ## Reload ordering limitation
 

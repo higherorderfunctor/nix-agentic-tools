@@ -772,10 +772,10 @@ index 0000000..884b10f
 +}
 diff --git a/internal/translator/openai/openai/responses/codex_shell_args_test.go b/internal/translator/openai/openai/responses/codex_shell_args_test.go
 new file mode 100644
-index 0000000..5ab621a
+index 0000000..f8602e1
 --- /dev/null
 +++ b/internal/translator/openai/openai/responses/codex_shell_args_test.go
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,213 @@
 +package responses
 +
 +import (
@@ -800,7 +800,6 @@ index 0000000..5ab621a
 +		{"retain nonempty prefix", "exec_command", `{"cmd":"pwd","prefix_rule":["pwd"]}`, `{"cmd":"pwd","prefix_rule":["pwd"]}`, true},
 +		{"unrelated tool", "lookup", `{"justification":"inspect","prefix_rule":[]}`, `{"justification":"inspect","prefix_rule":[]}`, true},
 +		{"disabled", "exec_command", `{"cmd":"pwd","justification":"","prefix_rule":[]}`, `{"cmd":"pwd","justification":"","prefix_rule":[]}`, false},
-+		{"invalid arguments", "exec_command", `{"cmd":`, `{"cmd":`, true},
 +	} {
 +		t.Run(tc.name, func(t *testing.T) {
 +			ctx := context.Background()
@@ -835,47 +834,93 @@ index 0000000..5ab621a
 +	}
 +}
 +
++func TestCodexShellArgCleanupMalformedStream(t *testing.T) {
++	const name = "exec_command"
++	const arguments = `{"cmd":`
++	request := []byte(`{"tools":[{"type":"function","name":"exec_command","parameters":{}}]}`)
++	for _, enabled := range []bool{false, true} {
++		t.Run(fmt.Sprintf("cleanup=%t", enabled), func(t *testing.T) {
++			ctx := context.Background()
++			if enabled {
++				ctx = WithCodexShellArgCleanup(ctx)
++			}
++			// Nonstream cleanup still preserves malformed arguments verbatim.
++			assertCodexShellNonStream(t, ctx, request, name, arguments, arguments, "arguments")
++
++			// Upstream defers incomplete JSON and refuses to complete an ordinary
++			// function call at [DONE] if it never receives the missing arguments.
++			events := collectCodexShellStream(t, ctx, request, name, arguments, false)
++			var delta strings.Builder
++			added := 0
++			for _, root := range events {
++				switch root.Get("type").String() {
++				case "response.output_item.added":
++					added++
++					if root.Get("item.type").String() != "function_call" || root.Get("item.name").String() != name ||
++						root.Get("item.call_id").String() != "call_shell" || root.Get("item.status").String() != "in_progress" {
++						t.Errorf("unexpected in-progress tool item: %s", root.Raw)
++					}
++				case "response.function_call_arguments.delta":
++					delta.WriteString(root.Get("delta").String())
++				case "response.function_call_arguments.done", "response.output_item.done", "response.completed":
++					t.Errorf("malformed tool arguments must not emit %s", root.Get("type").String())
++				}
++			}
++			if added != 1 || delta.String() != arguments {
++				t.Errorf("tool items added=%d, argument deltas=%q; want 1 and %q", added, delta.String(), arguments)
++			}
++		})
++	}
++}
++
++func TestCodexShellArgCleanupEarlyFinish(t *testing.T) {
++	const name = "exec_command"
++	const arguments = `{"cmd":"pwd","justification":"inspect","prefix_rule":[]}`
++	request := []byte(`{"tools":[{"type":"function","name":"exec_command","parameters":{}}]}`)
++	for _, enabled := range []bool{false, true} {
++		t.Run(fmt.Sprintf("cleanup=%t", enabled), func(t *testing.T) {
++			ctx := context.Background()
++			want := arguments
++			if enabled {
++				ctx = WithCodexShellArgCleanup(ctx)
++				want = `{"cmd":"pwd"}`
++			}
++			// A provider can send finish_reason before the last JSON fragment.
++			// Cleanup must preserve deltas and act only on finalized arguments.
++			events := collectCodexShellStream(t, ctx, request, name, arguments, true)
++			assertCodexShellStream(t, events, arguments, want, false)
++		})
++	}
++}
++
 +func assertCodexShellCleanup(t *testing.T, ctx context.Context, request []byte, name, arguments, want string, custom bool) {
 +	t.Helper()
-+	field, deltaKind, doneKind := "arguments", "response.function_call_arguments.delta", "response.function_call_arguments.done"
++	field := "arguments"
 +	if custom {
-+		field, deltaKind, doneKind = "input", "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done"
++		field = "input"
 +	}
++	assertCodexShellNonStream(t, ctx, request, name, arguments, want, field)
++	assertCodexShellStream(t, collectCodexShellStream(t, ctx, request, name, arguments, false), arguments, want, custom)
++}
++
++func assertCodexShellNonStream(t *testing.T, ctx context.Context, request []byte, name, arguments, want, field string) {
++	t.Helper()
 +	upstream := []byte(`{"id":"resp_test","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[]}}]}`)
 +	upstream, _ = ojson.SetRawBytes(upstream, "choices.0.message.tool_calls.0", shellUpstreamCall(name, arguments))
 +	out := ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(ctx, "test", request, nil, upstream, nil)
 +	if got := ojson.GetBytes(out, "output.0."+field).String(); got != want {
 +		t.Fatalf("nonstream arguments=%s want=%s", got, want)
 +	}
++}
++
++func collectCodexShellStream(t *testing.T, ctx context.Context, request []byte, name, arguments string, earlyFinish bool) []ojson.Result {
++	t.Helper()
 +	var state any
-+	var delta strings.Builder
-+	counts := map[string]int{}
++	var events []ojson.Result
 +	push := func(chunk []byte) {
 +		for _, event := range ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx, "test", request, nil, chunk, &state) {
-+			for _, line := range strings.Split(string(event), "\n") {
-+				if !strings.HasPrefix(line, "data: ") {
-+					continue
-+				}
-+				root := ojson.Parse(strings.TrimPrefix(line, "data: "))
-+				kind := root.Get("type").String()
-+				path := ""
-+				switch kind {
-+				case deltaKind:
-+					delta.WriteString(root.Get("delta").String())
-+				case doneKind:
-+					path = field
-+				case "response.output_item.done":
-+					path = "item." + field
-+				case "response.completed":
-+					path = "response.output.0." + field
-+				}
-+				if path != "" {
-+					counts[kind]++
-+					if got := root.Get(path).String(); got != want {
-+						t.Errorf("%s arguments=%s want=%s", kind, got, want)
-+					}
-+				}
-+			}
++			_, root := parseOpenAIResponsesSSEEvent(t, event)
++			events = append(events, root)
 +		}
 +	}
 +	for i, fragment := range []string{arguments[:len(arguments)/2], arguments[len(arguments)/2:]} {
@@ -884,12 +929,56 @@ index 0000000..5ab621a
 +		if i == 1 {
 +			call, _ = ojson.DeleteBytes(call, "id")
 +			call, _ = ojson.DeleteBytes(call, "function.name")
++		} else if earlyFinish {
++			chunk, _ = ojson.SetBytes(chunk, "choices.0.finish_reason", "tool_calls")
 +		}
 +		chunk, _ = ojson.SetRawBytes(chunk, "choices.0.delta.tool_calls.0", call)
 +		push(chunk)
++		if earlyFinish && i == 0 {
++			for _, root := range events {
++				switch root.Get("type").String() {
++				case "response.function_call_arguments.done", "response.output_item.done", "response.completed":
++					t.Fatalf("incomplete JSON must not emit %s before the late argument fragment", root.Get("type").String())
++				}
++			}
++		}
 +	}
 +	push([]byte(`{"id":"resp_test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`))
 +	push([]byte("[DONE]"))
++	return events
++}
++
++func assertCodexShellStream(t *testing.T, events []ojson.Result, arguments, want string, custom bool) {
++	t.Helper()
++	field, deltaKind, doneKind := "arguments", "response.function_call_arguments.delta", "response.function_call_arguments.done"
++	if custom {
++		field, deltaKind, doneKind = "input", "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done"
++	}
++	var delta strings.Builder
++	counts := map[string]int{}
++	for _, root := range events {
++		kind := root.Get("type").String()
++		path := ""
++		switch kind {
++		case deltaKind:
++			if counts[doneKind] != 0 || counts["response.output_item.done"] != 0 || counts["response.completed"] != 0 {
++				t.Errorf("argument delta arrived after terminal event: %s", root.Raw)
++			}
++			delta.WriteString(root.Get("delta").String())
++		case doneKind:
++			path = field
++		case "response.output_item.done":
++			path = "item." + field
++		case "response.completed":
++			path = "response.output.0." + field
++		}
++		if path != "" {
++			counts[kind]++
++			if got := root.Get(path).String(); got != want {
++				t.Errorf("%s arguments=%s want=%s", kind, got, want)
++			}
++		}
++	}
 +	for _, kind := range []string{doneKind, "response.output_item.done", "response.completed"} {
 +		if counts[kind] != 1 {
 +			t.Errorf("%s count=%d", kind, counts[kind])
