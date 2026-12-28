@@ -129,7 +129,10 @@ Empty client keys bind no request.
 
 The eligibility predicate covers the legacy candidate loop, scheduler fast path,
 the alternative-target check (`Manager.HasAlternativeTargetForModel`), retry,
-Codex continuity retries, and cooldown waits. `SelectAuth` always uses the
+Codex continuity retries, cooldown waits, and terminal 429 reconciliation.
+`TestKeyAllowlistPoolCooldownTerminalError` verifies that a hidden credential
+which is active or has an earlier recovery cannot change an allowed sibling's
+reported reset time. `SelectAuth` always uses the
 legacy loop; mixed `Execute` with a built-in selector exercises the scheduler
 fast path. Plugin schedulers receive only surviving candidates. Home dispatch
 chooses credentials outside the predicate, so it is refused before CPA can

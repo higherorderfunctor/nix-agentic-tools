@@ -21,7 +21,7 @@ import (
 // schedulerPicksFilter is why a loop that only feeds the scheduler needs no
 // allows call: every scheduler pick builds its predicate with
 // scheduledAuthPredicate. Re-check the cited lines on each CPA bump.
-const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:493,506,593,602,637 at CPA 8.1.33); re-check on bump"
+const schedulerPicksFilter = "every scheduler pick entry point builds its predicate with scheduledAuthPredicate (patched scheduler.go:493,506,593,602,637 at CPA 8.1.40); re-check on bump"
 
 // Functions that range over the credential pool without an allowlist
 // predicate, each with the reason it does not choose a request's credential.
@@ -119,19 +119,47 @@ func keyAllowlistVideoExclusionOnly(unit ast.Node, loop *ast.RangeStmt) bool {
 	if !pristine {
 		return false
 	}
-	canonical := func(node ast.Node) string {
-		var buf bytes.Buffer
-		if err := format.Node(&buf, token.NewFileSet(), node); err != nil {
-			return ""
-		}
-		return buf.String()
-	}
-	return canonical(decl) == "tried := make(map[string]struct{})" &&
-		canonical(loop) == `for id, candidate := range m.auths {
+	return keyAllowlistCanonical(decl) == "tried := make(map[string]struct{})" &&
+		keyAllowlistCanonical(loop) == `for id, candidate := range m.auths {
 	if candidate.Provider == "codex" && !SupportsCodexVideo(ctx, candidate, opts.Headers) {
 		tried[id] = struct{}{}
 	}
 }`
+}
+
+func keyAllowlistCanonical(node ast.Node) string {
+	var buf bytes.Buffer
+	if err := format.Node(&buf, token.NewFileSet(), node); err != nil {
+		return ""
+	}
+	return buf.String()
+}
+
+// The plugin refresher registration only queues background rescheduling by
+// credential ID. Match the exact refresh-loop guard and body, not the whole
+// method, so additional work or another pool loop still needs review.
+func keyAllowlistPluginRefreshOnly(name string, unit ast.Node, loop *ast.RangeStmt) bool {
+	if name != "Manager.SetPluginAuthRefresher" {
+		return false
+	}
+	body, ok := unit.(*ast.BlockStmt)
+	if !ok {
+		return false
+	}
+	for _, stmt := range body.List {
+		guard, ok := stmt.(*ast.IfStmt)
+		if !ok || len(guard.Body.List) != 1 || guard.Body.List[0] != loop {
+			continue
+		}
+		return keyAllowlistCanonical(guard) == `if loop := m.refreshLoop; loop != nil {
+	for id, a := range m.auths {
+		if strings.EqualFold(authAttribute(a, AttributePluginOwned), "true") {
+			loop.queueReschedule(id)
+		}
+	}
+}`
+	}
+	return false
 }
 
 // keyAllowlistLoopsWithoutAllows type-checks the package from source and
@@ -245,7 +273,7 @@ func keyAllowlistLoopsWithoutAllows(t *testing.T, fixture bool) []string {
 				scan(fmt.Sprintf("%s.func%d", name, closures), node.Body)
 				return false
 			case *ast.RangeStmt:
-				if rangesPool(node.X) && !callsPredicate(node.Body) && !keyAllowlistVideoExclusionOnly(unit, node) {
+				if rangesPool(node.X) && !callsPredicate(node.Body) && !keyAllowlistVideoExclusionOnly(unit, node) && !keyAllowlistPluginRefreshOnly(name, unit, node) {
 					bare = true
 				}
 			}
@@ -336,6 +364,61 @@ func (m *Manager) sample() {
 			}
 		})
 	}
+}
+
+func TestKeyAllowlistPluginRefreshMustOnlyReschedule(t *testing.T) {
+	const source = `package auth
+func (m *Manager) SetPluginAuthRefresher() {
+	if loop := m.refreshLoop; loop != nil {
+		for id, a := range m.auths {
+			if strings.EqualFold(authAttribute(a, AttributePluginOwned), "true") {
+				loop.queueReschedule(id)
+			}
+		}
+	}
+}`
+	for _, tc := range []struct {
+		name, method, old, replacement string
+		want                           bool
+	}{
+		{name: "reschedule only", method: "Manager.SetPluginAuthRefresher", want: true},
+		{name: "different method", method: "Manager.dispatch"},
+		{name: "alternate call", method: "Manager.SetPluginAuthRefresher", old: "loop.queueReschedule(id)", replacement: "dispatch(a)"},
+		{name: "extra work", method: "Manager.SetPluginAuthRefresher", old: "loop.queueReschedule(id)", replacement: "loop.queueReschedule(id); dispatch(a)"},
+		{name: "different receiver", method: "Manager.SetPluginAuthRefresher", old: "loop := m.refreshLoop", replacement: "loop := anotherLoop"},
+		{name: "extra branch", method: "Manager.SetPluginAuthRefresher", old: "loop.queueReschedule(id)", replacement: "loop.queueReschedule(id) } else { dispatch(a)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := source
+			if tc.old != "" {
+				input = strings.Replace(source, tc.old, tc.replacement, 1)
+				if input == source {
+					t.Fatal("mutation not applied")
+				}
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", input, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unit := file.Decls[0].(*ast.FuncDecl).Body
+			loop := unit.List[0].(*ast.IfStmt).Body.List[0].(*ast.RangeStmt)
+			if got := keyAllowlistPluginRefreshOnly(tc.method, unit, loop); got != tc.want {
+				t.Fatalf("refresh-only = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	t.Run("second bare loop", func(t *testing.T) {
+		input := strings.TrimSuffix(source, "}") + "for _, a := range m.auths { dispatch(a) }\n}"
+		file, err := parser.ParseFile(token.NewFileSet(), "fixture.go", input, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unit := file.Decls[0].(*ast.FuncDecl).Body
+		loop := unit.List[1].(*ast.RangeStmt)
+		if keyAllowlistPluginRefreshOnly("Manager.SetPluginAuthRefresher", unit, loop) {
+			t.Fatal("a second bare loop was exempted")
+		}
+	})
 }
 
 func TestKeyAllowlistCandidateLoopsCallAllows(t *testing.T) {

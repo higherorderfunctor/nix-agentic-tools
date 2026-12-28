@@ -1,19 +1,8 @@
-CLIProxyAPI: add JSON passthrough through credential selection and usage.
-
-Keep validated grouped configuration, keyed synthesis, alias resolution and
-management indexes independent of chat compatibility. Add a raw client route,
-executor and internal-only model registration using native selection, cooldown
-and per-client usage reporting. Select configured response objects and usage
-locations. Validate the passthrough YAML before optional-loader fallback so
-startup cannot ignore an invalid passthrough configuration.
-Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
-Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
-
 diff --git a/config.example.yaml b/config.example.yaml
-index 4622b28..638abba 100644
+index 3525f6c..c9a5b8f 100644
 --- a/config.example.yaml
 +++ b/config.example.yaml
-@@ -1088,6 +1088,20 @@ upstream:
+@@ -1099,6 +1099,20 @@ upstream:
  #         - api-key: "..."
  #           weight: 5 # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
  #
@@ -617,7 +606,7 @@ index 0000000..bf9e29d
 +	}
 +}
 diff --git a/internal/api/server_routes.go b/internal/api/server_routes.go
-index 8032394..f779595 100644
+index ddd8e5c..8ba48c5 100644
 --- a/internal/api/server_routes.go
 +++ b/internal/api/server_routes.go
 @@ -31,6 +31,7 @@ import (
@@ -637,10 +626,10 @@ index 8032394..f779595 100644
  		v1.POST("/files", openaiResponsesHandlers.UploadVideo)
  		v1.DELETE("/files/:file_id", openaiResponsesHandlers.DeleteVideo)
 diff --git a/internal/config/config.go b/internal/config/config.go
-index 050c2b1..fc9f868 100644
+index f8574c8..00193d6 100644
 --- a/internal/config/config.go
 +++ b/internal/config/config.go
-@@ -209,6 +209,9 @@ type Config struct {
+@@ -210,6 +210,9 @@ type Config struct {
  	// OpenAICompatibility defines OpenAI API compatibility configurations for external providers.
  	OpenAICompatibility []OpenAICompatibility `yaml:"openai-compatibility" json:"openai-compatibility"`
  
@@ -651,10 +640,10 @@ index 050c2b1..fc9f868 100644
  	// Used for services that use Vertex AI-style paths but with simple API key authentication.
  	VertexCompatAPIKey []VertexCompatKey `yaml:"vertex-api-key" json:"vertex-api-key"`
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
-index 79dd5cf..1c4fd57 100644
+index 082f2fa..f817866 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
-@@ -72,6 +72,7 @@ var v8KeyFamilies = []configPath{
+@@ -70,6 +70,7 @@ var v8KeyFamilies = []configPath{
  	{"vertex-api-key", "vertex"}, {"codex-api-key", "codex"},
  	{"claude-api-key", "claude"}, {"xai-api-key", "xai"}, {"meta-api-key", "meta"},
  	{"openai-compatibility", "openai-compatibility"},
@@ -782,7 +771,7 @@ index 0000000..338b950
 +	}
 +}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index 9f8efbf..746ca22 100644
+index 615e2e3..1742267 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
 @@ -57,6 +57,10 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
@@ -796,7 +785,7 @@ index 9f8efbf..746ca22 100644
  	if err == nil {
  		err = validateCredentialWeightsNode(docs[0].Content[0])
  	}
-@@ -121,6 +125,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+@@ -122,6 +126,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
  	if errValidate := cfg.ValidateClaudeToolAliases(); errValidate != nil {
  		return nil, errValidate
  	}
@@ -1183,12 +1172,72 @@ index 0000000..1eab4a5
 +		t.Fatal("duplicate normalized group name accepted")
 +	}
 +}
+diff --git a/internal/pluginhost/model_catalog_callbacks_test.go b/internal/pluginhost/model_catalog_callbacks_test.go
+index cf4b5f5..904029b 100644
+--- a/internal/pluginhost/model_catalog_callbacks_test.go
++++ b/internal/pluginhost/model_catalog_callbacks_test.go
+@@ -493,3 +493,55 @@ func TestHostModelCatalogCallableFromUsageAndRoutingPlugins(t *testing.T) {
+ 		t.Fatalf("usage plugin observed display_name = %q, want Routed Display Name", usageObservedDisplayName)
+ 	}
+ }
++
++func TestPassthroughHostModelCatalogOmitsInternalModels(t *testing.T) {
++	reg := registry.GetGlobalRegistry()
++	const shared = "test-passthrough-catalog-shared"
++	const internal = "test-passthrough-catalog-internal"
++	const provider = registry.PassthroughProviderPrefix + "catalog-test"
++	reg.RegisterClient(shared, "openai", []*registry.ModelInfo{{ID: shared, Type: "openai", DisplayName: "Public"}})
++	before := reg.GetAvailableModels("openai")
++	reg.RegisterClient(internal, provider, []*registry.ModelInfo{
++		{ID: shared, Type: "passthrough", DisplayName: "Internal"},
++		{ID: internal, Type: "passthrough"},
++	})
++	t.Cleanup(func() { reg.UnregisterClient(shared); reg.UnregisterClient(internal) })
++	if after := reg.GetAvailableModels("openai"); !reflect.DeepEqual(before, after) {
++		t.Fatalf("internal registrations changed the sorted public catalog: before %v, after %v", before, after)
++	}
++	host := New()
++	check := func(filter string, visible bool) {
++		t.Helper()
++		raw, err := host.callFromPlugin(context.Background(), pluginabi.MethodHostModelCatalog, []byte(filter))
++		if err != nil {
++			t.Fatal(err)
++		}
++		resp, err := decodeRPCEnvelope[pluginapi.HostModelCatalogResponse](raw)
++		if err != nil {
++			t.Fatal(err)
++		}
++		found := false
++		for _, entry := range resp.Models {
++			switch entry.ID {
++			case internal:
++				t.Fatalf("filter %q returned an internal model", filter)
++			case shared:
++				found = true
++				if entry.Type != "openai" || entry.DisplayName != "Public" || !reflect.DeepEqual(entry.Providers, []string{"openai"}) {
++					t.Fatalf("filter %q returned incorrect shared metadata: %+v", filter, entry)
++				}
++			}
++		}
++		if found != visible {
++			t.Fatalf("filter %q: shared alias visible = %t, want %t", filter, found, visible)
++		}
++	}
++	check("", true)
++	check(`{"provider":"openai"}`, true)
++	check(`{"provider":"`+provider+`"}`, false)
++	reg.SuspendClientModel(shared, shared, "disabled")
++	check("", false)
++	if got := reg.GetModelProviders(internal); !reflect.DeepEqual(got, []string{provider}) {
++		t.Fatalf("internal route providers = %v, want %v", got, []string{provider})
++	}
++}
 diff --git a/internal/registry/model_registry.go b/internal/registry/model_registry.go
-index 482a51e..09b4677 100644
+index a46ad6d..f26aa0e 100644
 --- a/internal/registry/model_registry.go
 +++ b/internal/registry/model_registry.go
-@@ -1803,6 +1803,43 @@ func modelRegistrationAvailability(registration *ModelRegistration, now time.Tim
- 	return available, expiresAt
+@@ -1814,6 +1814,43 @@ type AvailableModelCatalogEntry struct {
+ 	Providers []string
  }
  
 +// PassthroughProviderPrefix starts every passthrough group's provider key.
@@ -1231,7 +1280,7 @@ index 482a51e..09b4677 100644
  // GetAvailableModelInfos returns cloned metadata for all currently available models.
  func (r *ModelRegistry) GetAvailableModelInfos() []*ModelInfo {
  	now := r.now()
-@@ -1812,10 +1849,11 @@ func (r *ModelRegistry) GetAvailableModelInfos() []*ModelInfo {
+@@ -1823,10 +1860,11 @@ func (r *ModelRegistry) GetAvailableModelInfos() []*ModelInfo {
  	result := make([]*ModelInfo, 0, len(r.models))
  	for _, registration := range r.models {
  		available, _ := modelRegistrationAvailability(registration, now)
@@ -1240,21 +1289,82 @@ index 482a51e..09b4677 100644
 +		if !available || info == nil {
  			continue
  		}
--		result = append(result, cloneModelInfo(registration.Info))
-+		result = append(result, cloneModelInfo(info))
+-		result = append(result, CloneModelInfo(registration.Info))
++		result = append(result, CloneModelInfo(info))
  	}
  	sort.Slice(result, func(i, j int) bool {
  		return strings.TrimSpace(result[i].ID) < strings.TrimSpace(result[j].ID)
-@@ -1836,7 +1874,7 @@ func (r *ModelRegistry) buildAvailableModelsLocked(handlerType string, now time.
+@@ -1847,12 +1885,18 @@ func (r *ModelRegistry) GetAvailableModelCatalog() []AvailableModelCatalogEntry
+ 	result := make([]AvailableModelCatalogEntry, 0, len(r.models))
+ 	for _, registration := range r.models {
+ 		available, _ := modelRegistrationAvailability(registration, now)
+-		if !available || registration == nil || registration.Info == nil {
++		info := publicModelInfo(registration)
++		if !available || info == nil {
++			continue
++		}
++		providers := r.availableProvidersForRegistrationLocked(registration, now)
++		publicProviders := slices.DeleteFunc(providers, IsPassthroughProvider)
++		if len(providers) > 0 && len(publicProviders) == 0 {
+ 			continue
+ 		}
+ 		result = append(result, AvailableModelCatalogEntry{
+-			Info:      CloneModelInfo(registration.Info),
+-			Providers: r.availableProvidersForRegistrationLocked(registration, now),
++			Info:      CloneModelInfo(info),
++			Providers: publicProviders,
+ 		})
+ 	}
+ 	sort.Slice(result, func(i, j int) bool {
+@@ -1878,6 +1922,9 @@ func (r *ModelRegistry) GetAvailableModelCatalogByProvider(provider string) []Av
+ 	if provider == "" {
+ 		return r.GetAvailableModelCatalog()
+ 	}
++	if IsPassthroughProvider(provider) {
++		return nil
++	}
+ 	now := r.now()
+ 	r.mutex.RLock()
+ 	defer r.mutex.RUnlock()
+@@ -1892,10 +1939,13 @@ func (r *ModelRegistry) GetAvailableModelCatalogByProvider(provider string) []Av
+ 		if !slices.Contains(providers, provider) {
+ 			continue
+ 		}
+-		info := registration.Info
++		info := publicModelInfo(registration)
+ 		if registration.InfoByProvider != nil && registration.InfoByProvider[provider] != nil {
+ 			info = registration.InfoByProvider[provider]
+ 		}
++		if info == nil || info.Type == "passthrough" {
++			continue
++		}
+ 		result = append(result, AvailableModelCatalogEntry{
+ 			Info:      CloneModelInfo(info),
+ 			Providers: []string{provider},
+@@ -2025,18 +2075,19 @@ func (r *ModelRegistry) buildAvailableModelsLocked(handlerType string, now time.
+ 		if !registrationExpiresAt.IsZero() && (expiresAt.IsZero() || registrationExpiresAt.Before(expiresAt)) {
+ 			expiresAt = registrationExpiresAt
+ 		}
+-		if !available || registration == nil || registration.Info == nil {
++		info := publicModelInfo(registration)
++		if !available || info == nil {
  			continue
  		}
  
--		model := r.convertModelToMap(registration.Info, handlerType)
-+		model := r.convertModelToMap(publicModelInfo(registration), handlerType)
- 		if model != nil {
- 			models = append(models, model)
+-		id := registration.Info.ID
++		id := info.ID
+ 		if id == "" {
+ 			id = modelID
  		}
-@@ -1890,6 +1928,9 @@ func cloneModelMapValue(value any) any {
+ 		entries = append(entries, availableModelEntry{
+ 			key:  modelID,
+ 			id:   id,
+-			info: registration.Info,
++			info: info,
+ 		})
+ 	}
+ 
+@@ -2108,6 +2159,9 @@ func cloneModelMapValue(value any) any {
  //   - []*ModelInfo: List of available models for the provider
  func (r *ModelRegistry) GetAvailableModelsByProvider(provider string) []*ModelInfo {
  	provider = strings.ToLower(strings.TrimSpace(provider))
@@ -1666,10 +1776,10 @@ index 0000000..67d306d
 +	}
 +}
 diff --git a/internal/watcher/synthesizer/config.go b/internal/watcher/synthesizer/config.go
-index 5c529f5..f5cc709 100644
+index 206ce3b..a8040aa 100644
 --- a/internal/watcher/synthesizer/config.go
 +++ b/internal/watcher/synthesizer/config.go
-@@ -70,6 +70,11 @@ func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth,
+@@ -97,6 +97,11 @@ func (s *ConfigSynthesizer) ConfigCredentials(ctx *SynthesisContext) ([]ConfigCr
  		return nil, fmt.Errorf("synthesize config API key auths: %w", errValidate)
  	}
  
@@ -1892,7 +2002,7 @@ index 0000000..c316e84
 +	}
 +}
 diff --git a/sdk/api/handlers/handlers_execution.go b/sdk/api/handlers/handlers_execution.go
-index c95226e..01cef37 100644
+index e355e26..e212897 100644
 --- a/sdk/api/handlers/handlers_execution.go
 +++ b/sdk/api/handlers/handlers_execution.go
 @@ -10,6 +10,7 @@ import (
@@ -1914,7 +2024,7 @@ index c95226e..01cef37 100644
  		providers, errMsg = h.decisionsModelProviders(ctx, modelName, execOptions.ForcedProvider)
  	} else {
  		providers, normalizedModel, errMsg = h.providersForExecution(modelName, originalRequestedModel, allowImageModel, routeDecision, execOptions, ctx)
-@@ -119,7 +122,16 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+@@ -123,7 +126,16 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	opts.Metadata = reqMeta
  	ctx = enrichContextWithSessionHierarchy(ctx, opts.Headers, req.Payload, opts.Metadata)
  	var interceptErr *interfaces.ErrorMessage
@@ -1932,7 +2042,7 @@ index c95226e..01cef37 100644
  	if interceptErr != nil {
  		lifecycle.completeError(ctx, interceptErr)
  		return nil, nil, interceptErr
-@@ -151,7 +163,10 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
+@@ -155,7 +167,10 @@ func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entr
  	rawResponseHeaders := cloneHeader(resp.Headers)
  	passthroughHeaders := executionPassthroughHeaders(h.CurrentConfig(), execOptions.InternalSource)
  	responseHeaders := downstreamHeadersFromExecutor(rawResponseHeaders, passthroughHeaders)
@@ -1991,10 +2101,10 @@ index 0000000..7bc5bc9
 +	}
 +}
 diff --git a/sdk/api/handlers/handlers_routing.go b/sdk/api/handlers/handlers_routing.go
-index 13a8cb6..cf6bb0a 100644
+index 491d901..e757ced 100644
 --- a/sdk/api/handlers/handlers_routing.go
 +++ b/sdk/api/handlers/handlers_routing.go
-@@ -60,6 +60,14 @@ func preferExecutionProvider(providers []string, preferred string) []string {
+@@ -62,6 +62,14 @@ func preferExecutionProvider(providers []string, preferred string) []string {
  }
  
  func adjustExecutionProvidersForEntryProtocol(entryProtocol string, providers []string) []string {
@@ -2009,7 +2119,7 @@ index 13a8cb6..cf6bb0a 100644
  	if entryProtocol == Interactions {
  		return preferExecutionProvider(providers, GeminiInteractions)
  	}
-@@ -420,6 +429,9 @@ func modelRoutersEnabled(host PluginModelRouterHost, skipPluginID string) bool {
+@@ -534,6 +542,9 @@ func modelRoutersEnabled(host PluginModelRouterHost, skipPluginID string) bool {
  
  func (h *BaseAPIHandler) applyModelRouter(ctx context.Context, handlerType, modelName string, rawJSON []byte, stream bool, alt string, execOptions modelExecutionOptions) modelRouteDecision {
  	var decision modelRouteDecision
@@ -2160,7 +2270,7 @@ index f9164b5..718050a 100644
  		if compatProviderKey == "" {
  			compatProviderKey = strings.ToLower(strings.TrimSpace(a.Provider))
 diff --git a/sdk/cliproxy/service_models.go b/sdk/cliproxy/service_models.go
-index 272789c..4d80802 100644
+index 2761f3e..f579dd0 100644
 --- a/sdk/cliproxy/service_models.go
 +++ b/sdk/cliproxy/service_models.go
 @@ -59,6 +59,23 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c

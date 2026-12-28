@@ -1139,15 +1139,17 @@ index dc4e1f6..7073d3f 100644
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
  	if committedID := committedAntigravityCredentialID(ctx); committedID != "" {
  		if pinnedAuthID != "" && pinnedAuthID != committedID {
-@@ -2694,7 +2716,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
+@@ -2694,9 +2716,9 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
  
  	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 -	eligibility := authSelectionEligibilityForRequest(ctx, opts)
 +	eligibility := authSelectionEligibilityForRequest(ctx, opts, &m.keyAllowlist)
- 	pluginScheduler, schedulerAcross := m.snapshotPluginScheduler()
+ 	pluginScheduler := m.snapshotPluginSchedulerRef()
+ 	schedulerPlan := NewPluginSchedulerPlan(pluginScheduler)
+ 	schedulerAcross := schedulerPlan.AllPriorities
  	pluginSchedulerActive := isPluginSchedulerActive(pluginScheduler)
- 	sessionBindingAdvisor := snapshotSessionBindingAdvisor(pluginScheduler)
+ 	sessionBindingAdvisor, _ := pluginScheduler.(PluginSessionBindingAdvisor)
 @@ -2714,7 +2736,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
  			continue
  		}
@@ -1377,6 +1379,84 @@ index 0000000..22149d4
 +			}
 +		}
 +		return false
++	}
++}
+diff --git a/sdk/cliproxy/auth/key_allowlist_pool_cooldown_test.go b/sdk/cliproxy/auth/key_allowlist_pool_cooldown_test.go
+new file mode 100644
+index 0000000..0b45b21
+--- /dev/null
++++ b/sdk/cliproxy/auth/key_allowlist_pool_cooldown_test.go
+@@ -0,0 +1,72 @@
++package auth
++
++import (
++	"context"
++	"testing"
++	"time"
++
++	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
++	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
++	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
++)
++
++// The terminal 429 reconciliation ignores connection-level pinning to inspect
++// siblings. That must not let a different client's credential influence the
++// reset time advertised to this client.
++func TestKeyAllowlistPoolCooldownTerminalError(t *testing.T) {
++	now := time.Now()
++	allowedReset := 8 * time.Minute
++	hiddenReset := 2 * time.Minute
++	failedReset := 4 * time.Hour
++	for _, tc := range []struct {
++		name        string
++		hiddenDelay time.Duration
++	}{
++		{name: "healthy sibling"},
++		{name: "earlier cooldown", hiddenDelay: hiddenReset},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			failed := newIssue9365CodexAuth("allowlist-pool-failed")
++			allowed := newIssue9365CodexAuth("allowlist-pool-allowed")
++			hidden := newIssue9365CodexAuth("allowlist-pool-hidden")
++			for _, credential := range []*Auth{failed, allowed, hidden} {
++				credential.Attributes[AttributeSource] = "config:codex[1]"
++			}
++			markCooling := func(credential *Auth, delay time.Duration) {
++				deadline := now.Add(delay)
++				credential.ModelStates = map[string]*ModelState{
++					issue9365CodexModel: {
++						Status:         StatusActive,
++						Unavailable:    true,
++						NextRetryAfter: deadline,
++						Quota: QuotaState{
++							Exceeded:      true,
++							Reason:        "quota",
++							NextRecoverAt: deadline,
++						},
++					},
++				}
++			}
++			markCooling(allowed, allowedReset)
++			if tc.hiddenDelay != 0 {
++				markCooling(hidden, tc.hiddenDelay)
++			}
++			manager := newIssue9365CodexManager(t, &customStreamMockExecutor{identifier: "codex"}, failed, allowed, hidden)
++			manager.SetConfig(&internalconfig.Config{SDKConfig: internalconfig.SDKConfig{
++				KeyAllowlist: []internalconfig.KeyAllowlist{{
++					APIKey: "pool-client",
++					Credentials: []internalconfig.KeyAllowlistCredential{{
++						Provider: "codex", Kind: "apikey", IDs: []string{failed.ID, allowed.ID},
++					}},
++				}},
++			}})
++			opts := cliproxyexecutor.Options{Metadata: map[string]any{
++				cliproxyexecutor.PinnedAuthMetadataKey: failed.ID,
++			}}
++			ctx := coreusage.WithAPIKey(context.Background(), "pool-client")
++			raw := newIssue9365UsageLimit429(now.Add(failedReset), failedReset)
++			err := manager.ReconcilePoolCooldownTerminalError(ctx, []string{"codex"}, issue9365CodexModel, opts, failed.ID, raw)
++			assertCodexEarliestPoolReset(t, err, now.Add(allowedReset), allowedReset)
++		})
 +	}
 +}
 diff --git a/sdk/cliproxy/auth/key_allowlist_test.go b/sdk/cliproxy/auth/key_allowlist_test.go
