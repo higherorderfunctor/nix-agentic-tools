@@ -1,3 +1,4 @@
+# cspell:ignore Kludex
 # mcp-proxy — override nixpkgs to pin a newer version from GitHub.
 #
 # nixpkgs uses python3Packages.buildPythonApplication with finalAttrs
@@ -43,6 +44,17 @@
           changelog = "https://github.com/Kludex/starlette/releases/tag/${starletteSources.version}";
         };
     });
+    # Backport the upstream ASGI receive fixture fix for the older FastAPI
+    # release: Starlette's disconnect listener needs a yielding receive.
+    # The assertions and the real file response remain unchanged.
+    fastapi =
+      if prev.fastapi.version == "0.141.1"
+      then
+        prev.fastapi.overridePythonAttrs (old: {
+          patches = (old.patches or []) ++ [../../../../patches/fastapi-frontend-receive.patch];
+          patchFlags = vu.patchFlags;
+        })
+      else prev.fastapi;
     mcp = prev.mcp.overridePythonAttrs (old: {
       inherit (mcpSources) version;
       src = fetchFromGitHub {
