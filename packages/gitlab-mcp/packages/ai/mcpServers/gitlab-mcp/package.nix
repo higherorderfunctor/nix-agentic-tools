@@ -8,22 +8,22 @@
   bun = pkgs.ai.generic.bun;
   vu = packageLib;
 
-  rev = "a8639da088ad22eedb5cdd4933b20d5509ae6eb1";
+  rev = "68b143986c0df36d218950185799e3a21a32cc7a";
   src = fetchgit {
     url = "https://github.com/zereight/gitlab-mcp.git";
     inherit rev;
-    hash = "sha256-faIt+GMRFmlKIjUvIkz4XBsB0J6yQdLFM6S/VOiVwXE=";
+    hash = "sha256-3IcXBkNPVzomXj2h++ZNjRwM5mPIp1I2c3D8GUHQOvU=";
   };
 in
   buildNpmPackage {
     pname = "gitlab-mcp";
     version = vu.mkVersion {
       # upstream: readPackageJsonVersion @ package.json
-      upstream = "3.5.3";
+      upstream = "3.5.4";
       inherit rev;
     };
     inherit src;
-    npmDepsHash = "sha256-MsjzSr0TNRjRdqAsIE6dT9j+o//Kkumr18NkKpEddmY=";
+    npmDepsHash = "sha256-jVzndoWnDocCEKLnaCiqTNhQS4Wuvcchf6M3jNttlvg=";
     nativeBuildInputs = [makeWrapper];
     installPhase = ''
       runHook preInstall
