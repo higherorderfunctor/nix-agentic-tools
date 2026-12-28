@@ -52,7 +52,7 @@
       then
         prev.fastapi.overridePythonAttrs (old: {
           patches = (old.patches or []) ++ [../../../../patches/fastapi-frontend-receive.patch];
-          patchFlags = vu.patchFlags;
+          inherit (vu) patchFlags;
         })
       else prev.fastapi;
     mcp = prev.mcp.overridePythonAttrs (old: {
