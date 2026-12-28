@@ -53,6 +53,10 @@
       "type": "list"
     },
     "api-keys.claude[]": { "type": "object" },
+    "api-keys.claude[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.claude[].base-url": {
       "description": "BaseURL is the base URL for the Claude API endpoint.\nIf empty, the default Claude API URL will be used.",
       "type": "string"
@@ -89,6 +93,10 @@
     "api-keys.claude[].headers.<name>": { "type": "string" },
     "api-keys.claude[].keys": { "type": "list" },
     "api-keys.claude[].keys[]": { "type": "object" },
+    "api-keys.claude[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.claude[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing Claude API services.",
       "type": "string"
@@ -432,6 +440,10 @@
       "type": "list"
     },
     "api-keys.codex[]": { "type": "object" },
+    "api-keys.codex[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.codex[].base-url": {
       "description": "BaseURL is the base URL for the Codex API endpoint.\nIf empty, the default Codex API URL will be used.",
       "type": "string"
@@ -472,6 +484,10 @@
     "api-keys.codex[].headers.<name>": { "type": "string" },
     "api-keys.codex[].keys": { "type": "list" },
     "api-keys.codex[].keys[]": { "type": "object" },
+    "api-keys.codex[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.codex[].keys[].alpha-search": {
       "description": "AlphaSearch allows this Codex API key to serve the Alpha Search endpoint.",
       "type": "bool"
@@ -754,6 +770,10 @@
       "type": "list"
     },
     "api-keys.gemini[]": { "type": "object" },
+    "api-keys.gemini[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.gemini[].allow-vertex-signatures": {
       "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
       "type": "bool"
@@ -794,6 +814,10 @@
     "api-keys.gemini[].headers.<name>": { "type": "string" },
     "api-keys.gemini[].keys": { "type": "list" },
     "api-keys.gemini[].keys[]": { "type": "object" },
+    "api-keys.gemini[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.gemini[].keys[].allow-vertex-signatures": {
       "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
       "type": "bool"
@@ -1052,6 +1076,10 @@
       "type": "list"
     },
     "api-keys.interactions[]": { "type": "object" },
+    "api-keys.interactions[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.interactions[].allow-vertex-signatures": {
       "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
       "type": "bool"
@@ -1092,6 +1120,10 @@
     "api-keys.interactions[].headers.<name>": { "type": "string" },
     "api-keys.interactions[].keys": { "type": "list" },
     "api-keys.interactions[].keys[]": { "type": "object" },
+    "api-keys.interactions[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.interactions[].keys[].allow-vertex-signatures": {
       "description": "AllowVertexSignatures preserves Vertex AI bare-Tink thought signatures instead of\nreplacing them with the bypass sentinel, for custom base-url relays that serve\nAI Studio paths backed by Vertex AI. Defaults to false.",
       "type": "bool"
@@ -1358,6 +1390,10 @@
       "type": "list"
     },
     "api-keys.meta[]": { "type": "object" },
+    "api-keys.meta[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.meta[].base-url": {
       "description": "BaseURL is the base URL for the Codex API endpoint.\nIf empty, the default Codex API URL will be used.",
       "type": "string"
@@ -1394,6 +1430,10 @@
     "api-keys.meta[].headers.<name>": { "type": "string" },
     "api-keys.meta[].keys": { "type": "list" },
     "api-keys.meta[].keys[]": { "type": "object" },
+    "api-keys.meta[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.meta[].keys[].alpha-search": {
       "description": "AlphaSearch allows this Codex API key to serve the Alpha Search endpoint.",
       "type": "bool"
@@ -1668,6 +1708,10 @@
       "type": "list"
     },
     "api-keys.openai-compatibility[]": { "type": "object" },
+    "api-keys.openai-compatibility[].account-id": {
+      "description": "AccountID is an optional default logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.openai-compatibility[].base-url": {
       "description": "BaseURL is the base URL for the external OpenAI-compatible API endpoint.",
       "type": "string"
@@ -1710,6 +1754,10 @@
       "type": "list"
     },
     "api-keys.openai-compatibility[].keys[]": { "type": "object" },
+    "api-keys.openai-compatibility[].keys[].account-id": {
+      "description": "AccountID optionally overrides the provider-level logical account identifier for this key.",
+      "type": "string"
+    },
     "api-keys.openai-compatibility[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing the external API services.",
       "type": "string"
@@ -1962,6 +2010,10 @@
       "type": "list"
     },
     "api-keys.vertex[]": { "type": "object" },
+    "api-keys.vertex[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.vertex[].base-url": {
       "description": "BaseURL optionally overrides the Vertex-compatible API endpoint.\nWhen it contains a \"/publishers/\" segment it is used as the full resource\nprefix (e.g. \"https://aiplatform.googleapis.com/v1/projects/{p}/locations/{l}/publishers/google/models\")\nand the executor only appends \"/{model}:{action}\". Otherwise \"/v1\" is\ninserted if absent, then \"/publishers/google/models\" is appended; a\ntrailing version segment like \"/v1\" or \"/v1beta1\" is never duplicated.",
       "type": "string"
@@ -1998,6 +2050,10 @@
     "api-keys.vertex[].headers.<name>": { "type": "string" },
     "api-keys.vertex[].keys": { "type": "list" },
     "api-keys.vertex[].keys[]": { "type": "object" },
+    "api-keys.vertex[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.vertex[].keys[].api-key": {
       "description": "APIKey is the authentication key for accessing the Vertex-compatible API.\nMaps to the x-goog-api-key header.",
       "type": "string"
@@ -2272,6 +2328,10 @@
       "type": "list"
     },
     "api-keys.xai[]": { "type": "object" },
+    "api-keys.xai[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.xai[].base-url": {
       "description": "BaseURL is the base URL for the Codex API endpoint.\nIf empty, the default Codex API URL will be used.",
       "type": "string"
@@ -2308,6 +2368,10 @@
     "api-keys.xai[].headers.<name>": { "type": "string" },
     "api-keys.xai[].keys": { "type": "list" },
     "api-keys.xai[].keys[]": { "type": "object" },
+    "api-keys.xai[].keys[].account-id": {
+      "description": "AccountID is an optional logical account identifier propagated to usage records, request events, and host.auth metadata.",
+      "type": "string"
+    },
     "api-keys.xai[].keys[].alpha-search": {
       "description": "AlphaSearch allows this Codex API key to serve the Alpha Search endpoint.",
       "type": "bool"
@@ -3779,6 +3843,7 @@
     "upstream.claude.header-defaults.arch": { "type": "string" },
     "upstream.claude.header-defaults.client-request-id": { "type": "string" },
     "upstream.claude.header-defaults.inject-diagnostics": { "type": "bool" },
+    "upstream.claude.header-defaults.min-native-version": { "type": "string" },
     "upstream.claude.header-defaults.native-entrypoints": { "type": "list" },
     "upstream.claude.header-defaults.native-entrypoints[]": {
       "type": "string"
@@ -3798,8 +3863,8 @@
       "type": "bool"
     },
     "upstream.claude.server-side-fallback": {
-      "description": "ServerSideFallback opts cloaked Claude requests into Anthropic server-side\nrefusal fallback injection (claude-opus-5-5 -> claude-opus-4-8 and\nclaude-fable-5-1 -> claude-opus-5) when the request body does not already\nspecify fallbacks. Default false leaves cross-model fallbacks omitted unless\nexplicitly configured by the caller or payload rules.",
-      "template": "When true, inject Anthropic server-side refusal fallbacks on cloaked Claude requests\nwhen the request body does not already specify fallbacks (claude-opus-5-5 -> claude-opus-4-8,\nclaude-fable-5-1 -> claude-opus-5). Default false never opts requests into cross-model\nfallback unless the caller or requests.payload rules explicitly provide fallbacks.\nWhen fallback occurs, translated OpenAI Chat Completions and Responses payloads report\nthe actual serving model and attach structured fallback metadata (choices[0].delta.fallback /\nchoices[0].message.fallback and fallbacks for Chat; response.fallback and response.fallbacks\nfor Responses).",
+      "description": "ServerSideFallback opts cloaked Claude requests into Anthropic server-side\nrefusal fallback injection (claude-opus-5-5/5-6 -> claude-opus-4-8 and\nclaude-fable-5-1 -> claude-opus-5) when the request body does not already\nspecify fallbacks. Default false leaves cross-model fallbacks omitted unless\nexplicitly configured by the caller or payload rules.",
+      "template": "When true, inject Anthropic server-side refusal fallbacks on cloaked Claude requests\nwhen the request body does not already specify fallbacks:\nclaude-opus-5-5 and claude-opus-5-6 -> claude-opus-4-8\nclaude-fable-5-1 -> claude-opus-5\nDefault false never opts requests into cross-model fallback unless the caller or\nrequests.payload rules explicitly provide fallbacks.\nWhen fallback occurs, translated OpenAI Chat Completions and Responses payloads report\nthe actual serving model and attach structured fallback metadata (choices[0].delta.fallback /\nchoices[0].message.fallback and fallbacks for Chat; response.fallback and response.fallbacks\nfor Responses).",
       "type": "bool"
     },
     "upstream.claude.session-date-pin-days": {
