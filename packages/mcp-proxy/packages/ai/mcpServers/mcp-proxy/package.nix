@@ -16,7 +16,33 @@
   # its runtime dependencies below instead of changing the SDK 1 recipe.
   mcpSourcesFile = ../../../../mcp-sources.json;
   mcpSources = builtins.fromJSON (builtins.readFile mcpSourcesFile);
+  starletteSourcesFile = ../../../../starlette-sources.json;
+  starletteSources = builtins.fromJSON (builtins.readFile starletteSourcesFile);
   python3Packages = pkgs.python3Packages.overrideScope (_: prev: {
+    # The proxy's security floor is ahead of the pinned nixpkgs. Keep one
+    # Starlette derivation across the proxy, SDK and SSE transport scope.
+    # nixpkgs #606722 adds the build backend and telemetry extra for this release.
+    starlette = prev.starlette.overridePythonAttrs (old: {
+      inherit (starletteSources) version;
+      src = fetchFromGitHub {
+        owner = "Kludex";
+        repo = "starlette";
+        tag = starletteSources.version;
+        inherit (starletteSources.src) hash;
+      };
+      build-system = pkgs.lib.unique (old.build-system ++ [prev.uv-dynamic-versioning]);
+      optional-dependencies =
+        old.optional-dependencies
+        // {
+          full = pkgs.lib.unique (old.optional-dependencies.full ++ [prev.opentelemetry-api]);
+        };
+      nativeCheckInputs = pkgs.lib.unique (old.nativeCheckInputs ++ [prev.opentelemetry-api]);
+      meta =
+        old.meta
+        // {
+          changelog = "https://github.com/Kludex/starlette/releases/tag/${starletteSources.version}";
+        };
+    });
     mcp = prev.mcp.overridePythonAttrs (old: {
       inherit (mcpSources) version;
       src = fetchFromGitHub {
@@ -42,12 +68,12 @@
     });
   });
 
-  rev = "5dcb44713951df15a566aad2112da4e179815775";
+  rev = "7e488c3ced04b8d5cb36af35cc8ddce48c864d7f";
   src = fetchFromGitHub {
     owner = "sparfenyuk";
     repo = "mcp-proxy";
     inherit rev;
-    hash = "sha256-LDMdVY1MDjVdfO/BlRalabdolbc6lWP+q3gJ1fVEfY8=";
+    hash = "sha256-/udk4Lq765is4vtKYX+XevIkpnT8UsHUqdGpzuiJwNY=";
   };
 in
   (pkgs.mcp-proxy.override {inherit python3Packages;}).overridePythonAttrs (old: let
@@ -110,6 +136,11 @@ in
           dependencies.mcp = {
             repo = "modelcontextprotocol/python-sdk";
             sourcesFile = repoPath mcpSourcesFile;
+          };
+          dependencies.starlette = {
+            repo = "Kludex/starlette";
+            tagPrefix = "";
+            sourcesFile = repoPath starletteSourcesFile;
           };
         };
       };
