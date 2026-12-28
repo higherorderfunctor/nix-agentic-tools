@@ -1,9 +1,9 @@
 {
-  "version": "0.65.0",
+  "version": "0.66.1",
   "src": {
-    "url": "https://github.com/paradigmxyz/iron-proxy/archive/v0.65.0.tar.gz",
-    "hash": "sha256-sUFoME4jhS8G/uBawj383pXeLhN7os/52pveukoN86k="
+    "url": "https://github.com/paradigmxyz/iron-proxy/archive/v0.66.1.tar.gz",
+    "hash": "sha256-dvSwcHcZDasNHbu9kejtrRSJThwDcwC96sHB94ARDXM="
   },
   "goFloor": "1.27.3",
-  "vendorHash": "sha256-NlRUbMmwcLevg6hhS3p26ZzXOy6Svya5JKuAjHXoqM0="
+  "vendorHash": "sha256-k/utODvMkqkc7YG7AU8jatqm866EYEJWgVSxOa0IKlo="
 }
