@@ -1,7 +1,7 @@
 {
-  "version": "2.18.3",
+  "version": "2.18.4",
   "src": {
-    "url": "https://github.com/pydantic/httpx2/archive/v2.18.3.tar.gz",
-    "hash": "sha256-GaZJjlQ3fRzO8gx0dDeT9yiYQI1OrSyV4kT7YfQyy0k="
+    "url": "https://github.com/pydantic/httpx2/archive/v2.18.4.tar.gz",
+    "hash": "sha256-A899dYQu8d+LOiOb3faJzg8fRHrqwO1hfFO63QafTHI="
   }
 }
