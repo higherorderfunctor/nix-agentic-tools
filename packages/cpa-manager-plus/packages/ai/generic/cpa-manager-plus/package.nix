@@ -11,8 +11,8 @@
   sources = builtins.fromJSON (builtins.readFile ../../../../sources.json);
   sourcesFile = repoPath ../../../../sources.json;
   inherit (sources) version;
-  repo = "seakee/CPA-Manager-Plus";
-  tagPrefix = "v";
+  release = import ../../../../lib/release.nix {inherit pkgs;};
+  inherit (release) repo tagPrefix guideMajor guideBranch;
   # The patched tree is `src` itself, so the web app, the server, the
   # extractor and the settings check (which copy `package.src`) all read it.
   src = pkgs.applyPatches {
@@ -45,23 +45,12 @@
   guidePath = "en/operations/manager-server.md";
   # The pin reads one docs branch, written for one release major; a release
   # on another major stops the update until both are revised together.
-  guideBranch = "main";
-  guideMajor = "1";
   operationsGuide = pkgs.fetchurl {inherit (sources.extraction.operationsGuide) hash url;};
   # Pins the guide the release $latest shipped with: the last docs commit
   # changing it before the release was published. Runs first in extraExtract,
   # so a failed lookup stops the update before the slower hash fixers build.
-  # The API calls send the sweep's exported GITHUB_TOKEN when set: the
-  # unauthenticated limit is shared by every job on a hosted runner's IP. The
-  # header goes through a file so the token stays out of curl's argv.
   pinOperationsGuide = ''
-    github_api() {
-      if [ -n "''${GITHUB_TOKEN:-}" ]; then
-        ${pkgs.curl}/bin/curl -fsSL -H @<(printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN") "https://api.github.com/$1"
-      else
-        ${pkgs.curl}/bin/curl -fsSL "https://api.github.com/$1"
-      fi
-    }
+    ${release.githubApi}
     case $latest in
       ${guideMajor}.*) ;;
       *)
@@ -70,7 +59,7 @@
         ;;
     esac
     published_at=$(github_api "repos/${repo}/releases/tags/${tagPrefix}$latest" \
-      | ${pkgs.jq}/bin/jq -er '.published_at')
+      | ${release.publishedAt})
     guide_rev=$(github_api "repos/${docsRepo}/commits?sha=${guideBranch}&path=${guidePath}&until=$published_at&per_page=1" \
       | ${pkgs.jq}/bin/jq -er '.[0].sha')
     guide_url="https://raw.githubusercontent.com/${docsRepo}/$guide_rev/${guidePath}"
@@ -166,9 +155,7 @@
         '';
         inherit pkgs pname sourcesFile;
         platforms = {};
-        versionCheck.cmd = packageLib.ghLatestVersionCmd {
-          inherit pkgs repo tagPrefix;
-        };
+        versionCheck.cmd = release.versionCheck;
       };
     };
     meta = {

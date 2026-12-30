@@ -41,11 +41,14 @@ extraction. Each node has:
 - `description`: the row in the operations guide's environment table
   (`en/operations/manager-server.md` in `cpamp-hq/docs`, under
   `## Environment variables`). The docs repository has no tags, so on each
-  release the updater pins the last `main` commit that changed the guide before
+  release the updater pins the last `v1` commit that changed the guide before
   that release was published, in `sources.json` under
-  `extraction.operationsGuide`. `main` carries only the 1.x guide, so a release
-  on another major stops the update until the recipe revises the branch and
-  major together. The recipe passes the fetched guide as `NAT_OPERATIONS_GUIDE`.
+  `extraction.operationsGuide`. The upstream stable 1.x update index selects
+  the release, not GitHub's global latest. The updater validates the index
+  schema, stable version and corresponding published release before writing
+  pins. The `v1` docs branch follows 1.x; a different major stops the update
+  until the recipe revises the release channel, branch and major together.
+  The recipe passes the fetched guide as `NAT_OPERATIONS_GUIDE`.
   Extraction fails if a row names a variable the code never reads. The
   `CPAMP_UPDATE_CHECK_ENABLED` read has no row and no description.
 
