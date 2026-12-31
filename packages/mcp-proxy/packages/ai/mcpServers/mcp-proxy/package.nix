@@ -71,11 +71,15 @@
       preCheck =
         (old.preCheck or "")
         + ''
+          (
+          set -euETo pipefail
+          shopt -s inherit_errexit 2>/dev/null || :
           substituteInPlace tests/interaction/transports/test_stdio.py \
             --replace-fail 'cwd=_REPO_ROOT)' 'cwd=_REPO_ROOT, env={"PYTHONPATH": os.environ["PYTHONPATH"]})' \
             --replace-fail 'args=["-c", script])' 'args=["-c", script], env={"PYTHONPATH": os.environ["PYTHONPATH"]})'
           substituteInPlace tests/transports/stdio/test_environment.py \
             --replace-fail 'args=["-c", SERVER], env=env)' 'args=["-c", SERVER], env={**(env or {}), "PYTHONPATH": os.environ["PYTHONPATH"]})'
+          )
         '';
     });
   });
