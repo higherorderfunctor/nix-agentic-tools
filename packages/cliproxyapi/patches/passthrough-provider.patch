@@ -1,3 +1,14 @@
+CLIProxyAPI: add JSON passthrough through credential selection and usage.
+
+Keep validated grouped configuration, keyed synthesis, alias resolution and
+management indexes independent of chat compatibility. Add a raw client route,
+executor and internal-only model registration using native selection, cooldown
+and per-client usage reporting. Select configured response objects and usage
+locations. Validate the passthrough YAML before optional-loader fallback so
+startup cannot ignore an invalid passthrough configuration.
+Applied after key-allowlist and zhipuai-tool-shims with --fuzz=0.
+Rationale: packages/cliproxyapi/docs/cliproxyapi-passthrough.md.
+
 diff --git a/config.example.yaml b/config.example.yaml
 index 3525f6c..c9a5b8f 100644
 --- a/config.example.yaml

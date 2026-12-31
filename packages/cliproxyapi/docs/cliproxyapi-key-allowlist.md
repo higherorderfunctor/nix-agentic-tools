@@ -144,10 +144,20 @@ restrictions. Plugin executors and `host.auth.get` bypass eligibility, so
 enabling plugins must be refused. `checks/key_allowlist_loops_test.go`, a
 go/types scan joined to the auth package, fails on a `range` over
 `Manager.auths` whose own body calls no allowlist predicate, unless the function
-is on its commented exemption list. It does not see an indexed lookup
-(`m.auths[id]`), an alias of the map, the map passed to a helper, or a loop over
-a copy (`snapshotAuths`, `List`), so a bump that touches candidate selection
-still needs source review even if it is green.
+is on its commented exemption list or the loop matches one of two exact
+statement shapes. The video prefilter exemption
+(`keyAllowlistVideoExclusionOnly`) covers the loop that only adds codex
+credentials without video support to a fresh request-local `tried` map, which
+shrinks the pool and cannot grant access. The plugin refresh exemption
+(`keyAllowlistPluginRefreshOnly`) covers the loop in
+`Manager.SetPluginAuthRefresher` that only queues a reschedule for plugin-owned
+credential IDs. A shape match needs the exact canonical statement, so any added
+work or refactor fails the scan and needs fresh review; prefer a shape match
+over a function-name exemption, which would also cover later edits to the
+function. It does not see an indexed lookup (`m.auths[id]`), an alias of the
+map, the map passed to a helper, or a loop over a copy (`snapshotAuths`,
+`List`), so a bump that touches candidate selection still needs source review
+even if it is green.
 
 ## Reload ordering limitation
 
