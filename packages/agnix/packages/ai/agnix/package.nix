@@ -28,23 +28,23 @@
     recipeFile = repoPath ./package.nix;
   };
 
-  rev = "3a30b770a0bbf61a7832997be5fa63a2b723b5fb";
+  rev = "8b84bc142a18bf09b2cdb894398f032d7b52bb96";
   src = fetchFromGitHub {
     owner = "agent-sh";
     repo = "agnix";
     inherit rev;
-    hash = "sha256-Xv6Ismi1mRzoL7/cXrDfOcVSJh8eUt/uJACyRMpcRgE=";
+    hash = "sha256-mZMlxjKAFeuFaBGurCTswomGO6oGbY/g3J6QJOrgmBY=";
   };
 in
   rustPlatform.buildRustPackage {
     pname = "agnix";
     version = vu.mkVersion {
       # upstream: readCargoWorkspaceVersion @ Cargo.toml
-      upstream = "0.68.0";
+      upstream = "0.68.1";
       inherit rev;
     };
     inherit src;
-    cargoHash = "sha256-lOZM4fH6T5T91MrneVuD9SaRqgbANTvlHIqO1aGVr/A=";
+    cargoHash = "sha256-S8t8apTaD+S4nh6tE7e3uq/wn1/WRNKBIToKY0RCUiw=";
 
     nativeBuildInputs = [pkgs.pkg-config];
     buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
