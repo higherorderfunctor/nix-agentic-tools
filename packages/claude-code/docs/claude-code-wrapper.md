@@ -1,9 +1,9 @@
 ## claude-code Package and Plugin Delivery
 
 > **Last verified:** 2026-12-30 — both native builders measure public settings
-> and current model suggestions offline. The settings check guards hand
-> declarations, overrides and generated types. Unknown settings and stale
-> suppressions use the shared inspector on both backends.
+> offline; only the Linux builder measures model suggestions. The settings check
+> guards hand declarations, overrides and generated types. Unknown settings and
+> stale suppressions use the shared inspector on both backends.
 >
 > Full lineage:
 > `git show 6d2fbeef:packages/claude-code/docs/claude-code-wrapper.md`.
@@ -97,10 +97,10 @@ input is the host's pinned release binary, that would make every PR and every
 local `nix flake check` realize the ~390 MB binary to produce a ~90 KB JSON.
 Swapping it changes the drv hash once; do not swap it back.
 
-`mkClaudeExtract` runs the installed binary twice in the build sandbox. It
-checks network isolation before starting Claude. Each call has a fresh working
-directory, home and XDG directories, a clean environment and a timeout. Neither
-needs credentials or a user prompt.
+`mkClaudeExtract` runs the installed binary once or twice in the build sandbox.
+It checks network isolation before starting Claude. Each call has a fresh
+working directory, home and XDG directories, a clean environment and a timeout.
+Neither needs credentials or a user prompt.
 
 - `--settings-schema` describes public inputs, including `manual` for
   `permissions.defaultMode`. The extractor preserves the order of the persisted
@@ -108,7 +108,10 @@ needs credentials or a user prompt.
   `PreToolUse`.
 - A single stream-JSON `initialize` request returns model suggestions. Only
   distinct `resolvedModel` ids count. These are current offline defaults, not a
-  list of every model a user can select. Any model string remains valid.
+  list of every model a user can select. Any model string remains valid. The
+  `models` fact is declared for `x86_64-linux` only: on Darwin this probe
+  crashes inside the sandbox (Bun trap, exit 133), so Darwin builds skip it, the
+  Darwin raw has no `models`, and Darwin hosts read the Linux value.
 
 If a consumer needs an undocumented root, add its type and a one-line reason to
 `packages/claude-code/extract/internal-settings.json`. This recognizes the name

@@ -1,11 +1,15 @@
 {
-  # The package and fixture check use this build body to capture two independent
-  # CLI outputs. Only the JSON projection can write the owner raw.
+  # The package and fixture check use this build body to capture the CLI's
+  # settings schema and, where `models` is declared for the host, its initialize
+  # reply. Only the JSON projection can write the owner raw. `withModels` follows
+  # the `systems` of the `models` row in facts.json: the Darwin initialize probe
+  # crashes in the build sandbox, so Darwin never asks for models.
   mkClaudeExtract = {
     assets,
     bin,
     pkgs,
     version,
+    withModels ? builtins.elem pkgs.stdenv.hostPlatform.system ((import ../../../lib/extracted/facts.nix {inherit (pkgs) lib;}).declarations ../extracted)."models".systems,
   }: ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
@@ -47,10 +51,12 @@
         }
     )
     probe "settings schema" --settings-schema </dev/null > schema.json
-    probe "initialize models" -p --input-format stream-json --output-format stream-json --verbose \
-      > initialize.jsonl <<'REQUEST'
-    {"type":"control_request","request_id":"a","request":{"subtype":"initialize"}}
-    REQUEST
-    node ${assets}/settings-schema.mjs '${version}' | ${pkgs.jq}/bin/jq -S . > "$out" # bare-commands: ok
+    ${pkgs.lib.optionalString withModels ''
+      probe "initialize models" -p --input-format stream-json --output-format stream-json --verbose \
+        > initialize.jsonl <<'REQUEST'
+      {"type":"control_request","request_id":"a","request":{"subtype":"initialize"}}
+      REQUEST
+    ''}
+    node ${assets}/settings-schema.mjs '${version}' ${pkgs.lib.optionalString withModels "initialize.jsonl"} | ${pkgs.jq}/bin/jq -S . > "$out" # bare-commands: ok
   '';
 }

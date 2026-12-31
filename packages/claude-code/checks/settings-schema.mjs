@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 
 const file = pathToFileURL(`${process.argv[2]}/settings-schema.mjs`);
-const { modelsFromInitialize, settingsFromSchema } = await import(file);
+const { extractFacts, modelsFromInitialize, settingsFromSchema } = await import(
+  file
+);
 const str = { type: "string" };
 const bool = { type: "boolean" };
 const list = (items) => ({ type: "array", items });
@@ -121,4 +123,22 @@ for (const [stream, error] of [
   [reply([...models, { resolvedModel: "opus" }]), /invalid resolvedModel/],
 ])
   assert.throws(() => ids(stream), error);
+
+// Darwin captures no initialize stream: settings are still validated and the
+// result has no models member. An empty stream is a failed probe, not an absent one.
+const schemaText = JSON.stringify(record(schema));
+const settingsOnly = extractFacts(schemaText, {}, version);
+assert(!("models" in settingsOnly) && settingsOnly.settings.publicKeys.length);
+assert.deepEqual(
+  extractFacts(schemaText, {}, version, `${reply()}\n`).models,
+  ids(reply()),
+);
+assert.throws(
+  () => extractFacts("!", {}, version),
+  /--settings-schema: invalid/,
+);
+assert.throws(
+  () => extractFacts(schemaText, {}, version, ""),
+  /initialize: invalid JSON/,
+);
 console.log("ok: public schema, internal declarations and current models");

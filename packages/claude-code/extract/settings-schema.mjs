@@ -1,5 +1,6 @@
 // mkClaudeExtract runs the installed CLI offline. Both native builders and
-// the fixture check project its two stdout formats into the same owner facts.
+// the fixture check project its stdout (settings schema, plus the initialize
+// stream where `models` is declared) into the same owner facts.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -198,13 +199,27 @@ export function settingsFromSchema(text, internal) {
   };
 }
 
-// Read only the two captured stdout files after both processes succeed.
+// Projects the captured CLI output into the owner facts. `initializeStream` is
+// omitted on hosts the `models` row does not list (Darwin); the result
+// then has no `models` member rather than an empty one.
+export function extractFacts(schemaText, internal, version, initializeStream) {
+  const facts = settingsFromSchema(schemaText, internal);
+  return initializeStream === undefined
+    ? facts
+    : { ...facts, models: modelsFromInitialize(initializeStream, version) };
+}
+
+// Read only the captured stdout files after every probe succeeded. The optional
+// third argument names the initialize stream.
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const read = (file) => readFileSync(file, "utf8");
   const file = new URL("internal-settings.json", import.meta.url);
   const internal = json("internal settings", read(file));
-  const facts = settingsFromSchema(read("schema.json"), internal);
-  const stream = read("initialize.jsonl");
-  const models = modelsFromInitialize(stream, process.argv[2]);
-  console.log(JSON.stringify({ ...facts, models }));
+  const [, , version, streamFile] = process.argv;
+  const stream = streamFile && read(streamFile);
+  console.log(
+    JSON.stringify(
+      extractFacts(read("schema.json"), internal, version, stream),
+    ),
+  );
 }

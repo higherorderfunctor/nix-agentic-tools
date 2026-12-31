@@ -9,6 +9,7 @@
   },
   "models": {
     "source": "host-run",
+    "systems": ["x86_64-linux"],
     "type": "set"
   },
   "settings.internalKeys": {

@@ -1,9 +1,4 @@
 {
-  "models": {
-    "combine": "equal",
-    "decided": "2026-12-30",
-    "reason": "both hosts must offer the same current model suggestions from offline initialize; intersection would hide a missing resolution"
-  },
   "settings.internalKeys": {
     "combine": "equal",
     "decided": "2026-10-10",
