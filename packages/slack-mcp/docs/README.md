@@ -62,7 +62,9 @@ ai.mcpServers.slack-mcp.settings.manifest.omitScopes =
   do not name, or a write row under `reads`, is refused at evaluation. For
   to-dos, `List to-dos` requests `todos:read` by default, while
   `Create/update a to-do` requests `todos:write` only when selected in `writes`.
-  Omit `todos:read` if your app should not list to-dos.
+  Omit `todos:read` if your app should not list to-dos. Listing pins similarly
+  requests `pins:read` by default; omit it to exclude that scope. Select
+  `Pin/unpin a message` under `writes` to request `pins:write`.
 - `omitScopes` removes scopes a selected row would otherwise request. A scope
   the docs do not name is refused. The row's tools still run, but see less.
 
