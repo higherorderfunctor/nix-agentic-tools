@@ -367,9 +367,9 @@ and the manual `mkSkill` builder accept the same typed option. Go presets come
 from per-model research, and every tier is provisional: whenever a consumer
 `{families}` block renders an `opencode-go` family, one line under the tables
 says so. Each family is named `go-` plus the exact Go id, except
-`go-muse-spark-contributor` (Muse Spark 1.2 and 1.3), which the research found
-share a role. The `go-` prefix keeps them apart from hand-written families such
-as `kimi-k3`. Presets render only when a runtime selects them, for example
+`go-subq-savant` (SubQ Savant 1.4 and 1.5), which share one description, effort
+ladder and price. The `go-` prefix keeps them apart from hand-written families
+such as `kimi-k3`. Presets render only when a runtime selects them, for example
 `models = [{vendors = ["opencode-go"];}]`; a tier-only selector picks them up
 like any other vendor's. Setting `opencodeGo.plan` fills each preset's `pool`
 field from the plan's documented monthly limit in the cliproxyapi `opencodeGo`
