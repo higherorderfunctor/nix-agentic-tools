@@ -221,11 +221,6 @@
           "describe": "Whether to enable automation over DevTools targets. This exposes the DevTools UI to input tools, including the Console, which can evaluate JavaScript in the inspected page. --no-javascript-evaluation does not restrict this path.",
           "type": "boolean"
         },
-        "experimentalFfmpegPath": {
-          "describe": "Path to ffmpeg executable for legacy screencast recording (requires --experimentalScreencast).",
-          "reloadable": true,
-          "type": "string"
-        },
         "experimentalIncludeAllPages": {
           "default": false,
           "describe": "Whether to include all kinds of pages such as webviews or background pages as pages.",
@@ -236,12 +231,6 @@
           "default": false,
           "describe": "Whether to enable interoperability tools",
           "hidden": true,
-          "reloadable": true,
-          "type": "boolean"
-        },
-        "experimentalScreencast": {
-          "default": false,
-          "describe": "Use the legacy ffmpeg-based screencast implementation instead of the built-in Chrome recorder. Install ffmpeg https://www.ffmpeg.org/download.html and ensure it is available in the MCP server PATH. This option is deprecated and will be removed in favour of dependency-free screencast commands that are available by default.",
           "reloadable": true,
           "type": "boolean"
         },

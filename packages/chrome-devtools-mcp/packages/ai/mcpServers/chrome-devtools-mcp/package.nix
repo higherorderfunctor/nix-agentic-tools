@@ -77,7 +77,7 @@
     meta = {
       description = "MCP server for Chrome DevTools";
       homepage = "https://github.com/ChromeDevTools/chrome-devtools-mcp#readme";
-      license = lib.licenses.asl20;
+      license = lib.licenses.bsd3;
       platforms = lib.platforms.unix;
       mainProgram = "chrome-devtools-mcp";
     };
