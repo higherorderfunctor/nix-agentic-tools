@@ -2,6 +2,7 @@
   "tools": {
     "Add reactions": ["reactions:write"],
     "Canvas create/update": ["canvases:read", "canvases:write"],
+    "Create a record channel": ["channels:write", "groups:write"],
     "Create conversation/channel": [
       "channels:write",
       "groups:write",
@@ -29,6 +30,10 @@
     ],
     "Read files": ["files:read"],
     "Schedule message": ["chat:write"],
+    "Search Salesforce records, find a record's channel, find a channel's record": [
+      "channels:read",
+      "groups:read"
+    ],
     "Search emoji": ["emoji:read"],
     "Search files": ["search:read.files"],
     "Search messages/channels": [
