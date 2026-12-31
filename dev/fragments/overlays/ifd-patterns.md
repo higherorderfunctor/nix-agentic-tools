@@ -240,32 +240,34 @@ travel.** `glab`'s extract is a Go program compiled against upstream's own
 `packages/glab/packages/ai/devTools/glab/package.nix`. `mkClaudeExtract` runs
 the installed Claude CLI on each host in a network-isolated build.
 `packages/claude-code/extract/settings-schema.mjs` reads public inputs from
-`--settings-schema` and current resolved model ids from one offline `initialize`
-request. The owner declares undocumented roots separately in
-`internal-settings.json`; they inform diagnostics, not generated options. Linux
-and Darwin regenerate their projections of
-`packages/claude-code/extracted/extracted.json` and compare them through the
-shared drift check. Kimchi's JavaScript extractor reads the hash-pinned release
-source, exact pi npm package, and the three pi declaration packages imported by
-its settings type through nixpkgs' pinned TypeScript compiler API. The checker
-supplies declared settings keys and types; syntax-tree queries supply validation
-and environment access sites. It measures both native settings files and every
-environment read it can resolve without unpacking the Bun executable or
-pattern-matching TypeScript text. It extracted both CLI layers until 2026-09-23;
-that surface was dropped because the Kimchi wrapper passes no flags, so nothing
-read it. The code is at `git show b92a18a8:packages/kimchi/extract/extract.mjs`
-if a consumer appears. Two measurements are attribution, not collection. A
-`JSON.parse` in `config.ts` counts toward `config.json` only when its
-`readFileSync` path resolves there; 1.1.30 also parses `harness/settings.json`
-in that file, and a read that resolves to neither fails the extraction. The
-extractor emits every resolved environment name; reconcile in
-`packages/kimchi/extract/rules.nix` decides its optional controls prose or
-grouped ignore reason. Reconcile fails a hand row whose name vanished and a new
-secret without a recorded row. Harness keys take the same path: a key Kimchi
-reads that is neither a pi `Settings` key nor a typed addition is emitted with
-`type = null`, and reconcile fails it as `needs-human` until a row supplies the
-type or an ignore reason. pi's own variable names come from Kimchi's
-`piConfig.name` the way pi derives them, not from pi's `PI_` default.
+`--settings-schema` on both hosts and current resolved model ids from one
+offline `initialize` request on Linux only; Darwin's sandbox crashes that probe
+(see `dev/fragments/extracted/facts-architecture.md`). The owner declares
+undocumented roots separately in `internal-settings.json`; they inform
+diagnostics, not generated options. Linux and Darwin regenerate their
+projections of `packages/claude-code/extracted/extracted.json` and compare them
+through the shared drift check. Kimchi's JavaScript extractor reads the
+hash-pinned release source, exact pi npm package, and the three pi declaration
+packages imported by its settings type through nixpkgs' pinned TypeScript
+compiler API. The checker supplies declared settings keys and types; syntax-tree
+queries supply validation and environment access sites. It measures both native
+settings files and every environment read it can resolve without unpacking the
+Bun executable or pattern-matching TypeScript text. It extracted both CLI layers
+until 2026-09-23; that surface was dropped because the Kimchi wrapper passes no
+flags, so nothing read it. The code is at
+`git show b92a18a8:packages/kimchi/extract/extract.mjs` if a consumer appears.
+Two measurements are attribution, not collection. A `JSON.parse` in `config.ts`
+counts toward `config.json` only when its `readFileSync` path resolves there;
+1.1.30 also parses `harness/settings.json` in that file, and a read that
+resolves to neither fails the extraction. The extractor emits every resolved
+environment name; reconcile in `packages/kimchi/extract/rules.nix` decides its
+optional controls prose or grouped ignore reason. Reconcile fails a hand row
+whose name vanished and a new secret without a recorded row. Harness keys take
+the same path: a key Kimchi reads that is neither a pi `Settings` key nor a
+typed addition is emitted with `type = null`, and reconcile fails it as
+`needs-human` until a row supplies the type or an ignore reason. pi's own
+variable names come from Kimchi's `piConfig.name` the way pi derives them, not
+from pi's `PI_` default.
 
 Owner layout, combination and platform rules live in the
 `dev/fragments/extracted/facts-contract.md`.

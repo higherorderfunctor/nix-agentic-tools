@@ -8,13 +8,13 @@
     if [[ $1 == --settings-schema ]]; then exit 0; fi
     exit 124
   '';
-  # Run both failures through the package body without a real 30-second wait.
   extractor = bin: withModels:
     pkgs.writeShellScript "failed-probe" (mkClaudeExtract {
       assets = ../extract;
       inherit bin pkgs withModels;
       version = "fixture";
     });
+  # Run both failures through the package body without a real 30-second wait.
   expectFailure = bin: message: let
     probe = extractor bin true;
   in ''
