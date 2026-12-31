@@ -1,8 +1,8 @@
 # Extracted facts: the architecture
 
-> **Last verified:** 2026-11-06 — PR CI produces Linux-handled extractions
-> before Darwin host-run facts and publishes one commit per system; Kiro's help
-> tables are the one Linux-only host-run row.
+> **Last verified:** 2026-12-30 — PR CI carries Linux facts before Claude and
+> Codex run on Darwin. Kiro measures its help tables, and Claude Code its model
+> suggestions, only on Linux.
 
 The contract (`facts-contract.md`, same category) is the spec: file shapes,
 functions, failure kinds. This file is the why and the rules that keep the
@@ -26,8 +26,8 @@ two platforms disagree, which answer wins", and the drift check prints the exact
 row to paste when that happens. The hand-tuned layer is `annotations.json`,
 reconciled against the measurement by the owner's `rules.nix` so a stale hand
 row fails the build. Owners without hand prose (Claude, Codex, glab, semble)
-have no annotations file; owners measured on one platform (every owner except
-Kiro and Codex) have no decisions file.
+have no annotations file; owners measured on one platform need no decisions
+file.
 
 Reconciliation hand fields are non-blank prose. Owners may pass `patterns` for
 repeated paths: `*` matches one key made of letters, digits, `_` or `-`. A
@@ -71,9 +71,9 @@ and `checks` forces every fact, so the Darwin regenerate that would have fixed
 it could not evaluate (PR #2559, kiro 2.29.1 → 2.31.1, 2026-10-15).
 
 PR CI lands Linux's carry before Darwin measures it. Darwin runs only owners
-with a `host-run` row for Darwin, today Codex (clap help is compiled per
-platform). Update workers publish pins only; a package build failure leaves a
-writable red PR for CI and review.
+with a `host-run` row for Darwin: Claude Code reads its settings schema, and
+Codex reads platform-specific clap help. Update workers publish pins only; a
+package build failure leaves a writable red PR for CI and review.
 
 Kiro's `cli.options` rows are `host-run` and declared for `x86_64-linux` only.
 The Linux extraction runs the Linux payload's `--help` (`chat` and `acp` too),
@@ -81,6 +81,12 @@ in a derivation separate from the static read, and merges the table into the
 Linux raw. Clap compiles each platform's tables from one source and the Darwin
 runner count is capped, so Darwin's raw never carries them and `hostRunOn`
 selects no Darwin job for Kiro.
+
+Claude Code's `models` row is `host-run` and declared for `x86_64-linux` only.
+The Darwin `initialize` probe crashes inside the build sandbox (Bun trap, exit
+133; CI run 52888965613), so Darwin's raw carries the settings schema alone.
+`mkClaudeExtract` reads the row's `systems` to decide whether to run the probe,
+and every host reads the Linux value from the aggregate.
 
 ## The subtractive rule
 

@@ -1,37 +1,27 @@
 {
   "effortLevels": {
-    "source": "static",
-    "systems": ["x86_64-linux"],
+    "source": "host-run",
     "type": "list"
   },
   "hookEvents": {
-    "source": "static",
-    "systems": ["x86_64-linux"],
+    "source": "host-run",
     "type": "list"
   },
-  "launchEffortPins": {
-    "source": "static",
-    "systems": ["x86_64-linux"],
-    "type": "set"
-  },
   "models": {
-    "source": "static",
+    "source": "host-run",
     "systems": ["x86_64-linux"],
     "type": "set"
   },
   "settings.internalKeys": {
     "source": "static",
-    "systems": ["x86_64-linux"],
     "type": "set"
   },
   "settings.paths": {
-    "source": "static",
-    "systems": ["x86_64-linux"],
+    "source": "host-run",
     "type": "object"
   },
   "settings.publicKeys": {
-    "source": "static",
-    "systems": ["x86_64-linux"],
+    "source": "host-run",
     "type": "set"
   }
 }

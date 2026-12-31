@@ -9,7 +9,7 @@
 # Shared runtime and pool APIs have exact option-tree parity. Non-AI owners'
 # helper namespaces follow their native lifecycle backend; docs still expose
 # them, and presence guards below keep those explicit exclusions honest.
-# Claude's launch-effort unpin, Codex's daemon selection and session trust, and
+# Claude's install method, Codex's daemon selection and session trust, and
 # Kiro's permission rules and trusted MCP tools (read only from ~/.kiro)
 # remain backend-specific leaves.
 {
@@ -40,7 +40,7 @@
         "ai.claude.untrustedProjectAdditionalDirectories"
         "ai.codex.trustProjectForSession"
       ];
-      hm = ["ai.claude.native.installMethod" "ai.claude.native.unpinLaunchEffort" "ai.codex.pinDaemonToPackage" "ai.kiro.cli.trustedMcpTools" "ai.kiro.permissions"];
+      hm = ["ai.claude.native.installMethod" "ai.codex.pinDaemonToPackage" "ai.kiro.cli.trustedMcpTools" "ai.kiro.permissions"];
     };
     comparable = backend: let
       # An exact ai.<owner> option is part of that owner's namespace too.

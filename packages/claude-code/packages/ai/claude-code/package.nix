@@ -26,7 +26,7 @@
   sources = builtins.fromJSON (builtins.readFile ../../../sources.json);
   platformSrc = sources.${stdenv.hostPlatform.system} or (throw "claude-code: unsupported system ${stdenv.hostPlatform.system}");
 in
-  stdenv.mkDerivation {
+  stdenv.mkDerivation (finalAttrs: {
     pname = "claude-code";
     inherit (sources) version;
     src = fetchurl {inherit (platformSrc) url hash;};
@@ -35,6 +35,8 @@ in
     dontPatchELF = true;
     dontStrip = true;
     installPhase = ''
+      set -euETo pipefail
+      shopt -s inherit_errexit 2>/dev/null || :
       runHook preInstall
       mkdir -p $out/bin
       install -Dm755 $src $out/bin/claude
@@ -59,32 +61,16 @@ in
         };
         inherit pkgs;
       };
-      # The host's pinned binary -> committed-raw shape: the settings
-      # schema comes from the binary's own emitter (unpacked module graph +
-      # census), the model catalog and launch pins from content-located AST reads.
-      # IFD-safe: consumed ONLY by `nix build` (PR CI + drift check),
-      # NEVER readFile'd at eval. See overlays.md § IFD Patterns.
-      #
-      # `runCommand`, NOT `runCommandLocal`. runCommandLocal adds
-      # `allowSubstitutes = false`, which bars this output from ever being
-      # fetched from the binary cache — so every PR and every local `nix flake check`
-      # re-derives it, fetching the ~390 MB claude binary locally to produce
-      # a ~90 KB JSON. With `runCommand` the raw substitutes and the binary
-      # is only fetched when it actually moved. Extraction reads the fetched
-      # bytes without executing them and needs no Linux interpreter patch.
-      # Linux records the raw once; Darwin validates its own extraction against it.
-      #
-      # `nodejs_24` and not `nodejs`: census.mjs drives `node:module`'s
-      # `registerHooks`, which needs Node >= 22.15. Pinned so a nixpkgs
-      # default bump cannot regress it.
+      # Use the installed interpreter on Linux. finalPackage is lazy: only the
+      # substitutable extraction depends on the CLI, never the reverse.
       extracted =
         pkgs.runCommand "claude-code-${stdenv.hostPlatform.system}-extracted.json" {
-          nativeBuildInputs = [pkgs.nodejs_24 pkgs.python3];
+          nativeBuildInputs = [pkgs.nodejs_24];
         } (vu.mkClaudeExtract {
           assets = ../../../extract;
-          bin = fetchurl {inherit (platformSrc) url hash;};
+          bin = "${finalAttrs.finalPackage}/bin/claude";
           inherit pkgs;
-          dest = "$out";
+          inherit (sources) version;
         });
     };
     meta = {
@@ -92,4 +78,4 @@ in
       license = lib.licenses.unfree;
       description = "Anthropic's Claude Code CLI";
     };
-  }
+  })

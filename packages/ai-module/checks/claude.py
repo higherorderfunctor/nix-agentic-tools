@@ -16,6 +16,7 @@ SHIM = Path(sys.argv[2]).read_text()
 DOCUMENT = ".claude.json"
 HEADER = "// Runtime state\n"
 NATIVE = {"oauthAccount": {"token": "native-test-token"}, "unpinNativeLaunchEffort": True}
+LEGACY_KEY = "unpinOpus48LaunchEffort"
 
 
 def snapshot(path):
@@ -47,8 +48,8 @@ class Home:
     def records(self):
         return json.loads(self.state.read_text())["files"]
 
-    def activate(self, index=0, disabled=False, error=None, dry=False):
-        step = DATA["fixture"][index]["disabled" if disabled else "enabled"]
+    def activate(self, install_method="native", disabled=False, error=None, dry=False):
+        step = DATA["fixture"][install_method]["disabled" if disabled else "enabled"]
         plan = copy.deepcopy(step["plan"])
         for offset, item in enumerate(plan):
             if "rendered" in item["content"]:
@@ -71,46 +72,42 @@ class Home:
         else:
             assert result.returncode != 0 and error in result.stderr, (error, result)
 
-    def check(self, declared, created=True):
-        assert self.read() == {**NATIVE, **declared}, self.read()
+    def check(self, install_method, created=True):
+        assert self.read() == {**NATIVE, "installMethod": install_method}, self.read()
         assert stat.S_IMODE(self.state.stat().st_mode) == 0o600
         record = self.records()[DOCUMENT]
         assert record["method"] == "rw" and record["format"] == "json" and record["created"] == created
-        # These generations only declare booleans. Use fixed hash inputs
-        # instead of serializing ownership values as the engine does.
-        digests = {
-            False: hashlib.sha256(b'["bool",false]').hexdigest(),
-            True: hashlib.sha256(b'["bool",true]').hexdigest(),
-        }
-        assert record["keys"] == {f"/{key}": digests[value] for key, value in declared.items()}
+        # Fixed inputs check the ledger encoding independently of the engine.
+        digest_input = {"global": b'["str","global"]', "native": b'["str","native"]'}[install_method]
+        assert record["keys"] == {"/installMethod": hashlib.sha256(digest_input).hexdigest()}
         assert record["digest"] == hashlib.sha256(self.document.read_bytes()).hexdigest()
 
 
 def generations(directory, mode, use_xdg):
     home = Home(directory, use_xdg)
-    home.activate(2)
+    home.activate("unset")
     assert not home.document.exists() and not home.state.exists()
     home.document.write_text("externally managed, not JSON\n")
     home.document.chmod(mode)
     before = snapshot(home.document)
-    home.activate(2)
+    home.activate("unset")
     assert snapshot(home.document)[0] == before[0] and not home.state.exists()
     assert stat.S_IMODE(home.document.stat().st_mode) == mode & 0o700
     home.document.unlink()
     home.activate(dry=True)
     assert not home.document.exists() and not home.state.exists()
     home.activate()
-    assert home.read() == DATA["fixture"][0]["settings"] and stat.S_IMODE(home.document.stat().st_mode) == 0o600
-    home.write({**NATIVE, "first": False, "second": False}, mode)
+    assert home.read() == {"installMethod": "native"} and stat.S_IMODE(home.document.stat().st_mode) == 0o600
+    home.write({**NATIVE, "installMethod": "local"}, mode)
     home.activate()
-    home.check(DATA["fixture"][0]["settings"])
+    home.check("native")
     assert stat.S_IMODE(home.document.stat().st_mode) == mode & 0o700
-    home.activate(1)
-    home.check(DATA["fixture"][1]["settings"])
+    home.activate("global")
+    home.check("global")
     os.utime(home.document, ns=(1000000000, 1000000000))
     os.utime(home.state, ns=(1000000000, 1000000000))
     before = snapshot(home.document), snapshot(home.state)[:2]
-    home.activate(1)
+    home.activate("global")
     assert (snapshot(home.document), snapshot(home.state)[:2]) == before
     for malformed, reason in (
         ("{", "Expecting property name enclosed in double quotes"),
@@ -120,20 +117,20 @@ def generations(directory, mode, use_xdg):
         home.document.write_text(malformed)
         home.document.chmod(mode & 0o700)
         damaged = snapshot(home.document), snapshot(home.state)[:2]
-        home.activate(1, error=f"malformed json document: {DOCUMENT}: {reason}")
+        home.activate("global", error=f"malformed json document: {DOCUMENT}: {reason}")
         assert (snapshot(home.document), snapshot(home.state)[:2]) == damaged
     home.document.unlink()
     home.document.write_bytes(before[0][0])
     home.document.chmod(mode & 0o700)
     home.state.write_text('{"version": 1, "files": {".claude.json": {}}}')
     damaged = snapshot(home.document), snapshot(home.state)[:2]
-    home.activate(1, error=f"invalid state entry: {DOCUMENT}")
+    home.activate("global", error=f"invalid state entry: {DOCUMENT}")
     assert (snapshot(home.document), snapshot(home.state)[:2]) == damaged
     home.state.write_bytes(before[1][0])
-    home.activate(2)
+    home.activate("unset")
     assert home.read() == NATIVE and not home.state.exists()
     before = snapshot(home.document)
-    home.activate(2)
+    home.activate("unset")
     assert snapshot(home.document) == before
     assert not list(home.root.glob(".files-*"))
 
@@ -146,7 +143,7 @@ def adoption(directory, existing_directory, use_xdg):
     home.write(NATIVE, 0o644)
     before = snapshot(home.document)
     home.activate()
-    home.check(DATA["fixture"][0]["settings"], created=False)
+    home.check("native", created=False)
     assert stat.S_IMODE(home.document.stat().st_mode) == 0o600
     backups = list(home.state.parent.glob("*.bak"))
     assert len(backups) == 1
@@ -162,9 +159,9 @@ def adoption(directory, existing_directory, use_xdg):
 
 def legacy(directory, disabled):
     home = Home(directory, False)
-    home.write({**NATIVE, "first": False, "retired": True}, 0o644 if disabled else 0o600)
+    home.write({**NATIVE, LEGACY_KEY: True}, 0o644 if disabled else 0o600)
     home.ledger.parent.mkdir(parents=True)
-    ledger = {"managed_paths": [["first"], ["retired"]], "version": 1}
+    ledger = {"managed_paths": [[LEGACY_KEY]], "version": 1}
     home.ledger.write_text(json.dumps(ledger))
     home.activate(disabled=disabled)
     assert not home.ledger.exists()
@@ -172,7 +169,7 @@ def legacy(directory, disabled):
         assert home.read() == NATIVE and not home.state.exists()
         assert stat.S_IMODE(home.document.stat().st_mode) == 0o644
     else:
-        home.check(DATA["fixture"][0]["settings"], created=False)
+        home.check("native", created=False)
         # A restored legacy ledger cannot reclaim an engine-native key.
         ledger["managed_paths"] = [["unpinNativeLaunchEffort"]]
         home.ledger.write_text(json.dumps(ledger))
@@ -213,6 +210,6 @@ with tempfile.TemporaryDirectory() as temporary:
     linked.write_text("{}")
     linked.chmod(0o644)
     home.document.symlink_to(linked)
-    home.activate(2)
+    home.activate("unset")
     assert stat.S_IMODE(linked.stat().st_mode) == 0o644 and not home.state.exists()
     print("PASS: mode repair skips symlinks")

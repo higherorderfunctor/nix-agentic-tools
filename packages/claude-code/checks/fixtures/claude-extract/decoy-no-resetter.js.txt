@@ -1,3 +1,0 @@
-// synthetic (.txt: verbatim minifier output — a formatter would rewrite the shape under test) decoy: a `lazy` method with a reset closure that never gets registered
-class r{lazy(e){let t,r=()=>{t=void 0};return ()=>t??=e()}}var s=new r;function f(e){return s.lazy(e)}
-export{f};

@@ -224,8 +224,8 @@ concurrent native writers; those are outside the engine MVP.
 
 A new `rw` document defaults to 0600; an existing one loses group/other access.
 Claude also declares `activation.claude-config-mode` after `materialized`,
-because an empty unpin map with a null `installMethod` omits the document but
-still needs mode repair. The command skips symlinks and missing files.
+because a null `installMethod` omits the document but an existing file still
+needs mode repair. The command skips symlinks and missing files.
 `ai-activation-settings-mode` executes the actual HM bodies with both nonempty
 and empty declarations.
 

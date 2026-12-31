@@ -1,10 +1,10 @@
 ## IFD Patterns and Gotchas
 
-> **Last verified:** 2026-11-24 — the KAS hook-trigger map is the one frozen
+> **Last verified:** 2026-12-30 — the KAS hook-trigger map is the one frozen
 > `SessionStart` object whose every entry maps a name to a name; a pnpm repin
 > comes from the update tooling; extracted facts self-heal through visible PR CI
-> commits, with Linux carrying its facts before Darwin measures; the Claude
-> census evaluates its converter and filter as declaration slices.
+> commits, with Linux carrying its facts before Darwin measures; Claude Code
+> runs offline on both hosts.
 >
 > **Settled — do not relitigate.** Full lineage:
 > `git show 52e86965:dev/fragments/overlays/ifd-patterns.md`.
@@ -237,44 +237,37 @@ and measured exclusions.
 **Three of the five are no longer binary greps, and that is the direction of
 travel.** `glab`'s extract is a Go program compiled against upstream's own
 `internal/config.KeySchema`, inline in
-`packages/glab/packages/ai/devTools/glab/package.nix`. `mkClaudeExtract` unpacks
-the Bun single-exec's module graph
-(`packages/claude-code/extract/bununpack.py`), imports the settings chunk out of
-it and calls the binary's OWN schema builder, its OWN zod→JSON-Schema converter
-and its OWN `@internal` filter (`packages/claude-code/extract/census.mjs`), so
-the sidecar's `settings` block is upstream's own description of itself rather
-than anything this repo recognizes by eye. Everything located by that path is
-located by CONTENT — never a chunk filename, a minified identifier or a byte
-offset, none of which the macOS and Linux builds of one version agree on. That
-lets each host extract its own release binary. Claude is measured once on Linux
-in `packages/claude-code/extracted/extracted.json`; Darwin validates its own
-fresh extraction against its projection, including the whole `settings.paths`
-schema. Kimchi's JavaScript extractor reads the hash-pinned release source,
-exact pi npm package, and the three pi declaration packages imported by its
-settings type through nixpkgs' pinned TypeScript compiler API. The checker
-supplies declared settings keys and types; syntax-tree queries supply validation
-and environment access sites. It measures both native settings files and every
-environment read it can resolve without unpacking the Bun executable or
-pattern-matching TypeScript text. It extracted both CLI layers until 2026-09-23;
-that surface was dropped because the Kimchi wrapper passes no flags, so nothing
-read it. The code is at `git show b92a18a8:packages/kimchi/extract/extract.mjs`
-if a consumer appears. Two measurements are attribution, not collection. A
-`JSON.parse` in `config.ts` counts toward `config.json` only when its
-`readFileSync` path resolves there; 1.1.30 also parses `harness/settings.json`
-in that file, and a read that resolves to neither fails the extraction. The
-extractor emits every resolved environment name; reconcile in
-`packages/kimchi/extract/rules.nix` decides its optional controls prose or
-grouped ignore reason. Reconcile fails a hand row whose name vanished and a new
-secret without a recorded row. Harness keys take the same path: a key Kimchi
-reads that is neither a pi `Settings` key nor a typed addition is emitted with
-`type = null`, and reconcile fails it as `needs-human` until a row supplies the
-type or an ignore reason. pi's own variable names come from Kimchi's
-`piConfig.name` the way pi derives them, not from pi's `PI_` default.
-
-The Claude census evaluates only the settings-schema chunk's import closure. The
-converter and filter run as declaration slices cut from their own chunks with
-the TypeScript checker (`packages/claude-code/extract/slice.mjs`), because from
-2.1.326 those chunks import Bun-only modules that Node cannot load.
+`packages/glab/packages/ai/devTools/glab/package.nix`. `mkClaudeExtract` runs
+the installed Claude CLI on each host in a network-isolated build.
+`packages/claude-code/extract/settings-schema.mjs` reads public inputs from
+`--settings-schema` on both hosts and current resolved model ids from one
+offline `initialize` request on Linux only; Darwin's sandbox crashes that probe
+(see `dev/fragments/extracted/facts-architecture.md`). The owner declares
+undocumented roots separately in `internal-settings.json`; they inform
+diagnostics, not generated options. Linux and Darwin regenerate their
+projections of `packages/claude-code/extracted/extracted.json` and compare them
+through the shared drift check. Kimchi's JavaScript extractor reads the
+hash-pinned release source, exact pi npm package, and the three pi declaration
+packages imported by its settings type through nixpkgs' pinned TypeScript
+compiler API. The checker supplies declared settings keys and types; syntax-tree
+queries supply validation and environment access sites. It measures both native
+settings files and every environment read it can resolve without unpacking the
+Bun executable or pattern-matching TypeScript text. It extracted both CLI layers
+until 2026-09-23; that surface was dropped because the Kimchi wrapper passes no
+flags, so nothing read it. The code is at
+`git show b92a18a8:packages/kimchi/extract/extract.mjs` if a consumer appears.
+Two measurements are attribution, not collection. A `JSON.parse` in `config.ts`
+counts toward `config.json` only when its `readFileSync` path resolves there;
+1.1.30 also parses `harness/settings.json` in that file, and a read that
+resolves to neither fails the extraction. The extractor emits every resolved
+environment name; reconcile in `packages/kimchi/extract/rules.nix` decides its
+optional controls prose or grouped ignore reason. Reconcile fails a hand row
+whose name vanished and a new secret without a recorded row. Harness keys take
+the same path: a key Kimchi reads that is neither a pi `Settings` key nor a
+typed addition is emitted with `type = null`, and reconcile fails it as
+`needs-human` until a row supplies the type or an ignore reason. pi's own
+variable names come from Kimchi's `piConfig.name` the way pi derives them, not
+from pi's `PI_` default.
 
 Owner layout, combination and platform rules live in the
 `dev/fragments/extracted/facts-contract.md`.
@@ -346,13 +339,12 @@ without a single red build.
 So every extractor asserts the SHAPE of what it captured, not merely that it
 captured something — a non-empty guard is worthless here, because a dead anchor
 still matched one token. Concretely: the effort enum requires exactly one
-distinct match (now `census.mjs`'s `effortLevelEnumsSeen`, asserted in the
-extract body rather than by a grep's match count); the model catalog requires an
-id from each of the opus / sonnet / haiku families; the settings census requires
-at least 100 public keys, because a schema builder that runs and returns almost
-nothing is the same defect as a dead anchor. Codex requires its recursive tree
-to retain the root and at least 20 commands, asserts the exact sandbox enum and
-the exact approval enum, and rejects empty feature/model results.
+distinct ordered ladder across all persisted effort settings. Claude requires
+current resolutions for haiku, opus and sonnet and a public schema with at least
+100 public keys, because a schema builder that runs and returns almost nothing
+is the same defect as a dead anchor. Codex requires its recursive tree to retain
+the root and at least 20 commands, asserts the exact sandbox enum and the exact
+approval enum, and rejects empty feature/model results.
 
 A JSON-decoded extract needs no floor when its hand-written reader takes closed
 formals and runs over every entry in CI: the reader is the shape check. Kiro's

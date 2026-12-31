@@ -16,16 +16,6 @@
 #     the binary no longer emits. Delete the row (or fix the spelling).
 #   * `shadowedOverrides` — a row in BOTH tables. `externalPaths` wins, so the
 #     override row is dead code. Delete one side.
-#   * `missingPaths` — a public top-level key the sidecar named but never
-#     described, so the tree walk had nothing to build an option from. That is
-#     an extractor bug, not a table bug.
-#
-# `mixedWildcard` is empty today and is the tell for a path-grammar
-# regression: a node the walk thinks carries both a `.*` wildcard and named
-# children degrades to `attrsOf freeformType` and loses its typing. That
-# happened once already — `hooks.*[]` parsed as a named child called `*` —
-# and it was reported, not thrown, so nothing failed. Requiring an empty list
-# turns the report into a gate.
 #
 # Eval-only: readFile plus a module-system walk. No IFD, no derivation built,
 # and no ~390 MB claude-code binary.
@@ -86,37 +76,26 @@
         invalid.cleanupPeriodDays = "thirty";
         expected = 30;
       };
-      # `manual` is a legal input the binary rewrites; it doubles as the
-      # positive control for the generated enum.
+      "generated footerLinksRegexes must reject a scalar" = rejectsChange (def: (evalSurface def).footerLinksRegexes) {
+        valid.footerLinksRegexes = [];
+        invalid.footerLinksRegexes = "not a list";
+        expected = [];
+      };
+      # The public input schema includes manual even though Claude rewrites it.
       "generated permissions.defaultMode must accept manual but reject an unknown enum value" = rejectsChange (def: (evalSurface def).permissions.defaultMode) {
         valid.permissions.defaultMode = "manual";
         invalid.permissions.defaultMode = "bogus";
         expected = "manual";
       };
+      "generated policyHelper.timeoutMs must reject fractional numbers" = rejectsChange (def: (evalSurface def).policyHelper.timeoutMs) {
+        valid.policyHelper.timeoutMs = 1000;
+        invalid.policyHelper.timeoutMs = 1000.5;
+        expected = 1000;
+      };
     };
 
     # Each entry: a field that must be empty, and what a non-empty one means.
     emptinessRules = [
-      {
-        field = "missingPaths";
-        remedy = ''
-          The sidecar lists these as public top-level settings keys but carries
-          no `settings.paths` entry describing them, so no option could be
-          generated. That is an EXTRACTOR defect (packages/claude-code/extract/census.mjs),
-          not a table one — the schema walk lost a subtree.
-        '';
-      }
-      {
-        field = "mixedWildcard";
-        remedy = ''
-          A node carrying BOTH a `.*` wildcard and named children cannot be an
-          `attrsOf`, so it degraded to `attrsOf <freeform>` and lost its typing.
-          Either the sidecar's path grammar grew a spelling `parseSegment` in
-          packages/claude-code/lib/generateSettingsOptions.nix does not handle
-          (this is what `hooks.*[]` did), or the binary genuinely gained such a
-          node. Fix the parser or model the node with an explicit typed option.
-        '';
-      }
       {
         field = "shadowedOverrides";
         remedy = ''

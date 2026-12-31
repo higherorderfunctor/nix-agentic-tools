@@ -14,28 +14,14 @@
   };
   never = (harness.evalHm {}).config;
   devenv = (harness.evalDevenv {ai.claude.enable = true;}).config;
-  declarations = [
-    {
-      first = true;
-      second = true;
-    }
-    {second = false;}
-    {}
-  ];
-  fixture = map (flags: let
+  fixture = lib.mapAttrs (_: native: let
     evaluate = enable:
       (harness.evalHmWithSpecialArgs {lib = dagLib;} {
         ai = {
           claude = {
             inherit enable;
-            native = {
-              # The flags alone: installMethod is a string leaf, read in module-eval.
-              installMethod = null;
-              # Drop the updater default so settings.json is not written and
-              # apply here tracks only the .claude.json flag map.
-              settings = lib.mkForce {};
-              unpinLaunchEffort = lib.mkForce flags;
-            };
+            # Suppress settings.json to isolate ownership of .claude.json.
+            native = native // {settings = lib.mkForce {};};
           };
           gitSshConfigWorkaround = false;
         };
@@ -60,23 +46,24 @@
     assert builtins.elem legacy never.ai.legacyLedgers;
     assert !(disabled.ai.files ? ".claude.json") && !(devenv.ai.files ? ".claude.json");
     assert !(disabled.home.activation ? ai-claude-config-mode) && !(devenv.tasks ? "ai:claude-config-mode");
-    # Old mode and unpin entries both followed linkGeneration (the default
-    # writer.after). Materialized keeps that edge and adds apply -> mode.
+    # Credential mode repair must follow the engine even without a document.
     assert enabled.home.activation.ai-claude-config-mode.after == ["ai-files-ready"];
-    # When disabled, prune retires prior flags without apply.
+    # When disabled, prune retires previously owned keys without apply.
     assert !(disabled.home.activation ? ai-files-apply);
     assert enabled.home.activation ? ai-files-prune; {
       disabled = generate disabled;
       enabled = generate enabled;
-      settings = flags;
-    })
-  declarations;
+    }) {
+    global.installMethod = "global";
+    native = {};
+    unset.installMethod = null;
+  };
   fixtureJson = builtins.toJSON {
     inherit fixture legacy;
     bash = "${pkgs.bash}/bin/bash";
   };
 in {
-  checks.ai-activation-settings-mode = pkgs.runCommand "ai-activation-settings-mode" {passthru = {inherit fixtureJson;};} ''
+  checks.ai-activation-settings-mode = pkgs.runCommand "ai-activation-settings-mode" {} ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :
     ${pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit])}/bin/python3 -I ${./claude.py} \

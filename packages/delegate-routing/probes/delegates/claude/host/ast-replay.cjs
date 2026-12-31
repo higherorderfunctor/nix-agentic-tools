@@ -1,5 +1,5 @@
 // codex:H — prints the host-control routing functions (initialize, interrupt, set_model, …).
-// usage: NODE_PATH=<dir with acorn@8> node ast-replay.cjs <unpacked-dir>   (<unpacked-dir> from ../unpack.sh)
+// usage: NODE_PATH=<dir with acorn@8> node ast-replay.cjs <unpacked-dir>   (<unpacked-dir>: historical evidence only; archived chunk-*.js files unpacked from a pre-AOT release (2.1.337 or older), kept outside the repository; see ../README.md)
 const { readChunks, selectFunction } = require("../bundle.cjs");
 const root = process.argv[2];
 if (!root) {

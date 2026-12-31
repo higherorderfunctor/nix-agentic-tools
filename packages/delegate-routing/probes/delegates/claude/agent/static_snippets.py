@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""codex:A (G evidence) — print small, bounded excerpts from selected pinned Claude bundle chunks.
+"""codex:A (G evidence) — print small, bounded excerpts from selected archived Claude bundle chunks.
 
-usage: python3 static_snippets.py <unpacked-dir>   (<unpacked-dir> from ../unpack.sh)
+usage: python3 static_snippets.py <unpacked-dir>   (<unpacked-dir>: historical evidence only; archived chunk-*.js files unpacked from a pre-AOT release (2.1.337 or older), kept outside the repository; see ../README.md)
 """
 import sys
 from pathlib import Path

@@ -8,7 +8,6 @@
 }: let
   inherit (harness) checkRows claudeMcpPath claudeMcpServers claudeSettings deliveredMarkdown evalDevenv evalDevenvModules evalHm evalHmModules fromGeneratedTree markdownInput mkTest ownPlan ownedDocument rejectsChange;
   inherit (import ./helpers.nix {inherit lib;}) claudeAssertionFails claudeAssertionsPass claudeKnownKeysCfg claudeNestedTypoCfg claudeSettingsWarnings handlerCommands hasGuardHook;
-  unpinDocument = ownedDocument "claude" ".claude.json";
   # A contract both backends deliver alike, stated once and evaluated on each:
   # `eval` evaluates a configuration (`evalModules` a list of modules), `files`
   # reads its symlink sink, `mcpPath` is where Claude's MCP servers land, and
@@ -427,8 +426,8 @@ in {
   checks =
     {
       # With no consumer settings, the updater default owns the document.
-      # Exact equality catches leaked null settings, default launch flags, or
-      # hooks without opt-in. Disable the SSH workaround to isolate the default.
+      # Exact equality catches leaked null settings or hooks without opt-in.
+      # Disable the SSH workaround to isolate the default.
       module-claude-hm-settings-default-only-document = mkTest "claude-hm-settings-default-only-document" (
         claudeSettings (evalHm {
           ai.claude.enable = true;
@@ -752,34 +751,26 @@ in {
           settings.effortLevel == "low" && settings.enableWorkflows
       );
 
-      # ── Claude launch-effort unpin reconciler ──────────────────────
-
-      # Read the writable engine document: installMethod defaults to "native"
-      # with the default launch flag, stages alone, and drops out when null.
+      # Home Manager owns only installMethod in the writable credential document.
       module-claude-hm-install-method = mkTest "claude-hm-install-method" (
         let
-          document = native: (unpinDocument (evalHm {ai.claude = {enable = true;} // native;})).value;
-          alone = document {native.unpinLaunchEffort = lib.mkForce {};};
-          defaults = document {};
-          unset = document {native.installMethod = null;};
+          evaluate = native:
+            evalHm {
+              ai.claude.enable = true;
+              ai.claude.native = native;
+            };
+          plain = evaluate {};
+          deprecated = evaluate {unpinLaunchEffort.unpinOpus48LaunchEffort = true;};
+          document = ownedDocument "claude" ".claude.json";
+          warnsDeprecated = result: lib.any (lib.hasInfix "unpinLaunchEffort is deprecated") result.config.warnings;
         in
-          alone
-          == {installMethod = "native";}
-          && defaults.installMethod == "native"
-          && defaults.unpinOpus48LaunchEffort
-          && !(unset ? installMethod)
-          && unset.unpinOpus48LaunchEffort
-      );
-
-      # A key set false is still written (re-pins that model deliberately).
-      module-claude-hm-unpin-false-key-written = mkTest "claude-hm-unpin-false-key-written" (
-        let
-          result = evalHm {
-            ai.claude.enable = true;
-            ai.claude.native.unpinLaunchEffort.unpinOpus48LaunchEffort = false;
-          };
-        in
-          (unpinDocument result).value.unpinOpus48LaunchEffort == false
+          checkRows "Claude install method" {
+            "default stages only installMethod = native" = (document plain).value == {installMethod = "native";};
+            "null installMethod stages no document" = !((evaluate {installMethod = null;}).config.ai.files ? ".claude.json");
+            "deprecated unpinLaunchEffort warns" = warnsDeprecated deprecated;
+            "unset unpinLaunchEffort stays quiet" = !(warnsDeprecated plain);
+            "deprecated unpinLaunchEffort never reaches the document" = (document deprecated).value == (document plain).value;
+          }
       );
 
       # ── Attrs-shape ai.rules / ai.<cli>.rules (unified transformer) ───

@@ -1,18 +1,9 @@
 ## claude-code Package and Plugin Delivery
 
-> **Last verified:** 2026-11-17 — the settings census evaluates the converter
-> and filter as declaration slices; settings env defaults auto-update off on
-> both backends when Nix installs the binary; a selected proxy wraps the binary
-> and suppresses the inherited API-key descriptor before Claude caches it;
-> plugins are staged entries delivered through the ai-module files layers; the
-> personal plugin carries MCP servers only; unknown native settings and stale
-> warning suppressions use the generic open-keys inspector on both backends;
-> settings are generated from the committed facts in
-> packages/claude-code/extracted/, measured once on Linux; Darwin validates its
-> own extraction against that raw. The schema check gates stale and shadowed
-> rows, missing paths and wildcard grammar. Catalog, retirement and launch-pin
-> facts are content-located AST reads of the unpacked graph; unsupported catalog
-> properties, retirement rows and launch-pin shapes fail with PROBE.
+> **Last verified:** 2026-12-30 — both native builders measure public settings
+> offline; only the Linux builder measures model suggestions. The settings check
+> guards hand declarations, overrides and generated types. Unknown settings and
+> stale suppressions use the shared inspector on both backends.
 >
 > Full lineage:
 > `git show 6d2fbeef:packages/claude-code/docs/claude-code-wrapper.md`.
@@ -106,55 +97,35 @@ input is the host's pinned release binary, that would make every PR and every
 local `nix flake check` realize the ~390 MB binary to produce a ~90 KB JSON.
 Swapping it changes the drv hash once; do not swap it back.
 
-The extractor confirms the settings builder through independent schema-emitter
-and `$schema`-description anchors. The description may sit in the builder
-itself, or in a descriptor factory called by exactly one wrapper that constructs
-the schema and returns `.whole()`. More than one matching wrapper is ambiguous
-and stops extraction.
+`mkClaudeExtract` runs the installed binary once or twice in the build sandbox.
+It checks network isolation before starting Claude. Each call has a fresh
+working directory, home and XDG directories, a clean environment and a timeout.
+Neither needs credentials or a user prompt.
 
-The census evaluates only the schema module's import closure. The emitter module
-is read as text: its emitter statement names the builder, converter and filter,
-and `resolveDefinition` in `packages/claude-code/extract/locate.mjs` follows
-each name through export aliases to its declaring chunk. The builder must be
-declared in the schema module. The converter and filter are cut out of their
-chunks as declaration slices by `packages/claude-code/extract/slice.mjs`, which
-resolves identifiers with the TypeScript checker and refuses a slice whose state
-code outside it can touch: a sliced variable used outside, a sliced function
-used outside other than by a call or export, and any class. A slice that loads a
-module outside the schema closure is refused, naming the module. From 2.1.326
-those chunks import Bun-only modules such as `ws`, so evaluating them under Node
-fails. Any bare package import in what the census does load is refused with the
-specifier and importing chunk named.
+- `--settings-schema` describes public inputs, including `manual` for
+  `permissions.defaultMode`. The extractor preserves the order of the persisted
+  effort ladder and checks that hooks still have a closed event list containing
+  `PreToolUse`.
+- A single stream-JSON `initialize` request returns model suggestions. Only
+  distinct `resolvedModel` ids count. These are current offline defaults, not a
+  list of every model a user can select. Any model string remains valid. The
+  `models` fact is declared for `x86_64-linux` only: on Darwin this probe
+  crashes inside the sandbox (Bun trap, exit 133), so Darwin builds skip it, the
+  Darwin raw has no `models`, and Darwin hosts read the Linux value.
 
-Catalog aliases come from one array of literal `id`/`family` objects, never
-`provider_ids.first_party`. Announced retirement-table membership removes an
-alias without consulting a clock. Launch-pin keys require a negated dot-property
-guard and a single-argument push of a literal Claude model id, either as the
-whole body or first in the shipped three-statement block: that literal push, one
-single-declaration variable statement, then an else-less `if` whose body is one
-single-argument push to the same receiver. The reader checks that shape, not the
-tail's values: the binding and the pushed expression are not inspected, so a
-literal in the tail push is accepted and never counted as a pin. Any other
-guard/body shape naming an `unpin…LaunchEffort` token is refused with PROBE
-naming that token, even beside a supported pin. Each site must occupy exactly
-one content-located chunk; missing or ambiguous sites fail as LOCATION errors.
-Computed properties and spreads in located catalog entries fail with PROBE;
-every located retirement row must have a literal `modelName` and object
-`retirementDates`, or PROBE names its row key. The AST reader refuses malformed
-catalogs and requires surviving haiku, opus and sonnet ids, so a non-empty stray
-match cannot collapse the option enum silently. The locator fixture gate tests
-structural decoys as well as the pinned-binary drift check.
+If a consumer needs an undocumented root, add its type and a one-line reason to
+`packages/claude-code/extract/internal-settings.json`. This recognizes the name
+for diagnostics without generating an option. Remove the row if the public
+schema gains the key. Both native measurements must agree before the merged
+facts can feed the modules.
 
 ### The `native.settings` option surface is GENERATED
 
-`ai.claude.native.settings` used to be a handful of hand-written options plus a
-freeform JSON tail. It is now one typed option per path in the packaged binary's
-OWN settings schema — ~150 top level, extracted into
-`packages/claude-code/extracted/` (the `settings.paths` fact) by
-`packages/claude-code/extract/census.mjs` and turned into `lib.mkOption`
-declarations by `packages/claude-code/lib/generateSettingsOptions.nix`. The
-wiring lives in `packages/claude-code/lib/nativeOptions.nix`, which is the ONLY
-place the generated set and the hand-authored exceptions are merged.
+`packages/claude-code/extract/settings-schema.mjs` projects public inputs to the
+`settings.paths` fact. Public paths become `lib.mkOption` declarations by
+`packages/claude-code/lib/generateSettingsOptions.nix`. The wiring lives in
+`packages/claude-code/lib/nativeOptions.nix`, which is the ONLY place the
+generated set and the hand-authored exceptions are merged.
 
 Three things follow, and each of them is a trap if you assume the old shape:
 
@@ -168,8 +139,7 @@ Three things follow, and each of them is a trap if you assume the old shape:
   the generator has it.
 - **`packages/claude-code/checks/claude-settings-schema.nix` polices the
   tables.** A row aimed at a key upstream renamed, or a row present in both
-  tables, fails `nix flake check` instead of quietly doing nothing. It also
-  checks missing schema paths and the wildcard grammar that could lose typing.
+  tables, fails `nix flake check` instead of quietly doing nothing.
 - **A key the binary does not declare passes through with a warning.** The
   shared `lib/open-keys` inspector suggests nearby declared names on both
   backends. `ai.claude.allowUnrecognizedSettings` suppresses selected dotted

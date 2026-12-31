@@ -1,6 +1,6 @@
 ## Network Proxy
 
-> **Last verified:** 2026-11-07 — carries the architecture decisions for the
+> **Last verified:** 2026-12-30 — carries the architecture decisions for the
 > network proxy surface; `ai.proxy` is the shared HTTP/HTTPS network proxy
 > surface with named instance selection; inference selection remains
 > `ai.settings.inference`.
@@ -148,10 +148,9 @@ runtimes inherit the root proxy, set
 ### Evidence for the delivery choice
 
 - Claude's shared settings writer and environment precedence are in
-  `packages/claude-code/lib/mkClaude.nix` (`shellSettings`); the extracted
-  native `env` schema is in
-  `packages/claude-code/extracted/extracted.json:659-660`. Claude 2.1.312's
-  packaged x86_64-linux `bin/claude` at byte 243563379 defines
+  `packages/claude-code/lib/mkClaude.nix` (`shellSettings`); the
+  `settings.paths` fact describes native `env` under `env` and `env.*`. Claude
+  2.1.312's packaged x86_64-linux `bin/claude` at byte 243563379 defines
   `applyConfigEnvironmentVariables()`: it iterates settings sources from `To()`,
   reads `pe(g)?.env`, and merges the filtered values into `process.env`. Both
   branches merge: `Object.assign(process.env,S)` directly, or
