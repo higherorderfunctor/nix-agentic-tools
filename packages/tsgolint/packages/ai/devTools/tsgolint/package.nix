@@ -35,8 +35,8 @@ in
     inherit (packageLib) patchFlags;
     patches = [];
     # Apply the selected source's patches from the compiler checkout root.
-    # Upstream moved the module into tsc/ when it switched submodules. Keep
-    # both layouts so the updater can evaluate the old pin before bumping it.
+    # Upstream moved the Go module into typescript/tsc when it switched
+    # submodules.
     prePatch = "";
     postPatch = ''
       (
@@ -48,9 +48,6 @@ in
         if [[ -f typescript/tsc/go.mod ]]; then
           compilerCheckout=typescript
           compilerModule=typescript/tsc
-        elif [[ -f typescript-go/go.mod ]]; then
-          compilerCheckout=typescript-go
-          compilerModule=typescript-go
         else
           echo "tsgolint: TypeScript compiler submodule is missing or has an unknown layout" >&2
           exit 1
