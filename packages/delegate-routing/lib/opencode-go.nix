@@ -156,6 +156,14 @@
       tier = "strong";
       useFor = "multi-turn coding repairs and implementation; analytical work with verifiable deliverables";
     };
+    "go-kimi-k3.1-pro" = {
+      avoidFor = "latency-sensitive routine work at max; sole finance or legal auditor; trusting full-window accuracy";
+      defaultEffort = "max";
+      effort = "max default and the tested hard-task setting; low for bounded latency-sensitive work";
+      match = "kimi-k3.1-pro";
+      tier = "strong";
+      useFor = "difficult terminal coding and tool-driven implementation; source-grounded research with checks";
+    };
     # OpenCode Go's 2026-12-22 pinned catalog (opencodeGo.models.kimi-k3.2-flash)
     # describes a smaller, faster multimodal model with always-on reasoning.
     "go-kimi-k3.2-flash" = {
@@ -165,14 +173,6 @@
       match = "kimi-k3.2-flash";
       tier = "mid";
       useFor = "provisional: bounded everyday coding, research and tool tasks with checks; image- and video-assisted reading with review";
-    };
-    "go-kimi-k3.1-pro" = {
-      avoidFor = "latency-sensitive routine work at max; sole finance or legal auditor; trusting full-window accuracy";
-      defaultEffort = "max";
-      effort = "max default and the tested hard-task setting; low for bounded latency-sensitive work";
-      match = "kimi-k3.1-pro";
-      tier = "strong";
-      useFor = "difficult terminal coding and tool-driven implementation; source-grounded research with checks";
     };
     "go-longcat-2.5" = {
       avoidFor = "provisional: sole judging; unattended long-horizon work; inputs that cannot be hosted in China (Global regions required)";
