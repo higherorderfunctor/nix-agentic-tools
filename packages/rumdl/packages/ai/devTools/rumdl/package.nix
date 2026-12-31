@@ -38,8 +38,17 @@
     hash = sources.srcHash or lib.fakeHash;
   };
 in
-  (pkgs.rumdl.override {inherit rustPlatform;}).overrideAttrs (finalAttrs: _: {
+  (pkgs.rumdl.override {inherit rustPlatform;}).overrideAttrs (finalAttrs: prev: {
     inherit src version;
+    # The Unix LSP test must reach the approved-folder launch guard. The Nix
+    # sandbox does not provide /bin/pwd; use the real build-platform executable
+    # without changing production lookup or the test's path assertions.
+    preCheck =
+      (prev.preCheck or "")
+      + lib.optionalString pkgs.stdenv.hostPlatform.isUnix ''
+        substituteInPlace src/lsp/tool_roots.rs \
+          --replace-fail 'command: vec!["/bin/pwd".into()],' 'command: vec!["${pkgs.buildPackages.coreutils}/bin/pwd".into()],'
+      '';
     passthru =
       rustPlatform.passthru
       // {
