@@ -1,4 +1,4 @@
-# Claude owns static Anthropic identities, available even when its runtime is disabled.
+# Claude contributes offline model resolutions even when its runtime is disabled.
 {lib, ...}: let
   # Read only this owner's aggregate; the models set is a list of strings.
   facts = import ../../../lib/extracted/facts.nix {inherit lib;};

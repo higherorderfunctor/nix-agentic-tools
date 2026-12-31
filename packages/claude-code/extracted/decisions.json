@@ -1,13 +1,8 @@
 {
-  "launchEffortPins": {
-    "combine": "equal",
-    "decided": "2026-10-10",
-    "reason": "the default unpin flags must cover both platforms; intersection would silently keep a launch effort pin on one host"
-  },
   "models": {
     "combine": "equal",
-    "decided": "2026-10-10",
-    "reason": "the model suggestions must retain every non-retired catalog id on both platforms; intersection would silently narrow the option enum"
+    "decided": "2026-12-30",
+    "reason": "both hosts must offer the same current model suggestions from offline initialize; intersection would hide a missing resolution"
   },
   "settings.internalKeys": {
     "combine": "equal",

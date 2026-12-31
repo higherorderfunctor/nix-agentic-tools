@@ -118,9 +118,6 @@ brocode
 btop
 bubblewrap
 bunfs
-bunmap
-bunsh
-bununpack
 burndown
 bwrap
 bypassable

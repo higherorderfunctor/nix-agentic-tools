@@ -1,26 +1,23 @@
 # Generate `lib.mkOption` declarations for Claude's settings.json from the
 # drift-checked sidecar (`packages/claude-code/extracted/` → `settings.paths`).
 #
-# The sidecar is produced by driving the packaged binary's OWN JSON-Schema
-# emitter and its OWN `@internal` filter, so this file never hand-curates a key
-# list. It consumes exactly the fixed sidecar contract:
+# The pinned CLI describes public inputs with --settings-schema. Private
+# declarations inform unknown-key warnings but never generate options.
 #
 #   settings = {
-#     publicKeys   = [ <sorted top-level keys the binary's filter KEEPS> ];
-#     internalKeys = [ <sorted top-level keys the binary's filter DROPS> ];
+#     publicKeys   = [ <sorted public roots> ];
+#     internalKeys = [ <sorted owner-declared roots> ];
 #     paths = {
 #       "<dotted.path>" = {
 #         type = "boolean"|"string"|"number"|"integer"|"array"
-#              |"object"|"enum"|"anyOf"|"const";
+#              |"object"|"anyOf"|"never"|"any";
 #         enum = [ ... ];   # optional
 #       };
 #     };
 #   };
 #
 # Path grammar: nested keys use dots, user-keyed maps use `.*`, array elements
-# use `[]`. Container nodes may be IMPLICIT — `modelPricing.overrides.*` has no
-# entry of its own, only `modelPricing.overrides.*.input` — so the tree walk
-# synthesizes them.
+# use `[]`.
 #
 # Consumed by packages/claude-code/lib/nativeOptions.nix, which merges
 # `.options` with the hand-authored exceptions and hands the result to
@@ -31,8 +28,7 @@
 #
 # ── The three invariants this file exists to hold ───────────────────────────
 #
-# 1. NEVER generate for an `internalKeys` entry. We honour the binary's own
-#    filter rather than second-guessing it.
+# 1. Generate only public roots, never private declarations.
 #
 # 2. NO option may materialize a key the user never set. Every generated option
 #    is `nullOr T` with `default = null`, and mkClaude lowers with
@@ -47,21 +43,9 @@
 #    nothing downstream strips it. Array elements stay freeform.
 #
 # Hand-authored declarations always win (`externalPaths`). The report tracks
-# stale hand declarations and path shapes that lose typing.
+# stale hand declarations and shadowed overrides.
 {lib}: let
   inherit (lib) types;
-
-  # ── report plumbing ───────────────────────────────────────────────────────
-  emptyReport = {
-    # A node carrying BOTH `.*` and named children; `attrsOf` cannot express
-    # that, so it degraded to `attrsOf <freeform>`.
-    mixedWildcard = [];
-  };
-
-  mergeReports = rs:
-    lib.mapAttrs (name: _: lib.concatMap (r: r.${name} or []) rs) emptyReport;
-
-  reportWith = fields: emptyReport // fields;
 
   sortStrs = lib.sort (a: b: a < b);
 
@@ -69,16 +53,7 @@
   # One raw dotted segment can expand to TWO tree steps: `options[]` is the key
   # `options` followed by an element level.
   #
-  # The `[]` suffix is peeled RECURSIVELY, and the remainder is re-parsed rather
-  # than assumed to be a key. `hooks.*[]` is the motivating case: an array
-  # hanging off a user-keyed map spells its element level onto the `*` segment,
-  # so a parser that stripped `[]` and took the rest verbatim produced a named
-  # child literally called `*`, sitting alongside the real wildcard node. Both
-  # `hooks` and `sandbox.ignoreViolations` then looked like nodes carrying a
-  # wildcard AND named children, which `attrsOf` cannot express — so each
-  # degraded to `attrsOf freeformType` and was reported in `mixedWildcard`,
-  # losing the element typing for no reason. Peeling first keeps `*[]` meaning
-  # what the emitter spells: wildcard step, then element step.
+  # Re-parse the prefix so `*[]` becomes a wildcard followed by an element.
   parseSegment = s:
     if s == "[]"
     then [{kind = "elem";}]
@@ -149,18 +124,6 @@ in rec {
   # An override only applies to a path that EXISTS in the sidecar. One that does
   # not is surfaced as `report.staleOverrides` rather than silently emitted, so
   # an upstream rename cannot leave a dead exception sitting here unnoticed.
-  #
-  # Two rows that used to live here are gone on purpose — do not restore either:
-  #
-  #   * `model` is hand-declared in nativeOptions.nix and named in
-  #     `externalPaths`, so a row here would be INERT (`report.shadowedOverrides`
-  #     exists to say so). One definition, not two.
-  #   * `permissions.defaultMode` used to widen the emitted enum with "manual".
-  #     The census now does that widening itself — it walks every `z.preprocess`
-  #     transform sitting in front of an enum and confirms the alias against the
-  #     real validator — so the sidecar's `enum` already means "what a user may
-  #     legally write". A row here would restate a fact the extractor derives,
-  #     and would go stale the day upstream adds or drops an alias.
   overrideTable = {
     # Open on purpose: the binary accepts arbitrary `custom:<name>` themes
     # alongside its built-ins, so neither the schema's enum nor an anyOf
@@ -204,8 +167,7 @@ in rec {
     in
       lib.elem top publicKeys && !(lib.elem top internalKeys);
 
-    # An anyOf BRANCH discriminator (`foo|0.bar`) is not part of the sidecar's
-    # documented path grammar. Skip the path rather than invent a shape for it.
+    # A numbered anyOf branch is not a separate settings option.
     isBranchPath = path: lib.hasInfix "|" path;
 
     keptPaths = lib.filterAttrs (p: _: isPublic p && !(isBranchPath p)) allPaths;
@@ -218,166 +180,81 @@ in rec {
 
     describe = path: "Generated from the packaged claude-code settings schema (settings.json `${path}`).";
 
-    # node -> { type = <nix type> | null; report = …; }
+    # Map a projected node to its option type, or null for freeform passthrough.
     walkType = path: node: let
-      enumVals = node.enum or null;
-      t = node.type or null;
-
-      objectish =
-        # Named children AND a `.*` wildcard cannot both live under one
-        # `attrsOf`. Degrade to freeform values and say so.
-        if node.wild != null && node.children != {}
-        then {
-          type = types.attrsOf freeformType;
-          report = reportWith {mixedWildcard = [path];};
-        }
-        else if node.wild != null
-        then let
-          w = walkType "${path}.*" node.wild;
-        in {
-          type = types.attrsOf (
-            if w.type == null
-            then freeformType
-            else w.type
-          );
-          inherit (w) report;
-        }
-        else if node.children != {}
-        then let
-          c = walkChildren path node.children;
-        in {
-          type = types.submodule {
-            inherit freeformType;
-            inherit (c) options;
-          };
-          inherit (c) report;
-        }
-        else {
-          type = types.attrsOf freeformType;
-          report = emptyReport;
-        };
+      enumVals = node.enum;
+      t = node.type;
     in
-      # An explicit value set always wins over the declared scalar type: the
-      # emitter spells a closed set as `type: "enum"`, but also attaches `enum`
-      # to plain-typed and `const` nodes.
-      # `enum` on an object node is the permitted KEY vocabulary of a record
-      # (only `hooks` today), NOT a value set — typing it as `types.enum` makes
-      # every `hooks.<Event>` definition fail to evaluate. Scalars only.
-      if enumVals != null && enumVals != [] && t != "object" && t != "array"
-      then {
-        type = types.enum enumVals;
-        report = emptyReport;
-      }
+      # On objects (hooks), enum lists valid keys rather than values.
+      if enumVals != null && enumVals != [] && t != "object"
+      then types.enum enumVals
       else if t == "boolean"
-      then {
-        type = types.bool;
-        report = emptyReport;
-      }
+      then types.bool
       else if t == "string"
-      then {
-        type = types.str;
-        report = emptyReport;
-      }
+      then types.str
       else if t == "integer"
-      then {
-        type = types.int;
-        report = emptyReport;
-      }
+      then types.int
       else if t == "number"
-      then {
-        type = types.number;
-        report = emptyReport;
-      }
+      then types.number
       else if t == "array"
-      then {
-        # Invariant 3. Elements stay freeform; `filterNulls` cannot reach
-        # inside a list to strip a submodule's null defaults.
-        type = types.listOf freeformType;
-        report = emptyReport;
-      }
-      else if t == "object" || (t == null && (node.children != {} || node.wild != null))
-      then objectish
-      else {
-        # anyOf / const-without-enum / anything the emitter grows later. A
-        # WRONG type rejects legal values; no type just falls through to the
-        # freeform passthrough, which still accepts the key.
-        type = null;
-        report = emptyReport;
-      };
-
-    # path -> node -> { option = <declaration> | null; report = …; }
-    walkOption = path: node:
-    # Hand-authored wins, and the whole subtree belongs to it.
-      if lib.elem path externalPaths
-      then {
-        option = null;
-        report = emptyReport;
-      }
-      else let
-        t = walkType path node;
+      then types.listOf freeformType
+      else if t != "object"
+      then null
+      else if node.wild != null
+      then let
+        valueType = walkType "${path}.*" node.wild;
       in
-        if overrides ? ${path}
-        then {
-          option = overrides.${path};
-          inherit (t) report;
-        }
-        else if t.type == null
-        then {
-          option = null;
-          inherit (t) report;
-        }
-        else {
-          option = lib.mkOption {
-            type = types.nullOr t.type;
-            # Invariant 2. Never a non-null default: a generated default that
-            # leaks into settings.json changes behavior for every user.
-            default = null;
-            description = describe path;
-          };
-          inherit (t) report;
-        };
-
-    walkChildren = prefix: children: let
-      entries =
-        lib.mapAttrsToList (
-          name: child: let
-            r = walkOption (joinPath prefix name) child;
-          in {
-            inherit name;
-            inherit (r) option report;
-          }
+        types.attrsOf (
+          if valueType == null
+          then freeformType
+          else valueType
         )
-        children;
-    in {
-      options = lib.listToAttrs (
-        map (e: lib.nameValuePair e.name e.option)
-        (lib.filter (e: e.option != null) entries)
-      );
-      report = mergeReports (map (e: e.report) entries);
-    };
+      else if node.children != {}
+      then
+        types.submodule {
+          inherit freeformType;
+          options = walkChildren path node.children;
+        }
+      else types.attrsOf freeformType;
 
-    root = walkChildren "" tree.children;
+    # Hand-authored declarations own their entire subtree.
+    walkOption = path: node: let
+      type = walkType path node;
+    in
+      if lib.elem path externalPaths
+      then null
+      else
+        overrides.${
+          path
+        } or (
+          if type == null
+          then null
+          else
+            lib.mkOption {
+              type = types.nullOr type;
+              default = null;
+              description = describe path;
+            }
+        );
+
+    walkChildren = prefix: children:
+      lib.filterAttrs (_: option: option != null)
+      (lib.mapAttrs (name: walkOption (joinPath prefix name)) children);
 
     # A path that IS in the sidecar, at any depth.
     knownPath = p: allPaths ? ${p};
   in {
-    inherit (root) options;
-
-    report =
-      lib.mapAttrs (_: sortStrs) root.report
-      // {
-        # Public top-level keys the sidecar never described — the tree walk had
-        # nothing to build from.
-        missingPaths = sortStrs (lib.filter (k: !(knownPath k)) publicKeys);
-        # Exception-table rot: an override or hand-declaration aimed at a path
-        # the binary no longer emits.
-        staleOverrides = sortStrs (lib.filter (p: !(knownPath p)) (lib.attrNames overrides));
-        staleExternalPaths = sortStrs (lib.filter (p: !(knownPath p)) externalPaths);
-        # An override row that a hand-declaration shadows: `externalPaths` wins,
-        # so the row is INERT. Either delete the hand
-        # declaration and let the override own the path, or delete the row.
-        shadowedOverrides =
-          sortStrs (lib.filter (p: overrides ? ${p}) externalPaths);
-      };
+    options = walkChildren "" tree.children;
+    report = {
+      # Exception-table rot: an override or hand-declaration aimed at a path
+      # the binary no longer emits.
+      staleOverrides = sortStrs (lib.filter (p: !(knownPath p)) (lib.attrNames overrides));
+      staleExternalPaths = sortStrs (lib.filter (p: !(knownPath p)) externalPaths);
+      # An override row that a hand-declaration shadows: `externalPaths` wins,
+      # so the row is INERT. Either delete the hand
+      # declaration and let the override own the path, or delete the row.
+      shadowedOverrides =
+        sortStrs (lib.filter (p: overrides ? ${p}) externalPaths);
+    };
   };
 }

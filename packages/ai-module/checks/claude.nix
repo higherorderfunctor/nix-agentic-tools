@@ -63,15 +63,11 @@
     bash = "${pkgs.bash}/bin/bash";
   };
 in {
-  checks.ai-activation-settings-mode =
-    pkgs.runCommand "ai-activation-settings-mode" {
-      # The eval-only fixture is decoded as data; the build input retains its dependencies.
-      passthru.fixtureJson = builtins.unsafeDiscardStringContext fixtureJson;
-    } ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      ${pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit])}/bin/python3 -I ${./claude.py} \
-        ${pkgs.writeText "claude-activation.json" fixtureJson} ${pkgs.writeText "hm-run.sh" harness.hmRunShim}
-      ${pkgs.coreutils}/bin/touch "$out"
-    '';
+  checks.ai-activation-settings-mode = pkgs.runCommand "ai-activation-settings-mode" {} ''
+    set -euETo pipefail
+    shopt -s inherit_errexit 2>/dev/null || :
+    ${pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit])}/bin/python3 -I ${./claude.py} \
+      ${pkgs.writeText "claude-activation.json" fixtureJson} ${pkgs.writeText "hm-run.sh" harness.hmRunShim}
+    ${pkgs.coreutils}/bin/touch "$out"
+  '';
 }

@@ -426,8 +426,8 @@ in {
   checks =
     {
       # With no consumer settings, the updater default owns the document.
-      # Exact equality catches leaked null settings, default launch flags, or
-      # hooks without opt-in. Disable the SSH workaround to isolate the default.
+      # Exact equality catches leaked null settings or hooks without opt-in.
+      # Disable the SSH workaround to isolate the default.
       module-claude-hm-settings-default-only-document = mkTest "claude-hm-settings-default-only-document" (
         claudeSettings (evalHm {
           ai.claude.enable = true;

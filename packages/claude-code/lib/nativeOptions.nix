@@ -31,7 +31,7 @@
 
   freeformType = (pkgs.formats.json {}).type;
 
-  # Non-retired model ids from the binary's own catalog.
+  # Suggestions from the pinned CLI's offline initialize response.
   knownClaudeModels = claudeFact "models";
 
   # Each hand-authored declaration supplies behavior or prose absent from the schema.
@@ -123,9 +123,8 @@
       default = null;
       description = ''
         Claude model id. The ${toString (builtins.length knownClaudeModels)}
-        non-retired ids in the packaged binary's model catalog
-        (extracted into the drift-checked
-        packages/claude-code/extracted/ (models) — never hand-curated) are
+        current ids resolved by the packaged CLI during offline
+        initialization (packages/claude-code/extracted/, models) are
         ${lib.concatStringsSep ", " knownClaudeModels}. Any string is
         accepted (non-enforcing soft enum) — the binary's runtime model
         set is not a safe closed enum.
