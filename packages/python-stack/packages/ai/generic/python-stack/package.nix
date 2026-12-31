@@ -40,9 +40,14 @@
     sourcesFile = repoPath (pinFile "pydantic-core");
     override = "latest";
   };
-  maturin =
-    (pkgs.buildPackages.maturin.override {inherit rustPlatform;}).overrideAttrs (old:
-      pinnedRelease old // {cargoHash = (pinFor "maturin").cargoHash or lib.fakeHash;});
+  maturin = (pkgs.buildPackages.maturin.override {inherit rustPlatform;}).overrideAttrs (old:
+    pinnedRelease old
+    // {
+      cargoHash = (pinFor "maturin").cargoHash or lib.fakeHash;
+      # cargoSetupHook requires system AWS-LC for this aws-lc-sys release.
+      # Maturin runs on the build platform; its inherited pkg-config finds it.
+      buildInputs = (old.buildInputs or []) ++ [pkgs.buildPackages.aws-lc];
+    });
 
   # nixpkgs' hook takes its tools from the host package set.
   maturinBuildHook = rustPlatform.maturinBuildHook.overrideAttrs {
