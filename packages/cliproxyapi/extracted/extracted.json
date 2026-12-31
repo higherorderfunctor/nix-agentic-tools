@@ -3942,6 +3942,8 @@
           "messages": {
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
+              "effort_updates": true,
+              "system_updates": true,
               "tools": {
                 "async": true,
                 "choice": ["auto", "none", "required", "tool"],
@@ -3960,6 +3962,7 @@
         "capabilities": {
           "effort_updates": true,
           "reasoning": {
+            "default": { "type": "effort", "value": "medium" },
             "effort": ["low", "medium", "high", "xhigh", "max"],
             "supported": true,
             "toggle": true
@@ -4094,6 +4097,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "required", "tool"],
@@ -4175,6 +4179,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "required", "tool"],
@@ -4233,7 +4238,7 @@
           }
         },
         "description": "December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
-        "family": "deepseek-flash",
+        "family": "deepseek-flash-fast",
         "id": "deepseek-v4.1-flash-fast",
         "knowledge": "2025-05",
         "last_updated": "2026-12-15",
@@ -4432,6 +4437,80 @@
         "release_date": "2026-11-11",
         "type": "decision"
       },
+      "gemini-decision-2": {
+        "api": {
+          "systemone": {
+            "base_url": "https://opencode.ai/inference/go/systemone/v1",
+            "compatibility": { "media_input": "state" },
+            "sdk": {
+              "aisdk": "@ai-sdk/typesafe-ai",
+              "opencodeai": "@opencode/ai/providers/opencode/decisions"
+            }
+          }
+        },
+        "canonical_id": "google/gemini-decision-2",
+        "capabilities": {
+          "cache": false,
+          "effort_updates": false,
+          "reasoning": { "supported": false },
+          "system_updates": false,
+          "temperature": false,
+          "tools": { "supported": false },
+          "top_k": false,
+          "top_p": false
+        },
+        "cost": {
+          "text": { "input": { "price": 0.1 }, "output": { "price": 0 } }
+        },
+        "description": "Google's multimodal decision model that returns calibrated probabilities for up to 1,000 yes/no, choice and score questions over shared text, images, audio, video and PDFs",
+        "family": "gemini-decision",
+        "id": "gemini-decision-2",
+        "last_updated": "2026-12-15",
+        "limit": { "context": 262144 },
+        "modalities": {
+          "input": [
+            "text",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/heic",
+            "image/heif",
+            "image/gif",
+            "image/bmp",
+            "image/tiff",
+            "audio/wav",
+            "audio/mp3",
+            "audio/mpeg",
+            "audio/aiff",
+            "audio/aac",
+            "audio/ogg",
+            "audio/flac",
+            "audio/m4a",
+            "audio/opus",
+            "audio/webm",
+            "audio/l16",
+            "audio/alaw",
+            "audio/mulaw",
+            "video/mp4",
+            "video/mpeg",
+            "video/mov",
+            "video/avi",
+            "video/webm",
+            "video/wmv",
+            "video/x-flv",
+            "video/3gpp",
+            "application/pdf"
+          ],
+          "output": ["decision"]
+        },
+        "name": "Gemini Decision 2",
+        "object": "model",
+        "open_weights": false,
+        "owned_by": "opencode",
+        "recommended_api": "systemone",
+        "release_date": "2026-12-15",
+        "type": "decision"
+      },
       "gemini-embedding-2": {
         "api": {
           "embeddings": {
@@ -4475,6 +4554,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": { "async": false, "choice": ["auto"], "updates": [] }
             },
             "compatibility": { "reasoning_field": "reasoning_content" },
@@ -4520,6 +4600,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": { "async": false, "choice": ["auto"], "updates": [] }
             },
             "compatibility": { "reasoning_field": "reasoning_content" },
@@ -4575,6 +4656,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": { "async": false, "choice": ["auto"], "updates": [] }
             },
             "compatibility": { "reasoning_field": "reasoning_content" },
@@ -4613,7 +4695,7 @@
         },
         "name": "GLM-5.4",
         "object": "model",
-        "open_weights": false,
+        "open_weights": true,
         "owned_by": "opencode",
         "recommended_api": "chat-completions",
         "release_date": "2026-12-03",
@@ -4624,6 +4706,8 @@
           "responses": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "effort_updates": true,
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "required", "tool"],
@@ -4704,6 +4788,8 @@
           "responses": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "effort_updates": true,
+              "system_updates": true,
               "tools": {
                 "async": true,
                 "choice": ["auto", "none", "required", "tool"],
@@ -4852,6 +4938,7 @@
           "responses": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "required", "tool"],
@@ -5013,7 +5100,7 @@
           ],
           "output": ["text"]
         },
-        "name": "Hy4 flash",
+        "name": "Hy4.1 flash",
         "object": "model",
         "open_weights": true,
         "owned_by": "opencode",
@@ -5048,7 +5135,7 @@
         "description": "Stealth model, free for a limited time",
         "id": "iceman-contributor-free",
         "last_updated": "2026-10-24",
-        "limit": { "context": 262144, "output": 131072 },
+        "limit": { "context": 1048576, "input": 917504, "output": 131072 },
         "modalities": { "input": ["text"], "output": ["text"] },
         "name": "Iceman Contributor Free",
         "object": "model",
@@ -5099,11 +5186,53 @@
         "release_date": "2026-10-14",
         "type": "decision"
       },
+      "jev-1.16": {
+        "api": {
+          "systemone": {
+            "base_url": "https://opencode.ai/inference/go/systemone/v1",
+            "sdk": {
+              "aisdk": "@ai-sdk/typesafe-ai",
+              "opencodeai": "@opencode/ai/providers/opencode/decisions"
+            }
+          }
+        },
+        "canonical_id": "typesafe/jev-1.16.0",
+        "capabilities": {
+          "effort_updates": false,
+          "reasoning": { "supported": false },
+          "structured_output": true,
+          "system_updates": false,
+          "temperature": false,
+          "tools": { "supported": false },
+          "top_k": false,
+          "top_p": false
+        },
+        "cost": {
+          "text": { "input": { "price": 0.021 }, "output": { "price": 0 } }
+        },
+        "description": "System One model for fast, typed probabilistic decisions over text or structured state",
+        "family": "jev",
+        "id": "jev-1.16",
+        "last_updated": "2026-12-16",
+        "limit": { "context": 64000 },
+        "modalities": {
+          "input": ["text", "image/png", "image/jpeg"],
+          "output": ["decision"]
+        },
+        "name": "Jev 1.16",
+        "object": "model",
+        "open_weights": false,
+        "owned_by": "opencode",
+        "recommended_api": "systemone",
+        "release_date": "2026-12-16",
+        "type": "decision"
+      },
       "kimi-k3": {
         "api": {
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "required"],
@@ -5245,6 +5374,74 @@
         "release_date": "2026-10-23",
         "type": "chat"
       },
+      "kimi-k3.2-flash": {
+        "api": {
+          "chat-completions": {
+            "base_url": "https://opencode.ai/inference/go/openai/v1",
+            "capabilities": { "tools": { "async": false, "updates": [] } },
+            "compatibility": { "reasoning_field": "reasoning_content" },
+            "sdk": {
+              "aisdk": "@ai-sdk/openai-compatible",
+              "opencodeai": "@opencode/ai/providers/openai-compatible"
+            }
+          }
+        },
+        "canonical_id": "moonshotai/kimi-k3.2-flash",
+        "capabilities": {
+          "effort_updates": false,
+          "reasoning": {
+            "default": { "type": "effort", "value": "high" },
+            "effort": ["low", "high", "max"],
+            "supported": true
+          },
+          "structured_output": true,
+          "system_updates": false,
+          "temperature": false,
+          "tools": { "supported": true },
+          "top_k": false,
+          "top_p": false
+        },
+        "cost": {
+          "text": {
+            "input": { "cache": { "read": 0.006, "write": 0.3 }, "price": 0.3 },
+            "output": { "price": 1.2 }
+          }
+        },
+        "description": "Smaller, faster multimodal Kimi model with a 1M-token context window and always-on reasoning for everyday coding, research, and agentic tasks",
+        "family": "kimi-flash",
+        "id": "kimi-k3.2-flash",
+        "last_updated": "2026-12-22",
+        "limit": { "context": 1048576, "output": 1048576 },
+        "modalities": {
+          "input": [
+            "text",
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp",
+            "image/bmp",
+            "image/heic",
+            "image/heif",
+            "video/mp4",
+            "video/mpeg",
+            "video/mov",
+            "video/avi",
+            "video/x-flv",
+            "video/mpg",
+            "video/webm",
+            "video/wmv",
+            "video/3gpp"
+          ],
+          "output": ["text"]
+        },
+        "name": "Kimi K3.2 Flash",
+        "object": "model",
+        "open_weights": false,
+        "owned_by": "opencode",
+        "recommended_api": "chat-completions",
+        "release_date": "2026-12-22",
+        "type": "chat"
+      },
       "longcat-2.5": {
         "api": {
           "chat-completions": {
@@ -5301,6 +5498,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto"],
@@ -5369,6 +5567,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto"],
@@ -5437,6 +5636,7 @@
           "messages": {
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": { "async": false, "choice": ["auto"], "updates": [] }
             },
             "sdk": {
@@ -5509,6 +5709,7 @@
           "chat-completions": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": { "async": false, "choice": ["auto"], "updates": [] }
             },
             "compatibility": { "reasoning_field": "reasoning_content" },
@@ -5637,7 +5838,7 @@
         "release_date": "2026-12-03",
         "type": "chat"
       },
-      "muse-ember-1.1-free": {
+      "muse-ember-1.1": {
         "api": {
           "responses": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
@@ -5664,14 +5865,14 @@
         },
         "cost": {
           "text": {
-            "input": { "cache": { "read": 0 }, "price": 0 },
-            "output": { "price": 0 }
+            "input": { "cache": { "read": 0.002 }, "price": 0.07 },
+            "output": { "price": 0.35 }
           }
         },
-        "description": "Muse Ember 1.1 is Meta's efficient reasoning model for agent work, free for a limited time",
-        "family": "muse-ember-free",
-        "id": "muse-ember-1.1-free",
-        "last_updated": "2026-12-09",
+        "description": "Muse Ember 1.1 is Meta's efficient reasoning model for high-volume agent work: tool calls, coding subtasks, routing, extraction, and document and image understanding. It improves agentic task completion over Muse Ember 1.0.",
+        "family": "muse-ember",
+        "id": "muse-ember-1.1",
+        "last_updated": "2026-12-16",
         "limit": { "context": 1048576, "output": 270000 },
         "modalities": {
           "input": [
@@ -5685,128 +5886,12 @@
           ],
           "output": ["text"]
         },
-        "name": "Muse Ember 1.1 Free",
+        "name": "Muse Ember 1.1",
         "object": "model",
         "open_weights": false,
         "owned_by": "opencode",
         "recommended_api": "responses",
-        "release_date": "2026-12-09",
-        "type": "chat"
-      },
-      "muse-spark-1.2-contributor": {
-        "api": {
-          "responses": {
-            "base_url": "https://opencode.ai/inference/go/openai/v1",
-            "capabilities": { "tools": { "async": false, "updates": [] } },
-            "sdk": {
-              "aisdk": "@ai-sdk/openai",
-              "opencodeai": "@opencode/ai/providers/openai/responses"
-            }
-          }
-        },
-        "canonical_id": "meta/muse-spark-1.2",
-        "capabilities": {
-          "effort_updates": false,
-          "reasoning": {
-            "effort": ["minimal", "low", "medium", "high", "xhigh"],
-            "supported": true
-          },
-          "structured_output": true,
-          "system_updates": true,
-          "temperature": true,
-          "tools": { "supported": true },
-          "top_k": false,
-          "top_p": true
-        },
-        "cost": {
-          "text": {
-            "input": { "cache": { "read": 0.002 }, "price": 0.1 },
-            "output": { "price": 0.2 }
-          }
-        },
-        "description": "Muse Spark 1.2 is a coding-focused update to Muse Spark 1.1 with improvements in code generation, complex debugging, codebase understanding, and end-to-end developer workflows.",
-        "family": "muse-spark",
-        "id": "muse-spark-1.2-contributor",
-        "last_updated": "2026-08-05",
-        "limit": { "context": 1048576, "output": 131072 },
-        "modalities": {
-          "input": [
-            "text",
-            "image/jpeg",
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "video/mp4",
-            "application/pdf",
-            "audio/mpeg",
-            "audio/wav"
-          ],
-          "output": ["text"]
-        },
-        "name": "Muse Spark 1.2 Contributor",
-        "object": "model",
-        "open_weights": false,
-        "owned_by": "opencode",
-        "recommended_api": "responses",
-        "release_date": "2026-08-05",
-        "type": "chat"
-      },
-      "muse-spark-1.3-contributor": {
-        "api": {
-          "responses": {
-            "base_url": "https://opencode.ai/inference/go/openai/v1",
-            "capabilities": { "tools": { "async": false, "updates": [] } },
-            "sdk": {
-              "aisdk": "@ai-sdk/openai",
-              "opencodeai": "@opencode/ai/providers/openai/responses"
-            }
-          }
-        },
-        "canonical_id": "meta/muse-spark-1.3",
-        "capabilities": {
-          "effort_updates": false,
-          "reasoning": {
-            "effort": ["minimal", "low", "medium", "high", "xhigh"],
-            "supported": true
-          },
-          "structured_output": true,
-          "system_updates": true,
-          "temperature": true,
-          "tools": { "supported": true },
-          "top_k": false,
-          "top_p": true
-        },
-        "cost": {
-          "text": {
-            "input": { "cache": { "read": 0.002 }, "price": 0.1 },
-            "output": { "price": 0.2 }
-          }
-        },
-        "description": "Muse Spark 1.3 is a multimodal reasoning model from Meta for coding and agentic workflows.",
-        "family": "muse-spark",
-        "id": "muse-spark-1.3-contributor",
-        "last_updated": "2026-09-02",
-        "limit": { "context": 1048576, "output": 131072 },
-        "modalities": {
-          "input": [
-            "text",
-            "image/jpeg",
-            "image/png",
-            "image/gif",
-            "image/webp",
-            "video/mp4",
-            "application/pdf",
-            "audio/mpeg",
-            "audio/wav"
-          ],
-          "output": ["text"]
-        },
-        "name": "Muse Spark 1.3 Contributor",
-        "object": "model",
-        "open_weights": false,
-        "owned_by": "opencode",
-        "recommended_api": "responses",
-        "release_date": "2026-09-02",
+        "release_date": "2026-12-16",
         "type": "chat"
       },
       "qwen3-embedding-8b": {
@@ -5851,6 +5936,7 @@
           "messages": {
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "tool"],
@@ -5934,6 +6020,7 @@
           "messages": {
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "tool"],
@@ -6007,6 +6094,7 @@
           "messages": {
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "tool"],
@@ -6077,6 +6165,7 @@
           "messages": {
             "base_url": "https://opencode.ai/inference/go/anthropic/v1",
             "capabilities": {
+              "system_updates": true,
               "tools": {
                 "async": false,
                 "choice": ["auto", "none", "tool"],
@@ -6204,7 +6293,7 @@
         "release_date": "2026-12-01",
         "type": "chat"
       },
-      "subq-savant-1.4-free": {
+      "subq-savant-1.4": {
         "api": {
           "responses": {
             "base_url": "https://opencode.ai/inference/go/openai/v1",
@@ -6239,14 +6328,14 @@
         },
         "cost": {
           "text": {
-            "input": { "cache": { "read": 0 }, "price": 0 },
-            "output": { "price": 0 }
+            "input": { "cache": { "read": 0.01 }, "price": 0.1 },
+            "output": { "price": 0.5 }
           }
         },
         "description": "Subquadratic's long-context reasoning model that reads up to 4M tokens in one request, with tool calling, structured outputs, and image and PDF input",
         "family": "subq-savant",
-        "id": "subq-savant-1.4-free",
-        "last_updated": "2026-12-06",
+        "id": "subq-savant-1.4",
+        "last_updated": "2026-12-22",
         "limit": { "context": 4194304, "output": 4194304 },
         "modalities": {
           "input": [
@@ -6258,12 +6347,75 @@
           ],
           "output": ["text"]
         },
-        "name": "SubQ Savant 1.4 Free",
+        "name": "SubQ Savant 1.4",
         "object": "model",
         "open_weights": false,
         "owned_by": "opencode",
         "recommended_api": "responses",
-        "release_date": "2026-12-06",
+        "release_date": "2026-12-22",
+        "status": "beta",
+        "type": "chat"
+      },
+      "subq-savant-1.5": {
+        "api": {
+          "responses": {
+            "base_url": "https://opencode.ai/inference/go/openai/v1",
+            "capabilities": {
+              "tools": {
+                "async": false,
+                "choice": ["auto", "none"],
+                "updates": []
+              }
+            },
+            "sdk": {
+              "aisdk": "@ai-sdk/openai",
+              "opencodeai": "@opencode/ai/providers/openai-compatible/responses"
+            }
+          }
+        },
+        "canonical_id": "subquadratic/subq-savant-1.5",
+        "capabilities": {
+          "cache": { "implicit": true },
+          "effort_updates": false,
+          "reasoning": {
+            "default": { "type": "effort", "value": "high" },
+            "effort": ["low", "high", "max"],
+            "supported": true
+          },
+          "structured_output": true,
+          "system_updates": false,
+          "temperature": false,
+          "tools": { "supported": true },
+          "top_k": false,
+          "top_p": true
+        },
+        "cost": {
+          "text": {
+            "input": { "cache": { "read": 0.01 }, "price": 0.1 },
+            "output": { "price": 0.5 }
+          }
+        },
+        "description": "Subquadratic's long-context reasoning model that reads up to 4M tokens in one request, with tool calling, structured outputs, and image and PDF input",
+        "family": "subq-savant",
+        "id": "subq-savant-1.5",
+        "last_updated": "2026-12-22",
+        "limit": { "context": 4194304, "output": 4194304 },
+        "modalities": {
+          "input": [
+            "text",
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/pdf"
+          ],
+          "output": ["text"]
+        },
+        "name": "SubQ Savant 1.5",
+        "object": "model",
+        "open_weights": false,
+        "owned_by": "opencode",
+        "recommended_api": "responses",
+        "release_date": "2026-12-22",
         "status": "beta",
         "type": "chat"
       },
@@ -6314,6 +6466,7 @@
         "deepseek-v4.1-flash-fast": 20,
         "gemini-4-argon": 15,
         "gemini-decision-1": 10,
+        "gemini-decision-2": 10,
         "gemini-embedding-2": 10,
         "glm-5.3": 200,
         "glm-5.3-flash": 60,
@@ -6322,28 +6475,29 @@
         "gpt-6-luna": 15,
         "gpt-6-luna-decision": 10,
         "grok-4.7": 15,
-        "hy4": 60,
+        "hy4": 15,
         "hy4-flash": 100,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 10,
+        "jev-1.16": 10,
         "kimi-k3": 15,
         "kimi-k3.1-pro": 60,
+        "kimi-k3.2-flash": 15,
         "longcat-2.5": 60,
         "mimo-v2.6-flash": 60,
         "mimo-v2.6-pro": 15,
         "minimax-m3": 60,
         "minimax-m3.1-flash": 20,
         "minimax-m4": 15,
-        "muse-ember-1.1-free": "unlimited",
-        "muse-spark-1.2-contributor": 60,
-        "muse-spark-1.3-contributor": 60,
+        "muse-ember-1.1": 60,
         "qwen3-embedding-8b": 10,
         "qwen3.7-plus": 60,
         "qwen3.8-flash": 30,
         "qwen3.8-max": 15,
         "qwen4-max": 15,
-        "step-5": 60,
-        "subq-savant-1.4-free": "unlimited",
+        "step-5": 15,
+        "subq-savant-1.4": 60,
+        "subq-savant-1.5": 60,
         "text-embedding-3-small": 10
       },
       "go-plus": {
@@ -6354,6 +6508,7 @@
         "deepseek-v4.1-flash-fast": 80,
         "gemini-4-argon": 60,
         "gemini-decision-1": 40,
+        "gemini-decision-2": 40,
         "gemini-embedding-2": 40,
         "glm-5.3": 400,
         "glm-5.3-flash": 180,
@@ -6362,28 +6517,29 @@
         "gpt-6-luna": 60,
         "gpt-6-luna-decision": 40,
         "grok-4.7": 60,
-        "hy4": 240,
+        "hy4": 60,
         "hy4-flash": 200,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 40,
+        "jev-1.16": 40,
         "kimi-k3": 60,
         "kimi-k3.1-pro": 120,
+        "kimi-k3.2-flash": 60,
         "longcat-2.5": 240,
         "mimo-v2.6-flash": 120,
         "mimo-v2.6-pro": 60,
         "minimax-m3": 180,
         "minimax-m3.1-flash": 80,
         "minimax-m4": 60,
-        "muse-ember-1.1-free": "unlimited",
-        "muse-spark-1.2-contributor": 120,
-        "muse-spark-1.3-contributor": 120,
+        "muse-ember-1.1": 240,
         "qwen3-embedding-8b": 40,
         "qwen3.7-plus": 180,
         "qwen3.8-flash": 90,
         "qwen3.8-max": 60,
         "qwen4-max": 60,
-        "step-5": 180,
-        "subq-savant-1.4-free": "unlimited",
+        "step-5": 60,
+        "subq-savant-1.4": 240,
+        "subq-savant-1.5": 240,
         "text-embedding-3-small": 40
       },
       "go-teams": {
@@ -6394,6 +6550,7 @@
         "deepseek-v4.1-flash-fast": 25,
         "gemini-4-argon": 20,
         "gemini-decision-1": 15,
+        "gemini-decision-2": 15,
         "gemini-embedding-2": 15,
         "glm-5.3": 205,
         "glm-5.3-flash": 65,
@@ -6402,28 +6559,29 @@
         "gpt-6-luna": 20,
         "gpt-6-luna-decision": 15,
         "grok-4.7": 20,
-        "hy4": 65,
+        "hy4": 20,
         "hy4-flash": 105,
         "iceman-contributor-free": "unlimited",
         "jev-1.14": 15,
+        "jev-1.16": 15,
         "kimi-k3": 20,
         "kimi-k3.1-pro": 65,
+        "kimi-k3.2-flash": 20,
         "longcat-2.5": 65,
         "mimo-v2.6-flash": 65,
         "mimo-v2.6-pro": 20,
         "minimax-m3": 65,
         "minimax-m3.1-flash": 25,
         "minimax-m4": 20,
-        "muse-ember-1.1-free": "unlimited",
-        "muse-spark-1.2-contributor": 65,
-        "muse-spark-1.3-contributor": 65,
+        "muse-ember-1.1": 65,
         "qwen3-embedding-8b": 15,
         "qwen3.7-plus": 65,
         "qwen3.8-flash": 35,
         "qwen3.8-max": 20,
         "qwen4-max": 20,
-        "step-5": 65,
-        "subq-savant-1.4-free": "unlimited",
+        "step-5": 20,
+        "subq-savant-1.4": 65,
+        "subq-savant-1.5": 65,
         "text-embedding-3-small": 15
       }
     }
