@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 // codex:A — executes the pinned depth resolver and Agent boundary in a VM.
-// usage: NODE_PATH=<dir with acorn@8> node verify_depth.js <unpacked-dir>   (<unpacked-dir> from ../unpack.sh)
+// usage: NODE_PATH=<dir with acorn@8> node verify_depth.js <unpacked-dir>   (<unpacked-dir>: historical evidence only; archived chunk-*.js files unpacked from a pre-AOT release (2.1.337 or older), kept outside the repository; see ../README.md)
 const {
   findFunction,
   findVars,

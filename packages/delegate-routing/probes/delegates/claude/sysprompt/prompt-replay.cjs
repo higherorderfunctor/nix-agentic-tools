@@ -8,7 +8,10 @@ const {
   walk,
 } = require("../bundle.cjs");
 const root = process.argv[2];
-if (!root) throw new Error("usage: prompt-replay.cjs <unpacked-dir>");
+if (!root)
+  throw new Error(
+    "usage: prompt-replay.cjs <archive-dir> (historical evidence only; archived chunk-*.js files unpacked from a pre-AOT release (2.1.337 or older), kept outside the repository; see ../README.md)",
+  );
 const chunks = readChunks(root);
 const selectFunction = (...terms) => chooseFunction(chunks, terms);
 const carrier = selectFunction(
