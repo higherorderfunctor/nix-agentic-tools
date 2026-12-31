@@ -194,7 +194,7 @@ already current, so that pair exercised no destructive migration or
 post-migration bootstrap.
 
 The cross-version assertions were removed when both pins converged on 1.2.2. The
-repository now pins 1.4.1 while nixpkgs remains at 1.2.2, but the check does not
+repository now pins 1.4.1 while nixpkgs is at 1.3.4, but the check does not
 exercise that pair. The older results remain dated observations about
 1.0.3/1.2.2. On a database the packaged client created itself, the check reads
 both migrate commands as JSON. `migrate --inspect --json` must report an
