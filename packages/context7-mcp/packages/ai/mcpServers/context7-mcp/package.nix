@@ -27,7 +27,7 @@ in
       inherit rev;
     };
     inherit src;
-    # Rate-limit advice is now part of the task polling message as well as the direct response.
+    # Check the actual wait duration in both seconds and minutes, not just its presence.
     patches = (prev.patches or []) ++ [../../../../patches/retry-after-test.patch];
     doCheck = true;
     checkPhase = ''
@@ -35,11 +35,8 @@ in
       pnpm --filter @upstash/context7-mcp run test
       runHook postCheck
     '';
-    # Patch versionCheckHook's $version to drop our +<shortRev> suffix.
-    # The upstream binary reports just "2.1.8", so matching against
-    # our "2.1.8+c31528d" fails. preVersionCheck fires inside the hook
-    # before the comparison — override $version there to the upstream
-    # portion so the check still runs (just against the right string).
+    # The upstream binary reports its package version without our revision suffix.
+    # preVersionCheck runs inside versionCheckHook, so compare against the upstream version.
     preVersionCheck = ''
       version="${upstreamVersion}"
     '';
