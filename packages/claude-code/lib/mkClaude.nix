@@ -220,8 +220,7 @@
       ))
     values;
   # Declared per backend below: a backend's `native` options replace the shared
-  # ones whole, and Home Manager's also carry `installMethod` and
-  # `unpinLaunchEffort`.
+  # ones whole, and Home Manager's also carry `installMethod`.
   nativeSettingsOption = lib.mkOption {
     type = lib.types.submodule {
       freeformType = (pkgs.formats.json {}).type;
@@ -675,7 +674,9 @@ in
             ++ lib.optional (proxyTrust != null && cfg.package == null)
             "ai.claude.package is null; no managed launcher can deliver the selected intercepting proxy's CA. Set NODE_EXTRA_CA_CERTS before starting Claude."
             ++ lib.optional (!isHm && cfg.plugins != {})
-            "ai.claude.plugins is set but ${backend} does not deliver it to claude (reason: The devenv backend has no writer for this Claude surface.)";
+            "ai.claude.plugins is set but ${backend} does not deliver it to claude (reason: The devenv backend has no writer for this Claude surface.)"
+            ++ lib.optional ((cfg.native.unpinLaunchEffort or {}) != {})
+            "ai.claude.native.unpinLaunchEffort is deprecated and ignored: its flags only unpinned the launch effort of Fable 5, Opus 4.7 and Opus 4.8, which the packaged CLI's model list no longer offers. Remove the setting.";
         })
         {
           assertions = [
@@ -818,17 +819,13 @@ in
           }
           {
             ai.claude = {
-              _generatedFiles.".claude.json" = let
-                value =
-                  cfg.native.unpinLaunchEffort
-                  // lib.optionalAttrs (cfg.native.installMethod != null) {inherit (cfg.native) installMethod;};
-              in
-                staged "settings" "json" {inherit value;}
+              _generatedFiles.".claude.json" =
+                staged "settings" "json" {value = {inherit (cfg.native) installMethod;};}
                 // {
-                  enable = value != {};
+                  enable = cfg.native.installMethod != null;
                   method = lib.mkDefault "rw";
                 };
-              # Keep credential repair after the engine, even with no flags.
+              # Keep credential repair after the engine, even without a staged document.
               activation.claude-config-mode = {
                 after = ["materialized"];
                 command = ''
@@ -863,8 +860,8 @@ in
         '';
       };
     };
-    # Home Manager only: devenv never writes HOME, so on devenv the option
-    # does not exist and setting it is an unknown-option evaluation error.
+    # Home Manager only: devenv never writes HOME, so on devenv these options
+    # do not exist and setting one is an unknown-option evaluation error.
     hm.options.native = {
       installMethod = lib.mkOption {
         # The values the packaged binary writes and compares (2.1.308).
@@ -880,20 +877,13 @@ in
         '';
       };
       settings = nativeSettingsOption;
+      # Accepted only so existing Home Manager configs get a deprecation
+      # warning rather than an evaluation error; nothing reads the value.
       unpinLaunchEffort = lib.mkOption {
         type = lib.types.attrsOf lib.types.bool;
-        default = lib.genAttrs (claudeFact "launchEffortPins") (_: true);
-        defaultText =
-          lib.literalExpression
-          ''lib.genAttrs (claudeFact "launchEffortPins") (_: true)'';
-        description = ''
-          Per-model "acknowledge launch-default effort" flags merged into
-          ~/.claude.json so settings.effortLevel is honored instead of a
-          newly-shipped model's launch-default effort pin. Keys are
-          auto-derived from the packaged binary
-          (packages/claude-code/extracted/, launchEffortPins). Set a key false
-          to deliberately leave that model pinned. Home Manager only.
-        '';
+        default = {};
+        visible = false;
+        description = "Deprecated and ignored.";
       };
     };
     hm.migrationConfig = _: {

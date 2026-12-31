@@ -41,14 +41,10 @@
       delivered = [".claude/skills/probe/SKILL.md" ".claude/skills/probe/references/nested.md" ".claude/skills/probe/scripts/executable-probe"];
       evaluate = {
         devenv = harness.evalDevenv;
-        # Either input would stage Home Manager's `.claude.json`; this case
-        # delivers skills only.
+        # This case delivers skills only, without Home Manager's `.claude.json`.
         hm = config:
           harness.evalHm (lib.recursiveUpdate config {
-            ai.claude.native = {
-              installMethod = null;
-              unpinLaunchEffort = {};
-            };
+            ai.claude.native.installMethod = null;
           });
       };
       runtime = "claude";

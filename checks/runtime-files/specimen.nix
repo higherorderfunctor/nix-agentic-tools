@@ -27,9 +27,7 @@ in
             {
               claude = {
                 hookScripts.probe = "true";
-                native =
-                  {settings.model = "probe";}
-                  // lib.optionalAttrs (mode == "hm") {unpinLaunchEffort.probe = true;};
+                native.settings.model = "probe";
               };
               codex = {
                 native.settings.model = "probe";
