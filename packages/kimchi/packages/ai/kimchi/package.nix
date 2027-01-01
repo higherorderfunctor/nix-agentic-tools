@@ -128,9 +128,9 @@
   # The `environment` surface (../../../extract/environment.nix) and the
   # `network` fact come from the database; extract.mjs reads declarations
   # from patchedSource. scan.mjs adds egressScan over the original pinned
-  # Kimchi, bridge-closure and pi trees below. The engine runs on x86_64-linux only, which is the
-  # one system every facts.json row declares, so the raw exists on that
-  # system alone.
+  # Kimchi, bridge-closure and pi trees below. The engine runs on
+  # x86_64-linux only, which is the one system every facts.json row
+  # declares, so the raw exists on that system alone.
   codeqlFacts = {
     environment = (import ../../../extract/environment.nix {inherit codeql pkgs;}).surface;
     network = network.fact;
@@ -156,7 +156,7 @@
   });
   extracted =
     pkgs.runCommand "kimchi-extracted.json" {
-      nativeBuildInputs = [(lib.getBin pkgs.nix) pkgs.nodejs pkgs.typescript_5];
+      nativeBuildInputs = [(lib.getBin pkgs.nix) pkgs.nodejs];
     } ''
       set -euETo pipefail
       shopt -s inherit_errexit 2>/dev/null || :

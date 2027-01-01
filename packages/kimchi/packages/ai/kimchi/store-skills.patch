@@ -1,3 +1,6 @@
+Read bundled skill directories in place instead of copying them first.
+Store-backed skills are read-only and the copy loses the symlink identity the
+discovery walk relies on; resource gating of bundled skills stays intact.
 
 diff --git a/src/extensions/prompt-construction/prompt-enrichment.test.ts b/src/extensions/prompt-construction/prompt-enrichment.test.ts
 --- a/src/extensions/prompt-construction/prompt-enrichment.test.ts

@@ -79,7 +79,8 @@
         carried="$(jq -er .version "$dest/package.json")"
         [ "$carried" = "''${key##*@}" ] || { echo "kimchi-codeql-source: $key is patched, but $carried is carried" >&2; exit 1; }
         # pnpm accepts missing EOF markers and unequal leading/trailing
-        # context counts. GNU patch --fuzz=0 rejects those pi 1.3.0 hunks.
+        # context counts, which GNU patch --fuzz=0 rejects in upstream's pi
+        # patch hunks.
         # Match every context line with Git, allowing whitespace changes.
         git -C "$dest" apply --ignore-space-change ${kimchi}/"$file"
       done < patches
