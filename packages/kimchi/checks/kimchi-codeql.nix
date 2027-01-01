@@ -47,7 +47,7 @@ in {
           closure ${fixtures}/$case
           cmp ${fixtures}/$case/expected-files "$TMPDIR/$case.files"
         done
-        for case in fail-dynamic fail-unresolved fail-worker-entry; do
+        for case in fail-dynamic fail-require fail-unresolved fail-worker-entry; do
           expect_failure "$case" ${fixtures}/$case ${fixtures}/$case/expected-failures
         done
         for shape in missing ${fixtures}/worker-entry-shapes/*.ts; do

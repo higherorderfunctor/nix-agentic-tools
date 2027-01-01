@@ -59,13 +59,23 @@ function importSpecifiers(path, text) {
     )
       specifiers.push(node.moduleSpecifier.text);
     if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword
-    ) {
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    )
+      specifiers.push(node.moduleReference.expression.text);
+    const loader = !ts.isCallExpression(node)
+      ? null
+      : node.expression.kind === ts.SyntaxKind.ImportKeyword
+        ? "dynamic import"
+        : ts.isIdentifier(node.expression) && node.expression.text === "require"
+          ? "require"
+          : null;
+    if (loader) {
       const [argument] = node.arguments;
       if (!argument || !ts.isStringLiteralLike(argument))
         throw new Error(
-          `${relative(treeRoot, path)}: dynamic import with a non-literal specifier`,
+          `${relative(treeRoot, path)}: ${loader} with a non-literal specifier`,
         );
       specifiers.push(argument.text);
     }
@@ -109,11 +119,21 @@ async function workerEntry() {
     )
     .forEach(visit);
   const [options] = builds.length === 1 ? builds[0].arguments : [];
+  // A spread, a computed key or a second `entrypoints` can override the one
+  // read here, so any of them refuses the options.
+  const properties =
+    options && ts.isObjectLiteralExpression(options) ? options.properties : [];
+  const plain = properties.every(
+    (property) =>
+      ts.isPropertyAssignment(property) &&
+      !ts.isComputedPropertyName(property.name),
+  );
+  const entrypointsProperties = properties.filter(
+    (property) => property.name?.text === "entrypoints",
+  );
   const entrypoints =
-    options && ts.isObjectLiteralExpression(options)
-      ? options.properties.find(
-          (property) => property.name?.getText(source) === "entrypoints",
-        )?.initializer
+    plain && entrypointsProperties.length === 1
+      ? entrypointsProperties[0].initializer
       : undefined;
   const [entry, ...otherEntries] =
     entrypoints && ts.isArrayLiteralExpression(entrypoints)
@@ -132,6 +152,10 @@ async function workerEntry() {
 }
 
 const closure = new Set();
+// JavaScript and TypeScript modules (.js .mjs .cjs .jsx .ts .mts .cts .tsx);
+// any other reachable file, such as JSON, is listed but has no imports.
+const MODULE_SOURCE = /\.[cm]?[jt]sx?$/;
+
 // Adds the transitive relative imports of `roots` to `closure`.
 async function walk(roots) {
   const pending = [...roots];
@@ -139,7 +163,7 @@ async function walk(roots) {
     const path = pending.pop();
     if (closure.has(path)) continue;
     closure.add(path);
-    if (!/\.tsx?$/.test(path)) continue;
+    if (!MODULE_SOURCE.test(path)) continue;
     const text = await readFile(path, "utf8");
     for (const specifier of importSpecifiers(path, text))
       if (specifier.startsWith("."))
