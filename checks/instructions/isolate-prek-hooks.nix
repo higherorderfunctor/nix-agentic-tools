@@ -26,10 +26,24 @@ in {
       cat > "$hooks_dir/pre-commit" <<'HOOK'
       #!${pkgs.dash}/bin/dash
       set -eu
-      exec prek run --config="/stale/checkout/.pre-commit-config.yaml" "$@"
+      HERE="$(cd "$(dirname "$0")" && pwd)"
+      PREK=prek
+      # keep: --config=.pre-commit-config.yaml
+      exec "$PREK" hook-impl --hook-dir="$HERE" --script-version=4 --hook-type=pre-commit --config=.pre-commit-config.yaml -- "$@"
       HOOK
       chmod 0755 "$hooks_dir/pre-commit"
-      echo 'non-prek hook fixture' > "$hooks_dir/post-commit"
+      # prek's own exec shape; older prek quoted a path that may hold spaces.
+      cat > "$hooks_dir/commit-msg" <<'HOOK'
+      #!${pkgs.dash}/bin/dash
+      PREK=prek
+      exec "$PREK" hook-impl --config="/old checkout/.pre-commit-config.yaml" -- "$@"
+      HOOK
+      chmod 0750 "$hooks_dir/commit-msg"
+      # Mentions prek and passes its own --config, but is not a prek hook.
+      cat > "$hooks_dir/post-commit" <<'HOOK'
+      # runs alongside prek
+      exec lint-project --profile PREK --config=lint.yaml -- "$@"
+      HOOK
       chmod 0755 "$hooks_dir/post-commit"
       cp "$hooks_dir/post-commit" post-commit.before
 
@@ -40,6 +54,22 @@ in {
       fi
       if [ "$(stat --format=%a "$hooks_dir/pre-commit")" != 755 ]; then
         echo "rewriting pre-commit did not preserve mode 0755" >&2
+        exit 1
+      fi
+
+      if [ "$(stat --format=%a "$hooks_dir/commit-msg")" != 750 ]; then
+        echo "rewriting commit-msg did not preserve mode 0750" >&2
+        exit 1
+      fi
+      if ! grep -Fxq '# keep: --config=.pre-commit-config.yaml' "$hooks_dir/pre-commit"; then
+        echo "non-exec line had its --config rewritten" >&2
+        exit 1
+      fi
+
+      # The pattern is the hook's literal text; $PREK and $_devenv_config expand at hook time.
+      # shellcheck disable=SC2016
+      if ! grep -Fxq 'exec "$PREK" hook-impl --config="$_devenv_config" -- "$@"' "$hooks_dir/commit-msg"; then
+        echo "quoted config path containing a space was not rewritten" >&2
         exit 1
       fi
 
@@ -82,8 +112,8 @@ in {
       # even if Git exports a GIT_DIR that would make it look like this repo.
       while read -r launch git_dir config regression; do
         rm -f "$PREK_CAPTURE"
-        if ! run_hook "$launch" "$git_dir" || ! printf 'PREK_HOME=%s\nrun\n--config=%s\n' \
-          "$root/worktree/.devenv/state/prek" "$root/$config/.pre-commit-config.yaml" \
+        if ! run_hook "$launch" "$git_dir" || ! printf 'PREK_HOME=%s\nhook-impl\n--hook-dir=%s\n--script-version=4\n--hook-type=pre-commit\n--config=%s\n--\n' \
+          "$root/worktree/.devenv/state/prek" "$hooks_dir" "$root/$config/.pre-commit-config.yaml" \
           | diff -u - "$PREK_CAPTURE"; then
           echo "$regression: wrong hook state or config (launch=$launch GIT_DIR=$git_dir)" >&2
           exit 1
