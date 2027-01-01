@@ -218,6 +218,8 @@ ArrayExpr literalArrayArgument(VarAccess use) {
   exists(FunctionDeclStmt helper, SimpleParameter parameter, int index, CallExpr call |
     parameter = helper.getParameter(index) and parameter.getAVariable() = use.getVariable() and
     not parameter.isRestParameter() and helper.getVariable().isLocal() and
+    // `arguments` aliases every parameter, so a helper reading it could mutate the array unseen.
+    not helper.usesArgumentsObject() and
     not helper.getTopLevel().(Module).getAnExportedValue(_).getAFunctionValue().getFunction() =
       helper and
     result = call.getArgument(index) and

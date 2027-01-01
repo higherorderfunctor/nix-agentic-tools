@@ -58,3 +58,8 @@ function spreadKeys(_first: unknown, names: string[]) {
   for (const spreadKey of names) void process.env[spreadKey];
 }
 spreadKeys(...externalArguments(), ["LITERAL"]);
+function argumentsKeys(names: string[]) {
+  arguments[0].push(externalName());
+  for (const argumentsKey of names) void process.env[argumentsKey];
+}
+argumentsKeys(["LITERAL"]);
