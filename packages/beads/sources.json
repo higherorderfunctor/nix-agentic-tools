@@ -1,9 +1,9 @@
 {
-  "version": "1.4.1",
+  "version": "1.5.1",
   "src": {
-    "url": "https://github.com/gastownhall/beads/archive/v1.4.1.tar.gz",
-    "hash": "sha256-03xZtK1hrafBLdzSAmgfc7Kn0L2NdYtljNn/kqdN9b4="
+    "url": "https://github.com/gastownhall/beads/archive/v1.5.1.tar.gz",
+    "hash": "sha256-6MNgKLCR7ZnjXnAw8qFyAM1aFHW0t4PjXDx9QGQNnMQ="
   },
   "goFloor": "1.27.5",
-  "vendorHash": "sha256-32x9AJP24oy8AFxvdm+ytskKIj2jFCdMr3ZizrLW4YQ="
+  "vendorHash": "sha256-hXWN6pCUIM1uw7Cvvzi73EArG071YOSyTmB7qVF+qpw="
 }
