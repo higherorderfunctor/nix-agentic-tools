@@ -312,6 +312,39 @@ def once(bundle, pattern, what):
     return found[0]
 
 
+def body_end(bundle, start):
+    """The offset of the brace closing the block whose `{` ends just before `start`.
+
+    Braces inside string and template literals do not count. Regular
+    expression literals are not parsed: one holding a brace or quote can
+    misplace the end, so a helper that gains one needs this scanner revisited.
+    """
+    depth, quote, templates, i = 1, None, [], start
+    while i < len(bundle):
+        c = bundle[i:i + 1]
+        if quote:
+            if c == b"\\":
+                i += 1
+            elif c == quote:
+                quote = None
+            elif quote == b"`" and bundle[i:i + 2] == b"${":
+                templates.append(depth)
+                depth, quote, i = depth + 1, None, i + 1
+        elif c in (b'"', b"'", b"`"):
+            quote = c
+        elif c == b"{":
+            depth += 1
+        elif c == b"}":
+            depth -= 1
+            if templates and depth == templates[-1]:
+                templates.pop()
+                quote = b"`"
+            elif depth == 0:
+                return i
+        i += 1
+    raise ValueError("a block is not closed in the bundle")
+
+
 def hook_readers(bundle, orchestration_binding, table):
     """Route the readers of the prompts through `src/session-prompts.mjs`; return the new bundle.
 
@@ -336,11 +369,17 @@ def hook_readers(bundle, orchestration_binding, table):
     if ORCHESTRATION in table:
         site = once(bundle, rb"\{text:" + re.escape(orchestration_binding) + rb',kind:"kiro"\}', "orchestration steering block")
         helper = once(bundle, rb"\}assembleSteeringBlocks\(([\w$]+),[\w$]+,[\w$]+\)\{", "assembleSteeringBlocks definition")
-        if not 0 < site.start() - helper.end() < 2048:
+        if not helper.end() <= site.start() < body_end(bundle, helper.end()):
             raise ValueError("the orchestration steering block is not inside assembleSteeringBlocks")
         method = once(bundle, rb"async createDefinitionForMode\(([\w$]+)[,)]", "createDefinitionForMode")
-        use = once(bundle, rb"(this)?\.assembleSteeringBlocks\(([\w$]+),", "assembleSteeringBlocks call")
-        if not use[1] or not 0 < use.start() - method.end() < 2048 or use[2] != method[1]:
+        # Every call counts, whatever its receiver or first argument.
+        use = once(bundle, rb"\.assembleSteeringBlocks\(", "assembleSteeringBlocks call")
+        if not re.search(rb"(?<![\w$.])this$", bundle[max(0, use.start() - 5):use.start()]):
+            raise ValueError("assembleSteeringBlocks is not called on this")
+        if not 0 < use.start() - method.end() < 2048:
+            raise ValueError("assembleSteeringBlocks is not called inside createDefinitionForMode")
+        argument = re.match(rb"([\w$]+),", bundle[use.end():use.end() + 256])
+        if not argument or argument[1] != method[1]:
             raise ValueError("assembleSteeringBlocks is not called with the session createDefinitionForMode receives")
         call = once(bundle, rb"this\.turnDefinitions\.createDefinitionForMode\(([\w$]+),", "createDefinitionForMode call")
         caller = once(bundle, rb"async runAdmittedPrompt\([\w$]+,[\w$]+,([\w$]+),", "runAdmittedPrompt caller")
@@ -350,7 +389,8 @@ def hook_readers(bundle, orchestration_binding, table):
         splices.append((site.start(), site.end(), code % (ORCHESTRATION.encode(), orchestration_binding, helper[1])))
         # The fill is async, so the helper becomes async and its one caller awaits it.
         splices.append((helper.start() + 1, helper.start() + 1, b"async "))
-        splices.append((use.start(), use.start(), b"await "))
+        receiver = use.start() - len(b"this")  # the guard above pins the receiver to `this`
+        splices.append((receiver, receiver, b"await "))
     for start, end, code in sorted(splices, reverse=True):
         bundle = bundle[:start] + code + bundle[end:]
     return bundle

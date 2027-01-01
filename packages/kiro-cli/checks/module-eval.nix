@@ -481,6 +481,7 @@ in {
         "kmuxKeys"
         "kmuxPrefix"
         "moveToBackground"
+        "openMcpAppView"
         "quit"
         "toggleInterruptBehavior"
         "toggleSessionDashboard"

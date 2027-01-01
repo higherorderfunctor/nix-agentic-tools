@@ -487,20 +487,43 @@ try {
       "assembleSteeringBlocks is not called with the session",
     ],
     [
-      "a second caller would receive the steering helper's promise",
-      source.replace(
-        "async createDefinitionForMode(",
-        "async other(e){return this.assembleSteeringBlocks(e,e,e)}async createDefinitionForMode(",
-      ),
-      "expected exactly one assembleSteeringBlocks call",
-    ],
-    [
       "a second caller through another receiver would receive the promise",
       source.replace(
         "async createDefinitionForMode(",
         "async other(e){return this.turnDefinitions.assembleSteeringBlocks(e,e,e)}async createDefinitionForMode(",
       ),
       "expected exactly one assembleSteeringBlocks call",
+    ],
+    [
+      "a second caller with an expression argument would receive the promise",
+      source.replace(
+        "async createDefinitionForMode(",
+        "async other(e){return this.assembleSteeringBlocks(e.session,e,e)}async createDefinitionForMode(",
+      ),
+      "expected exactly one assembleSteeringBlocks call",
+    ],
+    [
+      "the only caller is not on this",
+      source.replace(
+        "this.assembleSteeringBlocks(",
+        "self.assembleSteeringBlocks(",
+      ),
+      "assembleSteeringBlocks is not called on this",
+    ],
+    [
+      "the steering block moved into a neighbouring method",
+      // Whichever of the helper's blocks is the orchestration one ends up
+      // past a method boundary: every block in the helper's window moves.
+      ((start) =>
+        source.slice(0, start) +
+        source
+          .slice(start, start + 2048)
+          .replace(
+            /\{text:[\w$]+,kind:"kiro"\}/g,
+            (block) => `}async relocated(x){return ${block}`,
+          ) +
+        source.slice(start + 2048))(source.indexOf("}assembleSteeringBlocks(")),
+      "the orchestration steering block is not inside assembleSteeringBlocks",
     ],
   ]) {
     fs.writeFileSync(drift, changed);

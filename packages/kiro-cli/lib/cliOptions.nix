@@ -23,6 +23,7 @@
     "mode" # changes what a launch is, not how it behaves
     "no-v3-effect" # selects a harness the pinned v3 launch supersedes
     "one-off" # acts once per invocation
+    "per-launch-workspace-trust" # whoever runs the launch decides it; the launcher neither sets nor rewrites it
     "rejected-on-v3" # the parser or `--agent-engine=v3` refuses it
     "trust-settled" # tool trust is `permissions.yaml` only, never a flag
     "client-workspace-trust" # the ACP client supplies its decision per launch
@@ -74,6 +75,7 @@
       "--v2" = r.rejected-on-v3;
       "--v3" = r.wrapper-owned;
       "--verbose" = r.one-off;
+      "--workspace-trust" = r.per-launch-workspace-trust;
       "--wrap" = setting "wrap" "Line wrapping of chat output, passed to `kiro-cli chat` as `--wrap`. Kiro's own default is to detect the terminal; another value than the three the help declares fails at evaluation rather than at launch.";
     };
     top = {

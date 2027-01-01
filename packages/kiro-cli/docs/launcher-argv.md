@@ -171,12 +171,12 @@ Kiro's default.
 `lib/cliOptions.nix` classifies every option of the three `--help` tables in
 `cli.options` (`top`, `chat`, `acp`): a setting, or an exclusion with a reason
 (`one-off`, `mode`, `wrapper-owned`, `rejected-on-v3`, `trust-settled`,
-`duplicates-a-workspace-setting`, `no-v3-effect`, `client-workspace-trust`).
-`report` diffs the table against the committed extraction, and
-`module-kiro-launch-option-classification` fails on an option with no row or a
-row whose option is gone. Four options are settings, each `nullOr` with default
-`null` and typed from the extracted record (an enum from its possible values, a
-bool for a flag with none):
+`duplicates-a-workspace-setting`, `no-v3-effect`, `client-workspace-trust`,
+`per-launch-workspace-trust`). `report` diffs the table against the committed
+extraction, and `module-kiro-launch-option-classification` fails on an option
+with no row or a row whose option is gone. Four options are settings, each
+`nullOr` with default `null` and typed from the extracted record (an enum from
+its possible values, a bool for a flag with none):
 
 | Option                               | Flag                    | Type                       |
 | ------------------------------------ | ----------------------- | -------------------------- |
@@ -202,7 +202,10 @@ engine. It accepts `trusted` or `untrusted`: the ACP client decides for that
 launch. The module does not expose a persistent setting for this flag and the
 wrapper neither adds it nor rewrites a client's value. With no flag, upstream
 3.9.0 documents the previous ACP behavior: trusted. This flag is distinct from
-tool permission rules in `permissions.yaml`.
+tool permission rules in `permissions.yaml`. Kiro CLI 3.14.0 adds the same flag
+to `chat`; with no ACP client to decide, whoever runs the launch does
+(`per-launch-workspace-trust`), and the wrapper neither adds nor rewrites it
+there either.
 
 Two rules sit on the classification. An environment variable joins it only once
 it has been measured (`probing.md`), because `lib/cliOptions.nix` reads the
