@@ -317,9 +317,11 @@ def hook_readers(bundle, orchestration_binding, table):
 
     Agent prompts are read by Kiro's `subagentPrompt`, which the session and the
     subagent paths both call with the session's workspace. The orchestration
-    steering is read where the conversation's blocks are assembled, with the
-    session state in hand. Variable names are minified and change per release; the
-    registered function name and the async method name do not, so they locate the sites.
+    steering is read where the conversation's blocks are assembled
+    (`assembleSteeringBlocks`, made async for the fill and awaited by its one
+    caller in `createDefinitionForMode`), with the session state in hand.
+    Variable names are minified and change per release; the registered
+    function, method and field names do not, so they locate the sites.
     """
     splices = []
     if any(key != ORCHESTRATION for key in table):
@@ -333,15 +335,22 @@ def hook_readers(bundle, orchestration_binding, table):
         splices.append((header.end(), header.end(), b"%s=await __kiroFillAgent(%s,%s);" % (header[1], header[1], header[2])))
     if ORCHESTRATION in table:
         site = once(bundle, rb"\{text:" + re.escape(orchestration_binding) + rb',kind:"kiro"\}', "orchestration steering block")
+        helper = once(bundle, rb"\}assembleSteeringBlocks\(([\w$]+),[\w$]+,[\w$]+\)\{", "assembleSteeringBlocks definition")
+        if not 0 < site.start() - helper.end() < 2048:
+            raise ValueError("the orchestration steering block is not inside assembleSteeringBlocks")
         method = once(bundle, rb"async createDefinitionForMode\(([\w$]+)[,)]", "createDefinitionForMode")
-        if not 0 < site.start() - method.end() < 2048:
-            raise ValueError("the orchestration steering block is not inside createDefinitionForMode")
-        call = once(bundle, rb"this\.createDefinitionForMode\(([\w$]+),", "createDefinitionForMode call")
+        use = once(bundle, rb"(this)?\.assembleSteeringBlocks\(([\w$]+),", "assembleSteeringBlocks call")
+        if not use[1] or not 0 < use.start() - method.end() < 2048 or use[2] != method[1]:
+            raise ValueError("assembleSteeringBlocks is not called with the session createDefinitionForMode receives")
+        call = once(bundle, rb"this\.turnDefinitions\.createDefinitionForMode\(([\w$]+),", "createDefinitionForMode call")
         caller = once(bundle, rb"async runAdmittedPrompt\([\w$]+,[\w$]+,([\w$]+),", "runAdmittedPrompt caller")
         if caller[1] != call[1] or not re.search(rb"(?<![\w$.])" + re.escape(call[1]) + rb"\.workspacePaths\.length\b", bundle[caller.end():call.start()]):
             raise ValueError("createDefinitionForMode caller does not supply a session with workspacePaths")
         code = b'{text:await __kiroFillPrompt("%s",%s,%s.workspacePaths[0]),kind:"kiro"}'
-        splices.append((site.start(), site.end(), code % (ORCHESTRATION.encode(), orchestration_binding, method[1])))
+        splices.append((site.start(), site.end(), code % (ORCHESTRATION.encode(), orchestration_binding, helper[1])))
+        # The fill is async, so the helper becomes async and its one caller awaits it.
+        splices.append((helper.start() + 1, helper.start() + 1, b"async "))
+        splices.append((use.start(), use.start(), b"await "))
     for start, end, code in sorted(splices, reverse=True):
         bundle = bundle[:start] + code + bundle[end:]
     return bundle

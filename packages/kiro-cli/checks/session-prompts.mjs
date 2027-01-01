@@ -10,7 +10,7 @@ import vm from "node:vm";
 // Proves the per-session fill on the pinned bundle: it patches a copy with
 // `{{primary}}`/`{{repo}}` entries, finds the two readers of the prompts by
 // AST, and runs them (Kiro's `subagentPrompt` and the orchestration block of
-// `createDefinitionForMode`) for several working directories in turn. Vendor
+// `assembleSteeringBlocks`) for several working directories in turn. Vendor
 // text is read at run time to choose anchors and is never printed.
 // Usage: `node session-prompts.mjs <acp-server.js> <typescript> [<patcher> <extractor> <src> [<worktrees-only bundle> <combined bundle> <consumer marker>]]`.
 const here = import.meta.dirname;
@@ -242,7 +242,7 @@ try {
   const agent = await evaluate(agentReader.getText(file), kiro);
   const steeringReader = (syntax) => {
     const method = find(
-      (n) => ts.isMethodDeclaration(n) && named("createDefinitionForMode")(n),
+      (n) => ts.isMethodDeclaration(n) && named("assembleSteeringBlocks")(n),
       syntax,
     );
     const block = find(
@@ -266,6 +266,28 @@ try {
       }).then((filled) => filled.text);
   };
   const steering = steeringReader(file);
+  // The one caller awaits the now-async helper inside an async method.
+  const steeringCalls = [];
+  (function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.name?.text === "assembleSteeringBlocks"
+    )
+      steeringCalls.push(node);
+    ts.forEachChild(node, visit);
+  })(file);
+  let enclosing = steeringCalls[0]?.parent;
+  while (enclosing && !ts.isMethodDeclaration(enclosing))
+    enclosing = enclosing.parent;
+  expect(
+    "the only assembleSteeringBlocks call is awaited in an async method",
+    steeringCalls.length === 1 &&
+      ts.isAwaitExpression(steeringCalls[0].parent) &&
+      enclosing?.modifiers?.some(
+        (m) => m.kind === ts.SyntaxKind.AsyncKeyword,
+      ) === true,
+    `${steeringCalls.length} call(s)`,
+  );
 
   const primary = repo("primary");
   const odd = repo("odd$&name");
@@ -420,8 +442,10 @@ try {
     base.includes("LITERAL") && !stock.includes("LITERAL"),
   );
 
-  // Same-width changes preserve all extracted byte spans. One moved caller must
-  // refuse even though the other caller (and unrelated workspace reads) remain.
+  // Each change either keeps its width or, like the second-caller rows, inserts
+  // after the last extracted byte span, so every extracted span stays in place.
+  // One moved caller must refuse even though the other caller (and unrelated
+  // workspace reads) remain.
   const source = fs.readFileSync(pinned, "utf8");
   const drift = path.join(scratch, "drift.js");
   for (const [label, changed, reason] of [
@@ -449,10 +473,34 @@ try {
     [
       "the mode reader receives a different session",
       source.replace(
-        /(this\.createDefinitionForMode\()([\w$]+),/,
+        /(this\.turnDefinitions\.createDefinitionForMode\()([\w$]+),/,
         (_, prefix, arg) => `${prefix}${"_".repeat(arg.length)},`,
       ),
       "caller does not supply a session with workspacePaths",
+    ],
+    [
+      "the steering helper receives a different session",
+      source.replace(
+        /(this\.assembleSteeringBlocks\()([\w$]+),/,
+        (_, prefix, arg) => `${prefix}${"_".repeat(arg.length)},`,
+      ),
+      "assembleSteeringBlocks is not called with the session",
+    ],
+    [
+      "a second caller would receive the steering helper's promise",
+      source.replace(
+        "async createDefinitionForMode(",
+        "async other(e){return this.assembleSteeringBlocks(e,e,e)}async createDefinitionForMode(",
+      ),
+      "expected exactly one assembleSteeringBlocks call",
+    ],
+    [
+      "a second caller through another receiver would receive the promise",
+      source.replace(
+        "async createDefinitionForMode(",
+        "async other(e){return this.turnDefinitions.assembleSteeringBlocks(e,e,e)}async createDefinitionForMode(",
+      ),
+      "expected exactly one assembleSteeringBlocks call",
     ],
   ]) {
     fs.writeFileSync(drift, changed);
