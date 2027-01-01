@@ -16,13 +16,15 @@ export const FACT_FIELDS = {
 };
 
 export const SCAN_FIELDS = {
-  commands: "scan.mjs: TypeScript AST over the Kimchi and pi trees",
+  commands:
+    "scan.mjs: TypeScript AST over the Kimchi, bridge-closure and pi trees",
   dependencies: "scan.mjs: Kimchi package.json and sources.json",
   goCallSites: "scan.mjs: regex over tools/proxy-helper Go source",
   goHosts: "scan.mjs: regex over tools/proxy-helper Go source",
-  spawnCallSites: "scan.mjs: TypeScript AST over Kimchi's tree",
+  spawnCallSites:
+    "scan.mjs: TypeScript AST over Kimchi's and the bridge closure's trees",
   urlPathLiterals:
-    "scan.mjs: TypeScript AST over Kimchi's tree, regex over pi's dist and Go",
+    "scan.mjs: TypeScript AST over Kimchi's and the bridge closure's trees, regex over pi's dist and Go",
 };
 
 export function compare(left, right) {

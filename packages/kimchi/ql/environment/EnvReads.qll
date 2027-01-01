@@ -2,11 +2,16 @@
 
 import javascript
 
-/** The runtime that reads from `f`: Kimchi's own source, or pi and its extensions. */
+/** The kimchi-bridge closure, carried under node_modules but Kimchi's own code. */
+predicate inBridge(File f) {
+  f.getRelativePath().matches("kimchi/node_modules/@getkimchi/kimchi-bridge/%")
+}
+
+/** The runtime that reads from `f`: Kimchi's own source and bridge, or pi and its extensions. */
 string runtimeOf(File f) {
-  f.getRelativePath().matches("kimchi/src/%") and result = "kimchi"
+  (f.getRelativePath().matches("kimchi/src/%") or inBridge(f)) and result = "kimchi"
   or
-  f.getRelativePath().matches("kimchi/node_modules/%") and result = "pi"
+  f.getRelativePath().matches("kimchi/node_modules/%") and not inBridge(f) and result = "pi"
 }
 
 /** pi-coding-agent's dist, the pi tree Kimchi's imports resolve to first. */

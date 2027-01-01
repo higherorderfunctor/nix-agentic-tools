@@ -14,7 +14,7 @@ import {
 
 // Writes the fields the network fact does not cover;
 // generate.mjs adds the fact's fields after it.
-const SCANNER_VERSION = "2.0.0";
+const SCANNER_VERSION = "2.1.0";
 const execFileAsync = promisify(execFile);
 const fail = (message) => failWith("scan.mjs", message);
 
@@ -134,7 +134,7 @@ function calleeText(expression, ts) {
   return expression.getText();
 }
 
-function scanTsFile(path, root, text, ts, sites, paths) {
+function scanTsFile(path, root, text, ts, sites, paths, prefix = "kimchi") {
   const scriptKind = path.endsWith(".tsx")
     ? ts.ScriptKind.TSX
     : path.endsWith(".jsx")
@@ -149,7 +149,7 @@ function scanTsFile(path, root, text, ts, sites, paths) {
     true,
     scriptKind,
   );
-  const file = sourceLabel(path, root);
+  const file = sourceLabel(path, root, prefix);
 
   function visit(node) {
     if (ts.isStringLiteralLike(node)) addLiteral(node.text, file, { paths });
@@ -368,6 +368,8 @@ async function extractCommands(treeRoot, piRoot, files, ts) {
 
 async function main() {
   const args = parseArgs("scan.mjs", process.argv.slice(2), {
+    bridge: null,
+    "bridge-files": null,
     out: null,
     pi: null,
     sources: null,
@@ -384,8 +386,17 @@ async function main() {
     await readFile(join(args.pi, "package.json"), "utf8"),
   );
   const pinnedPiVersion = sources.extraction.piPackage.version;
+  const bridgeRev = sources.extraction.kimchiBridgeSource.url.match(
+    /\/tar\.gz\/([0-9a-f]{40})$/,
+  )?.[1];
+  if (!bridgeRev)
+    fail("kimchiBridgeSource.url in packages/kimchi/sources.json names no rev");
   if ((await narHash(args.tree)) !== sources.extraction.kimchiSource.hash)
     fail("Kimchi tree hash does not match packages/kimchi/sources.json");
+  if (
+    (await narHash(args.bridge)) !== sources.extraction.kimchiBridgeSource.hash
+  )
+    fail("kimchi-bridge tree hash does not match packages/kimchi/sources.json");
   if ((await narHash(args.pi)) !== sources.extraction.piPackage.hash)
     fail("pi tree hash does not match packages/kimchi/sources.json");
   if (piPackage.version !== pinnedPiVersion)
@@ -396,6 +407,14 @@ async function main() {
   )
     fail(
       "Kimchi's direct pi dependency does not match packages/kimchi/sources.json",
+    );
+  if (
+    !kimchiPackage.dependencies?.["@getkimchi/kimchi-bridge"]?.endsWith(
+      `#${bridgeRev}`,
+    )
+  )
+    fail(
+      "Kimchi's kimchi-bridge dependency does not name the rev in packages/kimchi/sources.json",
     );
   const paths = [];
   const spawnSites = [];
@@ -415,6 +434,20 @@ async function main() {
       paths,
     );
   }
+  // Only the files Kimchi can import: extract/bridge-closure.mjs.
+  const bridgeFiles = (await readFile(args["bridge-files"], "utf8"))
+    .split("\n")
+    .filter(Boolean);
+  for (const file of bridgeFiles)
+    scanTsFile(
+      join(args.bridge, file),
+      args.bridge,
+      await readFile(join(args.bridge, file), "utf8"),
+      ts,
+      spawnSites,
+      paths,
+      "kimchi-bridge",
+    );
   const goFiles = await filesUnder(
     args.tree,
     (path) => path.endsWith(".go") && !path.endsWith("_test.go"),
