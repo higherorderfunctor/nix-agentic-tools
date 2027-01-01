@@ -19,8 +19,31 @@ valid_instance=$work/valid-instance.json instance_file=$home/.cpamp-user-mode.js
 probe=CPAMP_PROOF_CALLER_PROBE
 # Clear of 18317-18320 and 8317, which the operator's live services may hold
 # where no network namespace isolates the build.
-public_port=28317 startup_timeout_sec=30
+public_port=28317 startup_timeout_sec=30 shutdown_timeout_sec=15 request_timeout_sec=10
 public_addr=127.0.0.1:$public_port manager_addr=127.0.0.1:28319 control_addr=127.0.0.1:28320
+
+# terminate_stack: SIGTERM the launcher and wait up to $shutdown_timeout_sec.
+# Past the deadline it SIGKILLs the launcher and both children and returns
+# 124; otherwise it returns the launcher's exit status. It never calls fail,
+# so fail can use it.
+terminate_stack() {
+	local status=0
+	[ -n "${launcher_pid:-}" ] || return 0
+	kill -TERM "$launcher_pid" 2>/dev/null || :
+	for _ in $(seq $((shutdown_timeout_sec * 5))); do
+		kill -0 "$launcher_pid" 2>/dev/null || break
+		sleep 0.2
+	done
+	if kill -0 "$launcher_pid" 2>/dev/null; then
+		kill -KILL "$launcher_pid" ${manager_pid:+"$manager_pid"} ${ingress_pid:+"$ingress_pid"} 2>/dev/null || :
+		wait "$launcher_pid" 2>/dev/null || :
+		launcher_pid=
+		return 124
+	fi
+	wait "$launcher_pid" || status=$?
+	launcher_pid=
+	return "$status"
+}
 
 fail() {
 	printf 'FAIL %s\n' "$1" >&2
@@ -28,7 +51,7 @@ fail() {
 	if [ -s "$log" ]; then cat "$log" >&2; fi
 	# Outside a sandbox's PID namespace the children, in their own process
 	# groups, would otherwise keep the ports and the data-dir lock.
-	if [ -n "${launcher_pid:-}" ]; then kill -TERM "$launcher_pid" 2>/dev/null && wait "$launcher_pid" || :; fi
+	terminate_stack || :
 	exit 1
 }
 
@@ -111,7 +134,7 @@ child_commands() { ps -o comm= --ppid "$1" | sort | paste -sd ' ' || :; }
 expect_status() {
 	local row=$1 want=$2 got
 	shift 2
-	got=$(curl -s -D "$headers" -o "$body" -w '%{http_code}' "$@" || :)
+	got=$(curl -s --max-time "$request_timeout_sec" -D "$headers" -o "$body" -w '%{http_code}' "$@" || :)
 	[ "$got" = "$want" ] || fail "$row: status $got, want $want"
 }
 expect_body() { jq -e "$2" "$body" >/dev/null || fail "$1: body $(cat "$body") fails $2"; }
@@ -146,9 +169,9 @@ environment_matches "$ingress_pid" '^CPAMP_INGRESS_DISABLE_GATEWAY=1$' ||
 
 stop_stack() {
 	local status=0 child_pid run_file
-	kill -TERM "$launcher_pid" || fail "$1 stop: the launcher exited before SIGTERM"
-	wait "$launcher_pid" || status=$?
-	launcher_pid=
+	kill -0 "$launcher_pid" 2>/dev/null || fail "$1 stop: the launcher exited before SIGTERM"
+	terminate_stack || status=$?
+	[ "$status" != 124 ] || fail "$1 stop: launcher still running ${shutdown_timeout_sec} s after SIGTERM; killed"
 	[ "$status" = 0 ] || fail "$1 stop: launcher exited $status after SIGTERM"
 	for child_pid in "$manager_pid" "$ingress_pid"; do
 		[ ! -e "/proc/$child_pid" ] || fail "$1 stop: child $child_pid outlived the launcher"
