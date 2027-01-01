@@ -14,7 +14,7 @@
   });
   system = pkgs.stdenv.hostPlatform.system;
   scripts = ../extract/judgments;
-  typescript = "${pkgs.typescript_5}/lib/node_modules/typescript/lib/typescript.js";
+  typescript = import ../lib/typescript.nix pkgs;
   packets = pkgs.runCommand "kimchi-surface-judgment-packets" {} ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :

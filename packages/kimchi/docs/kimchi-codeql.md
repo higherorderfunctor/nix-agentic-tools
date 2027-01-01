@@ -1,8 +1,10 @@
 ## Kimchi CodeQL database
 
-> **Last verified:** 2026-10-23 — dependency patches use
+> **Last verified:** 2026-12-31 — dependency patches use
 > `git apply --ignore-space-change`; the database carries pi-mcp-adapter's root
-> TypeScript and dist, including its patched project-trust environment read.
+> TypeScript and dist, including its patched project-trust environment read;
+> `extract/bridge-closure.mjs` lists the kimchi-bridge import closure of its
+> exports and its reconciliation worker.
 
 ### Three layers
 
@@ -59,6 +61,16 @@ kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
   (below). The adapter exports root TypeScript modules, so its root JS/TS files
   are carried with its dist. Its docs, examples and skills are not code the
   runtime loads and are not copied.
+- **The kimchi-bridge import closure is carried as TypeScript.** Kimchi 1.59.0
+  moved the GitHub and GitLab pull-request reads into that package, which ships
+  `src`, not `dist`. `extract/bridge-closure.mjs` walks the imports from two
+  kinds of root: every `exports` entry, and the reconciliation worker entry,
+  which Kimchi's build bundles although no export names it. The worker entry is
+  read from `buildWorkerBundle` in the bridge's `scripts/package.ts`, whose one
+  `Bun.build` entrypoint must be `join(import.meta.dir, "<string literal>")`;
+  any other shape fails rather than dropping the worker. Files outside the
+  closure (its CLI, gateway and updater) are not code Kimchi loads and are left
+  out.
 - **Source maps are dropped:** the extractor never reads them.
 - **The extractor skips `node_modules` by default.**
   `LGTM_INDEX_FILTERS=include:kimchi/node_modules` brings pi back in: without it

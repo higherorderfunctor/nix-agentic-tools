@@ -15,6 +15,52 @@
   };
 in {
   checks = lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+    # extract/bridge-closure.mjs over the fixture trees in
+    # ./fixtures/bridge-closure. `reachable` must list exactly the files its
+    # export entry imports, leaving `src/cli.ts` out. `worker` must add the
+    # closure of the worker entry its packager names, listing the file both
+    # closures reach once and leaving out the CLI the packager also builds and
+    # the packager's own import.
+    # Each `fail-*` tree must fail with the line of its `expected-failures`.
+    # So must `fail-worker-entry` with no packager, and with each packager in
+    # ./fixtures/bridge-closure/worker-entry-shapes in place of its own.
+    kimchi-bridge-closure = let
+      fixtures = ./fixtures/bridge-closure;
+      typescript = import ../lib/typescript.nix pkgs;
+    in
+      pkgs.runCommand "kimchi-bridge-closure" {nativeBuildInputs = [pkgs.nodejs];} ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        closure() { node ${../extract/bridge-closure.mjs} ${typescript} "$1" "$TMPDIR/$(basename "$1").files"; }
+        # <row name> <tree> <expected-failures file>
+        expect_failure() {
+          if output=$(closure "$2" 2>&1); then
+            echo "kimchi-bridge-closure: $1: the closure accepted the tree" >&2
+            exit 1
+          fi
+          case "$output" in
+            *"$(< "$3")"*) ;;
+            *) echo "$output" >&2; echo "kimchi-bridge-closure: $1: the failure does not say what the fixture expects" >&2; exit 1 ;;
+          esac
+        }
+        for case in reachable worker; do
+          closure ${fixtures}/$case
+          cmp ${fixtures}/$case/expected-files "$TMPDIR/$case.files"
+        done
+        for case in fail-dynamic fail-unresolved fail-worker-entry; do
+          expect_failure "$case" ${fixtures}/$case ${fixtures}/$case/expected-failures
+        done
+        for shape in missing ${fixtures}/worker-entry-shapes/*.ts; do
+          tree=$TMPDIR/worker-entry-shape
+          rm -rf "$tree"
+          cp -R --no-preserve=mode ${fixtures}/fail-worker-entry "$tree"
+          rm "$tree/scripts/package.ts"
+          [ "$shape" = missing ] || cp "$shape" "$tree/scripts/package.ts"
+          expect_failure "$(basename "$shape")" "$tree" ${fixtures}/fail-worker-entry/expected-failures
+        done
+        cat "$TMPDIR/reachable.files" "$TMPDIR/worker.files" > "$out"
+      '';
+
     # `runQueries` and the one-query pack under ../ql/smoke. The query counts
     # each file's process.env reads by name. The patched adapter's
     # KIMCHI_MANAGES_MCP_PROJECT_TRUST row proves the source root and patch step.

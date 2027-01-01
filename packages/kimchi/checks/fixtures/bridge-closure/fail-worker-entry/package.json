@@ -1,0 +1,10 @@
+{
+  "name": "@getkimchi/kimchi-bridge",
+  "type": "module",
+  "exports": {
+    "./worker-protocol": {
+      "types": "./src/worker/main.ts",
+      "default": "./src/worker/main.ts"
+    }
+  }
+}

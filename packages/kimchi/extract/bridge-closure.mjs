@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+
+// Lists the files of the kimchi-bridge tree that Kimchi can load: the
+// transitive relative imports of two kinds of root. One is every entry point
+// its package.json `exports` names. The other is the reconciliation worker,
+// which Kimchi's build bundles from an entry the exports leave out; the
+// bridge's packager, scripts/package.ts, names it in buildWorkerBundle. The
+// bridge also ships a CLI, gateway and updater that Kimchi never loads, so
+// scanning the whole tree would report their environment reads and hosts as
+// Kimchi's.
+//
+// Usage: bridge-closure.mjs <typescript.js> <bridge tree> <out list>
+// Output: one tree-relative path per line, sorted. Caller: the
+// kimchi-bridge-closure check in checks/kimchi-codeql.nix.
+// A relative import that resolves to no file, a dynamic import whose specifier
+// is not a literal, or a worker entry the packager does not name as one
+// literal path fails: each would leave the closure unknown.
+
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [typescriptPath, treeRoot, outPath] = process.argv.slice(2);
+if (!outPath)
+  throw new Error(
+    "usage: bridge-closure.mjs <typescript.js> <bridge tree> <out list>",
+  );
+const ts = (await import(pathToFileURL(typescriptPath).href)).default;
+
+function exportTargets(exportsField) {
+  if (typeof exportsField === "string") return [exportsField];
+  if (exportsField && typeof exportsField === "object")
+    return Object.values(exportsField).flatMap(exportTargets);
+  throw new Error("package.json exports must hold only strings and objects");
+}
+
+async function isFile(path) {
+  return (await stat(path).catch(() => null))?.isFile() ?? false;
+}
+
+// Specifiers write `.js` for the `.ts` file beside them.
+async function resolveRelative(from, specifier) {
+  const base = resolve(dirname(from), specifier);
+  const stem = base.replace(/\.js$/, "");
+  const candidates = [base, `${stem}.ts`, `${base}.ts`, join(base, "index.ts")];
+  for (const candidate of candidates)
+    if (await isFile(candidate)) return candidate;
+  throw new Error(
+    `${relative(treeRoot, from)}: cannot resolve ${specifier} to a file`,
+  );
+}
+
+function importSpecifiers(path, text) {
+  const specifiers = [];
+  const visit = (node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier
+    )
+      specifiers.push(node.moduleSpecifier.text);
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword
+    ) {
+      const [argument] = node.arguments;
+      if (!argument || !ts.isStringLiteralLike(argument))
+        throw new Error(
+          `${relative(treeRoot, path)}: dynamic import with a non-literal specifier`,
+        );
+      specifiers.push(argument.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
+  return specifiers;
+}
+
+// The worker entry, read from the packager's syntax tree: running the packager
+// would execute bridge code. The packager's own imports are build-time code
+// and are not roots.
+async function workerEntry() {
+  const packager = join(treeRoot, "scripts", "package.ts");
+  const shapeError = new Error(
+    `${relative(treeRoot, packager)}: buildWorkerBundle must pass Bun.build one entrypoint, join(import.meta.dir, "<string literal>")`,
+  );
+  const text = await readFile(packager, "utf8").catch(() => {
+    throw shapeError;
+  });
+  const source = ts.createSourceFile(
+    packager,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const argumentsOf = (node, callee) =>
+    ts.isCallExpression(node) && node.expression.getText(source) === callee
+      ? node.arguments
+      : undefined;
+  const builds = [];
+  const visit = (node) => {
+    if (argumentsOf(node, "Bun.build")) builds.push(node);
+    ts.forEachChild(node, visit);
+  };
+  source.statements
+    .filter(
+      (node) =>
+        ts.isFunctionDeclaration(node) &&
+        node.name?.text === "buildWorkerBundle",
+    )
+    .forEach(visit);
+  const [options] = builds.length === 1 ? builds[0].arguments : [];
+  const entrypoints =
+    options && ts.isObjectLiteralExpression(options)
+      ? options.properties.find(
+          (property) => property.name?.getText(source) === "entrypoints",
+        )?.initializer
+      : undefined;
+  const [entry, ...otherEntries] =
+    entrypoints && ts.isArrayLiteralExpression(entrypoints)
+      ? entrypoints.elements
+      : [];
+  const [directory, path, ...rest] =
+    (!otherEntries.length && entry && argumentsOf(entry, "join")) || [];
+  if (
+    directory?.getText(source) !== "import.meta.dir" ||
+    !path ||
+    !ts.isStringLiteralLike(path) ||
+    rest.length
+  )
+    throw shapeError;
+  return resolveRelative(packager, path.text);
+}
+
+const closure = new Set();
+// Adds the transitive relative imports of `roots` to `closure`.
+async function walk(roots) {
+  const pending = [...roots];
+  while (pending.length) {
+    const path = pending.pop();
+    if (closure.has(path)) continue;
+    closure.add(path);
+    if (!/\.tsx?$/.test(path)) continue;
+    const text = await readFile(path, "utf8");
+    for (const specifier of importSpecifiers(path, text))
+      if (specifier.startsWith("."))
+        pending.push(await resolveRelative(path, specifier));
+  }
+}
+
+const manifest = JSON.parse(await readFile(join(treeRoot, "package.json")));
+const exportRoots = exportTargets(manifest.exports).map((target) =>
+  resolveRelative(join(treeRoot, "package.json"), target),
+);
+await walk(await Promise.all(exportRoots));
+await walk([await workerEntry()]);
+
+const files = [...closure].map((path) => relative(treeRoot, path)).sort();
+await writeFile(outPath, files.map((file) => `${file}\n`).join(""));
