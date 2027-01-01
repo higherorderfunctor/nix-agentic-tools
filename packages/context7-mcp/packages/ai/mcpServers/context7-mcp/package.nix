@@ -10,24 +10,24 @@
 }: let
   vu = packageLib;
 
-  rev = "40454194c400cbd1b67711362ba0e756ce74aae4";
+  rev = "98a38b71cfd5867f424f9f485d66212d86d90155";
   src = pkgs.fetchFromGitHub {
     owner = "upstash";
     repo = "context7";
     inherit rev;
-    hash = "sha256-ocn8QIl2fMIcedgT9WvaPNBMtYbP1cbfZMv0JKx+5e8=";
+    hash = "sha256-mzlJPjAm2cOtVNp9j9ub9MomdBTospoEfQ3f9Z5t50s=";
   };
 in
   (pkgs.context7-mcp.override {pnpm_10 = pkgs.ai.generic.pnpm_10;}).overrideAttrs (finalAttrs: prev: let
     # upstream: readPackageJsonVersion @ packages/mcp/package.json
-    upstreamVersion = "4.9.15";
+    upstreamVersion = "4.9.21";
   in {
     version = vu.mkVersion {
       upstream = upstreamVersion;
       inherit rev;
     };
     inherit src;
-    # Rate-limit advice is now part of the task polling message as well as the direct response.
+    # Check the actual wait duration in both seconds and minutes, not just its presence.
     patches = (prev.patches or []) ++ [../../../../patches/retry-after-test.patch];
     doCheck = true;
     checkPhase = ''
@@ -35,11 +35,8 @@ in
       pnpm --filter @upstash/context7-mcp run test
       runHook postCheck
     '';
-    # Patch versionCheckHook's $version to drop our +<shortRev> suffix.
-    # The upstream binary reports just "2.1.8", so matching against
-    # our "2.1.8+c31528d" fails. preVersionCheck fires inside the hook
-    # before the comparison — override $version there to the upstream
-    # portion so the check still runs (just against the right string).
+    # The upstream binary reports its package version without our revision suffix.
+    # preVersionCheck runs inside versionCheckHook, so compare against the upstream version.
     preVersionCheck = ''
       version="${upstreamVersion}"
     '';
@@ -47,6 +44,6 @@ in
       inherit (finalAttrs) pname version src;
       pnpm = pkgs.ai.generic.pnpm_10;
       fetcherVersion = 3;
-      hash = "sha256-XKMdh4IEewVEjJq4i4PZFs0D4HifniTBIjxOgNdsDls=";
+      hash = "sha256-CtzBxOJWPLnImnGOy1M6z5RgB4YA8g0q+bESbPd5mVQ=";
     };
   })
