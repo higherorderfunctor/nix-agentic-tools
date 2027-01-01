@@ -617,9 +617,9 @@
         || fail "fresh database migration inspection changed"
       run_bd "$migrate" "$migrate/cwd" "$migrate/state" migrate schema --json \
         > "$migrate/schema.out"
-      jq -e '.status == "current" and .applied == 0 and .latest_version == 74' \
+      jq -e '.status == "current" and .applied == 0 and .latest_version == 75' \
         "$migrate/schema.out" > /dev/null \
-        || fail "fresh database did not report a no-op at schema v74"
+        || fail "fresh database did not report a no-op at schema v75"
 
       touch "$out"
     '';

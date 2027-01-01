@@ -107,6 +107,37 @@ in
     }).overridePackage
     pkgs.beads).override {inherit dolt;})
   .overrideAttrs (prev: let
+    # The Linux Nix sandbox root can have the kernel's overflow UID. Beads
+    # correctly refuses CA files below an ancestor not owned by root or the
+    # running user. Give the checks a fresh, user-owned root inside the Nix
+    # sandbox, without changing the binary under test or its trust checks.
+    checkRoot = pkgs.buildPackages.writeShellScript "beads-check-root" ''
+      set -eu
+      owner="$("${pkgs.buildPackages.coreutils}/bin/stat" -c %u /)"
+      uid="$("${pkgs.buildPackages.coreutils}/bin/id" -u)"
+      if [ "$owner" = 0 ] || [ "$owner" = "$uid" ]; then
+        exec "$@"
+      fi
+      read -r overflow < /proc/sys/kernel/overflowuid
+      if [ "$owner" != "$overflow" ]; then
+        exec "$@"
+      fi
+      test -n "$NIX_BUILD_TOP"
+      test "$NIX_BUILD_TOP" != /
+      # Reuse only paths already visible to the build. A failed namespace
+      # launch fails the test; there is no less isolated fallback.
+      exec ${pkgs.buildPackages.bubblewrap}/bin/bwrap \
+        --unshare-user \
+        --ro-bind /nix/store /nix/store \
+        --ro-bind-try /bin /bin \
+        --ro-bind /etc /etc \
+        --dev-bind /dev /dev \
+        --ro-bind /proc /proc \
+        --bind "$NIX_BUILD_TOP" "$NIX_BUILD_TOP" \
+        --bind-try /tmp /tmp \
+        --chdir "$PWD" \
+        -- "$@"
+    '';
     wrapperAnchor = "wrapProgram $out/bin/bd";
     wrapperWithTelemetry = ''
       wrapProgram $out/bin/bd \
@@ -181,7 +212,9 @@ in
         == 1
         && lib.hasPrefix "-skip=^(" (builtins.head skipFlags)
         && lib.hasSuffix ")$" (builtins.head skipFlags)
-      then map extendSkip inherited
+      then
+        map extendSkip inherited
+        ++ lib.optional pkgs.stdenv.hostPlatform.isLinux "-exec=${checkRoot}"
       else throw "beads: nixpkgs checkFlags no longer has the expected single anchored skip regex";
 
     postInstall =
