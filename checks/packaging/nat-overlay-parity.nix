@@ -28,7 +28,7 @@
 #   F  the fallback (non-native triple) still builds on `final`
 #   G  no module file reads a root (`pkgs.ai`, `pkgs.docs`, ...) from raw pkgs
 #
-# Linux only: F uses pkgsStatic. The foreign set uses the stable nixpkgs input;
+# Linux only: F uses the foreign set's pkgsStatic. The foreign set uses the stable nixpkgs input;
 # D checks that it produces a different derivation from this flake's nixpkgs.
 #
 # B's refusal rows assume a pure evaluation. Under `--impure` with
@@ -378,7 +378,9 @@
     };
 
   # ── F: fallback ────────────────────────────────────────────────────
-  staticPkgs = pkgs.pkgsStatic;
+  # The foreign set, not `pkgs`: `pkgs` already carries the overlay, so
+  # extending its pkgsStatic would apply every owner overlay twice.
+  staticPkgs = foreign.pkgsStatic;
   staticRumdl = builtins.tryEval (drvOf (staticPkgs.extend overlay).ai.devTools.rumdl);
 
   # ── G: no raw module reads ─────────────────────────────────────────
