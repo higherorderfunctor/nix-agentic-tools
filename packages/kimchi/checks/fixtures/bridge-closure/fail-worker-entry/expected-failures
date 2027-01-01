@@ -1,0 +1,1 @@
+scripts/package.ts: buildWorkerBundle must pass Bun.build one entrypoint, join(import.meta.dir, "<string literal>")
