@@ -109,8 +109,9 @@ function load(name) {
 const entry = load("entry");
 await entry.link(load);
 await entry.evaluate();
-// Runs one background bash call in a fresh session and returns the one spawn.
-async function spawnedOperations(options) {
+// Registers the extension once and returns a function that runs one background
+// bash call in a fresh session on that registration and returns the one spawn.
+function register(options) {
   entry.namespace.bashBackgroundExtension(
     {
       // Keep the registered tool on its real background execution path.
@@ -127,24 +128,29 @@ async function spawnedOperations(options) {
     },
     options,
   );
-  sessionStart(
-    {},
-    {
-      cwd: "/project",
-      sessionManager: { getEntries: () => [], getSessionId: () => "session" },
-      ui: { setStatus() {} },
-    },
-  );
-  await registered.execute(
-    "call",
-    { command: "true" },
-    undefined,
-    undefined,
-    {},
-  );
-  assert.equal(calls.length, 1, "exactly one spawn per call");
-  return calls.splice(0)[0];
+  return async () => {
+    sessionStart(
+      {},
+      {
+        cwd: "/project",
+        sessionManager: { getEntries: () => [], getSessionId: () => "session" },
+        ui: { setStatus() {} },
+      },
+    );
+    await registered.execute(
+      "call",
+      { command: "true" },
+      undefined,
+      undefined,
+      {},
+    );
+    assert.equal(calls.length, 1, "exactly one spawn per call");
+    return calls.splice(0)[0];
+  };
 }
+// One registration serves both sessions: the second must read the setting
+// again instead of reusing the shell the first session saw.
+const spawn = register();
 for (const { name, setting, expected } of [
   {
     name: "configured shell reaches spawned operations",
@@ -158,13 +164,14 @@ for (const { name, setting, expected } of [
   },
 ]) {
   shellPath = setting;
-  assert.deepEqual((await spawnedOperations()).shellPath, expected, name);
+  assert.deepEqual((await spawn()).shellPath, expected, name);
 }
 // Host-injected operations (for example a sandbox) must not be replaced.
 shellPath = "/configured/shell";
 const injected = { exec() {} };
+const spawnInjected = register({ operations: injected });
 assert.equal(
-  await spawnedOperations({ operations: injected }),
+  await spawnInjected(),
   injected,
   "injected operations win over the shell setting",
 );

@@ -2,9 +2,10 @@
 // Prove the extensions.pr-watch resource gate in a Kimchi source tree.
 // Called by pr-watch-resource.nix with the tree root as argv[2]. The real
 // resource registry, store, filter and pr-watch session policy run here;
-// only org and permission policy (network fetches), ACP host detection and
-// the definitions' constant and discovery imports are stubbed. cli.ts and
-// the ACP server are too large to load, so their wiring is checked as source.
+// only org policy (a network fetch) and the permission policy derived from it,
+// ACP host detection and the definitions' constant and discovery imports are
+// stubbed. cli.ts and the ACP server are too large to load, so their wiring is
+// checked as source.
 import assert from "node:assert/strict";
 import {
   mkdirSync,
@@ -114,7 +115,8 @@ async function link(specifier, referrer) {
 }
 async function load(id) {
   const module = await link(`./${id}.js`, { identifier: "." });
-  await module.link(link);
+  // A module an earlier load already linked as a dependency comes back linked.
+  if (module.status === "unlinked") await module.link(link);
   await module.evaluate();
   return module.namespace;
 }
@@ -146,6 +148,15 @@ withResources({}, () =>
     ["extensions.remote-run", "extensions.teleport"],
     "unconfigured pr-watch must not load; unrelated factories stay enabled",
   ),
+);
+// An unknown id also defaults on, so the default-on result above cannot tell
+// a defined teleport resource from a missing one.
+const { STATIC_RESOURCE_DEFINITIONS } = await load("src/resources/definitions");
+assert.ok(
+  STATIC_RESOURCE_DEFINITIONS.some(
+    (definition) => definition.id === "extensions.teleport",
+  ),
+  "extensions.teleport needs a resource definition",
 );
 // Fails when the resource cannot be enabled through either delivery path:
 // Home Manager writes settings.json, devenv sets KIMCHI_ENABLE_RESOURCES.
@@ -190,17 +201,31 @@ for (const host of [false, true]) {
   });
 }
 
-// Fails when cli.ts lists an extension outside policyManagedExtensionFactories.
+// Fails when cli.ts lists an extension outside a policyManagedExtensionFactories
+// array argument as well as in it: each name may appear only as its import and
+// its managed entry, never as a direct registration that would skip the resource.
 const cli = readFileSync(join(root, "src/cli.ts"), "utf8");
+const managedFactoryLists = [
+  ...cli.matchAll(
+    /policyManagedExtensionFactories\(\[([\s\S]*?)\]\s*(?:satisfies\s+[\w.]+\[\]\s*)?\)/g,
+  ),
+].map((call) => call[1]);
 for (const [id, name] of [
   [resource, "prWatchExtension"],
   ["extensions.teleport", "teleportExtension"],
-])
+]) {
   assert.ok(
-    cli.includes(`{ id: "${id}", factory: ${name} }`),
+    managedFactoryLists.some((list) =>
+      list.includes(`{ id: "${id}", factory: ${name} }`),
+    ),
     `cli.ts must manage ${name} through ${id}`,
   );
-assert.equal(cli.match(/\bprWatchExtension\b/g).length, 2);
+  assert.equal(
+    cli.match(new RegExp(`\\b${name}\\b`, "g")).length,
+    2,
+    `${name} appears only as its import and its managed entry`,
+  );
+}
 // Fails when an ACP site trusts the client's opt-in without the resource.
 // initialize's setPRMonitoringPermitted is covered by isPRMonitoringPermitted.
 const server = readFileSync(join(root, "src/modes/acp/server.ts"), "utf8");
