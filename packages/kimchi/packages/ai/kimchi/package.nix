@@ -53,6 +53,9 @@
         | jq -e 'if type == "object" and length > 0 then . else error("pnpm-workspace.yaml: patchedDependencies must be a non-empty mapping") end' > "$out"
     '';
   kimchiBridgePackage = fetchExtraction extraction.kimchiBridgeSource;
+  # The build reads package.json's bridge pin into
+  # share/kimchi/bridge/lib/worker.build; installCheckPhase holds it to this.
+  bridgeCommit = lib.last (lib.splitString "/" extraction.kimchiBridgeSource.url);
   piAgentCorePackage = fetchExtraction extraction.piAgentCorePackage;
   piAiPackage = fetchExtraction extraction.piAiPackage;
   piMcpAdapterPackage = fetchExtraction extraction.piMcpAdapterPackage;
@@ -407,6 +410,8 @@ in
     '';
 
     doCheck = true;
+    # prompt-enrichment.test.ts reads the branch and remotes of repositories it creates.
+    nativeCheckInputs = [pkgs.git];
     checkPhase = ''
       runHook preCheck
       pnpm exec vitest run --maxWorkers=2 \
@@ -430,6 +435,12 @@ in
       test -f "$out/share/kimchi/theme/dark.json"
       test -f "$out/share/kimchi/export-html/template.html"
       test -f "$out/share/kimchi/skills/improve/SKILL.md"
+      # A build without the reconciliation worker silently runs it in-process.
+      test -f "$out/share/kimchi/bridge/lib/worker.mjs"
+      test "$(cat "$out/share/kimchi/bridge/lib/worker.build")" = '${bridgeCommit}'
+      # The release's own check: the worker refuses a mismatched build and
+      # completes its handshake under the built binary, offline.
+      node scripts/verify-bridge-worker.mjs --bin "$out/bin/kimchi" --share "$out/share/kimchi"
       runHook postInstallCheck
     '';
 
