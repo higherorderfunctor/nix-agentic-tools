@@ -5288,6 +5288,9 @@
           "top_p": false
         },
         "cost": {
+          "multipliers": [
+            { "factor": 2, "when": { "date": { "gte": "2027-01-01" } } }
+          ],
           "text": { "input": { "price": 0.021 }, "output": { "price": 0 } }
         },
         "description": "System One model for fast, typed probabilistic decisions over text or structured state",
@@ -5596,7 +5599,11 @@
         "canonical_id": "xiaomi/mimo-v2.6-flash",
         "capabilities": {
           "effort_updates": false,
-          "reasoning": { "supported": true },
+          "reasoning": {
+            "default": { "type": "toggle", "value": true },
+            "supported": true,
+            "toggle": true
+          },
           "system_updates": true,
           "temperature": true,
           "tools": { "supported": true },
