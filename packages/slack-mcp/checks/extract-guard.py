@@ -46,7 +46,9 @@ class SlackExtraction(unittest.TestCase):
             ("accepts a table without a baseline read scope", "missing required scopes ['search:read.public']", document.replace(
                 search_public, ""
             )),
-            ("accepts a tool with no scope line", "incomplete tool row before 'Consider using PKCE': 'Upload a file'", document.replace(
+            # The named tool is whichever row the pinned page lists last, so a
+            # snapshot refresh that adds a tool must not break this row.
+            ("accepts a tool with no scope line", "incomplete tool row before 'Consider using PKCE': '", document.replace(
                 last_scopes, "", 1
             )),
             ("accepts an unmarked end of table", "expected exactly one 'Consider using PKCE' line closing the tool table", document.replace(

@@ -164,6 +164,16 @@
       tier = "strong";
       useFor = "difficult terminal coding and tool-driven implementation; source-grounded research with checks";
     };
+    # OpenCode Go's 2026-12-22 pinned catalog (opencodeGo.models.kimi-k3.2-flash)
+    # describes a smaller, faster multimodal model with always-on reasoning.
+    "go-kimi-k3.2-flash" = {
+      avoidFor = "sole judging; hardest autonomous runs; trusting full-window recall";
+      defaultEffort = "high";
+      effort = "Go advertises low, high and max, with high as its default.";
+      match = "kimi-k3.2-flash";
+      tier = "mid";
+      useFor = "provisional: bounded everyday coding, research and tool tasks with checks; image- and video-assisted reading with review";
+    };
     "go-longcat-2.5" = {
       avoidFor = "provisional: sole judging; unattended long-horizon work; inputs that cannot be hosted in China (Global regions required)";
       defaultEffort = null;
@@ -214,23 +224,14 @@
       tier = "mid";
       useFor = "provisional: bounded coding and tool-assisted implementation with executable checks; image-assisted investigation with review";
     };
-    # Fit from Meta's Muse Ember 1.1 release and the pinned Go offer.
-    "go-muse-ember-1.1-free" = {
-      avoidFor = "sole judging; work that depends on temporary free capacity; data that cannot be retained for 30 days";
+    # Fit from the pinned Go offer (Meta's efficient high-volume agent model).
+    "go-muse-ember-1.1" = {
+      avoidFor = "sole judging; hardest autonomous runs; data that cannot be retained for 30 days";
       defaultEffort = null;
       effort = "Go advertises minimal, low, medium, high, xhigh and max. Try medium for bounded work; Go lists no default.";
-      match = "muse-ember-1.1-free";
+      match = "muse-ember-1.1";
       tier = "mid";
       useFor = "provisional: bounded agent and coding tasks with checks; image- and PDF-assisted reading in supported regions";
-    };
-    # The research groups 1.2 and 1.3: same role, effort ladder and training terms.
-    go-muse-spark-contributor = {
-      avoidFor = "content that must stay out of training; sole judging; trusting full-window recall";
-      defaultEffort = "xhigh";
-      effort = "minimal to xhigh, no max; xhigh has independent task evidence";
-      match = "muse-spark-1.[23]-contributor";
-      tier = "strong";
-      useFor = "tool-driven coding and professional deliverables with checks, when training on inputs is acceptable";
     };
     "go-qwen3.7-plus" = {
       avoidFor = "sole diagnostic judgment; latency-sensitive work; million-token reasoning";
@@ -272,12 +273,13 @@
       tier = "strong";
       useFor = "provisional: bounded coding and professional analysis with acceptance checks, including tasks using images or video";
     };
-    # Fit from the Savant release and the pinned Go offer.
-    "go-subq-savant-1.4-free" = {
-      avoidFor = "sole judging; relying on full-window recall; work that depends on temporary free capacity; data incompatible with retention or abuse review";
+    # The 1.4 and 1.5 offers share one catalog description, effort ladder and
+    # price; fit from the pinned Go offer and the 30-day retention terms.
+    "go-subq-savant" = {
+      avoidFor = "sole judging; relying on full-window recall; beta offers for unattended work; data incompatible with retention or abuse review";
       defaultEffort = "high";
       effort = "Go advertises low, high and max, with high as its default.";
-      match = "subq-savant-1.4-free";
+      match = "subq-savant-1.[45]";
       tier = "mid";
       useFor = "provisional: retrieval and synthesis across large documents or repositories with source checks; bounded coding with executable tests";
     };
