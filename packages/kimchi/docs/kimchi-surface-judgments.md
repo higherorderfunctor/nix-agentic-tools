@@ -98,12 +98,14 @@ The current request packet artifact includes `statement`, the exact decoded
 UTF-8 bytes of the containing statement, and its span identity and hash.
 Recorded evidence keeps only the statement hash; diagnostics report its old/new
 hashes under `site: "request statement"`. The resolver stops at the nearest
-statement before crossing a function, class or file. A return inside an if
-selects that return; a request in an if condition selects the if. Concise arrow
-bodies are refused rather than expanding to a surrounding declaration. Two
-requests in the same statement share those statement bytes; the call hash binds
-each summary to its invocation bytes and the root digest distinguishes records
-even when all other evidence is identical.
+statement before crossing a block-bodied function, class or file. A return
+inside an if selects that return; a request in an if condition selects the if. A
+request in a concise arrow body selects that arrow function, parameters
+included, and never the property or declaration around it; a request in a
+parameter default is still refused. Two requests in the same statement share
+those statement bytes; the call hash binds each summary to its invocation bytes
+and the root digest distinguishes records even when all other evidence is
+identical.
 
 Every selected caller row contributes a digest, including duplicates. The
 current packet's `rows` object maps each digest to the full normalized row;

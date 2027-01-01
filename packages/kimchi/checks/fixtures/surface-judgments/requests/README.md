@@ -18,6 +18,11 @@ verdict bytes remain unchanged.
 baseline statement and evidence assertions reject start-only selection.
 `src/stability.ts` supplies delivery callback and billing event caller rows.
 Unrelated arrow and event insertions must preserve their evidence.
+`src/host-ports.ts` mirrors Kimchi's `kimchiHostPorts()` `fetch` port, whose
+statement is the concise arrow alone. `request-source-concise-arrow-edited`
+expects the arrow's bytes as `requestA`'s new statement with its call digest
+unchanged; `request-source-arrow-parameter-refused` keeps a parameter default
+refused.
 
 `request-added` appends a second call after a return on the same line. Its
 measured fact remains a request root; this checker does not infer reachability.

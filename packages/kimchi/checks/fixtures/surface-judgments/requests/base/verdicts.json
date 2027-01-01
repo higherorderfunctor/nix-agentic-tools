@@ -217,6 +217,50 @@
         "trigger": "Unknown: triggering behavior has not been judged."
       },
       "evidence": {
+        "call": "sha256:0694fbc44c8b06bfccad6db86a27dbb9ee517d72062196c4ab316761dc4ff109",
+        "root": "sha256:1eae0f941e9cef1fb860702e71740c8799053df5e97758d4843cca24a8509db5",
+        "rows": [
+          "sha256:e22492345aa017ee30a716a03213976cc313f41e0625c0475435924a9a35e6b9"
+        ],
+        "statement": "sha256:253ed6bd32b831d3485366e5aebafcc0b509c6b73d607b9fb27fe49730f33ed6"
+      },
+      "evidenceHash": "sha256:731f8a5d88f20fb873f0dce45d0bc5b66217fcea4e08dddc109c81f5368e3f8d",
+      "id": "request-host-ports",
+      "missingEvidence": "Evidence establishing default, destination, disable, and trigger behavior is missing.",
+      "rationale": "Fixture record intentionally leaves the four behavior claims unjudged.",
+      "scope": "The selected request occurrence and explicitly cited source bytes.",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:kimchiHostPorts", 0],
+                  ["function:fetch", 0]
+                ]
+              },
+              "path": "src/host-ports.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "verdict": "unknown"
+    },
+    {
+      "claim": {
+        "default": "Unknown: default behavior has not been judged.",
+        "destination": "Unknown: effective destination has not been judged.",
+        "disable": "Unknown: disabling controls have not been judged.",
+        "trigger": "Unknown: triggering behavior has not been judged."
+      },
+      "evidence": {
         "call": "sha256:72796cb81f05a0b0c46ccfc804c08ecad8f07d2463185ad8651f6ca60a8861d1",
         "root": "sha256:98331381e7a2dfd7b95639f1f1283d427122be8df9f0d47e9a53db548fabd317",
         "rows": [
