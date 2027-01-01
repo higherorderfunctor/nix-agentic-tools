@@ -31,14 +31,27 @@
     inherit package;
   };
 
+  # pyproject.toml uses dynamic version (hatch); read from __init__.py
+  # upstream: readPythonDunderVersion @ gitrevise/__init__.py
+  upstreamVersion = "0.8.0";
+  version = vu.mkVersion {
+    upstream = upstreamVersion;
+    inherit rev;
+  };
+
   package = pkgs.git-revise.overridePythonAttrs (old: {
-    version = vu.mkVersion {
-      # pyproject.toml uses dynamic version (hatch); read from __init__.py
-      # upstream: readPythonDunderVersion @ gitrevise/__init__.py
-      upstream = "0.8.0";
-      inherit rev;
-    };
-    inherit src;
+    inherit src version;
+    # The pinned rev is past the release, so the derivation version carries
+    # the rev as a local version. Write it into the dunder hatch reads, so the
+    # wheel metadata matches the derivation and nixpkgs' metadata check holds.
+    # preBuild, not postPatch: patchedSource reuses postPatch, and the
+    # extractor must still read the upstream version from that tree.
+    preBuild =
+      (old.preBuild or "")
+      + ''
+        substituteInPlace gitrevise/__init__.py \
+          --replace-fail '__version__ = "${upstreamVersion}"' '__version__ = "${version}"'
+      '';
     pyproject = true;
     format = null;
     build-system = [pkgs.python3Packages.hatchling];
