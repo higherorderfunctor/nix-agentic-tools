@@ -5,11 +5,21 @@
   packageLib,
   ...
 }: let
-  inherit (pkgs) fetchFromGitHub;
+  inherit (pkgs) fetchFromGitHub lib;
   # FastMCP 3 uses the MCP 1 API. Keep its whole Python scope on that major;
   # nixpkgs' default MCP now exposes the incompatible SDK 2 API.
-  python313Packages = pkgs.python313Packages.overrideScope (_: prev: {
+  python313Packages = pkgs.python313Packages.overrideScope (final: prev: {
     mcp = prev.mcp_1;
+    # mcp 1.30 adds an `issuer` field that fastmcp 3.4.7's
+    # test_storage_data_structure does not expect. nixpkgs disables the test
+    # with fastmcp 3.4.18 (NixOS/nixpkgs 99615a609c); until the pinned channel
+    # carries that, skip it for exactly this pairing so the gate lifts itself.
+    fastmcp = prev.fastmcp.overridePythonAttrs (old: {
+      disabledTests =
+        (old.disabledTests or [])
+        ++ lib.optional (lib.versionAtLeast final.mcp.version "1.30" && lib.versionOlder old.version "3.4.18")
+        "test_storage_data_structure";
+    });
   });
   vu = packageLib;
 
