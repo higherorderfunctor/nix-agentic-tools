@@ -115,6 +115,9 @@
     '';
   };
   goFloor = sources.goFloor or packageLib.goFloorUnknown;
+  # The private 2.x build, pinned by its own sidecar and updater; this
+  # package stays on the 1.x release until the 2.x line is promoted.
+  candidate = import ../../../../lib/candidate.nix {inherit lib packageLib pkgs repoPath;};
   inherit
     (packageLib.mkGoToolchain {
       floor = goFloor;
@@ -148,6 +151,7 @@
       runHook postInstallCheck
     '';
     passthru = {
+      inherit (candidate) cpamp cpampIngress cpampLauncher;
       inherit frontend goFloor goModPath;
       inherit (goUpdate) fixGoFloor fixVendorHash;
       extracted = extraction.goTestExtract {

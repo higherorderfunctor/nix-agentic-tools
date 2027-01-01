@@ -290,6 +290,7 @@
         "packages/claude-code/lib/**"
         "packages/cliproxyapi/lib/**"
         "packages/cpa-manager-plus/lib/**"
+        "packages/cpa-manager-plus/sources-v2.json"
         "packages/delegate-routing/probes/**"
         "packages/git-absorb/lib/**"
         "packages/git-branchless/lib/**"
