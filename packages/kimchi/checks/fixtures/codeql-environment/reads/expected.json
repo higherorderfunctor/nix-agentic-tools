@@ -112,6 +112,20 @@
       ],
       "type": "string"
     },
+    "PROXY_PRIMARY": {
+      "consumerOverridable": true,
+      "readBy": [
+        "kimchi"
+      ],
+      "type": "string"
+    },
+    "PROXY_UPPER": {
+      "consumerOverridable": true,
+      "readBy": [
+        "kimchi"
+      ],
+      "type": "string"
+    },
     "REGION_CLIENT_ID_EAST": {
       "consumerOverridable": true,
       "readBy": [
@@ -183,6 +197,13 @@
       "type": "string"
     },
     "VIA_KNOWN_HELPER": {
+      "consumerOverridable": true,
+      "readBy": [
+        "kimchi"
+      ],
+      "type": "string"
+    },
+    "proxy_lower": {
       "consumerOverridable": true,
       "readBy": [
         "kimchi"

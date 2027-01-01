@@ -32,3 +32,34 @@ function unknownForward(env: Record<string, string | undefined>) {
 for (const unknownListKey of externalNames()) void process.env[unknownListKey];
 
 void process.env["S07_" + "CONCAT"];
+
+function readKeys(names: string[]) {
+  for (const forwardedKey of names) void process.env[forwardedKey];
+}
+readKeys(["LITERAL"]);
+readKeys(externalNames());
+
+// Each helper below breaks one restriction, so its literal array must not resolve.
+function restKeys(...names: string[][]) {
+  for (const restKey of names) void process.env[restKey];
+}
+restKeys(["A"], ["B"]);
+export function exportedKeys(names: string[]) {
+  for (const exportedKey of names) void process.env[exportedKey];
+}
+exportedKeys(["LITERAL"]);
+function aliasedKeys(names: string[]) {
+  for (const aliasedKey of names) void process.env[aliasedKey];
+}
+aliasedKeys(["LITERAL"]);
+const viaAlias = aliasedKeys;
+viaAlias(externalNames());
+function spreadKeys(_first: unknown, names: string[]) {
+  for (const spreadKey of names) void process.env[spreadKey];
+}
+spreadKeys(...externalArguments(), ["LITERAL"]);
+function argumentsKeys(names: string[]) {
+  arguments[0].push(externalName());
+  for (const argumentsKey of names) void process.env[argumentsKey];
+}
+argumentsKeys(["LITERAL"]);
