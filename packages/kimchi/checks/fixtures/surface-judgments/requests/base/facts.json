@@ -194,6 +194,30 @@
         "file": "kimchi/src/returned-fetch.ts",
         "line": 2
       }
+    },
+    {
+      "callSite": {
+        "column": 29,
+        "endColumn": 46,
+        "endLine": 3,
+        "file": "kimchi/src/host-ports.ts",
+        "library": "fetch",
+        "line": 3
+      },
+      "distance": 0,
+      "functionSite": {
+        "column": 12,
+        "file": "kimchi/src/host-ports.ts",
+        "line": 3
+      },
+      "kind": "enclosing",
+      "property": null,
+      "reason": null,
+      "site": {
+        "column": 12,
+        "file": "kimchi/src/host-ports.ts",
+        "line": 3
+      }
     }
   ]
 }

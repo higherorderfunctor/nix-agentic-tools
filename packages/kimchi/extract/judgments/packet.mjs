@@ -720,6 +720,10 @@ export async function requests(value, tree, ts, display) {
             ? "node"
             : "token";
     };
+    // Resolves each packet citation to its span, hash and request statement
+    // text. A request statement is the nearest statement, or concise arrow
+    // whose body holds the call, before a function, class or file boundary,
+    // so a port like `send: (url) => request(url)` stays narrow and hashable.
     const resolve = (citation) => {
       const { symbol, role } = citation.anchor;
       let matches = [...symbols]
@@ -749,9 +753,12 @@ export async function requests(value, tree, ts, display) {
         );
       let node = matches[0];
       if (role.kind === "statement") {
+        let child;
         while (node && !broad(node) && !ts.isStatement(node))
-          node = node.parent;
-        if (!node || broad(node))
+          [child, node] = [node, node.parent];
+        const isConciseArrowBody =
+          node && ts.isArrowFunction(node) && node.body === child;
+        if (!node || (broad(node) && !isConciseArrowBody))
           sourceError(
             `request call has no supported containing statement at ${canonical(citation)}`,
           );
