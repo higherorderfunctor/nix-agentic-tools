@@ -134,6 +134,9 @@ usage_cpa_error() {
 usage_management_request() {
 	local url=$1 key_file=$2 proxy_mode=$3 method=$4 path=$5 payload=${6-} empty_not_found=${7-}
 	local key response status
+	# A local keeps the export attribute of a caller's exported `key`; without
+	# this the secret would reach curl's environment.
+	export -n key
 	local -a curl_proxy=()
 	case $proxy_mode in
 	bypass) curl_proxy=(--noproxy '*') ;;
