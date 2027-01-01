@@ -1,12 +1,12 @@
 ## The environment fact from CodeQL
 
-> **Last verified:** 2026-11-25 — fixed names resolve through CommonJS property
-> assignments and destructured reexports, literal callback arrays and object
-> tables, and declared, arrow and function-expression key helpers. Guarded
-> literal-table keys resolve through uppercase and literal-text regex
-> replacement. Unresolved computed reads fail extraction unless their site is
-> reviewed; stale site rows and changed occurrence counts fail the same
-> transform.
+> **Last verified:** 2026-12-31 — literal arrays passed to a local helper
+> resolve their names. Fixed names resolve through CommonJS property assignments
+> and destructured reexports, literal callback arrays and object tables, and
+> declared, arrow and function-expression key helpers. Guarded literal-table
+> keys resolve through uppercase and literal-text regex replacement. Unresolved
+> computed reads fail extraction unless their site is reviewed; stale site rows
+> and changed occurrence counts fail the same transform.
 
 `extracted.json`'s `environment` surface is one fact the CodeQL database
 produces. `extract/environment.nix` runs the two-query pack
@@ -42,7 +42,13 @@ iteration. All table uses must belong to the traced definitions and loop
 domains; escaping or mutated tables, sparse arrays, spreads and unresolved
 elements fail. A `typeof key === "string"` conditional permits function
 alternatives only when they are function literals or direct declared helpers
-returning function literals.
+returning function literals. A literal array passed to a declared local helper's
+parameter resolves each element when the helper is not exported, the parameter
+is not a rest parameter, and every reference is a direct call with no spread
+argument and a fixed, non-spread array at that parameter's index. Arrow and
+function-expression bindings do not take this rule. Kimchi 1.59.0's
+`firstSet(env, ["KIMCHI_PROXY", ...])` in `src/http/proxy-env.ts` is the live
+case.
 
 `LaunchOverwrites.ql` names the variables `entry.ts` fixes on every launch, by
 the rules `launchOverwrites` applied: top-level statements in order, entering
