@@ -17,12 +17,12 @@
     recipeFile = repoPath ./package.nix;
   };
 
-  rev = "545e1071bf41a1204741a4d0ebff9cf170c82a0d";
+  rev = "7d0513b152920461e90a0769007c20acba329acd";
   src = pkgs.fetchFromGitHub {
     owner = "oxc-project";
     repo = "tsgolint";
     inherit rev;
-    hash = "sha256-/sJz8SNRu+UwetubTJOmc55Ul2OdQIggzbuaTwyZfjE=";
+    hash = "sha256-qHu9gKqHnvnTTstp5tb452QatF8QRIdjl9rH5A9r6Iw=";
     fetchSubmodules = true;
   };
 in
