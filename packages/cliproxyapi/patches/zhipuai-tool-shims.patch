@@ -139,10 +139,10 @@ index 0000000..cfbdc73
 +	}
 +}
 diff --git a/internal/config/config_types.go b/internal/config/config_types.go
-index d467703..91636bb 100644
+index 79f5a3d..e6f1230 100644
 --- a/internal/config/config_types.go
 +++ b/internal/config/config_types.go
-@@ -1074,6 +1074,9 @@ type CloakConfig struct {
+@@ -1091,6 +1091,9 @@ type CloakConfig struct {
  // ClaudeKey represents the configuration for a Claude API key,
  // including the API key itself and an optional base URL for the API endpoint.
  type ClaudeKey struct {
@@ -152,7 +152,7 @@ index d467703..91636bb 100644
  	// APIKey is the authentication key for accessing Claude API services.
  	APIKey string `yaml:"api-key" json:"api-key"`
  
-@@ -1428,6 +1431,9 @@ func (m GeminiModel) GetThinking() *registry.ThinkingSupport { return m.Thinking
+@@ -1454,6 +1457,9 @@ func (m GeminiModel) GetThinking() *registry.ThinkingSupport { return m.Thinking
  // OpenAICompatibility represents the configuration for OpenAI API compatibility
  // with external providers, allowing model aliases to be routed through OpenAI API format.
  type OpenAICompatibility struct {
@@ -163,7 +163,7 @@ index d467703..91636bb 100644
  	Name string `yaml:"name" json:"name"`
  
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
-index 3ac1b99..79dd5cf 100644
+index ea75cc1..082f2fa 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
 @@ -416,6 +416,12 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
@@ -177,7 +177,7 @@ index 3ac1b99..79dd5cf 100644
 +}
 +
  var sharedKeyFields = map[string]bool{
- 	"priority": true, "prefix": true, "proxy-url": true, "headers": true,
+ 	"account-id": true, "priority": true, "prefix": true, "proxy-url": true, "headers": true,
  	"models": true, "excluded-models": true, "disable-cooling": true,
 @@ -478,7 +484,7 @@ func ExpandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
  		}
@@ -207,10 +207,10 @@ index 3ac1b99..79dd5cf 100644
  					deleteYAMLPath(key, field)
  				}
 diff --git a/internal/config/parse.go b/internal/config/parse.go
-index c9d6536..9f8efbf 100644
+index 2437bac..615e2e3 100644
 --- a/internal/config/parse.go
 +++ b/internal/config/parse.go
-@@ -118,6 +118,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
+@@ -119,6 +119,9 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
  	if errKVStore := cfg.KVStore.Validate(); errKVStore != nil {
  		return nil, errKVStore
  	}
@@ -221,7 +221,7 @@ index c9d6536..9f8efbf 100644
  		return nil, errValidate
  	}
 diff --git a/internal/runtime/executor/claude_executor_execute.go b/internal/runtime/executor/claude_executor_execute.go
-index 55668b6..764ed7c 100644
+index f0471fb..1461c4a 100644
 --- a/internal/runtime/executor/claude_executor_execute.go
 +++ b/internal/runtime/executor/claude_executor_execute.go
 @@ -230,7 +230,12 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
@@ -238,7 +238,7 @@ index 55668b6..764ed7c 100644
  		mcpAliases := resolveClaudeMCPAliasOptions(ctx, opts.Metadata, req.Metadata)
  		oauthToolNamesReverseMap, err = e.prepareClaudeOAuthToolNamesForRequestDoc(doc, mcpAliases)
  		if err != nil {
-@@ -416,7 +421,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
+@@ -418,7 +423,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
  		threadMessageID = claudeMessageIDFromSSE(data)
  		if msgID := threadMessageID; msgID != "" {
  			commitClaudeContinuity(diagnosticsState, msgID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
@@ -249,7 +249,7 @@ index 55668b6..764ed7c 100644
  		}
  		lines := bytes.Split(data, []byte("\n"))
  		var eventBuf bytes.Buffer
-@@ -458,7 +465,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
+@@ -460,7 +467,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
  		messageID := claudeMessageIDFromResponse(data)
  		threadMessageID = messageID
  		commitClaudeContinuity(diagnosticsState, messageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
@@ -261,7 +261,7 @@ index 55668b6..764ed7c 100644
  		var errRestore error
  		data, errRestore = restoreClaudeOAuthToolNamesFromResponse(data, oauthToolNamesReverseMap)
 diff --git a/internal/runtime/executor/claude_executor_request.go b/internal/runtime/executor/claude_executor_request.go
-index 4d6b1ba..c249808 100644
+index 662049a..1b583fd 100644
 --- a/internal/runtime/executor/claude_executor_request.go
 +++ b/internal/runtime/executor/claude_executor_request.go
 @@ -3,6 +3,7 @@ package executor
@@ -272,7 +272,7 @@ index 4d6b1ba..c249808 100644
  	"fmt"
  	"io"
  	"net/http"
-@@ -2255,6 +2256,7 @@ func isClaudeOAuthToken(apiKey string) bool {
+@@ -2281,6 +2282,7 @@ func isClaudeOAuthToken(apiKey string) bool {
  }
  
  type claudeMCPAliasOptions struct {
@@ -280,7 +280,7 @@ index 4d6b1ba..c249808 100644
  	secret string
  }
  
-@@ -2356,7 +2358,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2382,7 +2384,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  	forwardMap, protectedNames := collectClaudeOAuthToolForwardMap(tools, messages, mcpAliases, reservedNames, recordRename)
  
  	rewriteName := func(name string) (string, bool) {
@@ -289,7 +289,7 @@ index 4d6b1ba..c249808 100644
  			return name, false
  		}
  		if newName, ok := forwardMap[name]; ok && newName != name {
-@@ -2387,10 +2389,10 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2413,10 +2415,10 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  	if tools.Exists() && tools.IsArray() {
  		tools.ForEach(func(_, tool ojson.Result) bool {
  			toolType := tool.Get("type").String()
@@ -302,7 +302,7 @@ index 4d6b1ba..c249808 100644
  				toolsNeedRewrite = true
  				return false
  			}
-@@ -2404,7 +2406,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2430,7 +2432,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  		toolsJSON.WriteByte('[')
  		toolCount := 0
  		tools.ForEach(func(_, tool ojson.Result) bool {
@@ -311,7 +311,7 @@ index 4d6b1ba..c249808 100644
  				if toolCount > 0 {
  					toolsJSON.WriteByte(',')
  				}
-@@ -2414,7 +2416,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2440,7 +2442,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  			}
  
  			name := strings.Clone(tool.Get("name").String())
@@ -320,7 +320,7 @@ index 4d6b1ba..c249808 100644
  			newName, renamed := rewriteName(name)
  			toolJSON := tool.Raw
  			if hasType || renamed {
-@@ -2603,7 +2605,7 @@ func remapOAuthToolNamesWithOptionsDoc(doc *ojson.Doc, mcpAliases claudeMCPAlias
+@@ -2629,7 +2631,7 @@ func remapOAuthToolNamesWithOptionsDoc(doc *ojson.Doc, mcpAliases claudeMCPAlias
  	forwardMap, protectedNames := collectClaudeOAuthToolForwardMap(tools, messages, mcpAliases, reservedNames, recordRename)
  
  	rewriteName := func(name string) (string, bool) {
@@ -329,7 +329,7 @@ index 4d6b1ba..c249808 100644
  			return name, false
  		}
  		if newName, ok := forwardMap[name]; ok && newName != name {
-@@ -2785,6 +2787,13 @@ func remapOAuthToolNamesWithOptionsLegacy(body []byte, mcpAliases claudeMCPAlias
+@@ -2811,6 +2813,13 @@ func remapOAuthToolNamesWithOptionsLegacy(body []byte, mcpAliases claudeMCPAlias
  func collectClaudeOAuthToolForwardMap(tools, messages ojson.Result, mcpAliases claudeMCPAliasOptions, reservedNames map[string]bool, recordRename func(original, renamed string)) (map[string]string, map[string]bool) {
  	forwardMap := make(map[string]string)
  	protectedNames := make(map[string]bool)
@@ -343,7 +343,7 @@ index 4d6b1ba..c249808 100644
  	passthroughMCPTools := make([]string, 0, 4)
  
  	// Reserve verbatim inline names (caller-owned MCP tools and server tools)
-@@ -3594,3 +3603,59 @@ func stripClaudeToolPrefixFromStreamLine(line []byte, prefix string) []byte {
+@@ -3620,3 +3629,59 @@ func stripClaudeToolPrefixFromStreamLine(line []byte, prefix string) []byte {
  	}
  	return updated
  }
@@ -528,7 +528,7 @@ index 0000000..b922795
 +	}
 +}
 diff --git a/internal/runtime/executor/claude_executor_stream.go b/internal/runtime/executor/claude_executor_stream.go
-index 6aec3f5..a4228c9 100644
+index 661c7a5..4d4e84d 100644
 --- a/internal/runtime/executor/claude_executor_stream.go
 +++ b/internal/runtime/executor/claude_executor_stream.go
 @@ -227,7 +227,12 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
@@ -545,7 +545,7 @@ index 6aec3f5..a4228c9 100644
  		mcpAliases := resolveClaudeMCPAliasOptions(ctx, opts.Metadata, req.Metadata)
  		oauthToolNamesReverseMap, err = e.prepareClaudeOAuthToolNamesForRequestDoc(doc, mcpAliases)
  		if err != nil {
-@@ -433,7 +438,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
+@@ -435,7 +440,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
  
  		streamBody := threadBetas.StreamReader(decodedBody, func(messageID string) {
  			commitClaudeContinuity(diagnosticsState, messageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
@@ -556,7 +556,7 @@ index 6aec3f5..a4228c9 100644
  		})
  		// If the response target is Claude, directly forward complete SSE events without translation.
  		if responseFormat == to {
-@@ -510,7 +517,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
+@@ -512,7 +519,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
  			}
  			if upstreamCompleted {
  				commitClaudeContinuity(diagnosticsState, upstreamMessageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
@@ -567,7 +567,7 @@ index 6aec3f5..a4228c9 100644
  			}
  			return
  		}
-@@ -614,7 +623,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
+@@ -616,7 +625,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
  		}
  		if upstreamCompleted {
  			commitClaudeContinuity(diagnosticsState, upstreamMessageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
@@ -579,7 +579,7 @@ index 6aec3f5..a4228c9 100644
  	}()
  	result := &cliproxyexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}
 diff --git a/internal/runtime/executor/claude_executor_tokens.go b/internal/runtime/executor/claude_executor_tokens.go
-index 553d9c3..16bdcd4 100644
+index 1538d26..7bf0563 100644
 --- a/internal/runtime/executor/claude_executor_tokens.go
 +++ b/internal/runtime/executor/claude_executor_tokens.go
 @@ -70,6 +70,12 @@ func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *cliproxyauth.Aut
@@ -610,28 +610,28 @@ index 553d9c3..16bdcd4 100644
  		prepareClaudeOAuthToolNamesForUpstreamDoc(doc, mcpAliases)
  	}
 diff --git a/internal/runtime/executor/openai_compat_executor.go b/internal/runtime/executor/openai_compat_executor.go
-index b80da0a..15cbc64 100644
+index fd90035..09566dc 100644
 --- a/internal/runtime/executor/openai_compat_executor.go
 +++ b/internal/runtime/executor/openai_compat_executor.go
-@@ -23,6 +23,7 @@ import (
- 	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
+@@ -24,6 +24,7 @@ import (
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
+ 	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
 +	responses "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/openai/responses"
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
  	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
  	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -253,6 +254,9 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth
- 	// Ensure we at least record the request even if upstream doesn't return usage
- 	// Translate response back to source format when needed
- 	var param any
+@@ -258,6 +259,9 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth
+ 	if to == sdktranslator.FormatOpenAI && responseFormat == sdktranslator.FormatOpenAIResponse {
+ 		ctx = context.WithValue(ctx, translatorcommon.ChatApplyPatchKey{}, &patch)
+ 	}
 +	if compat != nil && compat.CodexShellArgCleanup {
 +		ctx = responses.WithCodexShellArgCleanup(ctx)
 +	}
  	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, body, &param)
  	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
- 		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage}
-@@ -374,6 +378,9 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
+ 		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage, diagnostic: patch.Diagnostic}
+@@ -379,6 +383,9 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
  
  func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (_ *cliproxyexecutor.StreamResult, err error) {
  	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
@@ -784,10 +784,10 @@ index 0000000..884b10f
 +}
 diff --git a/internal/translator/openai/openai/responses/codex_shell_args_test.go b/internal/translator/openai/openai/responses/codex_shell_args_test.go
 new file mode 100644
-index 0000000..5ab621a
+index 0000000..f8602e1
 --- /dev/null
 +++ b/internal/translator/openai/openai/responses/codex_shell_args_test.go
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,213 @@
 +package responses
 +
 +import (
@@ -812,7 +812,6 @@ index 0000000..5ab621a
 +		{"retain nonempty prefix", "exec_command", `{"cmd":"pwd","prefix_rule":["pwd"]}`, `{"cmd":"pwd","prefix_rule":["pwd"]}`, true},
 +		{"unrelated tool", "lookup", `{"justification":"inspect","prefix_rule":[]}`, `{"justification":"inspect","prefix_rule":[]}`, true},
 +		{"disabled", "exec_command", `{"cmd":"pwd","justification":"","prefix_rule":[]}`, `{"cmd":"pwd","justification":"","prefix_rule":[]}`, false},
-+		{"invalid arguments", "exec_command", `{"cmd":`, `{"cmd":`, true},
 +	} {
 +		t.Run(tc.name, func(t *testing.T) {
 +			ctx := context.Background()
@@ -847,47 +846,93 @@ index 0000000..5ab621a
 +	}
 +}
 +
++func TestCodexShellArgCleanupMalformedStream(t *testing.T) {
++	const name = "exec_command"
++	const arguments = `{"cmd":`
++	request := []byte(`{"tools":[{"type":"function","name":"exec_command","parameters":{}}]}`)
++	for _, enabled := range []bool{false, true} {
++		t.Run(fmt.Sprintf("cleanup=%t", enabled), func(t *testing.T) {
++			ctx := context.Background()
++			if enabled {
++				ctx = WithCodexShellArgCleanup(ctx)
++			}
++			// Nonstream cleanup still preserves malformed arguments verbatim.
++			assertCodexShellNonStream(t, ctx, request, name, arguments, arguments, "arguments")
++
++			// Upstream defers incomplete JSON and refuses to complete an ordinary
++			// function call at [DONE] if it never receives the missing arguments.
++			events := collectCodexShellStream(t, ctx, request, name, arguments, false)
++			var delta strings.Builder
++			added := 0
++			for _, root := range events {
++				switch root.Get("type").String() {
++				case "response.output_item.added":
++					added++
++					if root.Get("item.type").String() != "function_call" || root.Get("item.name").String() != name ||
++						root.Get("item.call_id").String() != "call_shell" || root.Get("item.status").String() != "in_progress" {
++						t.Errorf("unexpected in-progress tool item: %s", root.Raw)
++					}
++				case "response.function_call_arguments.delta":
++					delta.WriteString(root.Get("delta").String())
++				case "response.function_call_arguments.done", "response.output_item.done", "response.completed":
++					t.Errorf("malformed tool arguments must not emit %s", root.Get("type").String())
++				}
++			}
++			if added != 1 || delta.String() != arguments {
++				t.Errorf("tool items added=%d, argument deltas=%q; want 1 and %q", added, delta.String(), arguments)
++			}
++		})
++	}
++}
++
++func TestCodexShellArgCleanupEarlyFinish(t *testing.T) {
++	const name = "exec_command"
++	const arguments = `{"cmd":"pwd","justification":"inspect","prefix_rule":[]}`
++	request := []byte(`{"tools":[{"type":"function","name":"exec_command","parameters":{}}]}`)
++	for _, enabled := range []bool{false, true} {
++		t.Run(fmt.Sprintf("cleanup=%t", enabled), func(t *testing.T) {
++			ctx := context.Background()
++			want := arguments
++			if enabled {
++				ctx = WithCodexShellArgCleanup(ctx)
++				want = `{"cmd":"pwd"}`
++			}
++			// A provider can send finish_reason before the last JSON fragment.
++			// Cleanup must preserve deltas and act only on finalized arguments.
++			events := collectCodexShellStream(t, ctx, request, name, arguments, true)
++			assertCodexShellStream(t, events, arguments, want, false)
++		})
++	}
++}
++
 +func assertCodexShellCleanup(t *testing.T, ctx context.Context, request []byte, name, arguments, want string, custom bool) {
 +	t.Helper()
-+	field, deltaKind, doneKind := "arguments", "response.function_call_arguments.delta", "response.function_call_arguments.done"
++	field := "arguments"
 +	if custom {
-+		field, deltaKind, doneKind = "input", "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done"
++		field = "input"
 +	}
++	assertCodexShellNonStream(t, ctx, request, name, arguments, want, field)
++	assertCodexShellStream(t, collectCodexShellStream(t, ctx, request, name, arguments, false), arguments, want, custom)
++}
++
++func assertCodexShellNonStream(t *testing.T, ctx context.Context, request []byte, name, arguments, want, field string) {
++	t.Helper()
 +	upstream := []byte(`{"id":"resp_test","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[]}}]}`)
 +	upstream, _ = ojson.SetRawBytes(upstream, "choices.0.message.tool_calls.0", shellUpstreamCall(name, arguments))
 +	out := ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(ctx, "test", request, nil, upstream, nil)
 +	if got := ojson.GetBytes(out, "output.0."+field).String(); got != want {
 +		t.Fatalf("nonstream arguments=%s want=%s", got, want)
 +	}
++}
++
++func collectCodexShellStream(t *testing.T, ctx context.Context, request []byte, name, arguments string, earlyFinish bool) []ojson.Result {
++	t.Helper()
 +	var state any
-+	var delta strings.Builder
-+	counts := map[string]int{}
++	var events []ojson.Result
 +	push := func(chunk []byte) {
 +		for _, event := range ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx, "test", request, nil, chunk, &state) {
-+			for _, line := range strings.Split(string(event), "\n") {
-+				if !strings.HasPrefix(line, "data: ") {
-+					continue
-+				}
-+				root := ojson.Parse(strings.TrimPrefix(line, "data: "))
-+				kind := root.Get("type").String()
-+				path := ""
-+				switch kind {
-+				case deltaKind:
-+					delta.WriteString(root.Get("delta").String())
-+				case doneKind:
-+					path = field
-+				case "response.output_item.done":
-+					path = "item." + field
-+				case "response.completed":
-+					path = "response.output.0." + field
-+				}
-+				if path != "" {
-+					counts[kind]++
-+					if got := root.Get(path).String(); got != want {
-+						t.Errorf("%s arguments=%s want=%s", kind, got, want)
-+					}
-+				}
-+			}
++			_, root := parseOpenAIResponsesSSEEvent(t, event)
++			events = append(events, root)
 +		}
 +	}
 +	for i, fragment := range []string{arguments[:len(arguments)/2], arguments[len(arguments)/2:]} {
@@ -896,12 +941,56 @@ index 0000000..5ab621a
 +		if i == 1 {
 +			call, _ = ojson.DeleteBytes(call, "id")
 +			call, _ = ojson.DeleteBytes(call, "function.name")
++		} else if earlyFinish {
++			chunk, _ = ojson.SetBytes(chunk, "choices.0.finish_reason", "tool_calls")
 +		}
 +		chunk, _ = ojson.SetRawBytes(chunk, "choices.0.delta.tool_calls.0", call)
 +		push(chunk)
++		if earlyFinish && i == 0 {
++			for _, root := range events {
++				switch root.Get("type").String() {
++				case "response.function_call_arguments.done", "response.output_item.done", "response.completed":
++					t.Fatalf("incomplete JSON must not emit %s before the late argument fragment", root.Get("type").String())
++				}
++			}
++		}
 +	}
 +	push([]byte(`{"id":"resp_test","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`))
 +	push([]byte("[DONE]"))
++	return events
++}
++
++func assertCodexShellStream(t *testing.T, events []ojson.Result, arguments, want string, custom bool) {
++	t.Helper()
++	field, deltaKind, doneKind := "arguments", "response.function_call_arguments.delta", "response.function_call_arguments.done"
++	if custom {
++		field, deltaKind, doneKind = "input", "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done"
++	}
++	var delta strings.Builder
++	counts := map[string]int{}
++	for _, root := range events {
++		kind := root.Get("type").String()
++		path := ""
++		switch kind {
++		case deltaKind:
++			if counts[doneKind] != 0 || counts["response.output_item.done"] != 0 || counts["response.completed"] != 0 {
++				t.Errorf("argument delta arrived after terminal event: %s", root.Raw)
++			}
++			delta.WriteString(root.Get("delta").String())
++		case doneKind:
++			path = field
++		case "response.output_item.done":
++			path = "item." + field
++		case "response.completed":
++			path = "response.output.0." + field
++		}
++		if path != "" {
++			counts[kind]++
++			if got := root.Get(path).String(); got != want {
++				t.Errorf("%s arguments=%s want=%s", kind, got, want)
++			}
++		}
++	}
 +	for _, kind := range []string{doneKind, "response.output_item.done", "response.completed"} {
 +		if counts[kind] != 1 {
 +			t.Errorf("%s count=%d", kind, counts[kind])
@@ -913,7 +1002,7 @@ index 0000000..5ab621a
 +	}
 +}
 diff --git a/internal/translator/openai/openai/responses/openai_openai-responses_response.go b/internal/translator/openai/openai/responses/openai_openai-responses_response.go
-index e8f87f0..c84bac4 100644
+index dbbc04f..b07ab96 100644
 --- a/internal/translator/openai/openai/responses/openai_openai-responses_response.go
 +++ b/internal/translator/openai/openai/responses/openai_openai-responses_response.go
 @@ -26,6 +26,7 @@ type oaiToResponsesStateMessage struct {
@@ -923,8 +1012,8 @@ index e8f87f0..c84bac4 100644
 +	CodexShellArgCleanup bool
  	translatorcommon.ApplyPatchErrorState
  	ApplyPatchCalls map[string]*translatorcommon.ApplyPatchCallState
- 	// RequestEcho holds the request fields echoed into the completed
-@@ -416,7 +417,7 @@ func buildResponsesCompletedEvent(st *oaiToResponsesState, nextSeq func() int) [
+ 	patchHandler    translatorcommon.ChatApplyPatchHandler
+@@ -431,7 +432,7 @@ func buildResponsesCompletedEvent(st *oaiToResponsesState, nextSeq func() int) [
  			itemDoc := ojson.NewDocString(`{"id":"","type":"function_call","status":"completed","arguments":"","call_id":"","name":""}`)
  			_ = itemDoc.Set("id", fmt.Sprintf("fc_%s", callID))
  			_ = itemDoc.Set("status", toolStatus)
@@ -933,15 +1022,15 @@ index e8f87f0..c84bac4 100644
  			_ = itemDoc.Set("call_id", callID)
  			st.ToolIndex.applyIdentityDoc(itemDoc, name, "")
  			outputItems = append(outputItems, completedOutputItem{index: st.FuncOutputIx[key], raw: itemDoc.Bytes()})
-@@ -482,6 +483,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
- 
- 	rawJSON = bytes.TrimSpace(rawJSON)
- 	if !st.RequestInitialized {
-+		st.CodexShellArgCleanup = ctx.Value(codexShellArgCleanupKey{}) == true
+@@ -521,6 +522,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
  		requestRoot := util.ParseGJSONBytesNoCopy(bytes.Clone(pickRequestJSON(originalRequestRawJSON, requestRawJSON)))
  		st.ToolIndex = newResponsesToolIndex(requestRoot)
+ 		if ctx != nil {
++			st.CodexShellArgCleanup = ctx.Value(codexShellArgCleanupKey{}) == true
+ 			st.patchHandler, _ = ctx.Value(translatorcommon.ChatApplyPatchKey{}).(translatorcommon.ChatApplyPatchHandler)
+ 		}
  		st.RequestEcho = extractResponsesRequestEcho(requestRoot)
-@@ -928,6 +930,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
+@@ -1046,6 +1048,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
  				st.FuncArgsDone[key] = true
  				continue
  			}
@@ -949,21 +1038,15 @@ index e8f87f0..c84bac4 100644
  			fcDoneDoc := ojson.NewDocString(`{"type":"response.function_call_arguments.done","sequence_number":0,"item_id":"","output_index":0,"arguments":""}`)
  			_ = fcDoneDoc.Set("sequence_number", nextSeq())
  			_ = fcDoneDoc.Set("item_id", fmt.Sprintf("fc_%s", callID))
-@@ -1151,11 +1154,11 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponses(ctx context.Context,
- 
- // ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream builds a single Responses JSON
- // from a non-streaming OpenAI Chat Completions response.
--func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(_ context.Context, _ string, originalRequestRawJSON, requestRawJSON, rawJSON []byte, param *any) []byte {
-+func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(ctx context.Context, _ string, originalRequestRawJSON, requestRawJSON, rawJSON []byte, param *any) []byte {
- 	root := util.ParseGJSONBytesNoCopy(rawJSON)
- 	requestForNamespace := pickRequestJSON(originalRequestRawJSON, requestRawJSON)
+@@ -1280,6 +1283,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(ctx context.
  	toolIndex := newResponsesToolIndex(util.ParseGJSONBytesNoCopy(requestForNamespace))
--	st := &oaiToResponsesState{}
-+	st := &oaiToResponsesState{CodexShellArgCleanup: ctx.Value(codexShellArgCleanupKey{}) == true}
- 	if param != nil {
- 		*param = st
+ 	st := &oaiToResponsesState{}
+ 	if ctx != nil {
++		st.CodexShellArgCleanup = ctx.Value(codexShellArgCleanupKey{}) == true
+ 		st.patchHandler, _ = ctx.Value(translatorcommon.ChatApplyPatchKey{}).(translatorcommon.ChatApplyPatchHandler)
  	}
-@@ -1341,7 +1344,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(_ context.Co
+ 	if param != nil {
+@@ -1502,7 +1506,7 @@ func ConvertOpenAIChatCompletionsResponseToOpenAIResponsesNonStream(ctx context.
  					itemDoc := ojson.NewDocString(`{"id":"","type":"function_call","status":"completed","arguments":"","call_id":"","name":""}`)
  					_ = itemDoc.Set("id", fmt.Sprintf("fc_%s", callID))
  					_ = itemDoc.Set("status", toolStatus)
@@ -1001,7 +1084,7 @@ index 0000000..4e71c0b
 +	}
 +}
 diff --git a/sdk/cliproxy/credentials/options.go b/sdk/cliproxy/credentials/options.go
-index 2fda169..d385b90 100644
+index a97528b..9b8b382 100644
 --- a/sdk/cliproxy/credentials/options.go
 +++ b/sdk/cliproxy/credentials/options.go
 @@ -22,6 +22,10 @@ func ApplyGeminiOptions(entry config.GeminiKey, attrs map[string]string) {

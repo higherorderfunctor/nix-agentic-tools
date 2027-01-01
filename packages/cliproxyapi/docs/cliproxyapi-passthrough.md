@@ -105,6 +105,9 @@ indexes are projection metadata and are not accepted credential settings.
 Models are registered internally for conductor eligibility, but excluded from
 all public registry catalog projections even when no allowlist exists. An alias
 also registered by a chat credential remains visible with that chat metadata.
+The plugin `host.model.catalog` view follows the same rule. Global results list
+only public providers, a passthrough provider filter returns no models, and a
+shared alias is omitted when only its passthrough provider is available.
 Provider filtering works in both directions: the passthrough route selects only
 raw groups, and chat, messages, responses and other protocols exclude them. The
 executor also rejects chat entry or exit protocols, streaming and token

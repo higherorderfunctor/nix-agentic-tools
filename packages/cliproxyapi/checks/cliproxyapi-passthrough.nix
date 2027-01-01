@@ -23,6 +23,7 @@ in {
     }) [
       "internal/api"
       "internal/api/handlers/management"
+      "internal/pluginhost"
       "internal/registry"
       "sdk/api/handlers/..."
       "sdk/cliproxy"
