@@ -125,36 +125,55 @@ usage_cpa_error() {
 	exit 1
 }
 
-usage_cpa_request() {
-	local method=$1 endpoint=$2 payload=${3-} response status
-	local prefix=${4:-v0/management}
-	if ! delegate_usage_cpa_key=$(<"$delegate_usage_cpa_key_file"); then
+# One management call for the CPA and Manager+ clients: reads the key file,
+# sends it as a Bearer header through curl --config on stdin (never argv),
+# and prints the response body. Arguments: base URL, key file, proxy mode
+# (bypass ignores proxy environment variables, env honours them), method, path below
+# the base URL, JSON payload, and a nonempty flag that turns a 404 into an
+# empty array for config collections the server omits.
+usage_management_request() {
+	local url=$1 key_file=$2 proxy_mode=$3 method=$4 path=$5 payload=${6-} empty_not_found=${7-}
+	local key response status
+	# A local keeps the export attribute of a caller's exported `key`; without
+	# this the secret would reach curl's environment.
+	export -n key
+	local -a curl_proxy=()
+	case $proxy_mode in
+	bypass) curl_proxy=(--noproxy '*') ;;
+	env) ;;
+	*) usage_cpa_error 'unknown proxy mode' ;;
+	esac
+	if [[ ! -r $key_file ]] || ! key=$(<"$key_file"); then
 		usage_cpa_error 'cannot read management key file'
 	fi
-	if [[ -z $delegate_usage_cpa_key || $delegate_usage_cpa_key == *$'\n'* || $delegate_usage_cpa_key == *$'\r'* ]]; then
+	if [[ -z $key || $key == *$'\n'* || $key == *$'\r'* ]]; then
 		usage_cpa_error 'management key must be a nonempty single line'
 	fi
-	delegate_usage_cpa_key=${delegate_usage_cpa_key//\\/\\\\}
-	delegate_usage_cpa_key=${delegate_usage_cpa_key//\"/\\\"}
+	key=${key//\\/\\\\}
+	key=${key//\"/\\\"}
 	if ! response=$(
-		curl -q --noproxy '*' --silent --max-time 75 --request "$method" \
-			--url "${delegate_usage_cpa_url%/}/$prefix/$endpoint" \
+		curl -q "${curl_proxy[@]}" --silent --max-time 75 --request "$method" \
+			--url "${url%/}/$path" \
 			--header 'Content-Type: application/json' --data @/dev/fd/3 \
-			--write-out $'\n%{http_code}' --config - 3<<<"$payload" 2>/dev/null <<EOF_CPA
-header = "Authorization: Bearer $delegate_usage_cpa_key"
-EOF_CPA
+			--write-out $'\n%{http_code}' --config - 3<<<"$payload" 2>/dev/null <<EOF_MANAGEMENT
+header = "Authorization: Bearer $key"
+EOF_MANAGEMENT
 	); then
 		usage_cpa_error 'management request failed'
 	fi
-	unset delegate_usage_cpa_key
 	status=${response##*$'\n'}
-	# An omitted config API collection is a missing path, not an empty array.
-	if [[ $status == 404 && $prefix == v8/management ]]; then
+	if [[ $status == 404 && -n $empty_not_found ]]; then
 		printf '[]'
 		return
 	fi
 	[[ $status == 2?? ]] || usage_cpa_error "management HTTP $status"
 	printf '%s' "${response%$'\n'*}"
+}
+
+# CPA's v8 management API; arguments: method, endpoint, payload, empty_not_found.
+usage_cpa_request() {
+	usage_management_request "$delegate_usage_cpa_url" "$delegate_usage_cpa_key_file" bypass \
+		"$1" "v8/management/$2" "${3-}" "${4-}"
 }
 
 # Shared by the packaged usage helpers; returns 1 only for direct-login fallback.
@@ -183,7 +202,7 @@ usage_cpa() {
 		if [[ $vendor == cloudflare ]]; then surfaces+=(passthrough); fi
 		read -r host prefix <<<"${delegate_usage_api_keys[$vendor]}"
 		for surface in "${surfaces[@]}"; do
-			configs+=$(usage_cpa_request GET "config/api-keys/$surface" "" v8/management) || exit 1
+			configs+=$(usage_cpa_request GET "config/api-keys/$surface" "" empty) || exit 1
 			configs+=$'\n'
 		done
 		accounts=$(printf '%s' "$configs" | python3 -c '
@@ -216,11 +235,11 @@ except (AttributeError, TypeError, ValueError):
 			usage_cpa_error "$vendor requires exactly one distinct key with an auth index on $host$prefix"
 		unset configs
 	else
-		files=$(usage_cpa_request GET auth-files) || exit 1
+		files=$(usage_cpa_request GET credentials) || exit 1
 		accounts=$(jq -ce --arg vendor "$vendor" '
       .files | if type != "array" then error("files") else
         map(select(.provider == $vendor and .account_type == "oauth" and .disabled != true)) end
-    ' <<<"$files" 2>/dev/null) || usage_cpa_error 'invalid auth-files response'
+    ' <<<"$files" 2>/dev/null) || usage_cpa_error 'invalid credentials response'
 		[[ $accounts != '[]' ]] || usage_cpa_error "has no enabled $vendor login"
 	fi
 	while IFS= read -r account; do
@@ -245,7 +264,7 @@ except (AttributeError, TypeError, ValueError):
           then {"Chatgpt-Account-Id": $account.id_token.chatgpt_account_id} else {} end end)
     }' 2>/dev/null) || usage_cpa_error 'invalid account metadata'
 		fi
-		envelope=$(usage_cpa_request POST api-call "$request") || exit 1
+		envelope=$(usage_cpa_request POST requests/api-call "$request") || exit 1
 		if ! jq -e '(.status_code | type == "number") and (.body | type == "string")' <<<"$envelope" >/dev/null 2>&1; then
 			usage_cpa_error 'invalid api-call response'
 		fi
@@ -258,7 +277,7 @@ except (AttributeError, TypeError, ValueError):
 		if [[ $vendor == codex ]]; then
 			reset_request=$(jq -c '.url = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"' <<<"$request")
 			# Expiry details are optional; the usage response still supplies the count.
-			if envelope=$(usage_cpa_request POST api-call "$reset_request" 2>/dev/null); then
+			if envelope=$(usage_cpa_request POST requests/api-call "$reset_request" 2>/dev/null); then
 				resets=$(jq -ce '
           select(.status_code >= 200 and .status_code < 300) | .body | fromjson
           | select(.credits | type == "array")

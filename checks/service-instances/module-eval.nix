@@ -611,6 +611,21 @@ in {
           processes+=("$!")
           ready "''${processes[0]}" http://127.0.0.1:28417/healthz cpa.log
           grep -F 'Local model mode' cpa.log
+          # The v8 management routes the usage readers call, against the live
+          # daemon: the credential list is an array and api-call reaches the
+          # loopback health route. A route the pinned CPA does not serve answers 404.
+          cpa() {
+            ${pkgs.curl}/bin/curl --noproxy '*' --max-time 5 --silent --output cpa.json --write-out '%{http_code}' \
+              --header "Authorization: Bearer $(< /build/management-key)" "$@"
+          }
+          test "$(cpa http://127.0.0.1:28417/v8/management/credentials)" = 200
+          ${pkgs.jq}/bin/jq -e '.files | type == "array"' cpa.json > /dev/null
+          code="$(cpa --request POST --header 'Content-Type: application/json' \
+            --data '{"method":"GET","url":"http://127.0.0.1:28417/healthz"}' \
+            http://127.0.0.1:28417/v8/management/requests/api-call)"
+          echo "v8 api-call: HTTP $code"
+          test "$code" = 200
+          ${pkgs.jq}/bin/jq -e '.status_code == 200' cpa.json > /dev/null
           main=${real.systemd.user.services.cpa-manager-plus-main.Service.ExecStart}
           declared=${declaredDatabase.systemd.user.services.cpa-manager-plus-main.Service.ExecStart}
           manager() {

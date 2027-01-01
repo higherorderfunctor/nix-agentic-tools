@@ -99,8 +99,9 @@ credential. The next client request skips the cooled credentials.
 
 Disabling a group removes its synthesized auths. Management's
 `/v8/management/config/api-keys/passthrough` projection exposes each live key's
-`auth_index`, usable with management `api-call` and `$TOKEN$` substitution. Auth
-indexes are projection metadata and are not accepted credential settings.
+`auth_index`, usable with management `requests/api-call` and `$TOKEN$`
+substitution. Auth indexes are projection metadata and are not accepted
+credential settings.
 
 Models are registered internally for conductor eligibility, but excluded from
 all public registry catalog projections even when no allowlist exists. An alias

@@ -54,7 +54,7 @@ class AuthFile(FrozenModel):
 
 
 class AuthFiles(FrozenModel):
-    """The auth-files response wraps all accounts in a files array."""
+    """The credentials response wraps all accounts in a files array."""
 
     files: tuple[AuthFile, ...]
 
@@ -118,7 +118,7 @@ class CpaInstance:
         try:
             if provider is not None:
                 accounts = AuthFiles.model_validate_json(
-                    self.call("v0/management/auth-files").body
+                    self.call("v8/management/credentials").body
                 )
                 candidates.extend(
                     (login.auth_index, login.auth_index, login.email or login.name)
@@ -185,7 +185,7 @@ class CpaTransport:
         }
         if request.body is not None:
             payload["data"] = request.body
-        outer = self.instance.call("v0/management/api-call", json.dumps(payload))
+        outer = self.instance.call("v8/management/requests/api-call", json.dumps(payload))
         try:
             return HttpResponse.model_validate_json(outer.body).checked()
         except ValidationError:
