@@ -1,8 +1,12 @@
 # Kimchi factory (mkKimchi)
 
-> **Last verified:** 2026-11-30 — Kimchi 1.43.1 reads saved model thinking
+> **Last verified:** 2027-01-01 — Kimchi 1.72.0 reads saved model thinking
 > levels from user config. The extractor counts the inline property read and the
-> factory leaves the preference under Kimchi's ownership.
+> factory leaves the preference under Kimchi's ownership. It also binds a read
+> that is a branch of a conditional, counts `readJson` like `readConfigObject`,
+> and skips the legacy PR-cost consent file, which is runtime state. 1.72.0 adds
+> the `review` custom-lens config, written by hand from its parser's input
+> shape, and removes the `teleport.compactHint.enabled` setting.
 >
 > **Settled — do not relitigate.** Walking `main()`'s body in place was tried on
 > PR #2747 and rejected: two review rounds found false fixed-variable facts from
@@ -25,7 +29,7 @@ The factory consumes Kimchi-shaped JSON from `ai.kimchi.native.settings` and
 `ai.kimchi.native.harnessSettings`. The closed `ai.kimchi.settings` submodule is
 the shared normalized surface. Its `reasoningEffort` field lowers losslessly to
 `native.harnessSettings.defaultThinkingLevel` at `mkDefault` priority, so an
-explicit native harness value wins: pi 1.3.0's `ThinkingLevel` is a superset of
+explicit native harness value wins: pi 1.6.0's `ThinkingLevel` is a superset of
 the normalized enum, and pi reads the key from the merged user and project
 harness settings. Locked by `module-kimchi-normalized-reasoning-effort`. On
 devenv the key lands in the project harness `settings.json`, so a root effort
@@ -138,16 +142,41 @@ of the harness file are outside that census. For example,
 `src/extensions/telemetry/config-snapshot.ts` reads harness settings for launch
 telemetry, so a key upstream adds there meets the closed submodule as an unknown
 option with no drift signal. The `modelEffortDefaults` read in
-`src/config.ts:1106-1121` remains visible in the sidecar. Its annotation leaves
-the saved thinking level for each model to Kimchi's ACP writer
-(`src/modes/acp/server.ts:1246`). The config.json shapes of `teleport`,
-`gitTokens` and the `surveys` record have no declared type, so they are written
-by hand and pinned both ways to their readers' runtime guards
-(`readTeleportCompactHintEnabled`, `readGitToken`, `readSurveyConfig`): every
-scalar leaf must be `typeof`-guarded as its type, and every guarded path must be
-in the shape. That check also runs the generator over a fixture sidecar with a
-key added, a key removed and an enum widened, and requires the option surface to
-move with it.
+`src/config.ts:1245` remains visible in the sidecar. Its annotation leaves the
+saved thinking level for each model to Kimchi's ACP writer
+(`src/modes/acp/server.ts:1457`). The config.json census is separate from the
+harness one. It counts a read of one named key into a local
+(`readConfigObject(path)?.webFetch`), counts `readJson` like `readConfigObject`,
+and binds a read in a branch of a conditional; a read used as the conditional's
+condition is refused. It skips the legacy consent mirror at
+`pr-cost-reporting/state.json`, matched when the last two arguments of its
+`join(...)` call are `"pr-cost-reporting"` and `"state.json"`, because that file
+is runtime state and any other `state.json` stays unattributable. The
+config.json shapes of `gitTokens`, `webFetch`, `review` and the `surveys` record
+have no declared input type, so they are written by hand and pinned to their
+readers' runtime guards (`readGitToken`,
+`readWebFetchAllowPrivateNetworksSetting`, `parseReviewConfig`,
+`readSurveyConfig`): every scalar leaf must be `typeof`-guarded as its type, and
+every guarded path must be in the shape. `review` is pinned only in part:
+`readConfigExtras` hands `parsed.review` to `parseReviewConfig`, whose own
+guards pin `review` and `review.lenses` as objects, but each lens entry's `name`
+and `focus` are guarded one call further, in `parseCustomReviewLensConfigEntry`
+and `validateLensText` (`src/extensions/review-panel/custom-lenses.ts`), which
+the extractor does not follow. The entry shape follows those guard lines from
+source rather than a pin, and `validateRuntimeDescriptor` does not descend into
+a record's entries, so a release that retypes a lens field stops nowhere until
+that second call is followed. That check also runs the generator over a fixture
+sidecar with a key added, a key removed and an enum widened, and requires the
+option surface to move with it.
+
+Kimchi 1.72.0 removed the `teleport.compactHint.enabled` setting that earlier
+releases wrote by hand the same way. Its reader `readTeleportCompactHintEnabled`
+is absent from the release and `teleport` occurs zero times in `src/config.ts`
+(raw v1.72.0 tarball), so no descriptor is derived and no option reaches the
+closed submodule. The `teleport` extension and its `extensions.teleport`
+resource are unrelated and stay. A hand shape whose reader the release drops
+stops the extraction rather than exposing an option the binary ignores; that is
+how this removal surfaced.
 
 The sidecar also drives two rejections and one lookup. Devenv rejects
 `native.settings` keys whose `project` flag is false, because Kimchi merges only
@@ -185,13 +214,20 @@ The extractor emits every resolved environment name with `type = "string"`. A
 secret name needs a recorded row stating what it controls; ordinary names may
 carry optional `controls` prose. Supplied controls must be non-blank. Grouped
 `environmentIgnored` names expand into `ignored = "<reason>"` rows inside
-`rules.nix`, preserving facts while omitting them from the consumer view.
-Reconcile rejects stale hand rows or uses, missing required types or secret
-delivery fields, invalid or fact-shadowing rows, and duplicate environment rows
-or groups. Collision rows retain their prose and carry a field naming the
-collision so `bad-row` explains it. Rows fill absent or null facts unless
-`replace` names a field. Ignored rows skip required-field checks. Only strings
-and string-to-string maps enter the shared classifier.
+`rules.nix`, preserving facts while omitting them from the consumer view. Kimchi
+1.72.0 stops reading ten names whose rows the regenerate reported as stale and
+this release deletes: the ferment subsystem's `KIMCHI_ACTIVE_FERMENT`,
+`KIMCHI_AUTO_GIT_INIT`, `KIMCHI_FERMENTS_DIR`,
+`KIMCHI_FERMENT_DISABLE_PARALLEL`, `KIMCHI_FERMENT_LOCK_DIR` and
+`KIMCHI_FERMENT_LOCK_MAX_AGE_MS`, none of which occurs in `src/`; and the
+bundled-library switches `JEST_WORKER_ID`, `UNDICI_NO_WASM_SIMD` and
+`__MINIMATCH_TESTING_PLATFORM__`, plus `WINDIR`. Reconcile rejects stale hand
+rows or uses, missing required types or secret delivery fields, invalid or
+fact-shadowing rows, and duplicate environment rows or groups. Collision rows
+retain their prose and carry a field naming the collision so `bad-row` explains
+it. Rows fill absent or null facts unless `replace` names a field. Ignored rows
+skip required-field checks. Only strings and string-to-string maps enter the
+shared classifier.
 
 Regeneration writes the sidecar only; hand annotations are maintained
 separately. Reconciliation failures remain data until `kimchi-extracted` checks
@@ -749,7 +785,7 @@ standalone dependency fixers also participate in input-bump repairs. The source
 checkout reports version `0.0.0`, so upstream's `set-version.js` runs before
 compiling and staging the resources.
 
-The build rewrites pi 1.3.0's shared `getToolPath()` choke point after pnpm
+The build rewrites pi 1.6.0's shared `getToolPath()` choke point after pnpm
 materializes `node_modules` and before Bun compiles the module graph. `fd` and
 `rg` then resolve directly to the package inputs, ahead of pi's managed-bin,
 `PATH`, offline, and download branches. The build keeps Kimchi's typecheck:

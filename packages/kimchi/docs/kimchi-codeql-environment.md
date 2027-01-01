@@ -104,9 +104,10 @@ with a reviewed declared fact.
 ### Reads beyond the former TypeScript extractor
 
 Destructuring `process.env` and a named `env` import from `node:process` count
-as real reads. Kimchi 1.43.1's `src/extensions/work-attribution/scope.ts:38`
-reads `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` through
-an object pattern; the carried pi bundle also reads `HOMEDRIVE`, `HOMEPATH` and
+as real reads. Kimchi 1.72.0's kimchi-bridge
+`src/reconcile/work-attribution/scope.ts:37-43` reads `GIT_DIR`,
+`GIT_COMMON_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` through an object
+pattern; the carried pi bundle also reads `HOMEDRIVE`, `HOMEPATH` and
 `AWS_EXECUTION_ENV`.
 
 The bundled std-env CI-provider table indexes a for-of tuple with

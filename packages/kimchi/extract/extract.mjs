@@ -517,17 +517,26 @@ function discoverConfigKeys(sourceFile, checker, ts) {
     }
     return undefined;
   }
+  // The local a read is assigned to, or fails. A read that is a branch of a
+  // conditional (`cond ? readJson(p) : readConfigObject(p)`) binds like a
+  // direct read; one used as the condition is only tested, never bound.
   function boundSymbol(call) {
-    const parent = call.parent;
+    let read = call;
+    while (
+      ts.isConditionalExpression(read.parent) &&
+      read.parent.condition !== read
+    )
+      read = read.parent;
+    const parent = read.parent;
     if (
       ts.isVariableDeclaration(parent) &&
-      parent.initializer === call &&
+      parent.initializer === read &&
       ts.isIdentifier(parent.name)
     )
       return symbolOf(parent.name);
     if (
       ts.isBinaryExpression(parent) &&
-      parent.right === call &&
+      parent.right === read &&
       parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
       ts.isIdentifier(parent.left)
     )
@@ -537,17 +546,38 @@ function discoverConfigKeys(sourceFile, checker, ts) {
     );
   }
 
+  // Kimchi's legacy PR-cost consent mirror is runtime state, not a setting:
+  // `join(agentDir, "pr-cost-reporting", "state.json")`, directly or through
+  // one local. Matched on the whole suffix, so any other `state.json` stays an
+  // unattributable parse.
+  function readsLegacyConsentState(pathExpression) {
+    let path = unwrapExpression(pathExpression, ts);
+    const declaration = ts.isIdentifier(path)
+      ? symbolOf(path)?.valueDeclaration
+      : undefined;
+    if (declaration && ts.isVariableDeclaration(declaration))
+      path = unwrapExpression(declaration.initializer ?? path, ts);
+    if (!ts.isCallExpression(path) || path.expression.getText() !== "join")
+      return false;
+    const suffix = path.arguments.slice(-2);
+    return (
+      suffix.length === 2 &&
+      suffix.every(
+        (part, index) =>
+          ts.isStringLiteralLike(part) &&
+          part.text === ["pr-cost-reporting", "state.json"][index],
+      )
+    );
+  }
+
   const parsedSymbols = new Map();
   const found = { config: new Set(), harness: new Set() };
-  // Accepts the one unbound read shape the extractor can count: a direct
-  // `readConfigObject(path)?.name` passed as a call argument, where
-  // `readConfigObject` is the file's own top-level function. The read consumes
-  // one statically named property and never exposes the config object, so the
-  // caller records that property instead of tracking a bound local. Inputs are
-  // the callee, the read's parent node and the read call; output is a boolean.
-  // Other read shapes must pass through boundSymbol. A whole-object read
-  // assigned to a local can still be tracked; an unbound whole-object argument
-  // cannot.
+  // Decides whether `property` (the parent of the reader call `read`) is a
+  // direct optional read of one statically named key, made by the file's own
+  // top-level reader function and passed to a call or used as a variable
+  // declaration's initializer, so the whole config object never escapes.
+  // Other shapes, plain assignment included, fall through to `boundSymbol`.
+  // Caller: the read-call visitor below.
   function isInlineSingleRead(called, property, read) {
     if (!ts.isIdentifier(called) || called.text !== "readConfigObject")
       return false;
@@ -564,7 +594,14 @@ function discoverConfigKeys(sourceFile, checker, ts) {
       isOptionalDotRead &&
       ts.isCallExpression(property.parent) &&
       property.parent.arguments.includes(property);
-    return Boolean(readerIsTopLevelFunction && isCallArgument);
+    const isLocalInitializer =
+      isOptionalDotRead &&
+      ts.isVariableDeclaration(property.parent) &&
+      property.parent.initializer === property &&
+      ts.isIdentifier(property.parent.name);
+    return Boolean(
+      readerIsTopLevelFunction && (isCallArgument || isLocalInitializer),
+    );
   }
   function identify(node) {
     if (ts.isCallExpression(node)) {
@@ -582,11 +619,11 @@ function discoverConfigKeys(sourceFile, checker, ts) {
           );
       } else if (
         ts.isIdentifier(called) &&
-        called.text === "readConfigObject"
+        (called.text === "readConfigObject" || called.text === "readJson")
       ) {
         pathExpression = node.arguments[0];
       }
-      if (pathExpression) {
+      if (pathExpression && !readsLegacyConsentState(pathExpression)) {
         const surface = surfaceOfPath(pathExpression, node);
         const property = node.parent;
         if (isInlineSingleRead(called, property, node)) {
@@ -899,8 +936,8 @@ function inertConfigKeys(
 // guarded as its type, and every guarded path under the key is in the shape.
 // So a release that reads a new member, or re-types one, stops the extraction
 // instead of meeting a closed submodule as an unknown option.
-function validateHandShape(name, descriptor, reader, root, ts) {
-  const kinds = runtimeValidationKinds(reader, ts, { [root]: [] });
+function validateHandShape(name, descriptor, reader, aliases, ts) {
+  const kinds = runtimeValidationKinds(reader, ts, aliases);
   const functionName = reader.name?.text ?? "<anonymous>";
   function leaves(node, path) {
     if (["boolean", "number", "string"].includes(node.type)) {
@@ -995,25 +1032,6 @@ function extractConfig(
     },
   };
   const booleanType = checker.getBooleanType();
-  keys.teleport = {
-    ...keys.teleport,
-    optional: true,
-    type: "object",
-    typeExpression: "{ compactHint?: { enabled?: boolean } }",
-    properties: {
-      compactHint: {
-        optional: true,
-        type: "object",
-        typeExpression: "{ enabled?: boolean }",
-        properties: {
-          enabled: {
-            ...descriptorForType(booleanType, sourceFile, checker, ts),
-            optional: true,
-          },
-        },
-      },
-    },
-  };
   keys.gitTokens = {
     ...keys.gitTokens,
     optional: true,
@@ -1027,16 +1045,79 @@ function extractConfig(
     ),
   };
 
-  for (const [name, reader] of [
-    ["gitTokens", "readGitToken"],
-    ["surveys", "readSurveyConfig"],
-    ["teleport", "readTeleportCompactHintEnabled"],
+  // The user-authored review shape, not the ReviewConfig that
+  // parseReviewConfig returns: that output type carries the parser's own
+  // ok/error union per lens and a derived `errors` list, neither of which a
+  // user writes or a guard reads. parseReviewConfig's own guards pin `review`
+  // and `review.lenses` as objects. The lens entry follows the source, not a
+  // guard: parseCustomReviewLensConfigEntry validates it one call further
+  // than followHelpers reaches, with assertOnlyFields(value, ["name",
+  // "focus"]) and validateLensText's `typeof nameValue !== "string"` /
+  // `typeof focusValue !== "string"`, `name` defaulting to the lens id when
+  // absent (value.name === undefined ? id : value.name). validateRuntimeDescriptor
+  // does not descend into additionalProperties, so those leaf types are
+  // unverified here; following that second call is a resolver change.
+  keys.review = {
+    optional: true,
+    type: "object",
+    typeExpression:
+      "{ lenses?: Record<string, { name?: string; focus: string }> }",
+    properties: {
+      lenses: {
+        optional: true,
+        type: "object",
+        typeExpression: "Record<string, { name?: string; focus: string }>",
+        additionalProperties: {
+          type: "object",
+          typeExpression: "{ name?: string; focus: string }",
+          properties: {
+            name: {
+              ...descriptorForType(
+                checker.getStringType(),
+                sourceFile,
+                checker,
+                ts,
+              ),
+              optional: true,
+            },
+            focus: descriptorForType(
+              checker.getStringType(),
+              sourceFile,
+              checker,
+              ts,
+            ),
+          },
+        },
+      },
+    },
+  };
+
+  keys.webFetch = {
+    optional: true,
+    type: "object",
+    typeExpression: "{ allowPrivateNetworks?: boolean }",
+    properties: {
+      allowPrivateNetworks: {
+        ...descriptorForType(booleanType, sourceFile, checker, ts),
+        optional: true,
+      },
+    },
+  };
+
+  for (const [name, reader, aliases] of [
+    ["gitTokens", "readGitToken", { parsed: [] }],
+    ["surveys", "readSurveyConfig", { parsed: [] }],
+    [
+      "webFetch",
+      "readWebFetchAllowPrivateNetworksSetting",
+      { webFetch: ["webFetch"] },
+    ],
   ]) {
     validateHandShape(
       name,
       keys[name],
       configDeclaration(reader, ts.isFunctionDeclaration),
-      "parsed",
+      aliases,
       ts,
     );
   }
@@ -1099,9 +1180,11 @@ function extractConfig(
     }
     ts.forEachChild(node, followHelpers);
   })(readExtras);
-  for (const [name, descriptor] of Object.entries(extras)) {
+  // Validate the descriptor that ships: a hand-written shape (review)
+  // replaces the derived one against the same helper guards.
+  for (const name of Object.keys(extras)) {
     if (name === "migrationState") continue;
-    validateRuntimeDescriptor(name, descriptor, extrasValidation);
+    validateRuntimeDescriptor(name, keys[name], extrasValidation);
   }
   for (const [alias, row] of aliases) {
     const kind = keys[row.aliasFor].type;
