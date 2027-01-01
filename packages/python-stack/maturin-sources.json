@@ -1,8 +1,8 @@
 {
-  "version": "1.17.0",
+  "version": "1.17.3",
   "src": {
-    "url": "https://github.com/PyO3/maturin/archive/v1.17.0.tar.gz",
-    "hash": "sha256-1s/1TrdU8fYMDdcCVMuBO4t4QY3Veu1imhcQb4ND2vA="
+    "url": "https://github.com/PyO3/maturin/archive/v1.17.3.tar.gz",
+    "hash": "sha256-XIRkztLJB3UC3OpnmvLQRghye6g1Z5VinTDKLL6vT4Y="
   },
-  "cargoHash": "sha256-ciSK/7igQi/XothtwbhkLMdZmo6x2ysuTGDgkSCHZw0="
+  "cargoHash": "sha256-PrOfYWJrePIPGUZjp+ZeXEM2YdjP//VcIgVQSVWsK+A="
 }
