@@ -20,6 +20,8 @@
           # Relax only the upstream timing limits; the allocation and count
           # assertions beside them stay as upstream wrote them.
           ./ci-timing.patch
+          # Upstream's expected User-Agent disagrees with its embedded catalog.
+          ./codex-model-ua.patch
           ./executor-regressions.patch
         ];
       };

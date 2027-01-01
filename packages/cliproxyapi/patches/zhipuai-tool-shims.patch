@@ -139,7 +139,7 @@ index 0000000..cfbdc73
 +	}
 +}
 diff --git a/internal/config/config_types.go b/internal/config/config_types.go
-index 79f5a3d..e6f1230 100644
+index 40c7950..00ab9db 100644
 --- a/internal/config/config_types.go
 +++ b/internal/config/config_types.go
 @@ -1091,6 +1091,9 @@ type CloakConfig struct {
@@ -163,10 +163,10 @@ index 79f5a3d..e6f1230 100644
  	Name string `yaml:"name" json:"name"`
  
 diff --git a/internal/config/config_v8.go b/internal/config/config_v8.go
-index ea75cc1..082f2fa 100644
+index e05518a..8cf25e5 100644
 --- a/internal/config/config_v8.go
 +++ b/internal/config/config_v8.go
-@@ -416,6 +416,12 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
+@@ -417,6 +417,12 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
  	return root, nil
  }
  
@@ -179,7 +179,7 @@ index ea75cc1..082f2fa 100644
  var sharedKeyFields = map[string]bool{
  	"account-id": true, "priority": true, "prefix": true, "proxy-url": true, "headers": true,
  	"models": true, "excluded-models": true, "disable-cooling": true,
-@@ -478,7 +484,7 @@ func ExpandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
+@@ -479,7 +485,7 @@ func ExpandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
  		}
  		for i := 0; i < len(group.Content); i += 2 {
  			field := group.Content[i].Value
@@ -188,7 +188,7 @@ index ea75cc1..082f2fa 100644
  				return nil, fmt.Errorf("api-keys.%s: unsupported group field %s", provider, field)
  			}
  		}
-@@ -492,7 +498,7 @@ func ExpandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
+@@ -493,7 +499,7 @@ func ExpandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
  			item := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
  			for i := 0; i < len(group.Content); i += 2 {
  				field := group.Content[i].Value
@@ -197,7 +197,7 @@ index ea75cc1..082f2fa 100644
  					setYAMLPath(item, field, group.Content[i+1])
  				}
  			}
-@@ -558,7 +564,7 @@ func GroupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
+@@ -559,7 +565,7 @@ func GroupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
  			key := deepCopyNode(entry)
  			for i := 0; i < len(entry.Content); i += 2 {
  				field := entry.Content[i].Value
@@ -221,10 +221,10 @@ index 2437bac..615e2e3 100644
  		return nil, errValidate
  	}
 diff --git a/internal/runtime/executor/claude_executor_execute.go b/internal/runtime/executor/claude_executor_execute.go
-index f0471fb..1461c4a 100644
+index 904f092..9938ff6 100644
 --- a/internal/runtime/executor/claude_executor_execute.go
 +++ b/internal/runtime/executor/claude_executor_execute.go
-@@ -230,7 +230,12 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
+@@ -249,7 +249,12 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
  	// Extract betas from body and convert to header
  	var extraBetas []string
  	var oauthToolNamesReverseMap map[string]string
@@ -238,30 +238,19 @@ index f0471fb..1461c4a 100644
  		mcpAliases := resolveClaudeMCPAliasOptions(ctx, opts.Metadata, req.Metadata)
  		oauthToolNamesReverseMap, err = e.prepareClaudeOAuthToolNamesForRequestDoc(doc, mcpAliases)
  		if err != nil {
-@@ -418,7 +423,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
- 		threadMessageID = claudeMessageIDFromSSE(data)
- 		if msgID := threadMessageID; msgID != "" {
- 			commitClaudeContinuity(diagnosticsState, msgID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
--			e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, msgID)
-+			if !claudeAPIKeyToolAliasesEnabled(auth, apiKey) {
-+				e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, msgID)
-+			}
+@@ -568,7 +573,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
+ 			}
  		}
- 		lines := bytes.Split(data, []byte("\n"))
- 		var eventBuf bytes.Buffer
-@@ -460,7 +467,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, r
- 		messageID := claudeMessageIDFromResponse(data)
- 		threadMessageID = messageID
- 		commitClaudeContinuity(diagnosticsState, messageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
--		e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, messageID)
+ 		commitClaudeContinuityWithResponse(diagnosticsState, threadMessageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"), respContentHash, respDetailHash)
+-		e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, threadMessageID)
 +		if !claudeAPIKeyToolAliasesEnabled(auth, apiKey) {
-+			e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, messageID)
++			e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, threadMessageID)
 +		}
- 		reporter.ObserveResponseModel(data)
- 		var errRestore error
- 		data, errRestore = restoreClaudeOAuthToolNamesFromResponse(data, oauthToolNamesReverseMap)
+ 	}
+ 	threadBetas.Commit(threadMessageID)
+ 	resp = cliproxyexecutor.Response{Payload: out, Headers: httpResp.Header.Clone()}
 diff --git a/internal/runtime/executor/claude_executor_request.go b/internal/runtime/executor/claude_executor_request.go
-index 662049a..1b583fd 100644
+index 827630e..b357932 100644
 --- a/internal/runtime/executor/claude_executor_request.go
 +++ b/internal/runtime/executor/claude_executor_request.go
 @@ -3,6 +3,7 @@ package executor
@@ -272,7 +261,7 @@ index 662049a..1b583fd 100644
  	"fmt"
  	"io"
  	"net/http"
-@@ -2281,6 +2282,7 @@ func isClaudeOAuthToken(apiKey string) bool {
+@@ -2288,6 +2289,7 @@ func isClaudeOAuthToken(apiKey string) bool {
  }
  
  type claudeMCPAliasOptions struct {
@@ -280,7 +269,7 @@ index 662049a..1b583fd 100644
  	secret string
  }
  
-@@ -2382,7 +2384,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2389,7 +2391,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  	forwardMap, protectedNames := collectClaudeOAuthToolForwardMap(tools, messages, mcpAliases, reservedNames, recordRename)
  
  	rewriteName := func(name string) (string, bool) {
@@ -289,7 +278,7 @@ index 662049a..1b583fd 100644
  			return name, false
  		}
  		if newName, ok := forwardMap[name]; ok && newName != name {
-@@ -2413,10 +2415,10 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2420,10 +2422,10 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  	if tools.Exists() && tools.IsArray() {
  		tools.ForEach(func(_, tool ojson.Result) bool {
  			toolType := tool.Get("type").String()
@@ -302,7 +291,7 @@ index 662049a..1b583fd 100644
  				toolsNeedRewrite = true
  				return false
  			}
-@@ -2430,7 +2432,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2437,7 +2439,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  		toolsJSON.WriteByte('[')
  		toolCount := 0
  		tools.ForEach(func(_, tool ojson.Result) bool {
@@ -311,7 +300,7 @@ index 662049a..1b583fd 100644
  				if toolCount > 0 {
  					toolsJSON.WriteByte(',')
  				}
-@@ -2440,7 +2442,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
+@@ -2447,7 +2449,7 @@ func remapOAuthToolNamesWithBatchedEdits(body []byte, mcpAliases claudeMCPAliasO
  			}
  
  			name := strings.Clone(tool.Get("name").String())
@@ -320,7 +309,7 @@ index 662049a..1b583fd 100644
  			newName, renamed := rewriteName(name)
  			toolJSON := tool.Raw
  			if hasType || renamed {
-@@ -2629,7 +2631,7 @@ func remapOAuthToolNamesWithOptionsDoc(doc *ojson.Doc, mcpAliases claudeMCPAlias
+@@ -2636,7 +2638,7 @@ func remapOAuthToolNamesWithOptionsDoc(doc *ojson.Doc, mcpAliases claudeMCPAlias
  	forwardMap, protectedNames := collectClaudeOAuthToolForwardMap(tools, messages, mcpAliases, reservedNames, recordRename)
  
  	rewriteName := func(name string) (string, bool) {
@@ -329,7 +318,7 @@ index 662049a..1b583fd 100644
  			return name, false
  		}
  		if newName, ok := forwardMap[name]; ok && newName != name {
-@@ -2811,6 +2813,13 @@ func remapOAuthToolNamesWithOptionsLegacy(body []byte, mcpAliases claudeMCPAlias
+@@ -2818,6 +2820,13 @@ func remapOAuthToolNamesWithOptionsLegacy(body []byte, mcpAliases claudeMCPAlias
  func collectClaudeOAuthToolForwardMap(tools, messages ojson.Result, mcpAliases claudeMCPAliasOptions, reservedNames map[string]bool, recordRename func(original, renamed string)) (map[string]string, map[string]bool) {
  	forwardMap := make(map[string]string)
  	protectedNames := make(map[string]bool)
@@ -343,7 +332,7 @@ index 662049a..1b583fd 100644
  	passthroughMCPTools := make([]string, 0, 4)
  
  	// Reserve verbatim inline names (caller-owned MCP tools and server tools)
-@@ -3620,3 +3629,59 @@ func stripClaudeToolPrefixFromStreamLine(line []byte, prefix string) []byte {
+@@ -3730,3 +3739,59 @@ func stripClaudeToolPrefixFromStreamLine(line []byte, prefix string) []byte {
  	}
  	return updated
  }
@@ -528,10 +517,10 @@ index 0000000..b922795
 +	}
 +}
 diff --git a/internal/runtime/executor/claude_executor_stream.go b/internal/runtime/executor/claude_executor_stream.go
-index 661c7a5..4d4e84d 100644
+index e721f7f..384263b 100644
 --- a/internal/runtime/executor/claude_executor_stream.go
 +++ b/internal/runtime/executor/claude_executor_stream.go
-@@ -227,7 +227,12 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
+@@ -242,7 +242,12 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
  	// Extract betas from body and convert to header
  	var extraBetas []string
  	var oauthToolNamesReverseMap map[string]string
@@ -545,41 +534,19 @@ index 661c7a5..4d4e84d 100644
  		mcpAliases := resolveClaudeMCPAliasOptions(ctx, opts.Metadata, req.Metadata)
  		oauthToolNamesReverseMap, err = e.prepareClaudeOAuthToolNamesForRequestDoc(doc, mcpAliases)
  		if err != nil {
-@@ -435,7 +440,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
- 
- 		streamBody := threadBetas.StreamReader(decodedBody, func(messageID string) {
- 			commitClaudeContinuity(diagnosticsState, messageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
+@@ -462,7 +467,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
+ 			}
+ 			continuityCommitted = true
+ 			commitClaudeContinuityWithResponse(diagnosticsState, messageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"), responseContentHash, responseDetailHash)
 -			e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, messageID)
 +			if !claudeAPIKeyToolAliasesEnabled(auth, apiKey) {
 +				e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, messageID)
 +			}
- 		})
- 		// If the response target is Claude, directly forward complete SSE events without translation.
- 		if responseFormat == to {
-@@ -512,7 +519,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
- 			}
- 			if upstreamCompleted {
- 				commitClaudeContinuity(diagnosticsState, upstreamMessageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
--				e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, upstreamMessageID)
-+				if !claudeAPIKeyToolAliasesEnabled(auth, apiKey) {
-+					e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, upstreamMessageID)
-+				}
- 			}
- 			return
  		}
-@@ -616,7 +625,9 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
- 		}
- 		if upstreamCompleted {
- 			commitClaudeContinuity(diagnosticsState, upstreamMessageID, helps.HeaderValueCaseInsensitive(httpResp.Header, "request-id"))
--			e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, upstreamMessageID)
-+			if !claudeAPIKeyToolAliasesEnabled(auth, apiKey) {
-+				e.rememberClaudeOAuthToolAliases(body, oauthToolNamesReverseMap, upstreamMessageID)
-+			}
- 		}
- 	}()
- 	result := &cliproxyexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}
+ 		var lineageObserver *helps.ClaudeAssistantStreamObserver
+ 		if diagnosticsState.matchHistoryLineage && diagnosticsState.key != "" {
 diff --git a/internal/runtime/executor/claude_executor_tokens.go b/internal/runtime/executor/claude_executor_tokens.go
-index 1538d26..7bf0563 100644
+index 32cd647..b29e3a8 100644
 --- a/internal/runtime/executor/claude_executor_tokens.go
 +++ b/internal/runtime/executor/claude_executor_tokens.go
 @@ -70,6 +70,12 @@ func (e *ClaudeExecutor) CountTokens(ctx context.Context, auth *cliproxyauth.Aut
@@ -610,7 +577,7 @@ index 1538d26..7bf0563 100644
  		prepareClaudeOAuthToolNamesForUpstreamDoc(doc, mcpAliases)
  	}
 diff --git a/internal/runtime/executor/openai_compat_executor.go b/internal/runtime/executor/openai_compat_executor.go
-index fd90035..09566dc 100644
+index a45e65f..79f4aa1 100644
 --- a/internal/runtime/executor/openai_compat_executor.go
 +++ b/internal/runtime/executor/openai_compat_executor.go
 @@ -24,6 +24,7 @@ import (
@@ -621,7 +588,7 @@ index fd90035..09566dc 100644
  	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
  	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
  	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-@@ -258,6 +259,9 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth
+@@ -262,6 +263,9 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth
  	if to == sdktranslator.FormatOpenAI && responseFormat == sdktranslator.FormatOpenAIResponse {
  		ctx = context.WithValue(ctx, translatorcommon.ChatApplyPatchKey{}, &patch)
  	}
@@ -630,8 +597,8 @@ index fd90035..09566dc 100644
 +	}
  	out := sdktranslator.TranslateNonStream(ctx, to, responseFormat, req.Model, helps.ApplyPatchOriginalRequest(req, opts), translated, body, &param)
  	if helps.ApplyPatchTranslationError(param) != nil || len(out) == 0 {
- 		return cliproxyexecutor.Response{}, statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage, diagnostic: patch.Diagnostic}
-@@ -379,6 +383,9 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
+ 		patchErr := statusErr{code: http.StatusBadGateway, msg: helps.ApplyPatchUpstreamErrorMessage, diagnostic: patch.Diagnostic}
+@@ -414,6 +418,9 @@ func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *cliproxy
  
  func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (_ *cliproxyexecutor.StreamResult, err error) {
  	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)

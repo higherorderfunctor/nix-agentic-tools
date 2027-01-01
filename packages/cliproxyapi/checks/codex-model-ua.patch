@@ -1,0 +1,18 @@
+Expect the User-Agent the embedded model catalog configures for gpt-5.6-luna.
+CPA 8.1.44 moved the default Codex client to 0.180.0 and changed this test's
+expectation with it, but internal/registry/models/models.json still overrides
+that model with codex-tui/0.154.0, so the unpatched upstream test fails against
+every catalog it can read.
+The assertion stays exact; only its expected value follows the shipped catalog.
+
+--- a/internal/runtime/executor/codex_websockets_executor_test.go
++++ b/internal/runtime/executor/codex_websockets_executor_test.go
+@@ -1862,7 +1862,7 @@
+ }
+ 
+ func TestApplyModelHeaderOverridesFromModelConfig(t *testing.T) {
+-	const wantUA = "codex-tui/0.180.0 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (codex-tui; 0.180.0)"
++	const wantUA = "codex-tui/0.154.0 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (codex-tui; 0.154.0)"
+ 	req, err := http.NewRequest(http.MethodPost, "https://example.com/responses", nil)
+ 	if err != nil {
+ 		t.Fatalf("NewRequest() error = %v", err)
