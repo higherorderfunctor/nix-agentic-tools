@@ -22,6 +22,11 @@
         location = "package";
         name = "cpa-manager-plus-settings";
       }
+      {
+        dir = facetOwner;
+        location = "package";
+        name = "cpa-manager-plus-user-mode";
+      }
     ];
   };
   update.targets.cpa-manager-plus = {flags = ["--use-update-script" "--override-filename" (repoPath ./packages/ai/generic/cpa-manager-plus/package.nix)];};
