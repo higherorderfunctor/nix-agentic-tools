@@ -15,6 +15,11 @@
       {
         dir = facetOwner;
         location = "package";
+        name = "cpa-manager-plus-release";
+      }
+      {
+        dir = facetOwner;
+        location = "package";
         name = "cpa-manager-plus-settings";
       }
     ];
