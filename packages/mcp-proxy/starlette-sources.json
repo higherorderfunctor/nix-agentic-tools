@@ -1,0 +1,7 @@
+{
+  "version": "1.11.2",
+  "src": {
+    "url": "https://github.com/Kludex/starlette/archive/1.11.2.tar.gz",
+    "hash": "sha256-CFaFTJc3qemzCW8VJpZWmli9xwGG3FY8b1O/Sk2yx84="
+  }
+}
