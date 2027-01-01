@@ -303,6 +303,8 @@ const self = {
   readAndMergeFileConfigs: () => false,
   readParsedConfig: (file) =>
     fs.existsSync(file) ? JSON.parse(read(file)) : {},
+  // `readWorkspaceFiles` skips a workspace file that is the user's own config; none of these is.
+  userConfigPath: () => at("user", "mcp.json"),
   workspaceTrusted: true,
 };
 vendor.setWorkspacePaths.call(self, [repo, hostRoot, repoRoot], "s", {});
