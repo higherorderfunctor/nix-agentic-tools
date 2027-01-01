@@ -1,7 +1,8 @@
 ## Overlay Grouping under `pkgs.ai`
 
-> **Last verified:** 2026-11-18 — kiro-cli owns its payload derivation and its
-> Linux FHS env; pnpm_12 fetches and configures its dependencies with upstream's
+> **Last verified:** 2026-12-30 — tsgolint patches the `typescript` submodule
+> from its own `postPatch`; kiro-cli owns its payload derivation and its Linux
+> FHS env; pnpm_12 fetches and configures its dependencies with upstream's
 > prebuilt build pnpm, and its update script re-pins that pnpm from the new tag
 > before repairing the dependency hash; a hand hash edit needs a reason.
 >
@@ -51,9 +52,12 @@ the owner. `registry.nix` declares update/doc entries;
 `repoPath ./relative/path` derives mutable paths from their actual location. See
 the package-ownership fragment for the native composition boundaries.
 
-tsgolint applies the selected source's `patches/*.patch` in filename order
-inside the `typescript-go` submodule. The nixpkgs hooks still enter the
-submodule before patching and copy the collections package afterward.
+tsgolint empties nixpkgs' `prePatch` and replaces its `postPatch`. The
+replacement applies the selected source's `patches/*.patch` in filename order
+from the `typescript` submodule checkout, whose Go module is `typescript/tsc`,
+with the shared `packageLib.patchFlags`. It then copies the non-test files of
+that module's `internal/collections` package into the source root. A checkout
+without `typescript/tsc/go.mod` fails the build.
 
 ### Who builds a package: `buildOverlay` and the exported overlay
 
