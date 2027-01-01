@@ -134,14 +134,14 @@ class UsageTests(unittest.TestCase):
                     response = owner.status_body
                 elif self.path == "/v0/management/monitoring/analytics":
                     response = owner.analytics
-                elif self.path == "/v0/management/auth-files":
+                elif self.path == "/v8/management/credentials":
                     response = {"files": owner.files}
                 elif self.path.startswith("/v8/management/config/api-keys/"):
                     response = owner.configs.get(self.path.rsplit("/", 1)[1])
                     if response is None:
                         self.send_error(404)
                         return
-                elif self.path == "/v0/management/api-call":
+                elif self.path == "/v8/management/requests/api-call":
                     if body["url"].endswith("/rate-limit-reset-credits"):
                         if owner.reset_failure == "transport":
                             self.close_connection = True
@@ -628,8 +628,8 @@ os.execv({real!r}, [{real!r}] + sys.argv[1:])
                 values = [json.loads(block) for block in result.stdout.replace("}\n{", "}\0{").split("\0")]
                 self.assertEqual([item["account"]["auth_index"] for item in values], expected)
                 self.assertEqual([(m, path) for m, path, _, _ in self.requests],
-                                 [("GET", "/v0/management/auth-files")]
-                                 + [("POST", "/v0/management/api-call")] * len(calls))
+                                 [("GET", "/v8/management/credentials")]
+                                 + [("POST", "/v8/management/requests/api-call")] * len(calls))
                 for _, _, headers, _ in self.requests:
                     self.assertEqual(headers["Authorization"], f"Bearer {SECRET}")
                 captured = []
@@ -990,7 +990,8 @@ print({json.dumps(json.dumps(OPENCODE))})
     def test_failures_are_explicit_without_response_bodies(self):
         cases = [
             ("management HTTP", 401, None, b'private-response-body'),
-            ("invalid auth-files", 200, None, b'private-response-body'),
+            ("invalid credentials", 200, None, b'private-response-body'),
+            ("management HTTP 404", 404, None, b'private-response-body'),
             ("vendor HTTP 401", 200, {"status_code": 401, "body": "private-response-body"}, None),
             ("invalid api-call", 200, {"status_code": 200, "body": {}}, None),
             ("invalid vendor usage", 200, {"status_code": 200, "body": "private-response-body"}, None),

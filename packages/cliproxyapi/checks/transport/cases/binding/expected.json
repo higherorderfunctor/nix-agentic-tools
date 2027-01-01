@@ -6,12 +6,12 @@
     "body": null
   },
   "requests": {
-    "accounts": { "url": "http://cpa.test/v0/management/auth-files" },
+    "accounts": { "url": "http://cpa.test/v8/management/credentials" },
     "claude": { "url": "http://cpa.test/v8/management/config/api-keys/claude" },
     "codex": { "url": "http://cpa.test/v8/management/config/api-keys/codex" },
     "two": {
       "method": "POST",
-      "url": "http://cpa.test/v0/management/api-call",
+      "url": "http://cpa.test/v8/management/requests/api-call",
       "body": {
         "auth_index": "two",
         "method": "POST",

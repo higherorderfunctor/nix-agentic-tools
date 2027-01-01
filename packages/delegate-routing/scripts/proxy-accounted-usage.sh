@@ -2,7 +2,7 @@
 # cspell:ignore isinfinite isnan
 # Reads a monthly budget that CPA Manager+ accounts for one upstream
 # credential; usage-cpa.sh is prepended by mkUsageScript and supplies
-# usage_cpa_error. Every response body stays in memory: failures print fixed
+# usage_cpa_error and usage_management_request. Every response body stays in memory: failures print fixed
 # messages only.
 # Environment: MANAGER_URL (Manager+ base URL) and MANAGER_KEY_FILE (admin key
 # file; read in process, sent as Authorization: Bearer through curl --config
@@ -16,34 +16,7 @@
 # replay and tests. Read by checks/usage-runtime.py and the consumer example
 # in docs/development.md.
 proxy_usage_request() {
-	local method=$1 path=$2 payload=${3-} empty_not_found=${4-} response status
-	if [[ ! -r $proxy_usage_key_file ]] || ! proxy_usage_key=$(<"$proxy_usage_key_file") 2>/dev/null; then
-		usage_cpa_error 'cannot read management key file'
-	fi
-	if [[ -z $proxy_usage_key || $proxy_usage_key == *$'\n'* || $proxy_usage_key == *$'\r'* ]]; then
-		usage_cpa_error 'management key must be a nonempty single line'
-	fi
-	proxy_usage_key=${proxy_usage_key//\\/\\\\}
-	proxy_usage_key=${proxy_usage_key//\"/\\\"}
-	if ! response=$(
-		curl -q --silent --max-time 75 --request "$method" \
-			--url "${proxy_usage_url%/}$path" \
-			--header 'Content-Type: application/json' --data "$payload" \
-			--write-out $'\n%{http_code}' --config - 2>/dev/null <<EOF_MANAGER
-header = "Authorization: Bearer $proxy_usage_key"
-EOF_MANAGER
-	); then
-		usage_cpa_error 'management request failed'
-	fi
-	unset proxy_usage_key
-	status=${response##*$'\n'}
-	# A missing config collection is an empty credential set, not a hard error.
-	if [[ $status == 404 && -n $empty_not_found ]]; then
-		printf '[]'
-		return
-	fi
-	[[ $status == 2?? ]] || usage_cpa_error "management HTTP $status"
-	printf '%s' "${response%$'\n'*}"
+	usage_management_request "$proxy_usage_url" "$proxy_usage_key_file" env "$1" "${2#/}" "${3-}" "${4-}"
 }
 
 readonly proxy_usage_url=${MANAGER_URL:-}

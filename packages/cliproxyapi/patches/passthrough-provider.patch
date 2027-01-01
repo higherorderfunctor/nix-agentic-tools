@@ -70,7 +70,7 @@ new file mode 100644
 index 0000000..5e15a1b
 --- /dev/null
 +++ b/internal/api/handlers/management/config_passthrough_test.go
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,124 @@
 +package management
 +
 +import (
@@ -135,8 +135,9 @@ index 0000000..5e15a1b
 +	}
 +	h := &Handler{cfg: cfg, configFilePath: file, authManager: manager}
 +	router := gin.New()
++	router.Use(func(c *gin.Context) { c.Set(ConfigV8ContextKey, true) })
 +	router.GET("/v8/management/config/*path", h.ConfigV8)
-+	router.POST("/v0/management/api-call", h.APICall)
++	router.POST("/v8/management/requests/api-call", h.APICall)
 +	response := httptest.NewRecorder()
 +	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v8/management/config/api-keys/passthrough", nil))
 +	if response.Code != http.StatusOK {
@@ -183,7 +184,7 @@ index 0000000..5e15a1b
 +		t.Fatal(err)
 +	}
 +	response = httptest.NewRecorder()
-+	req := httptest.NewRequest(http.MethodPost, "/v0/management/api-call", bytes.NewReader(body))
++	req := httptest.NewRequest(http.MethodPost, "/v8/management/requests/api-call", bytes.NewReader(body))
 +	req.Header.Set("Content-Type", "application/json")
 +	router.ServeHTTP(response, req)
 +	var result apiCallResponse

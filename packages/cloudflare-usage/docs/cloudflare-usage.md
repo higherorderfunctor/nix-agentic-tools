@@ -35,12 +35,12 @@ boundary. The Jev/OpenCode base is ignored. Duplicate keys count once; exactly
 one distinct key with an auth index must remain. `CLOUDFLARE_AUTH_INDEX` can
 select a credential explicitly.
 
-CPA sends `Bearer $TOKEN$` through management `api-call` to
-`https://api.cloudflare.com/client/v4/graphql`. The Cloudflare key stays at CPA;
-the GraphQL payload contains the account ID and current UTC date. No inference
-request is made. The token must be authorized to read Workers AI analytics; the
-reader cannot infer its permissions or the daily entitlement. Live Cloudflare
-query/response compatibility has not been measured here.
+CPA sends `Bearer $TOKEN$` through management `/v8/management/requests/api-call`
+to `https://api.cloudflare.com/client/v4/graphql`. The Cloudflare key stays at
+CPA; the GraphQL payload contains the account ID and current UTC date. No
+inference request is made. The token must be authorized to read Workers AI
+analytics; the reader cannot infer its permissions or the daily entitlement.
+Live Cloudflare query/response compatibility has not been measured here.
 
 Output uses pool `cloudflare`, the selected CPA auth index as account
 name/index, null plan, empty balances/bonuses, and one `daily` window of 86400
