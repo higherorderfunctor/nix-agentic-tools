@@ -2,16 +2,16 @@
   "agents": {
     "workflow": {
       "creator": {
-        "end": 7108174,
+        "end": 7164291,
         "kind": "StringLiteral",
-        "sha256": "7a994e34f791d297d7914edc3955959a314db3ea2dc3950647c648aaeaf44b63",
-        "start": 7092387
+        "sha256": "75d5b5d10efbf8a57943d605608ee58be73a713e586d8a003ec7b0c4efade55e",
+        "start": 7148320
       },
       "planner": {
-        "end": 7010822,
+        "end": 7066529,
         "kind": "NoSubstitutionTemplateLiteral",
         "sha256": "6196446a6bf9c801f3281e29730271c8b1c7762e7761a18f15f7db0c51d62c25",
-        "start": 6996517
+        "start": 7052224
       }
     }
   },
@@ -382,6 +382,15 @@
               "takesValue": false,
               "valueName": null
             },
+            "--workspace-trust": {
+              "aliases": [],
+              "count": false,
+              "long": "--workspace-trust",
+              "possibleValues": ["trusted", "untrusted"],
+              "short": null,
+              "takesValue": true,
+              "valueName": "TRUST"
+            },
             "--wrap": {
               "aliases": [],
               "count": false,
@@ -559,22 +568,27 @@
     "code_review",
     "daemon",
     "fullscreen_default",
+    "fullscreen_intro",
     "infra_safety",
     "kiro_voice",
     "kmux",
     "kvim",
     "lite",
     "managed_settings",
+    "mcp_apps",
     "memory_cloud_sync",
     "memory_import",
     "release_help_docs",
     "review",
+    "session_awareness",
+    "session_tools_settings",
     "shared_model_picker",
     "test",
     "test_internal_only",
     "test_nightly_only",
     "themes_v2",
-    "trust_classifier_shadow"
+    "trust_classifier_shadow",
+    "v3_non_interactive"
   ],
   "rolloutPatchability": {
     "background_execution": { "patchable": true, "unmatchedSites": 0 },
@@ -582,22 +596,27 @@
     "code_review": { "patchable": true, "unmatchedSites": 0 },
     "daemon": { "patchable": true, "unmatchedSites": 0 },
     "fullscreen_default": { "patchable": true, "unmatchedSites": 0 },
+    "fullscreen_intro": { "patchable": true, "unmatchedSites": 0 },
     "infra_safety": { "patchable": true, "unmatchedSites": 0 },
     "kiro_voice": { "patchable": true, "unmatchedSites": 0 },
     "kmux": { "patchable": true, "unmatchedSites": 0 },
     "kvim": { "patchable": true, "unmatchedSites": 0 },
     "lite": { "patchable": true, "unmatchedSites": 0 },
     "managed_settings": { "patchable": true, "unmatchedSites": 0 },
+    "mcp_apps": { "patchable": true, "unmatchedSites": 0 },
     "memory_cloud_sync": { "patchable": true, "unmatchedSites": 0 },
     "memory_import": { "patchable": true, "unmatchedSites": 0 },
     "release_help_docs": { "patchable": true, "unmatchedSites": 0 },
     "review": { "patchable": true, "unmatchedSites": 0 },
+    "session_awareness": { "patchable": true, "unmatchedSites": 0 },
+    "session_tools_settings": { "patchable": true, "unmatchedSites": 0 },
     "shared_model_picker": { "patchable": true, "unmatchedSites": 0 },
     "test": { "patchable": true, "unmatchedSites": 0 },
     "test_internal_only": { "patchable": true, "unmatchedSites": 0 },
     "test_nightly_only": { "patchable": true, "unmatchedSites": 0 },
     "themes_v2": { "patchable": true, "unmatchedSites": 0 },
-    "trust_classifier_shadow": { "patchable": true, "unmatchedSites": 0 }
+    "trust_classifier_shadow": { "patchable": true, "unmatchedSites": 0 },
+    "v3_non_interactive": { "patchable": true, "unmatchedSites": 0 }
   },
   "rolloutStates": {
     "background_execution": { "treatment_percent": 100 },
@@ -613,13 +632,10 @@
       "treatment_percent": 0
     },
     "fullscreen_default": { "channel": "nightly", "treatment_percent": 100 },
+    "fullscreen_intro": { "segment": "internal", "treatment_percent": 100 },
     "infra_safety": { "segment": "internal", "treatment_percent": 100 },
     "kiro_voice": { "segment": "internal", "treatment_percent": 100 },
-    "kmux": {
-      "channel": "nightly",
-      "segment": "internal",
-      "treatment_percent": 100
-    },
+    "kmux": { "treatment_percent": 100 },
     "kvim": { "segment": "internal", "treatment_percent": 100 },
     "lite": { "segment": "internal", "treatment_percent": 100 },
     "managed_settings": {
@@ -627,6 +643,7 @@
       "segment": "internal",
       "treatment_percent": 0
     },
+    "mcp_apps": { "treatment_percent": 100 },
     "memory_cloud_sync": { "treatment_percent": 100 },
     "memory_import": { "treatment_percent": 100 },
     "release_help_docs": {
@@ -639,6 +656,11 @@
       "segment": "internal",
       "treatment_percent": 0
     },
+    "session_awareness": { "segment": "internal", "treatment_percent": 100 },
+    "session_tools_settings": {
+      "channel": "nightly",
+      "treatment_percent": 100
+    },
     "shared_model_picker": { "treatment_percent": 100 },
     "test": { "treatment_percent": 100 },
     "test_internal_only": { "segment": "internal", "treatment_percent": 100 },
@@ -647,23 +669,26 @@
       "segment": "internal",
       "treatment_percent": 100
     },
-    "themes_v2": {
-      "channel": "nightly",
-      "segment": "internal",
-      "treatment_percent": 100
-    },
+    "themes_v2": { "segment": "internal", "treatment_percent": 100 },
     "trust_classifier_shadow": {
       "channel": "nightly",
       "segment": "internal",
       "treatment_percent": 100
-    }
+    },
+    "v3_non_interactive": { "segment": "internal", "treatment_percent": 10 }
   },
   "settingKeys": [
     "app.warnOnElevatedPrivileges",
+    "approveForMe.breakerConsecutiveSteps",
+    "approveForMe.breakerTotalBlocks",
+    "chat.activityTray",
     "chat.allowAnimations",
     "chat.allowAsciiArt",
     "chat.allowIcons",
     "chat.autoExpandToolOutput",
+    "chat.cloudSessions",
+    "chat.codeReviewLaunch",
+    "chat.codeWrap",
     "chat.defaultInterruptBehavior",
     "chat.defaultModel",
     "chat.disableAutoCompaction",
@@ -675,6 +700,7 @@
     "chat.enableCustomSpinnerVerbs",
     "chat.enableInfraSafetyEnforce",
     "chat.enableInfraSafetyMonitor",
+    "chat.enableMcpAppViews",
     "chat.enableNotifications",
     "chat.enableSessionRecap",
     "chat.enableWorkflows",
@@ -688,12 +714,16 @@
     "chat.keybindings.kmuxKeys",
     "chat.keybindings.kmuxPrefix",
     "chat.keybindings.moveToBackground",
+    "chat.keybindings.openMcpAppView",
     "chat.keybindings.quit",
     "chat.keybindings.toggleInterruptBehavior",
     "chat.keybindings.toggleSessionDashboard",
     "chat.keybindings.viewDiagram",
     "chat.kmux.hiddenSidebarPanels",
     "chat.kmux.idleStopMinutes",
+    "chat.localSessions",
+    "chat.mcpAppPreview",
+    "chat.mcpInitLine",
     "chat.memories.scope",
     "chat.memories.sortBy",
     "chat.memories.sortDirection",
@@ -702,21 +732,26 @@
     "chat.modelPicker.hiddenModelsCopied",
     "chat.modelPicker.lastUsed",
     "chat.modelPicker.sortBy",
+    "chat.mouseCapture",
     "chat.notificationMethod",
     "chat.notificationSound",
+    "chat.notificationStyle",
     "chat.outputStyle",
     "chat.preserveScrollback",
     "chat.screenReader",
+    "chat.sessionAwareness",
     "chat.sessionDashboard.groupBy",
     "chat.sessionDashboard.indexResponses",
     "chat.sessionDashboard.scope",
     "chat.sessionDashboard.sortBy",
+    "chat.sessionMessaging",
     "chat.showTasks",
     "chat.showThinking",
     "chat.showThinkingTips",
     "chat.specReview.mouseEnabled",
     "chat.spinnerVerbs",
     "chat.startFullscreen",
+    "chat.startupAnnouncement",
     "chat.statusLine.lite",
     "chat.statusLine.tui",
     "chat.subagent.showDeps",
@@ -724,6 +759,8 @@
     "chat.subagent.showPrompts",
     "chat.subagent.showResponses",
     "chat.subagent.showRoles",
+    "chat.surveyPrompt",
+    "chat.syntaxHighlight",
     "chat.terminalTitle",
     "chat.theme",
     "chat.tools.argsMaxChars",
@@ -756,10 +793,10 @@
   ],
   "workflow": {
     "orchestration": {
-      "end": 16987306,
+      "end": 18378195,
       "kind": "StringLiteral",
       "sha256": "b36d68d1f51caafc95ac5109c1d379b0c459704855e741b5fcf00f5019f4d58a",
-      "start": 16976905
+      "start": 18367794
     }
   },
   "workspaceOverridableSettings": [
