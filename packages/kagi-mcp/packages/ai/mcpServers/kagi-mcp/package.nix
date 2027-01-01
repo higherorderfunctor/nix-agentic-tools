@@ -39,6 +39,11 @@ in
     };
     inherit src;
     pyproject = true;
+    # Upstream publishes the distribution as `kagimcp` and the version carries
+    # our `+<rev>` suffix, so nixpkgs' pythonMetadataCheckPhase, which looks
+    # the distribution up by `pname` and compares `version`, cannot match it.
+    # The attribute and store name stay `kagi-mcp`.
+    dontCheckPythonMetadata = true;
     build-system = with python313Packages; [hatchling];
     dependencies = with python313Packages; [fastmcp pydantic python-dateutil typing-extensions urllib3];
     # Upstream pins `pydantic~=2.12.5`; the new nixpkgs ships pydantic 2.13.4,
