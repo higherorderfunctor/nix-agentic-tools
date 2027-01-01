@@ -41,7 +41,8 @@ procps leaves them empty rather than failing.
 `checks.<system>.cpa-manager-plus-user-mode`, on each Linux system, pins this
 with the candidate binaries, after `initialize` and before the setup claim: the
 refusal table, the launcher's only children, the Fresh health body, the 404
-retired Manager route, the 303 Bootstrap redirect of `/management.html`, the
-control endpoint's 401 and 200, the child environments, no `bin` or
-`slot-state.json`, a clean stop and a restart. It binds no CPA and cannot
-exercise the root refusal; on a root builder it fails.
+retired Manager route, the fail-closed 503 for a browser opening
+`/management.html` (the candidate embeds no Full Web build yet, so there is no
+Bootstrap UI to redirect to), the control endpoint's 401 and 200, the child
+environments, no `bin` or `slot-state.json`, a clean stop and a restart. It
+binds no CPA and cannot exercise the root refusal; on a root builder it fails.

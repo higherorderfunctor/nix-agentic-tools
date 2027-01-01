@@ -149,10 +149,13 @@ expect_status "Manager /health" 200 "http://$manager_addr/health"
 expect_body "Manager /health" '. == {ok: true, service: "cpamp"}'
 expect_status "Manager retired /v0/management/config" 404 "http://$manager_addr/v0/management/config"
 expect_status "public /health" 200 "http://$public_addr/health"
-expect_status "public /management.html navigation" 303 -H 'Sec-Fetch-Mode: navigate' \
+# This candidate embeds no Full Web build, so the Manager cannot offer the
+# Bootstrap UI and the Ingress fails closed. The web-assets change turns this
+# row into the 303 redirect to /.well-known/cpamp-bootstrap/ui.
+expect_status "public /management.html navigation" 503 -H 'Sec-Fetch-Mode: navigate' \
 	-H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' "http://$public_addr/management.html"
-tr -d '\r' <"$headers" | grep -qix 'location: /\.well-known/cpamp-bootstrap/ui' ||
-	fail "public /management.html navigation: not redirected to the Bootstrap UI"
+grep -qx 'gateway pending configuration' "$body" ||
+	fail "public /management.html navigation: body $(cat "$body"), want gateway pending configuration"
 expect_status "control without token" 401 "http://$control_addr/internal/routing/fresh"
 expect_status "control with token" 200 -H "Authorization: Bearer $(<"$run/ingress-control.token")" \
 	"http://$control_addr/internal/routing/fresh"
