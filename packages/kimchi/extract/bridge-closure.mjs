@@ -15,8 +15,12 @@
 // kimchi-bridge-closure check in checks/kimchi-codeql.nix.
 // A relative import that resolves to no file, a `#` subpath import (resolved
 // through package.json `imports`, which this walk does not read), a dynamic
-// import whose specifier is not a literal, or a worker entry the packager does
-// not name as one literal path fails: each would leave the closure unknown.
+// import whose specifier is not a literal, a `require` that is not a direct
+// call, a reached file that is not JavaScript, TypeScript or JSON, or a worker
+// entry the packager does not name as one literal path fails: each would leave
+// the closure unknown. The walk reads syntax, so code a module builds at run
+// time (`eval`, `new Function`) is outside it; the pin in sources.json, checked
+// against Kimchi's lockfile, is what the bridge's contents are trusted on.
 
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -106,6 +110,16 @@ function importSpecifiers(path, text) {
         );
       specifiers.push(argument.text);
     }
+    // A loader reached any other way, `(require)("./x")` or `module.require`,
+    // would hide its file from the closure, so only a direct call passes.
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "require" &&
+      !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+    )
+      throw new Error(
+        `${relative(treeRoot, path)}: require used other than as a direct call`,
+      );
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
@@ -191,7 +205,12 @@ async function walk(roots) {
     const path = pending.pop();
     if (closure.has(path)) continue;
     closure.add(path);
-    if (!MODULE_SOURCE.test(path)) continue;
+    if (path.endsWith(".json")) continue;
+    // A native addon or other binary runs code neither scanner reads.
+    if (!MODULE_SOURCE.test(path))
+      throw new Error(
+        `${relative(treeRoot, path)}: not a JavaScript, TypeScript or JSON module`,
+      );
     const text = await readFile(path, "utf8");
     for (const specifier of importSpecifiers(path, text)) {
       if (specifier.startsWith("#"))

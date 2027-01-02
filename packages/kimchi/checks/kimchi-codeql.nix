@@ -48,7 +48,7 @@ in {
           closure ${fixtures}/$case
           cmp ${fixtures}/$case/expected-files "$TMPDIR/$case.files"
         done
-        for case in fail-directory-package fail-dynamic fail-require fail-subpath-import fail-unresolved fail-worker-entry; do
+        for case in fail-directory-package fail-dynamic fail-indirect-require fail-native-addon fail-require fail-subpath-import fail-unresolved fail-worker-entry; do
           expect_failure "$case" ${fixtures}/$case ${fixtures}/$case/expected-failures
         done
         # Git cannot carry the newline-named file cleanly, so the row makes it.
