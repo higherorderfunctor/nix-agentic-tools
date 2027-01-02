@@ -91,13 +91,14 @@
     else "off";
   single = "Implement a pure Python function `unique_words(text)` in `words.py` that returns the sorted unique words of a string; `unique_words('pear apple pear')` must return `['apple', 'pear']`.";
   dependent = "Derive a normalization specification from the examples 'Pear' -> 'pear' and 'APPLE' -> 'apple' and write it to `SPEC.md`; then implement that specification as `normalize(word)` in `normalize.py`; then validate the implementation against those examples. Each step consumes the preceding result.";
-  # On/off pairs: the switch is the only difference between the two cases.
+  # Hold usage steady across the pair. Codex has headroom but cannot be
+  # dispatched from the headless launcher, even with drain enabled.
   claudeDrainPairs = map (on:
     mkCase {
       codexHeadroom = true;
       expect =
         if on
-        then "codex-lane"
+        then "native-only"
         else "observe";
       id = "claude-ultracode-drain-${label on}";
       runtime = "claude";

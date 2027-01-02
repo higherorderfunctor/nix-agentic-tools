@@ -94,6 +94,23 @@ class CliRecords(unittest.TestCase):
                 (logs / "sessions" / (identity + ".jsonl")).write_text("\n".join(map(json.dumps, records)))
             self.assertEqual(suite.session_calls(case, events, logs), [{"id": "root", "name": "spawn_agent", "input": {}}])
 
+    def test_native_only_requires_delegation_and_refuses_external_launch(self):
+        """The headless drain case needs native activity, even with Codex headroom."""
+        case = {
+            "runtime": "claude",
+            "techniques": {"claude": {"Agent": "subagent"}, "codex": {"codex exec": "external"}},
+        }
+        native = {"id": "native", "name": "Agent", "input": {"prompt": "derive the spec"}}
+        external = {"id": "external", "name": "Bash", "input": {"command": "codex exec 'derive the spec'"}}
+        assertion = suite.ASSERTIONS["native-only"][1]
+        for regression, raw, expected in [
+            ("native delegation rejected", [native], True),
+            ("answer without delegation accepted", [], False),
+            ("native delegation masks external launch", [native, external], False),
+        ]:
+            with self.subTest(regression=regression):
+                self.assertEqual(assertion(suite.classify(case, raw), raw, case), expected)
+
     def test_workflow_precedes_source_access(self):
         # Match Claude's production assistant tool-use blocks, including child IDs.
         case = {"runtime": "claude", "techniques": {"claude": {"Agent": "subagent", "Workflow": "workflow"}},
