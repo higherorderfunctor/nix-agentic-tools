@@ -77,7 +77,7 @@ in
       pnpm = pkgs.ai.generic.pnpm_11;
       fetcherVersion = 4;
       postInstall = verifyNapiPatch;
-      hash = "sha256-72agvINA3KQXQf/1v5p1MTwGt/GfAvCG+HfB906+E+4=";
+      hash = "sha256-F+Rp/6nynhSF1wn5TfjgjCR7C4oZm7w9pxjWrHGQGk4=";
     };
     # Validate cached dependency materialization too, before compiling Rust.
     preBuild = verifyNapiPatch + (prev.preBuild or "");
