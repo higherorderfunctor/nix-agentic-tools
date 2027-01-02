@@ -14,6 +14,13 @@
       ],
       "type": "string"
     },
+    "BIGINT_TABLE_NEIGHBOUR": {
+      "consumerOverridable": true,
+      "readBy": [
+        "pi"
+      ],
+      "type": "string"
+    },
     "CI": {
       "consumerOverridable": true,
       "readBy": [

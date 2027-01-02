@@ -274,7 +274,7 @@
           expect_rejection hand-shape-retyped "$TMPDIR/hand-shape-retyped-source" \
             'readSurveyConfig no longer guards surveys.*.seenAt as a string' >> "$TMPDIR/proof"
           expect_rejection hand-shape-review-member "$TMPDIR/hand-shape-review-member-source" \
-            'parseReviewConfig reads review.delayMs, which the review shape lacks' >> "$TMPDIR/proof"
+            'review.delayMs is guarded but absent from the review shape' >> "$TMPDIR/proof"
           expect_rejection helper-computed-key "$TMPDIR/helper-computed-key-source" \
             'passes a non-constant key to readConfigSetting' >> "$TMPDIR/proof"
           expect_rejection helper-guard-conflict "$TMPDIR/helper-guard-conflict-source" \

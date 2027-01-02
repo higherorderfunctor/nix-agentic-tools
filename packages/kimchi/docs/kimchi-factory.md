@@ -161,9 +161,11 @@ and `validateLensText` (`src/extensions/review-panel/custom-lenses.ts`), which
 the extractor does not follow. The entry shape follows those guard lines from
 source rather than a pin, and `validateRuntimeDescriptor` does not descend into
 a record's entries, so a release that retypes a lens field stops nowhere until
-that second call is followed. That check also runs the generator over a fixture
-sidecar with a key added, a key removed and an enum widened, and requires the
-option surface to move with it.
+that second call is followed. The reverse pin sees only guarded members, so a
+field `parseReviewConfig` reads without a `typeof` guard is not caught either.
+That check also runs the generator over a fixture sidecar with a key added, a
+key removed and an enum widened, and requires the option surface to move with
+it.
 
 Kimchi 1.72.0 removed the `teleport.compactHint.enabled` setting that earlier
 releases wrote by hand the same way. Its reader `readTeleportCompactHintEnabled`
@@ -216,18 +218,12 @@ this release deletes: the ferment subsystem's `KIMCHI_ACTIVE_FERMENT`,
 `KIMCHI_AUTO_GIT_INIT`, `KIMCHI_FERMENTS_DIR`,
 `KIMCHI_FERMENT_DISABLE_PARALLEL`, `KIMCHI_FERMENT_LOCK_DIR` and
 `KIMCHI_FERMENT_LOCK_MAX_AGE_MS`, none of which occurs in `src/`; and `WINDIR`.
-A library switch the regenerate reports removed is not a removal until its chunk
-is checked: pi's `chunk-KSDI5FD4.js` was dropped whole from the database by a
-BigInt-key parse error until `createDatabase` quoted the keys, and with it
-`JEST_WORKER_ID`, `UNDICI_NO_WASM_SIMD` and `__MINIMATCH_TESTING_PLATFORM__`
-came back. `createDatabase` now fails on any such parse error, so a lost file
-cannot pass as a removed read. Reconcile rejects stale hand rows or uses,
-missing required types or secret delivery fields, invalid or fact-shadowing
-rows, and duplicate environment rows or groups. Collision rows retain their
-prose and carry a field naming the collision so `bad-row` explains it. Rows fill
-absent or null facts unless `replace` names a field. Ignored rows skip
-required-field checks. Only strings and string-to-string maps enter the shared
-classifier.
+Reconcile rejects stale hand rows or uses, missing required types or secret
+delivery fields, invalid or fact-shadowing rows, and duplicate environment rows
+or groups. Collision rows retain their prose and carry a field naming the
+collision so `bad-row` explains it. Rows fill absent or null facts unless
+`replace` names a field. Ignored rows skip required-field checks. Only strings
+and string-to-string maps enter the shared classifier.
 
 Regeneration writes the sidecar only; hand annotations are maintained
 separately. Reconciliation failures remain data until `kimchi-extracted` checks

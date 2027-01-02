@@ -425,7 +425,7 @@
       "sites": 1
     },
     "kimchi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk.js#getManagedReleaseVerifyEnv[VarRef]": {
-      "reason": "the bundled copy of the managed-release PATH read in dist/bundle/chunks/chunk-KSDI5FD4.js picks the PATH key by the casing found in the actual host environment",
+      "reason": "the bundle's copy of the managed-release PATH read picks the PATH key by the casing found in the actual host environment",
       "sites": 1
     },
     "kimchi/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk.js#getProviderEnvValue[VarRef]": {

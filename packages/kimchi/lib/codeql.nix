@@ -102,63 +102,54 @@
   #
   # pi's minifier emits BigInt literals as object keys (`0n:"NONE"`), which
   # V8 accepts but CodeQL's parser rejects, so the whole chunk is dropped and
-  # every environment read in it goes missing. The keys are quoted in the
-  # copied tree before extraction; the key's value is unchanged.
+  # every environment read in it goes missing. ./quote-bigint-keys.py rewrites
+  # the keys in the copied tree to the numeric string V8 reads them as.
+  #
+  # The build fails on any extractor diagnostic or size skip, so a file the
+  # extractor drops can never pass as a release that stopped reading it.
   createDatabase = pkgs.writeShellApplication {
     name = "kimchi-codeql-create-database";
     bashOptions = ["errexit" "errtrace" "functrace" "nounset" "pipefail"];
-    runtimeInputs = [pkgs.coreutils pkgs.python3];
+    runtimeInputs = [pkgs.coreutils pkgs.jq pkgs.python3];
     text = ''
-            shopt -s inherit_errexit 2>/dev/null || :
-            if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-              echo "usage: kimchi-codeql-create-database <dir> [<tree>]" >&2
-              exit 2
-            fi
-            mkdir -p "$1" # bare-commands: ok (runtimeInputs PATH)
-            rm -rf "$1/source" "$1/db" # bare-commands: ok (runtimeInputs PATH)
-            cp -R --no-preserve=mode "''${2:-${source}}" "$1/source" # bare-commands: ok (runtimeInputs PATH)
-            # A BigInt literal may only be a key after `{` or `,`; a value (`x:5n`)
-            # is left alone. `(?!=)` keeps `==`/`===` comparisons out of the match.
-            python3 - "$1/source" <<-PY
-      	import pathlib, re, sys
-      	# Only a key position (after an opening brace or comma) is quoted; a value
-      	# such as x:5n stays, and the lookahead excludes an equality comparison.
-      	bigint_key = re.compile(r"(?<=[{,])(\s*)(\d+n)(\s*):(?!=)")
-      	for path in pathlib.Path(sys.argv[1]).rglob("*.js"):
-      	    text = path.read_text(encoding="utf-8", errors="surrogateescape")
-      	    quoted, count = bigint_key.subn(r'\1"\2"\3:', text)
-      	    if count:
-      	        path.write_text(quoted, encoding="utf-8", errors="surrogateescape")
-      	        print(f"kimchi-codeql-create-database: quoted {count} BigInt keys in {path}")
-      	PY
-            export CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES=true
-            export LGTM_INDEX_FILTERS="include:${nodeModules}"
-            ${engine}/bin/codeql database create "$1/db" \
-              --language=javascript \
-              --build-mode=none \
-              --source-root="$1/source" \
-              --threads="''${NIX_BUILD_CORES:-0}"
-            # A parse error drops the whole file from the database, so every read in
-            # it vanishes without a query failing. CodeQL reports it as a warning
-            # only; here it is fatal, so a lost chunk cannot pass as a removed read.
-            python3 - "$1/db/diagnostic/extractors/javascript" <<-PY
-      	import json, pathlib, sys
-      	lost = []
-      	for log in pathlib.Path(sys.argv[1]).glob("*.jsonl"):
-      	    for line in log.read_text().splitlines():
-      	        try:
-      	            record = json.loads(line)
-      	        except json.JSONDecodeError:
-      	            continue
-      	        if record.get("source", {}).get("id") == "js/parse-error":
-      	            where = record.get("location", {})
-      	            lost.append(f"{where.get('file')}:{where.get('startLine')}:{where.get('startColumn')}")
-      	if lost:
-      	    sys.exit(
-      	        "kimchi-codeql-create-database: JavaScript parse error in an included file; "
-      	        "its reads are missing from the database: " + "; ".join(sorted(lost))
-      	    )
-      	PY
+      shopt -s inherit_errexit 2>/dev/null || :
+      if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+        echo "usage: kimchi-codeql-create-database <dir> [<tree>]" >&2
+        exit 2
+      fi
+      mkdir -p "$1" # bare-commands: ok (runtimeInputs PATH)
+      rm -rf "$1/source" "$1/db" # bare-commands: ok (runtimeInputs PATH)
+      cp -R --no-preserve=mode "''${2:-${source}}" "$1/source" # bare-commands: ok (runtimeInputs PATH)
+      ${pkgs.python3}/bin/python3 ${./quote-bigint-keys.py} "$1/source"
+      export CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES=true
+      export LGTM_INDEX_FILTERS="include:${nodeModules}"
+      ${engine}/bin/codeql database create "$1/db" \
+        --language=javascript \
+        --build-mode=none \
+        --source-root="$1/source" \
+        --threads="''${NIX_BUILD_CORES:-0}" \
+        > "$1/create.log" 2>&1 || { cat "$1/create.log" >&2; exit 1; }
+      # A file the extractor skips for size is lost the same way a parse error
+      # loses one, and this log is the only place it is named (databaseOf
+      # removes db/log). The extractor reports it as a warning, not a
+      # diagnostic, so the line itself is the gate.
+      if grep -i 'skipping .*too large' "$1/create.log" >&2; then
+        echo "kimchi-codeql-create-database: the extractor skipped a file for size; its reads are missing from the database" >&2
+        exit 1
+      fi
+      # Every extractor diagnostic is a file the database does not fully hold.
+      # The directory must exist; any record in any file under it fails the
+      # build whatever its id, and jq refuses a line it cannot parse, so an
+      # unreadable record is a failure, never a pass.
+      diagnostics=$1/db/diagnostic/extractors
+      [ -d "$diagnostics" ] || { echo "kimchi-codeql-create-database: $diagnostics is missing; the database is incomplete" >&2; exit 1; }
+      while IFS= read -r -d "" log; do
+        if ! jq -e -s 'length == 0' "$log" > /dev/null; then
+          echo "kimchi-codeql-create-database: extractor diagnostic in $log; its reads may be missing from the database" >&2
+          cat "$log" >&2
+          exit 1
+        fi
+      done < <(find "$diagnostics" -type f -print0)
     '';
   };
 

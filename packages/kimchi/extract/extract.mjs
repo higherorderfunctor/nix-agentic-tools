@@ -931,14 +931,11 @@ function inertConfigKeys(
   return new Map([...deprecated].filter(([name]) => !consumed.has(name)));
 }
 
-// A config.json shape written by hand (the compiler has no declared type for
-// it) must match its reader's runtime guards both ways: every scalar leaf is
-// guarded as its type, and every guarded path under the key is in the shape.
-// So a release that reads a new member, or re-types one, stops the extraction
-// instead of meeting a closed submodule as an unknown option.
 // The reverse direction of a hand shape: every path the reader guards under
 // `name` must resolve in `descriptor`, so a guarded member the release adds
-// stops the extraction instead of passing as an undescribed option.
+// stops the extraction instead of passing as an undescribed option. A caller
+// that knows the reader's name passes it; one that only holds the collected
+// guards names the path alone.
 function failOnGuardedPathMissing(name, descriptor, kinds, readerName) {
   const resolve = (node, segments) =>
     segments.reduce(
@@ -951,11 +948,18 @@ function failOnGuardedPathMissing(name, descriptor, kinds, readerName) {
     const [head, ...rest] = path.split(".");
     if (head === name && !resolve(descriptor, rest))
       fail(
-        `config.json hand shape changed: ${readerName} reads ${path}, which the ${name} shape lacks`,
+        readerName
+          ? `config.json hand shape changed: ${readerName} reads ${path}, which the ${name} shape lacks`
+          : `config.json hand shape changed: ${path} is guarded but absent from the ${name} shape`,
       );
   }
 }
 
+// A config.json shape written by hand (the compiler has no declared type for
+// it) must match its reader's runtime guards both ways: every scalar leaf is
+// guarded as its type, and every guarded path under the key is in the shape.
+// So a release that reads a new member, or re-types one, stops the extraction
+// instead of meeting a closed submodule as an unknown option.
 function validateHandShape(name, descriptor, reader, aliases, ts) {
   const kinds = runtimeValidationKinds(reader, ts, aliases);
   const functionName = reader.name?.text ?? "<anonymous>";
@@ -1194,13 +1198,8 @@ function extractConfig(
   }
   // review's forward pin runs above through extrasValidation (its object
   // guards); this is its reverse pin, over the same collected paths, so a
-  // member parseReviewConfig starts guarding must be in the hand shape.
-  failOnGuardedPathMissing(
-    "review",
-    keys.review,
-    extrasValidation,
-    "parseReviewConfig",
-  );
+  // member the reader starts guarding must be in the hand shape.
+  failOnGuardedPathMissing("review", keys.review, extrasValidation);
   for (const [alias, row] of aliases) {
     const kind = keys[row.aliasFor].type;
     if (!extrasValidation.get(alias)?.has(kind)) {

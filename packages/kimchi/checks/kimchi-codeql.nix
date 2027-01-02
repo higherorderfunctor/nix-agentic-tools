@@ -93,11 +93,15 @@ in {
     # ./fixtures/codeql-environment, laid out like the real source root and
     # extracted by the same script. A case with `expected.json` must transform
     # to exactly that surface; a case with `expected-failures` must fail the
-    # transform with every line of it in the message. The shapes are the ones
-    # the fact's producer accepted and refused (../docs/kimchi-codeql-environment.md).
+    # transform with every line of it in the message; a case with
+    # `expected-create-failures` must fail database creation itself with every
+    # line of it in the message, which is how a file the extractor drops is
+    # caught before any query runs. The shapes are the ones the fact's
+    # producer accepted and refused (../docs/kimchi-codeql-environment.md).
     kimchi-codeql-environment-guard = let
       fixtures = ./fixtures/codeql-environment;
       reviewedCases = [
+        "fail-lost-file" # Letting a file the extractor cannot parse vanish from the database.
         "fail-order" # Treating a late or deferred write as an unconditional launch overwrite.
         "fail-shapes" # Guessing computed names or names from escaped environment objects.
         "fail-sources" # Picking an ambiguous constant or ignoring a read in an imported module.
@@ -124,6 +128,22 @@ in {
         }
         for case in ${lib.escapeShellArgs cases}; do
           fixture=${fixtures}/"$case"
+          if [ -f "$fixture/expected-create-failures" ]; then
+            # The extractor drops a file it cannot parse; the gate in
+            # createDatabase turns that into a failed build before any query.
+            if kimchi-codeql-create-database "$TMPDIR/$case" "$fixture/source" > "$TMPDIR/$case.log" 2>&1; then
+              fail "$case: database creation accepted a tree with a file the extractor drops"
+            fi
+            while IFS= read -r expected || [ -n "$expected" ]; do
+              [ -n "$expected" ] || fail "$case: expected create failure must not be blank"
+              case "$(cat "$TMPDIR/$case.log")" in
+                *"$expected"*) ;;
+                *) cat "$TMPDIR/$case.log" >&2; fail "$case: the create failure does not say: $expected" ;;
+              esac
+            done < "$fixture/expected-create-failures"
+            echo "$case: refused at database creation, saying: $(head -n 1 "$TMPDIR/$case.log")"
+            continue
+          fi
           kimchi-codeql-create-database "$TMPDIR/$case" "$fixture/source" > "$TMPDIR/$case.log" 2>&1 || { cat "$TMPDIR/$case.log" >&2; fail "$case: database creation failed"; }
           kimchi-codeql-run-queries "$TMPDIR/$case/db" "$TMPDIR/$case/results"
           if [ -f "$fixture/expected.json" ]; then
