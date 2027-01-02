@@ -28,11 +28,12 @@
       }) (["cargo" "go" "rustc"] ++ builtins.filter (n: builtins.match "go_1_[0-9]+" n != null) (builtins.attrNames pkgs));
     packageSet = self.ciPackages.${system};
     packages = builtins.attrValues packageSet;
-    nested = lib.concatMap (p:
-      builtins.filter
-      (value: lib.isDerivation value && value ? goModules)
-      (builtins.attrValues (p.passthru or {})))
-    packages;
+    nested =
+      lib.concatMap (p:
+        builtins.filter
+        (value: lib.isDerivation value && value ? goModules)
+        (builtins.attrValues (p.passthru or {})))
+      packages;
     goPackages = builtins.filter (p: p ? goModules) (packages ++ nested);
     rustPackages = builtins.filter (p: p ? cargoDeps) packages;
     # Every derivation-valued passthru attr: vendor derivations and helpers
@@ -98,13 +99,14 @@
       banned = builtins.filter (b: builtins.hasAttr b.drvPath context) jsForbidden;
     in
       map (b: "${label}: ${p.name} carries consumer ${b.name}") banned;
-    jsFailures = lib.concatMap (p:
-      jsAudit "JS" p
-      ++ lib.concatMap (h: jsAudit "JS helper of ${p.name}" h)
-      (builtins.filter lib.isDerivation (builtins.attrValues (p.passthru or {}))
-        ++ derivations (p.passthru.components or {})
-        ++ lib.optional (p ? pnpmDeps) p.pnpmDeps))
-    jsPackages;
+    jsFailures =
+      lib.concatMap (p:
+        jsAudit "JS" p
+        ++ lib.concatMap (h: jsAudit "JS helper of ${p.name}" h)
+        (builtins.filter lib.isDerivation (builtins.attrValues (p.passthru or {}))
+          ++ derivations (p.passthru.components or {})
+          ++ lib.optional (p ? pnpmDeps) p.pnpmDeps))
+      jsPackages;
     failures =
       lib.concatMap (p:
         audit "Go" [p]

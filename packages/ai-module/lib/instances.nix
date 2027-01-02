@@ -141,48 +141,49 @@ in {
       '';
     };
 
-    config.ai.${owner}.services = lib.mapAttrs' (name: instance: let
-      rendered = render instance.settings;
-      # An owner with stricter filesystem policy prepares state before cd,
-      # instead of letting mkdir/chmod touch an unverified path.
-      prepare = prepareState {
-        inherit instance;
-        stateRoot = stateRoots.${backend}.value top;
-      };
-      state = map lib.escapeShellArg ([instance.stateDir] ++ directories instance);
-      prepareDefault = ''
-        ${pkgs.coreutils}/bin/mkdir -p ${toString state}
-        ${pkgs.coreutils}/bin/chmod 0700 ${toString state}
-      '';
-      # The tool resolves relative paths (CLIProxyAPI's `.env` and `logs/`)
-      # against its working directory, so it runs in its own state.
-      run = strictShellApplication pkgs {
-        name = "${owner}-${name}";
-        text =
-          (
-            if prepare == null
-            then prepareDefault
-            else prepare
-          )
-          + ''
-            cd ${lib.escapeShellArg instance.stateDir}
-            ${preStart instance}
-            exec ${lib.getExe instance.package} ${arguments instance}
-          '';
-      };
-    in
-      lib.nameValuePair "${owner}-${name}" {
-        command = [(lib.getExe run)];
-        inherit (instance) enable;
-        # Manager Plus's render also returns the environment it reads.
-        environment = rendered.environment or {};
-        files.config = {
-          inherit (rendered) content secrets;
-          schema = rendered.schema or null;
-          inherit variable;
+    config.ai.${owner}.services =
+      lib.mapAttrs' (name: instance: let
+        rendered = render instance.settings;
+        # An owner with stricter filesystem policy prepares state before cd,
+        # instead of letting mkdir/chmod touch an unverified path.
+        prepare = prepareState {
+          inherit instance;
+          stateRoot = stateRoots.${backend}.value top;
         };
-        ports.main = instance.port;
-      })
-    instances;
+        state = map lib.escapeShellArg ([instance.stateDir] ++ directories instance);
+        prepareDefault = ''
+          ${pkgs.coreutils}/bin/mkdir -p ${toString state}
+          ${pkgs.coreutils}/bin/chmod 0700 ${toString state}
+        '';
+        # The tool resolves relative paths (CLIProxyAPI's `.env` and `logs/`)
+        # against its working directory, so it runs in its own state.
+        run = strictShellApplication pkgs {
+          name = "${owner}-${name}";
+          text =
+            (
+              if prepare == null
+              then prepareDefault
+              else prepare
+            )
+            + ''
+              cd ${lib.escapeShellArg instance.stateDir}
+              ${preStart instance}
+              exec ${lib.getExe instance.package} ${arguments instance}
+            '';
+        };
+      in
+        lib.nameValuePair "${owner}-${name}" {
+          command = [(lib.getExe run)];
+          inherit (instance) enable;
+          # Manager Plus's render also returns the environment it reads.
+          environment = rendered.environment or {};
+          files.config = {
+            inherit (rendered) content secrets;
+            schema = rendered.schema or null;
+            inherit variable;
+          };
+          ports.main = instance.port;
+        })
+      instances;
   };
 }

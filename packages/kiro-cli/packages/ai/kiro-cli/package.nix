@@ -179,21 +179,22 @@
     # compiles each platform's tables from one source, and Darwin runners are
     # capped, so no Darwin host-run job exists. `extracted/facts.json` declares
     # `cli.options` for that system alone, and the Darwin raw never carries it.
-    extracted = pkgs.lib.mapAttrs (target: _: let
-      static = pkgs.runCommandLocal "kiro-cli-${target}-extracted.json" {} (vu.mkKiroExtract {
-        architecture = (pkgs.lib.systems.elaborate target).parsed.cpu.name;
-        inherit pkgs;
-        release = releaseSourceFor target;
-      });
-    in
-      if target == "x86_64-linux" && system == target
-      then
-        pkgs.runCommandLocal "kiro-cli-${target}-extracted-help.json" {} (vu.mkKiroHelpExtract {
-          binary = "${pinned}/bin/kiro-cli";
-          inherit pkgs static;
-        })
-      else static)
-    release.selectors;
+    extracted =
+      pkgs.lib.mapAttrs (target: _: let
+        static = pkgs.runCommandLocal "kiro-cli-${target}-extracted.json" {} (vu.mkKiroExtract {
+          architecture = (pkgs.lib.systems.elaborate target).parsed.cpu.name;
+          inherit pkgs;
+          release = releaseSourceFor target;
+        });
+      in
+        if target == "x86_64-linux" && system == target
+        then
+          pkgs.runCommandLocal "kiro-cli-${target}-extracted-help.json" {} (vu.mkKiroHelpExtract {
+            binary = "${pinned}/bin/kiro-cli";
+            inherit pkgs static;
+          })
+        else static)
+      release.selectors;
 
     # `unwrapped` names the direct payload on both platforms, which the
     # locator's failure text and `useFhsSandbox = false` rely on.

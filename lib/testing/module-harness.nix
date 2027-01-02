@@ -426,11 +426,12 @@
   deliveredTree = evaluated: path: let
     inherit (evaluated) config;
     file = (deliveredFiles config).${path};
-    trees = lib.filter (tree:
-      tree
-      != null
-      && (file.source or null) == "${tree}/${path}")
-    (map (runtime: config.ai.${runtime}._generatedTree or null) (harnessNames ++ ["internal"]));
+    trees =
+      lib.filter (tree:
+        tree
+        != null
+        && (file.source or null) == "${tree}/${path}")
+      (map (runtime: config.ai.${runtime}._generatedTree or null) (harnessNames ++ ["internal"]));
   in
     if lib.length trees == 1
     then lib.head trees

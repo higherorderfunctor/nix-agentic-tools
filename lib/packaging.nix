@@ -70,15 +70,15 @@ rec {
       set -euETo pipefail
       shopt -s inherit_errexit 2>/dev/null || :
       ${pkgs.lib.concatStringsSep "\n" (pkgs.lib.mapAttrsToList (dependency: row: "${ghArchiveUpdateScript (row
-        // {
-          inherit pkgs;
-          pname = dependency;
-          versionCheck.cmd = pythonDependencyVersionCmd {
-            inherit dependency pkgs;
-            parents = [{inherit pyproject;}];
-          };
-        })}")
-      dependencies)}
+          // {
+            inherit pkgs;
+            pname = dependency;
+            versionCheck.cmd = pythonDependencyVersionCmd {
+              inherit dependency pkgs;
+              parents = [{inherit pyproject;}];
+            };
+          })}")
+        dependencies)}
     '';
 
   # Read version from Cargo.toml [package] section.
@@ -374,7 +374,10 @@ rec {
   #   attr:       flake package attribute (built through `ciAttr`'s `.src`)
   #   goModPath:  go.mod location inside src — NOT always the root;
   #               oh-my-posh keeps its module under `src/`.
-  mkGoFloorFix = {goModPath ? "go.mod", ...} @ args:
+  mkGoFloorFix = {
+    goModPath ? "go.mod",
+    ...
+  } @ args:
     mkSourceVersionFix ((builtins.removeAttrs args ["goModPath"])
       // {
         destinationAttr = "goFloorDestination";
@@ -464,7 +467,10 @@ rec {
     }
   '';
 
-  mkRustToolchainFix = {sourceRoot ? ".", ...} @ args:
+  mkRustToolchainFix = {
+    sourceRoot ? ".",
+    ...
+  } @ args:
     mkSourceVersionFix ((builtins.removeAttrs args ["sourceRoot"])
       // {
         destinationAttr = "rustToolchainDestination";

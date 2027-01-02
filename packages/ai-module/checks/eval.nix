@@ -92,19 +92,19 @@
   # Common fields use the shared merge once. For a method record, only the
   # selected method field is forced by normalize, so target that backend.
   typeRestrictions = checkRows "files schema restrictions" (builtins.listToAttrs (map (row:
-    lib.nameValuePair "${row.backend}: refuses invalid ${row.path}" (rejectsChange (value: let
-      normalized = plan row.backend (single row.path value);
-    in
-      builtins.deepSeq normalized (map (leaf: leaf.path) normalized)) {
-      inherit (row) invalid valid;
-      expected = [row.path];
-    }))
-  typeCases));
+      lib.nameValuePair "${row.backend}: refuses invalid ${row.path}" (rejectsChange (value: let
+        normalized = plan row.backend (single row.path value);
+      in
+        builtins.deepSeq normalized (map (leaf: leaf.path) normalized)) {
+        inherit (row) invalid valid;
+        expected = [row.path];
+      }))
+    typeCases));
   # These are the semantic refusals returned by the actual planner validator.
   refuses = files: expected: inspect files == expected && !(builtins.tryEval (plan "hm" files)).success;
   semanticRestrictions = checkRows "files planner restrictions" (builtins.listToAttrs (map (row:
-    lib.nameValuePair (named row.path row.issue) (refuses (single row.path row.value) (named row.path row.issue)))
-  cases));
+      lib.nameValuePair (named row.path row.issue) (refuses (single row.path row.value) (named row.path row.issue)))
+    cases));
   # A derivation source must normalize without being built: this one cannot
   # build, so any import-from-derivation fails the whole check.
   neverBuilt = derivation {
@@ -165,13 +165,14 @@
       };
   };
 in {
-  checks.ai-module-files-eval = assert typeRestrictions;
-  assert semanticRestrictions;
-  assert collisions;
-  assert normalizationRows;
-    pkgs.runCommandLocal "ai-module-files-eval" {} ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      printf 'PASS: files schema, recursive normalization, priority, and ${toString (builtins.length cases + builtins.length typeCases)} refusals\n' > "$out"
-    '';
+  checks.ai-module-files-eval =
+    assert typeRestrictions;
+    assert semanticRestrictions;
+    assert collisions;
+    assert normalizationRows;
+      pkgs.runCommandLocal "ai-module-files-eval" {} ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        printf 'PASS: files schema, recursive normalization, priority, and ${toString (builtins.length cases + builtins.length typeCases)} refusals\n' > "$out"
+      '';
 }

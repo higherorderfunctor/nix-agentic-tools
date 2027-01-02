@@ -105,12 +105,12 @@
     sortedKeys = nodes: lib.sort builtins.lessThan (lib.unique (map (entry: keyOf entry.path) nodes));
     undeclared = sortedKeys (lib.filter (entry: !builtins.isAttrs entry.node || entry.node == {}) loose);
     secrets = sortedKeys (lib.filter (entry:
-      (builtins.isString entry.node || (builtins.isAttrs entry.node && lib.all builtins.isString (builtins.attrValues entry.node)))
-      && classify {
-        inherit (entry) path;
-        hints = secretHints.${keyOf entry.path} or {};
-      })
-    loose);
+        (builtins.isString entry.node || (builtins.isAttrs entry.node && lib.all builtins.isString (builtins.attrValues entry.node)))
+        && classify {
+          inherit (entry) path;
+          hints = secretHints.${keyOf entry.path} or {};
+        })
+      loose);
 
     vocabulary = combiners // lib.genAttrs (map (system: "prefer:${system}") systems) (_: {types = everyType;});
     checkDecision = key: row: let
@@ -150,19 +150,20 @@
           else lib.filter (element: !builtins.elem element ignored) value
         );
       found = lib.genAttrs systems (system: find [] (rawFor system) pattern);
-      matches = lib.concatMap (system:
-        map (match: match // {inherit system;}) (lib.filter (match: match ? value) found.${system}))
-      systems;
+      matches =
+        lib.concatMap (system:
+          map (match: match // {inherit system;}) (lib.filter (match: match ? value) found.${system}))
+        systems;
       emptied = lib.any (system: lib.any (match: match ? emptied) found.${system}) systems;
       instances = lib.groupBy (match: keyOf match.path) matches;
       # A child absent on a system whose parent object lacks it too has
       # disappeared there, which is not a failure; the anchor is the path
       # through the last wildcard.
       anchorLength = lib.foldl' lib.max 0 (lib.imap1 (index: segment:
-        if segment == wildcard
-        then index
-        else 0)
-      pattern);
+          if segment == wildcard
+          then index
+          else 0)
+        pattern);
       perInstance = instanceKey: instanceMatches: let
         inherit (builtins.head instanceMatches) path;
         bySystem = lib.listToAttrs (map (match: lib.nameValuePair match.system match.value) instanceMatches);
@@ -227,13 +228,13 @@
     failures =
       lib.concatMap (result: result.failures) patternResults
       ++ lib.concatLists (lib.mapAttrsToList (key: reasons:
-        lib.optional (reasons != []) {
-          inherit key;
-          details = reasons;
-          fix = "correct the decisions.json row for `${key}`";
-          kind = "bad-decision";
-        })
-      decisionReasons)
+          lib.optional (reasons != []) {
+            inherit key;
+            details = reasons;
+            fix = "correct the decisions.json row for `${key}`";
+            kind = "bad-decision";
+          })
+        decisionReasons)
       ++ map (key: {
         inherit key;
         details = "credential-shaped and undeclared";
@@ -260,11 +261,12 @@ in rec {
   children = aggregate: pattern: let
     segments = lib.splitString "." pattern;
     positions = lib.concatLists (lib.imap0 (index: segment: lib.optional (segment == wildcard) index) segments);
-    matches = lib.filter (key: let
-      path = lib.splitString "." key;
-    in
-      builtins.length path == builtins.length segments && segmentsMatch segments path)
-    (builtins.attrNames aggregate);
+    matches =
+      lib.filter (key: let
+        path = lib.splitString "." key;
+      in
+        builtins.length path == builtins.length segments && segmentsMatch segments path)
+      (builtins.attrNames aggregate);
   in
     if builtins.length positions != 1
     then throw "lib.extracted.children: `${pattern}` must contain exactly one <name> segment"
@@ -317,22 +319,23 @@ in rec {
     consumer,
     needs,
   }: {
-    failures = lib.concatMap (need: let
-      entry = aggregate.${need.key} or null;
-      actual = entry.value or null;
-      met =
-        entry
-        != null
-        && (!(need ? contains) || (builtins.isList actual && builtins.elem need.contains actual))
-        && (!(need ? value) || actual == need.value);
-    in
-      lib.optional (!met) {
-        inherit actual consumer;
-        inherit (need) key;
-        expected = builtins.removeAttrs need ["key"];
-        kind = "expectation";
-      })
-    needs;
+    failures =
+      lib.concatMap (need: let
+        entry = aggregate.${need.key} or null;
+        actual = entry.value or null;
+        met =
+          entry
+          != null
+          && (!(need ? contains) || (builtins.isList actual && builtins.elem need.contains actual))
+          && (!(need ? value) || actual == need.value);
+      in
+        lib.optional (!met) {
+          inherit actual consumer;
+          inherit (need) key;
+          expected = builtins.removeAttrs need ["key"];
+          kind = "expectation";
+        })
+      needs;
   };
 
   index = pkgs: owners:

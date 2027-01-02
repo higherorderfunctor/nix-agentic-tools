@@ -84,14 +84,11 @@
   # `checks/packaging/go-floor-drift.nix` for comparison with the pinned source.
   goFloor = sources.goFloor or vu.goFloorUnknown;
 
-  inherit
-    (vu.mkGoToolchain {
-      floor = goFloor;
-      inherit pkgs;
-      pname = "gluetun";
-    })
-    buildGoModule
-    ;
+  inherit (vu.mkGoToolchain {
+    floor = goFloor;
+    inherit pkgs;
+    pname = "gluetun";
+  }) buildGoModule;
 in
   buildGoModule {
     pname = "gluetun";

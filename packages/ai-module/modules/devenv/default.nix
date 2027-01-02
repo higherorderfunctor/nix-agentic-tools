@@ -96,13 +96,14 @@ in {
     {
       files = files.native;
       processes = services.devenvProcesses pkgs config.ai.services;
-      tasks = assert lib.assertMsg (duplicate == null) "ai.activation.${duplicate}: reserved generated entry";
-      assert lib.assertMsg (copyOverride == null) "ai.files.\"${copyOverride}\": native copyMode override refused";
-        import ../../lib/lower-devenv.nix {inherit lib;} {
-          entries = generated // config.ai.activation;
-          inherit nativeFiles;
-          secretNodes = secrets.nodes;
-        };
+      tasks =
+        assert lib.assertMsg (duplicate == null) "ai.activation.${duplicate}: reserved generated entry";
+        assert lib.assertMsg (copyOverride == null) "ai.files.\"${copyOverride}\": native copyMode override refused";
+          import ../../lib/lower-devenv.nix {inherit lib;} {
+            entries = generated // config.ai.activation;
+            inherit nativeFiles;
+            secretNodes = secrets.nodes;
+          };
     }
     # Repository formatting never rewrites a delivered file. A backend without
     # treefmt has nothing to exclude.

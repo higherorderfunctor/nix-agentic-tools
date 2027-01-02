@@ -280,10 +280,11 @@ in {
             config.ai.skills.probe = "impostor";
           }
         ];
-        forwarded = lib.filterAttrs (_: option:
-          lib.isOption option
-          && lib.any (definition: toString definition.file == forwardingHelper) option.definitionsWithLocations)
-        owner.options.ai;
+        forwarded =
+          lib.filterAttrs (_: option:
+            lib.isOption option
+            && lib.any (definition: toString definition.file == forwardingHelper) option.definitionsWithLocations)
+          owner.options.ai;
       in
         checkRows "layer-1 forwarding provenance" {
           "another file writing forwarded options directly is rejected and named" =

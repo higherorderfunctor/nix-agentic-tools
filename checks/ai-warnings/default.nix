@@ -69,9 +69,10 @@
   inherit (settingsProbes) requestFields resolvedSettingSample settingSample;
   # Permissions are policy-only, with no portable root input. An absence
   # gaining an input must get a real probe rather than silently passing.
-  policyOnlyCases = lib.filter (row:
-    row.surface == "permissions" && (row.primitive == "notApplicable" || row ? deliveryGap))
-  policy.rows;
+  policyOnlyCases =
+    lib.filter (row:
+      row.surface == "permissions" && (row.primitive == "notApplicable" || row ? deliveryGap))
+    policy.rows;
   policyOnlyRows =
     rowsFrom
     (row: "absent ${policy.key row} cannot advertise an input with no declared permissions option")
@@ -233,11 +234,12 @@
         gapPath = ["inclusion"];
       }
     ];
-  cases = lib.concatMap (case:
-    if case ? gapPath && !(case ? mode)
-    then map (mode: case // {inherit mode;}) policy.modes
-    else [case])
-  requestedCases;
+  cases =
+    lib.concatMap (case:
+      if case ? gapPath && !(case ? mode)
+      then map (mode: case // {inherit mode;}) policy.modes
+      else [case])
+    requestedCases;
   sharedSurfaces = (harness.evalDevenv {}).config.ai.internal.sharedSurfaces;
   # Refuse a newly registered surface or nested gap without a populated probe.
   gapSamples.hooks.PermissionRequest = sample.hooks.PreToolUse;
@@ -255,31 +257,33 @@
   in
     [["ai" surface]]
     ++ lib.optional ((support.backends or []) != []) (optionPaths.pool runtime surface);
-  surfaceCells = lib.concatMap (runtime:
-    lib.concatMap (surface:
-      map (mode: {
-        inherit mode runtime surface;
-        support = supportFor runtime surface;
-      })
-      policy.modes)
-    sharedSurfaces)
-  (builtins.attrNames records);
-  delivered = cell: builtins.elem cell.mode (cell.support.backends or []);
-  surfaceCases = lib.concatMap (cell:
-    lib.concatMap (path:
-      map (field:
-        cell
-        // {
-          inherit field;
-          path = path ++ lib.optional (field != null) field;
-          value =
-            if field == null
-            then sampleAt cell.surface []
-            else settingSample field;
+  surfaceCells =
+    lib.concatMap (runtime:
+      lib.concatMap (surface:
+        map (mode: {
+          inherit mode runtime surface;
+          support = supportFor runtime surface;
         })
-      (requestFields cell.surface))
-    (surfacePaths cell.runtime cell.surface))
-  surfaceCells;
+        policy.modes)
+      sharedSurfaces)
+    (builtins.attrNames records);
+  delivered = cell: builtins.elem cell.mode (cell.support.backends or []);
+  surfaceCases =
+    lib.concatMap (cell:
+      lib.concatMap (path:
+        map (field:
+          cell
+          // {
+            inherit field;
+            path = path ++ lib.optional (field != null) field;
+            value =
+              if field == null
+              then sampleAt cell.surface []
+              else settingSample field;
+          })
+        (requestFields cell.surface))
+      (surfacePaths cell.runtime cell.surface))
+    surfaceCells;
   absenceReason = case: let
     primary =
       policy.definitions.${case.surface}.${case.runtime}.${case.mode}
@@ -288,12 +292,13 @@
         ecosystem = case.runtime;
       };
     recordReason = case.support.reason or (reasonsFor case.runtime).surface;
-    absences = lib.filter (writer:
-      (writer.primitive == "notApplicable" || writer ? deliveryGap)
-      # Plain option trees list declared leaves under the root request;
-      # inputsDeclared still checks each complete leaf path exactly.
-      && lib.any (lib.lists.hasPrefix ["ai" case.surface]) (writer.inputOptions or []))
-    (policy.writersOf primary);
+    absences =
+      lib.filter (writer:
+        (writer.primitive == "notApplicable" || writer ? deliveryGap)
+        # Plain option trees list declared leaves under the root request;
+        # inputsDeclared still checks each complete leaf path exactly.
+        && lib.any (lib.lists.hasPrefix ["ai" case.surface]) (writer.inputOptions or []))
+      (policy.writersOf primary);
   in
     # Each omitted root input must have exactly one absence writer.
     assert lib.assertMsg (builtins.length absences == 1)
@@ -353,63 +358,69 @@
         })
       runtimeCases);
   conditional = gap: gap ? when || (gap.each or false);
-  staticCases = lib.concatMap (cell:
-    map (gap:
-      cell
-      // {
-        onlyWarning = true;
-        path = ["ai" cell.surface] ++ gap.path;
-        inherit (gap) reason;
-        value = sampleAt cell.surface gap.path;
-      })
-    (lib.filter (gap:
-      !(conditional gap)
-      # Kimchi's module check pins the warning for PermissionRequest alone.
-      && !(cell.runtime == "kimchi" && cell.mode == "devenv" && cell.surface == "hooks" && gap.path == ["PermissionRequest"]))
-    (cell.support.gaps or [])))
-  (lib.filter delivered surfaceCells);
+  staticCases =
+    lib.concatMap (cell:
+      map (gap:
+        cell
+        // {
+          onlyWarning = true;
+          path = ["ai" cell.surface] ++ gap.path;
+          inherit (gap) reason;
+          value = sampleAt cell.surface gap.path;
+        })
+      (lib.filter (gap:
+          !(conditional gap)
+          # Kimchi's module check pins the warning for PermissionRequest alone.
+          && !(cell.runtime == "kimchi" && cell.mode == "devenv" && cell.surface == "hooks" && gap.path == ["PermissionRequest"]))
+        (cell.support.gaps or [])))
+    (lib.filter delivered surfaceCells);
   gapCases = missingCases ++ staticCases;
-  conditionalGaps = lib.concatMap (cell:
-    map (gap: cell // {inherit gap;})
-    (lib.filter conditional (cell.support.gaps or [])))
-  (lib.filter delivered surfaceCells);
+  conditionalGaps =
+    lib.concatMap (cell:
+      map (gap: cell // {inherit gap;})
+      (lib.filter conditional (cell.support.gaps or [])))
+    (lib.filter delivered surfaceCells);
   matchesGap = case: recorded:
     case.runtime
     == recorded.runtime
     && (case.surface or null) == recorded.surface
     && (case.gapPath or []) == recorded.gap.path
     && caseMode case == recorded.mode;
-  conditionalDeclarations = lib.concatMap (runtime:
-    lib.concatMap (surface:
-      map (gap: {inherit gap runtime surface;})
-      (lib.filter conditional (records.${runtime}.surfaceSupport.${surface}.gaps or [])))
-    (builtins.attrNames records.${runtime}.surfaceSupport))
-  (builtins.attrNames records);
+  conditionalDeclarations =
+    lib.concatMap (runtime:
+      lib.concatMap (surface:
+        map (gap: {inherit gap runtime surface;})
+        (lib.filter conditional (records.${runtime}.surfaceSupport.${surface}.gaps or [])))
+      (builtins.attrNames records.${runtime}.surfaceSupport))
+    (builtins.attrNames records);
   # Every declaration needs a reachable backend; conditionalCovered checks
   # the explicit witness for every such backend.
-  declarationsCovered = lib.all (declared:
-    assert lib.assertMsg (lib.any (recorded:
-      recorded.runtime
-      == declared.runtime
-      && recorded.surface == declared.surface
-      && recorded.gap.path == declared.gap.path)
-    conditionalGaps)
-    "conditional warning declaration has no reachable backend: ${declared.runtime}/${declared.surface}/${lib.showOption declared.gap.path}"; true)
-  conditionalDeclarations;
+  declarationsCovered =
+    lib.all (declared:
+      assert lib.assertMsg (lib.any (recorded:
+          recorded.runtime
+          == declared.runtime
+          && recorded.surface == declared.surface
+          && recorded.gap.path == declared.gap.path)
+        conditionalGaps)
+      "conditional warning declaration has no reachable backend: ${declared.runtime}/${declared.surface}/${lib.showOption declared.gap.path}"; true)
+    conditionalDeclarations;
   # Each active backend also needs its own explicit request.
-  conditionalCovered = lib.all (recorded:
-    assert lib.assertMsg (lib.any (case: matchesGap case recorded) cases)
-    "conditional warning gap has no case: ${recorded.runtime}/${recorded.mode}/${recorded.surface}/${lib.showOption recorded.gap.path}"; true)
-  conditionalGaps;
+  conditionalCovered =
+    lib.all (recorded:
+      assert lib.assertMsg (lib.any (case: matchesGap case recorded) cases)
+      "conditional warning gap has no case: ${recorded.runtime}/${recorded.mode}/${recorded.surface}/${lib.showOption recorded.gap.path}"; true)
+    conditionalGaps;
   # A supported input must remain quiet. Pin consumers so that removing a
   # settings declaration cannot turn a required quiet row into a warning row.
   expectedConsumers = {
     inference = ["claude" "codex"];
     reasoningEffort = ["claude" "codex" "kimchi"];
   };
-  quietCases = lib.filter (case:
-    deliveredCase case || (case.field != null && builtins.elem case.runtime (expectedConsumers.${case.field} or [])))
-  surfaceCases;
+  quietCases =
+    lib.filter (case:
+      deliveredCase case || (case.field != null && builtins.elem case.runtime (expectedConsumers.${case.field} or [])))
+    surfaceCases;
   quietCase = case: let
     enabled = harness.setEnable case.runtime true;
     messages = evaluate case.mode (lib.recursiveUpdate enabled (lib.setAttrByPath case.path case.value));
@@ -420,11 +431,12 @@
     then deliveredCase case && messages == evaluate case.mode enabled
     else !(lib.any (lib.hasPrefix prefix) messages);
   expectedMessage = case: "${case.renderedPath or (lib.showOption case.path)} is set but ${case.mode} does not deliver it to ${case.runtime} (reason: ${case.reason})";
-  portableEventSilent = lib.all (mode:
-    evaluate mode (lib.recursiveUpdate (harness.setEnable "claude" true)
-      (lib.setAttrByPath ["ai" "hooks" "PermissionRequest"] gapSamples.hooks.PermissionRequest))
-    == [])
-  policy.modes;
+  portableEventSilent =
+    lib.all (mode:
+      evaluate mode (lib.recursiveUpdate (harness.setEnable "claude" true)
+        (lib.setAttrByPath ["ai" "hooks" "PermissionRequest"] gapSamples.hooks.PermissionRequest))
+      == [])
+    policy.modes;
   # Kimchi accepts effort but not inference. The inventory must show the
   # omitted normalized input as one additional writer, not the whole surface.
   settingsPolicyChildren = rowsFrom (row: "${policy.key row} lists the exact omitted normalized fields") (row: let
@@ -442,10 +454,11 @@
   warningPath = case: case.path ++ (case.gapPath or case.suffix or []);
   caseName = outcome: case: "${case.runtime}/${caseMode case}/${lib.showOption (warningPath case)}: ${case.scenario or outcome}";
   # Memoize identical enabled-empty controls across both case collections.
-  emptyCaseWarnings = lib.mapAttrs (mode: modeCases:
-    lib.genAttrs (map (case: case.runtime) modeCases)
-    (runtime: evaluate mode (harness.setEnable runtime true)))
-  (lib.groupBy caseMode (cases ++ gapCases));
+  emptyCaseWarnings =
+    lib.mapAttrs (mode: modeCases:
+      lib.genAttrs (map (case: case.runtime) modeCases)
+      (runtime: evaluate mode (harness.setEnable runtime true)))
+    (lib.groupBy caseMode (cases ++ gapCases));
   casePass = case: let
     mode = caseMode case;
     input = lib.recursiveUpdate (case.extra or {}) (lib.setAttrByPath case.path case.value);
@@ -500,10 +513,11 @@
   # runtimes with a native agent layer by name. The record is the source of
   # truth: `native.agents` must be an agents row's input exactly when the
   # runtime's record has `agentNativeType`.
-  nativeAgentsListed = lib.all (row:
-    builtins.elem ["ai" row.ecosystem "native" "agents"] (row.inputOptions or [])
-    == (records.${row.ecosystem} ? agentNativeType))
-  (lib.filter (row: row.surface == "agents") policy.rows);
+  nativeAgentsListed =
+    lib.all (row:
+      builtins.elem ["ai" row.ecosystem "native" "agents"] (row.inputOptions or [])
+      == (records.${row.ecosystem} ? agentNativeType))
+    (lib.filter (row: row.surface == "agents") policy.rows);
   deliveryWarnings = import ../../lib/ai/delivery-warnings.nix {inherit lib;};
   mcpReasons = {
     http = "HTTP MCP entries use url; this stdio field is not rendered.";
@@ -719,10 +733,11 @@ in {
         copilotReplaced = copilot replacement;
         copilotContextFile = ''ai.copilot.files.".github/copilot-instructions.md"'';
         copilotContextRemedy = "ai.copilot.github.normalized.context = lib.mkForce null";
-        copilotRows = rowsFrom (unit: "Copilot names ${unit} when its instructions file drops it") (unit:
-          drop copilotOff unit copilotContextFile switchedOff copilotContextRemedy
-          && drop copilotReplaced unit copilotContextFile replaced copilotContextRemedy)
-        ["ai.context" "ai.copilot.github.context"];
+        copilotRows =
+          rowsFrom (unit: "Copilot names ${unit} when its instructions file drops it") (unit:
+            drop copilotOff unit copilotContextFile switchedOff copilotContextRemedy
+            && drop copilotReplaced unit copilotContextFile replaced copilotContextRemedy)
+          ["ai.context" "ai.copilot.github.context"];
 
         codexHome = ai: override "hm" ["codex"] ai "codex" ".codex/AGENTS.md";
         codexHomeFile = ''ai.codex.files.".codex/AGENTS.md"'';
@@ -740,14 +755,15 @@ in {
         claudeRuleFile = ''ai.claude.files.".claude/rules/probe.md"'';
         claudeRuleRemedy = "ai.claude.rules.probe.enable = false";
         steeringOff = override "devenv" ["kiro"] {kiro.rules = {inherit scoped;};} "kiro" ".kiro/steering/scoped.md" off;
-        withheld = codexProject (document
-          // {
-            codex = {
-              normalized.context = lib.mkForce null;
-              rules.probe.enable = false;
-            };
-          })
-        off;
+        withheld =
+          codexProject (document
+            // {
+              codex = {
+                normalized.context = lib.mkForce null;
+                rules.probe.enable = false;
+              };
+            })
+          off;
         ordinary = mode: warnings mode ["claude" "codex" "copilot" "kimchi" "kiro"] (lib.recursiveUpdate document {rules = {inherit scoped;};});
         switchedOff = ".enable = false switches off";
         replaced = ".content replaces";
@@ -794,9 +810,10 @@ in {
             rules.probe.text = "probe";
           };
           "Copilot's unsupported context is quiet when explicitly empty" = quiet "copilot" {copilot.github.context.text = "";};
-          "an explicit worktree opt-out alone does not request unsupported delivery" = lib.all (mode:
-            evaluate mode (lib.recursiveUpdate (harness.setEnable "copilot" true) {ai.worktrees.enable = false;}) == [])
-          policy.modes;
+          "an explicit worktree opt-out alone does not request unsupported delivery" =
+            lib.all (mode:
+              evaluate mode (lib.recursiveUpdate (harness.setEnable "copilot" true) {ai.worktrees.enable = false;}) == [])
+            policy.modes;
           "Kimchi is quiet for a shared rule already disabled at the root" = quiet "kimchi" {rules.probe.enable = false;};
         }
     );

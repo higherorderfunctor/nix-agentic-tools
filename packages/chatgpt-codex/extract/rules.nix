@@ -14,9 +14,10 @@
       facts = lib.genAttrs (lib.intersectLists (lib.concatLists (builtins.attrValues launcherFlags)) (map (flag: builtins.head flag.names) (get aggregate "cli.globalFlags"))) (_: {});
       rows = {};
       secretNeeds = [];
-      uses = lib.foldlAttrs (uses: policy: flags:
-        uses // lib.genAttrs flags (_: "lib/launcher-flags.nix ${policy}")) {}
-      launcherFlags;
+      uses =
+        lib.foldlAttrs (uses: policy: flags:
+          uses // lib.genAttrs flags (_: "lib/launcher-flags.nix ${policy}")) {}
+        launcherFlags;
     };
   };
 in {

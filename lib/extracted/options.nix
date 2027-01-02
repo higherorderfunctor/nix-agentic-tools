@@ -65,8 +65,8 @@ in
     unread ? [],
   }: let
     unknown = lib.concatLists (lib.mapAttrsToList (path: node:
-      map (field: "${path}: unknown field `${field}`") (lib.subtractLists (known ++ unread) (builtins.attrNames node)))
-    nodes);
+        map (field: "${path}: unknown field `${field}`") (lib.subtractLists (known ++ unread) (builtins.attrNames node)))
+      nodes);
     # A refinement returns the WHOLE value type of its node, so on a container
     # it replaces the generated type of every descendant, a redacted one
     # included, and lets a plaintext secret through. A row that would apply
@@ -78,9 +78,9 @@ in
     # throws in `checked`.
     fits = tree: path: row: tree ? ${path} && row.type == tree.${path}.type && !(isSecret tree.${path});
     widening = lib.concatLists (lib.mapAttrsToList (path: row:
-      lib.optionals (fits nodes path row)
-      (map (secret: "${path} -> ${secret}") (secretsUnder path)))
-    refinements);
+        lib.optionals (fits nodes path row)
+        (map (secret: "${path} -> ${secret}") (secretsUnder path)))
+      refinements);
     both = builtins.attrNames (lib.filterAttrs (_: node: node ? secret && node ? secretFile) nodes);
     checked =
       if unknown != []
@@ -120,11 +120,12 @@ in
         checked.${parent}.type
       }
       or false;
-    placed = lib.mapAttrs (path: _: let
-      parent = parentOf path;
-    in
-      parent == "" || (checked ? ${parent} && placed.${parent} && holds parent path))
-    checked;
+    placed =
+      lib.mapAttrs (path: _: let
+        parent = parentOf path;
+      in
+        parent == "" || (checked ? ${parent} && placed.${parent} && holds parent path))
+      checked;
 
     refinementFits = fits checked;
     untypedReason = path: let
@@ -251,7 +252,9 @@ in
       staleRefinements = sorted (builtins.attrNames (lib.filterAttrs (path: row: !(refinementFits path row)) refinements));
       untyped = sorted (lib.filter (path: untypedReason path != null) (builtins.attrNames checked));
     };
-    sample = {overrides ? {}}: let
+    sample = {
+      overrides ? {},
+    }: let
       stale = lib.filter (path: !(checked ? ${path})) (builtins.attrNames overrides);
     in
       if stale == []

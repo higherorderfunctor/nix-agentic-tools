@@ -27,9 +27,9 @@
   inventory = pkgs.writeText "cloudflare-routing-inventory.json" (builtins.toJSON {
     pools = builtins.attrNames routing.pools;
     readers = lib.concatLists (lib.mapAttrsToList (_: runtimeTechniques:
-      map (technique: technique.command)
-      (builtins.filter (technique: technique.kind == "usage") (builtins.attrValues runtimeTechniques)))
-    techniques);
+        map (technique: technique.command)
+        (builtins.filter (technique: technique.kind == "usage") (builtins.attrValues runtimeTechniques)))
+      techniques);
   });
   skills = map (runtime: evaluated.config.ai.${runtime}.skills.delegate-routing) ["claude" "codex"];
 in {

@@ -284,9 +284,10 @@ in {
         claude = deliveredMarkdown result ".claude/rules/scoped.md";
       in
         checkRows "shared AGENTS.md audiences and native routing" {
-          "automatic fallback keeps its trigger, description, document, and both fallback runtimes together" = hasLiteral ("- **`automatic`**\n  - Trigger: `auto`\n  - Description: Use for deployment planning.\n"
-            + "  - Read:\n    - [`docs/deploy.md`](docs/deploy.md)\n  - Audience: `codex`, `kimchi`\n")
-          agents;
+          "automatic fallback keeps its trigger, description, document, and both fallback runtimes together" =
+            hasLiteral ("- **`automatic`**\n  - Trigger: `auto`\n  - Description: Use for deployment planning.\n"
+              + "  - Read:\n    - [`docs/deploy.md`](docs/deploy.md)\n  - Audience: `codex`, `kimchi`\n")
+            agents;
           "inline rule does not name the opted-out Kimchi runtime" =
             hasLiteral "<!-- rule: inline -->\n\nApply this rule only in: `codex`, `kiro`.\n\nInline guidance." agents;
           "manual fallback does not name the opted-out Codex runtime" =

@@ -50,11 +50,11 @@ let
     else if builtins.isAttrs node
     then [
       (builtins.listToAttrs (builtins.concatMap (key:
-        map (value: {
-          name = key;
-          inherit value;
-        }) (pick system "${path}.${key}" node.${key}))
-      (builtins.attrNames node)))
+          map (value: {
+            name = key;
+            inherit value;
+          }) (pick system "${path}.${key}" node.${key}))
+        (builtins.attrNames node)))
     ]
     else [node];
 
@@ -73,11 +73,11 @@ let
     then pick system path node
     else [
       (builtins.listToAttrs (builtins.concatMap (key:
-        map (value: {
-          name = key;
-          inherit value;
-        }) (follow system "${path}.${key}" (at node key) (at (builtins.head fresh) key)))
-      (keysOf [node (builtins.head fresh)])))
+          map (value: {
+            name = key;
+            inherit value;
+          }) (follow system "${path}.${key}" (at node key) (at (builtins.head fresh) key)))
+        (keysOf [node (builtins.head fresh)])))
     ];
 in rec {
   # { "<system>" = raw; } -> the committed tree.

@@ -200,10 +200,10 @@
       # changing parity. Pin one leaf per layer there. A leak in the other
       # reference is already an unmatched key in the type diff above.
       ${lib.concatMapStringsSep "\n" (backend:
-        guardEach "require_key" [renderings.${backend}.json] (lib.concatMap
-          (owner: ["ai.${owner}.activation.<name>.command" "ai.${owner}.files.<name>.enable" "ai.${owner}.services.<name>.command"])
-          localOwners.${backend}))
-      backends}
+          guardEach "require_key" [renderings.${backend}.json] (lib.concatMap
+            (owner: ["ai.${owner}.activation.<name>.command" "ai.${owner}.files.<name>.enable" "ai.${owner}.services.<name>.command"])
+            localOwners.${backend}))
+        backends}
 
       # The type diff alone accepts both backends losing a Codex surface.
       # Pin the published HM roots; the type diff checks the shared ones in devenv.
@@ -261,8 +261,8 @@
       ${guardEach "require_text" markdownDocs (map (app: "ai\\.${app}\\.enable") runtimes)}
 
       ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: terms:
-        lib.concatMapStringsSep "\n" (term: guard "require_description" jsonDocs [name (builtins.toJSON term)]) terms)
-      descriptions)}
+          lib.concatMapStringsSep "\n" (term: guard "require_description" jsonDocs [name (builtins.toJSON term)]) terms)
+        descriptions)}
 
       # The successful check output is also the requested machine-readable parity
       # report: one complete, sorted contract shared by both backends.

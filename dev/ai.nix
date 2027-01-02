@@ -38,13 +38,14 @@
   ];
   # A runtime may omit a fragment, but replacement content would silently hide
   # its source.
-  shadowed = lib.concatMap (runtime: let
-    path = optionPaths.pool runtime "rules";
-    replacements = lib.filterAttrs (_: rule: rule.enable || rule.text != "" || rule.source != null) (lib.getAttrFromPath path config);
-  in
-    map (key: lib.showOption (path ++ [key]))
-    (lib.intersectLists (builtins.attrNames gen.rules) (builtins.attrNames replacements)))
-  (lib.filter (runtime: config.ai.${runtime}.enable) (builtins.attrNames optionPaths.records));
+  shadowed =
+    lib.concatMap (runtime: let
+      path = optionPaths.pool runtime "rules";
+      replacements = lib.filterAttrs (_: rule: rule.enable || rule.text != "" || rule.source != null) (lib.getAttrFromPath path config);
+    in
+      map (key: lib.showOption (path ++ [key]))
+      (lib.intersectLists (builtins.attrNames gen.rules) (builtins.attrNames replacements)))
+    (lib.filter (runtime: config.ai.${runtime}.enable) (builtins.attrNames optionPaths.records));
   # zsh has OOM'd this machine on `/nix/store/*/bin`; bash is ~185x cheaper.
   # A package keeps the shell available, avoiding the runtimes' silent fallbacks.
   shell = pkgs.bash;

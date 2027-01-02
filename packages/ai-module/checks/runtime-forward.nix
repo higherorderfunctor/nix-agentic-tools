@@ -271,11 +271,12 @@
       || sharedEntry.content.text or null != "replaced"
     ) "unclaimed shared key";
 in {
-  checks.ai-module-runtime-forward = assert harness.checkRows "files forwarding priorities" (builtins.listToAttrs (map checkCase cases));
-  assert lib.assertMsg (failures == []) "runtime forwarding: ${lib.concatStringsSep ", " failures}";
-    pkgs.runCommandLocal "ai-module-runtime-forward" {} ''
-      set -euETo pipefail
-      shopt -s inherit_errexit 2>/dev/null || :
-      printf 'PASS: runtime forwarding, priorities, gating, owners, commands, ledgers, shared keys\n' > "$out"
-    '';
+  checks.ai-module-runtime-forward =
+    assert harness.checkRows "files forwarding priorities" (builtins.listToAttrs (map checkCase cases));
+    assert lib.assertMsg (failures == []) "runtime forwarding: ${lib.concatStringsSep ", " failures}";
+      pkgs.runCommandLocal "ai-module-runtime-forward" {} ''
+        set -euETo pipefail
+        shopt -s inherit_errexit 2>/dev/null || :
+        printf 'PASS: runtime forwarding, priorities, gating, owners, commands, ledgers, shared keys\n' > "$out"
+      '';
 }

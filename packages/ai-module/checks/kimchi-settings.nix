@@ -45,46 +45,43 @@
         enabled = name != "disabled";
         declared = lib.elem name ["helper" "plain" "run" "secret"];
         secret = isHm && lib.elem name ["helper" "secret"];
-        inherit
-          (evaluate {
-            ai = {
-              activationOrder.secretNodes = ["fixture-provider"];
-              kimchi = {
-                inherit configDir;
-                enable = enabled;
-                files = lib.optionalAttrs (!isHm && name == "run") {
-                  ".kimchi/config.json".content = lib.mkForce {
-                    run = ''
-                      set -euETo pipefail
-                      shopt -s inherit_errexit 2>/dev/null || :
-                      exec ${pkgs.coreutils}/bin/cat "$DEVENV_ROOT/provider-data"
-                    '';
-                  };
+        inherit (evaluate {
+          ai = {
+            activationOrder.secretNodes = ["fixture-provider"];
+            kimchi = {
+              inherit configDir;
+              enable = enabled;
+              files = lib.optionalAttrs (!isHm && name == "run") {
+                ".kimchi/config.json".content = lib.mkForce {
+                  run = ''
+                    set -euETo pipefail
+                    shopt -s inherit_errexit 2>/dev/null || :
+                    exec ${pkgs.coreutils}/bin/cat "$DEVENV_ROOT/provider-data"
+                  '';
                 };
-                gitTokens = lib.optionalAttrs secret {
-                  "github.com" =
-                    if name == "helper"
-                    then redact.command "/run/redact-fixture/failed-helper"
-                    else redact.file "/run/redact-fixture/git-token";
-                };
-                hooks = lib.optionalAttrs declared {TurnStart = [{hooks = [{command = "turn";}];}];};
-                mcpServers = lib.optionalAttrs declared {
-                  demo = {
-                    type = "http";
-                    url = "https://example.invalid/mcp";
-                  };
-                };
-                native = {
-                  harnessSettings = lib.optionalAttrs declared {hideThinkingBlock = true;};
-                  settings = lib.optionalAttrs isHm {region = "us";} // lib.optionalAttrs declared {tui.wheelScrollLines = 3;};
-                };
-                permissions = lib.optionalAttrs declared {defaultMode = "plan";};
-                projectTrust = lib.optionalAttrs isHm trust;
               };
+              gitTokens = lib.optionalAttrs secret {
+                "github.com" =
+                  if name == "helper"
+                  then redact.command "/run/redact-fixture/failed-helper"
+                  else redact.file "/run/redact-fixture/git-token";
+              };
+              hooks = lib.optionalAttrs declared {TurnStart = [{hooks = [{command = "turn";}];}];};
+              mcpServers = lib.optionalAttrs declared {
+                demo = {
+                  type = "http";
+                  url = "https://example.invalid/mcp";
+                };
+              };
+              native = {
+                harnessSettings = lib.optionalAttrs declared {hideThinkingBlock = true;};
+                settings = lib.optionalAttrs isHm {region = "us";} // lib.optionalAttrs declared {tui.wheelScrollLines = 3;};
+              };
+              permissions = lib.optionalAttrs declared {defaultMode = "plan";};
+              projectTrust = lib.optionalAttrs isHm trust;
             };
-          })
-          config
-          ;
+          };
+        }) config;
         plan = files.normalize {
           inherit backend;
           files = config.ai.files;
@@ -185,13 +182,14 @@
           };
         };
       # The token renderer exists only in HM; the project renderer is devenv-only.
-      steps = lib.genAttrs (["disabled" "empty" "plain"]
-        ++ (
-          if isHm
-          then ["helper" "secret"]
-          else ["run"]
-        ))
-      generate;
+      steps =
+        lib.genAttrs (["disabled" "empty" "plain"]
+          ++ (
+            if isHm
+            then ["helper" "secret"]
+            else ["run"]
+          ))
+        generate;
     in
       steps));
   fixtureJson = builtins.toJSON {

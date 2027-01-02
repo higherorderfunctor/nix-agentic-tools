@@ -28,22 +28,22 @@
 
   invalidTextSourceDefaults = path: declarations:
     lib.concatLists (lib.mapAttrsToList (name: declaration: let
-      optionPath = path ++ [name];
-    in
-      if declaration._type or null == "option"
-      then let
-        subOptions = declaration.type.getSubOptions optionPath;
-        isDirectTextSource =
-          declaration.type.name
-          == "submodule"
-          && subOptions ? _textSourceType;
+        optionPath = path ++ [name];
       in
-        lib.optional (isDirectTextSource && (declaration.default or {}) != {}) optionPath
-        ++ invalidTextSourceDefaults optionPath (builtins.removeAttrs subOptions ["_module"])
-      else if builtins.isAttrs declaration
-      then invalidTextSourceDefaults optionPath declaration
-      else [])
-    (builtins.removeAttrs declarations ["_module"]));
+        if declaration._type or null == "option"
+        then let
+          subOptions = declaration.type.getSubOptions optionPath;
+          isDirectTextSource =
+            declaration.type.name
+            == "submodule"
+            && subOptions ? _textSourceType;
+        in
+          lib.optional (isDirectTextSource && (declaration.default or {}) != {}) optionPath
+          ++ invalidTextSourceDefaults optionPath (builtins.removeAttrs subOptions ["_module"])
+        else if builtins.isAttrs declaration
+        then invalidTextSourceDefaults optionPath declaration
+        else [])
+      (builtins.removeAttrs declarations ["_module"]));
   checkTextSourceDefaults = evaluated: let
     invalid = invalidTextSourceDefaults [] evaluated.options;
   in

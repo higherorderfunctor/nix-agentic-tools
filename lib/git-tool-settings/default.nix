@@ -243,8 +243,8 @@
     isPrefix = a: b: lib.length a < lib.length b && lib.take (lib.length a) b == a;
   in
     lib.sort (a: b: a < b) (lib.unique (lib.concatMap (a:
-      lib.concatMap (b: lib.optional (isPrefix a.path b.path) "${a.key} / ${b.key}") paths)
-    paths));
+        lib.concatMap (b: lib.optional (isPrefix a.path b.path) "${a.key} / ${b.key}") paths)
+      paths));
 
   option = key: node:
     lib.mkOption ({

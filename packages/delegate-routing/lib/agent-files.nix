@@ -28,13 +28,13 @@
     else lib.last (lib.sort olderFirst matches);
   resolve = ids: families:
     lib.listToAttrs (lib.concatMap (family: let
-      id = resolveId ids family;
-    in
-      lib.optional (id != null) {
-        inherit (family) name;
-        value = {inherit family id;};
-      })
-    families);
+        id = resolveId ids family;
+      in
+        lib.optional (id != null) {
+          inherit (family) name;
+          value = {inherit family id;};
+        })
+      families);
   render = {
     family,
     id,

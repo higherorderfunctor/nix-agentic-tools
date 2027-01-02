@@ -41,16 +41,13 @@
         else ".kimchi/agents";
     in
       map (step: let
-        inherit
-          (backends.${backend} {
-            ai.kimchi = {
-              inherit configDir;
-              enable = step.name != "disabled";
-              agents = lib.genAttrs step.agents (_: agent);
-            };
-          })
-          config
-          ;
+        inherit (backends.${backend} {
+          ai.kimchi = {
+            inherit configDir;
+            enable = step.name != "disabled";
+            agents = lib.genAttrs step.agents (_: agent);
+          };
+        }) config;
         plan = lib.filter (item: lib.hasPrefix "${agentsDir}/" item.path) (files.normalize {
           inherit backend;
           files = config.ai.files;

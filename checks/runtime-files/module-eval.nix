@@ -72,9 +72,10 @@ in {
           printf '%s\n' ${lib.escapeShellArg "Checking ${runtime}/${backend} literal text"} >&2
           ${pkgs.diffutils}/bin/cmp <(printf '%s' ${lib.escapeShellArg text}) ${lib.escapeShellArg (toString files.${textTarget}.source)}
         '';
-      checks = lib.concatMapStrings (runtime:
-        lib.concatStrings (lib.mapAttrsToList (runtimeCheck runtime) backends))
-      harnessNames;
+      checks =
+        lib.concatMapStrings (runtime:
+          lib.concatStrings (lib.mapAttrsToList (runtimeCheck runtime) backends))
+        harnessNames;
     in
       pkgs.runCommand "module-test-runtime-files-lower-to-both-backends" {} ''
         set -euETo pipefail
@@ -391,20 +392,17 @@ in {
         path = ".kiro/probe.json";
         rows = backend: evaluate: let
           check = entry: enable: let
-            inherit
-              (evaluate {
-                ai.kiro = {
-                  cli.enable = true;
-                  files.${path} =
-                    entry
-                    // {
-                      enable = lib.mkForce enable;
-                      format = "json";
-                    };
-                };
-              })
-              config
-              ;
+            inherit (evaluate {
+              ai.kiro = {
+                cli.enable = true;
+                files.${path} =
+                  entry
+                  // {
+                    enable = lib.mkForce enable;
+                    format = "json";
+                  };
+              };
+            }) config;
             files = deliveredFiles config;
             source = files.${path}.source or null;
           in

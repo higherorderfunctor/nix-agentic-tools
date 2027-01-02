@@ -38,10 +38,10 @@ in {
     sources = {
       "nat_config.json" = pkgs.writeText "cpa-manager-plus-settings-sample.json" (fill (lib.mapAttrs (name: _: dummy name) rendered.secrets) rendered.content);
       "nat_environment.json" = pkgs.writeText "cpa-manager-plus-settings-environment.json" (builtins.toJSON (lib.mapAttrs (name: value:
-        if builtins.isString value
-        then value
-        else dummy name)
-      evaluated.config.environment));
+          if builtins.isString value
+          then value
+          else dummy name)
+        evaluated.config.environment));
       "nat_load_test.go" = ./settings_test.go;
     };
     name = "cpa-manager-plus-settings";

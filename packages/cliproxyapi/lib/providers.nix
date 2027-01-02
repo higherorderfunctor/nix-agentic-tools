@@ -100,32 +100,33 @@
     options = {
       apis = mkOption {
         type = types.submodule {
-          options = lib.mapAttrs (api: entry:
-            mkOption {
-              type = types.nullOr (types.submodule {
-                options =
-                  {
-                    base-url = mkOption {
-                      type = baseUrlType;
-                      description = "The upstream base URL for this API.";
-                    };
-                    models = mkOption ({
-                        type =
-                          if entry.modelObjects
-                          then types.nonEmptyListOf passthroughModelType
-                          else types.nullOr (types.nonEmptyListOf modelType);
-                        description = "Models served on this API. Passthrough requires name/alias objects here; other APIs can use the credential's models.";
-                      }
-                      // lib.optionalAttrs (!entry.modelObjects) {
-                        default = null;
-                      });
-                  }
-                  // (entry.options or {});
-              });
-              default = null;
-              description = "Serve ${api} through `api-keys.${entry.family}`.";
-            })
-          apis;
+          options =
+            lib.mapAttrs (api: entry:
+              mkOption {
+                type = types.nullOr (types.submodule {
+                  options =
+                    {
+                      base-url = mkOption {
+                        type = baseUrlType;
+                        description = "The upstream base URL for this API.";
+                      };
+                      models = mkOption ({
+                          type =
+                            if entry.modelObjects
+                            then types.nonEmptyListOf passthroughModelType
+                            else types.nullOr (types.nonEmptyListOf modelType);
+                          description = "Models served on this API. Passthrough requires name/alias objects here; other APIs can use the credential's models.";
+                        }
+                        // lib.optionalAttrs (!entry.modelObjects) {
+                          default = null;
+                        });
+                    }
+                    // (entry.options or {});
+                });
+                default = null;
+                description = "Serve ${api} through `api-keys.${entry.family}`.";
+              })
+            apis;
         };
         default = {};
         description = "The APIs this upstream credential serves, each with its base URL.";
@@ -189,8 +190,8 @@
       then builtins.attrValues servedModels
       else [(servedModels.${vendor} or {})];
     matches = lib.sort builtins.lessThan (lib.unique (lib.concatMap (mapping:
-      builtins.attrNames (lib.filterAttrs (_: spellings: lib.elem spelling spellings) mapping))
-    mappings));
+        builtins.attrNames (lib.filterAttrs (_: spellings: lib.elem spelling spellings) mapping))
+      mappings));
   in
     if catalog.models ? ${spelling}
     then {
@@ -234,22 +235,23 @@
       then throw "${path}: ${lib.concatStringsSep "; " resolved.errors}"
       else !(lib.elem maker credential.excludeMakers);
     # Remove excluded offers and drop APIs left with no models.
-    filtered = lib.mapAttrs (api: value:
-      if value == null
-      then null
-      else let
-        # Use the API model list or its credential-level default.
-        models = modelsOf credential.apiKey api;
-        # Preserve null so the missing-model assertion can report it.
-        remaining =
-          if models == null
-          then null
-          else lib.filter keep models;
-      in
-        if remaining == []
+    filtered =
+      lib.mapAttrs (api: value:
+        if value == null
         then null
-        else value // {models = remaining;})
-    credential.apiKey.apis;
+        else let
+          # Use the API model list or its credential-level default.
+          models = modelsOf credential.apiKey api;
+          # Preserve null so the missing-model assertion can report it.
+          remaining =
+            if models == null
+            then null
+            else lib.filter keep models;
+        in
+          if remaining == []
+          then null
+          else value // {models = remaining;})
+      credential.apiKey.apis;
   in
     if credential.excludeMakers == []
     then credential
@@ -448,12 +450,12 @@ in {
   inherit apiKeys apis baseUrlType canonical clientKeyType cloakModeType credentialType literalHeader modelsOf normalizeCredential opencodeGo route rule served vendors;
   lower = pkgs: credentials:
     lib.zipAttrsWith (_: lib.concatLists) (lib.mapAttrsToList (name: credential:
-      blocks (lib.mapAttrs (_: literalHeader pkgs) (
-        if credential.vendor == null
-        then {}
-        else vendors.${credential.vendor}.headers or {}
-      ))
-      name
-      credential.apiKey)
-    (lib.filterAttrs (_: credential: credential.apiKey != null) credentials));
+        blocks (lib.mapAttrs (_: literalHeader pkgs) (
+          if credential.vendor == null
+          then {}
+          else vendors.${credential.vendor}.headers or {}
+        ))
+        name
+        credential.apiKey)
+      (lib.filterAttrs (_: credential: credential.apiKey != null) credentials));
 }

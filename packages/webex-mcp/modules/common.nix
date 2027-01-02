@@ -40,14 +40,14 @@ in {
     };
   };
   config.ai.webex-mcp.mcpServers = builtins.listToAttrs (lib.concatLists (lib.imap0 (index: instance:
-    lib.imap0 (offset: endpoint:
-      lib.nameValuePair "webex-mcp-${instance}-${endpoint}" {
-        url = "https://mcp.webexapis.com/mcp/webex-${endpoint}";
-        proxy = {
-          enable = true;
-          oauthAccount = oauth.accountName instance;
-          port = 19592 + index * 2 + offset;
-        };
-      }) ["meeting" "messaging"])
-  (builtins.attrNames instances)));
+      lib.imap0 (offset: endpoint:
+        lib.nameValuePair "webex-mcp-${instance}-${endpoint}" {
+          url = "https://mcp.webexapis.com/mcp/webex-${endpoint}";
+          proxy = {
+            enable = true;
+            oauthAccount = oauth.accountName instance;
+            port = 19592 + index * 2 + offset;
+          };
+        }) ["meeting" "messaging"])
+    (builtins.attrNames instances)));
 }

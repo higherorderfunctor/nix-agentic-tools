@@ -50,26 +50,23 @@
         if name == "plain"
         then ["alpha" "beta"]
         else lib.optional (name == "secret") "alpha";
-      inherit
-        (evaluate {
-          ai = {
-            kiro = {
-              cli.enable = enabled;
-              cli.native.settings = lib.optionalAttrs (lib.elem name ["helper" "plain" "private" "secret"]) {chat.enableTangentMode = true;};
-              hooks = lib.genAttrs hookNames (command: {
-                trigger = "Stop";
-                action = {inherit command;};
-              });
-              hooksDir =
-                if name == "directory"
-                then ../../kiro-cli/checks/fixtures/kiro-hooks-dir
-                else null;
-              mcpServers = servers.${serverKind};
-            };
+      inherit (evaluate {
+        ai = {
+          kiro = {
+            cli.enable = enabled;
+            cli.native.settings = lib.optionalAttrs (lib.elem name ["helper" "plain" "private" "secret"]) {chat.enableTangentMode = true;};
+            hooks = lib.genAttrs hookNames (command: {
+              trigger = "Stop";
+              action = {inherit command;};
+            });
+            hooksDir =
+              if name == "directory"
+              then ../../kiro-cli/checks/fixtures/kiro-hooks-dir
+              else null;
+            mcpServers = servers.${serverKind};
           };
-        })
-        config
-        ;
+        };
+      }) config;
       plan = files.normalize {
         inherit backend;
         files = config.ai.files;

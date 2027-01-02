@@ -139,20 +139,21 @@ in {
     maxBytes,
     runtime,
   }: let
-    renderedFiles = lib.mapAttrs (path: entry:
-      (
-        if entry.content ? value
-        then renderers.${entry.format} ("ai-generated-" + lib.replaceStrings ["/"] ["-"] path) entry.content.value
-        else entry.content
-      )
-      // {
-        inherit (entry) surface;
-        type =
-          if entry.recursive
-          then "raw"
-          else entry.format;
-      })
-    entries;
+    renderedFiles =
+      lib.mapAttrs (path: entry:
+        (
+          if entry.content ? value
+          then renderers.${entry.format} ("ai-generated-" + lib.replaceStrings ["/"] ["-"] path) entry.content.value
+          else entry.content
+        )
+        // {
+          inherit (entry) surface;
+          type =
+            if entry.recursive
+            then "raw"
+            else entry.format;
+        })
+      entries;
   in
     if entries == {}
     then null

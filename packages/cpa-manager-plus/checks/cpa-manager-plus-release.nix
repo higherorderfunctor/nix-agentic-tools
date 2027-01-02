@@ -22,17 +22,10 @@
       *) exit 22 ;;
     esac
   '';
-  inherit
-    (import ../lib/release.nix {
-      inherit packageLib;
-      pkgs = pkgs // {curl = stubCurl;};
-    })
-    publishedAt
-    repo
-    stableVersion
-    tagPrefix
-    versionCheck
-    ;
+  inherit (import ../lib/release.nix {
+    inherit packageLib;
+    pkgs = pkgs // {curl = stubCurl;};
+  }) publishedAt repo stableVersion tagPrefix versionCheck;
   versionCheckScript = pkgs.writeShellScript "cpa-manager-plus-version-check" ''
     set -euETo pipefail
     shopt -s inherit_errexit 2>/dev/null || :

@@ -118,13 +118,10 @@
   # The private 2.x build, pinned by its own sidecar and updater; this
   # package stays on the 1.x release until the 2.x line is promoted.
   candidate = import ../../../../lib/candidate.nix {inherit lib packageLib pkgs repoPath;};
-  inherit
-    (packageLib.mkGoToolchain {
-      floor = goFloor;
-      inherit pkgs pname;
-    })
-    buildGoModule
-    ;
+  inherit (packageLib.mkGoToolchain {
+    floor = goFloor;
+    inherit pkgs pname;
+  }) buildGoModule;
   package = buildGoModule {
     inherit modRoot pname src version;
     vendorHash = sources.vendorHash or lib.fakeHash;
