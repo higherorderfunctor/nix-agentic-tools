@@ -24,6 +24,13 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         config: Option<PathBuf>,
     },
+    /// Accept TLS connections redirected by Linux netfilter.
+    #[cfg(target_os = "linux")]
+    ServeTransparent {
+        /// Read the listener and required interception selection from JSON.
+        #[arg(long, value_name = "FILE")]
+        config: PathBuf,
+    },
     /// Manage the private local CA without installing trust.
     Ca {
         #[command(subcommand)]

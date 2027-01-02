@@ -29,6 +29,9 @@ tokio-rustls.workspace = true
 x509-parser.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["net"] }
+
 [dev-dependencies]
 schemars.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
