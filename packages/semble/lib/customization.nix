@@ -60,10 +60,11 @@
       lib.optional (entry.model == null) "Semble `${path}.model` must be a model package."
       ++ contentScope.errors "${path}.content" entry.content
       ++ layoutErrors "${path}.model" entry.model;
-    collisions = map (set: let
-      indexes = map (entry: toString entry.index) (builtins.filter (entry: scope entry == set) enabled);
-    in "Semble `models` entries ${lib.concatStringsSep ", " indexes} all route content `${set}`: each enabled entry needs its own content set (\"all\" counts as code config docs).")
-    (duplicates (map scope enabled));
+    collisions =
+      map (set: let
+        indexes = map (entry: toString entry.index) (builtins.filter (entry: scope entry == set) enabled);
+      in "Semble `models` entries ${lib.concatStringsSep ", " indexes} all route content `${set}`: each enabled entry needs its own content set (\"all\" counts as code config docs).")
+      (duplicates (map scope enabled));
   in
     lib.concatMap entryErrors numbered
     ++ collisions
@@ -89,23 +90,23 @@
     patterns = lib.concatMap (mapping: mapping.patterns or []) spec.pathMappings;
   in
     lib.concatLists (lib.imap1 (index: mapping: let
-      path = "pathMappings.${toString index}";
-      language = mapping.language or "";
-    in
-      (
-        if language == null
-        then []
-        else if !(builtins.isString language) || language == ""
-        then ["Semble `${path}.language` must be null or a non-empty string."]
-        else
-          lib.optional (!(lib.elem language known))
-          "Semble `${path}.language`: \"${language}\" is not a language Semble knows. Use a bundled grammar or alias (semble-grammars ${extracted.grammarsVersion}), a language from Semble's extension map, the language of a `grammars` package, or null for line chunking."
-      )
-      ++ lib.optional (!(lib.elem (mapping.content or null) categories))
-      "Semble `${path}.content` must be one of code, config or docs."
-      ++ lib.optional (!(builtins.isList (mapping.patterns or null) && mapping.patterns != [] && lib.all (pattern: builtins.isString pattern && pattern != "") mapping.patterns))
-      "Semble `${path}.patterns` must be a non-empty list of non-empty globs.")
-    spec.pathMappings)
+        path = "pathMappings.${toString index}";
+        language = mapping.language or "";
+      in
+        (
+          if language == null
+          then []
+          else if !(builtins.isString language) || language == ""
+          then ["Semble `${path}.language` must be null or a non-empty string."]
+          else
+            lib.optional (!(lib.elem language known))
+            "Semble `${path}.language`: \"${language}\" is not a language Semble knows. Use a bundled grammar or alias (semble-grammars ${extracted.grammarsVersion}), a language from Semble's extension map, the language of a `grammars` package, or null for line chunking."
+        )
+        ++ lib.optional (!(lib.elem (mapping.content or null) categories))
+        "Semble `${path}.content` must be one of code, config or docs."
+        ++ lib.optional (!(builtins.isList (mapping.patterns or null) && mapping.patterns != [] && lib.all (pattern: builtins.isString pattern && pattern != "") mapping.patterns))
+        "Semble `${path}.patterns` must be a non-empty list of non-empty globs.")
+      spec.pathMappings)
     ++ map (pattern: "Semble `pathMappings` pattern \"${pattern}\" is listed more than once; only its first entry could ever match.")
     (duplicates (builtins.filter builtins.isString patterns));
   # All runtime keys are present, including the upstream defaults. Store paths
@@ -119,11 +120,11 @@
       then null
       else "${spec.defaultModel}";
     grammars = lib.listToAttrs (map (grammar:
-      lib.nameValuePair grammar.language {
-        parser = "${grammar}/parser";
-        symbol = "tree_sitter_${lib.replaceStrings ["-"] ["_"] grammar.language}";
-      })
-    spec.grammars);
+        lib.nameValuePair grammar.language {
+          parser = "${grammar}/parser";
+          symbol = "tree_sitter_${lib.replaceStrings ["-"] ["_"] grammar.language}";
+        })
+      spec.grammars);
     models =
       map (entry: {
         content = expand entry.content;
@@ -131,13 +132,14 @@
       })
       (enabledModels spec);
     # Preserve first-match precedence across entries and their patterns.
-    pathMappings = lib.concatMap (mapping:
-      map (pattern: {
-        inherit (mapping) content language;
-        inherit pattern;
-      })
-      mapping.patterns)
-    spec.pathMappings;
+    pathMappings =
+      lib.concatMap (mapping:
+        map (pattern: {
+          inherit (mapping) content language;
+          inherit pattern;
+        })
+        mapping.patterns)
+      spec.pathMappings;
   };
 
   defaultConfig = config {};

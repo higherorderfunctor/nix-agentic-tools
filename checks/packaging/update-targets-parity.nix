@@ -139,31 +139,33 @@
     # the writer for its recorded floor. Release targets invoke it through
     # mkGoUpdateExtract; rev-tracked targets are refreshed by update-pkg.sh
     # before nix-update evaluates their dependency derivations.
-    missingGoFloorWriters = builtins.filter (name: let
-      passthru = packages.${name}.passthru or {};
-    in
-      passthru ? goFloor && !(passthru ? fixGoFloor))
-    targetPackageNames;
+    missingGoFloorWriters =
+      builtins.filter (name: let
+        passthru = packages.${name}.passthru or {};
+      in
+        passthru ? goFloor && !(passthru ? fixGoFloor))
+      targetPackageNames;
 
     # The updater invokes recipe writers directly for rev-tracked targets and
     # leaves sidecar writers inside --use-update-script. Keep the helper mode
     # aligned with that routing so neither path silently writes at the wrong
     # point in the update sequence.
-    incorrectGoFloorDestinations = builtins.filter (name: let
-      target = updateTargets.${name};
-      passthru = packages.${name}.passthru or {};
-      expectedDestination =
-        if lib.elem "--use-update-script" (target.flags or [])
-        then "sidecar"
-        else if target.git or null != null
-        then "recipe"
-        else null;
-      actualDestination = (passthru.fixGoFloor or {}).goFloorDestination or null;
-    in
-      passthru ? goFloor
-      && expectedDestination != null
-      && actualDestination != expectedDestination)
-    targetPackageNames;
+    incorrectGoFloorDestinations =
+      builtins.filter (name: let
+        target = updateTargets.${name};
+        passthru = packages.${name}.passthru or {};
+        expectedDestination =
+          if lib.elem "--use-update-script" (target.flags or [])
+          then "sidecar"
+          else if target.git or null != null
+          then "recipe"
+          else null;
+        actualDestination = (passthru.fixGoFloor or {}).goFloorDestination or null;
+      in
+        passthru ? goFloor
+        && expectedDestination != null
+        && actualDestination != expectedDestination)
+      targetPackageNames;
   in
     pkgs.runCommandLocal "update-targets-parity-check" {
       nativeBuildInputs = [pkgs.coreutils pkgs.findutils pkgs.gnugrep];

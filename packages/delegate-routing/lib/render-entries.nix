@@ -45,18 +45,18 @@ in {
     }: let
       steps = entries.sort "delegate-routing.workflows.${name}.steps" value.steps;
       numbered = lib.concatStringsSep "\n\n" (lib.imap0 (index: step: let
-        prefix = lib.replaceStrings ["{index}" "{name}"] [(toString (index + 1)) step.name] phrase.text;
-        marker = lib.head (lib.splitString "{text}" prefix);
-        rendered = stepText "delegate-routing.workflows.${name}.steps.${step.name}" step.value;
-        # Keep continuation indentation from the numbered list marker.
-        indent =
-          if lib.hasPrefix "${toString (index + 1)}. " marker
-          then "${toString (index + 1)}. "
-          else "";
-        body = lib.replaceStrings ["{text}"] [rendered] prefix;
-      in
-        lib.optionalString phrase.enable (indentAfter indent (lib.removePrefix indent body)))
-      steps);
+          prefix = lib.replaceStrings ["{index}" "{name}"] [(toString (index + 1)) step.name] phrase.text;
+          marker = lib.head (lib.splitString "{text}" prefix);
+          rendered = stepText "delegate-routing.workflows.${name}.steps.${step.name}" step.value;
+          # Keep continuation indentation from the numbered list marker.
+          indent =
+            if lib.hasPrefix "${toString (index + 1)}. " marker
+            then "${toString (index + 1)}. "
+            else "";
+          body = lib.replaceStrings ["{text}"] [rendered] prefix;
+        in
+          lib.optionalString phrase.enable (indentAfter indent (lib.removePrefix indent body)))
+        steps);
     in
       if value.text == "" && steps == []
       then throw "delegate-routing.workflows.${name}: enabled workflow must have non-empty text or an enabled step."

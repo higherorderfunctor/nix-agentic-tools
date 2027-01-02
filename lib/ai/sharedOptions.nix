@@ -105,8 +105,8 @@
   # byte-identical or not.
   proxyServices = declarations:
     builtins.listToAttrs (map (declaration:
-      lib.nameValuePair "mcp-proxy-${declaration.key}" (mcpProxy.serviceFor declaration.key declaration.server))
-    declarations);
+        lib.nameValuePair "mcp-proxy-${declaration.key}" (mcpProxy.serviceFor declaration.key declaration.server))
+      declarations);
   proxyValidationAssertions =
     [
       {
@@ -419,12 +419,13 @@ in {
         '';
       };
 
-      guards = lib.mapAttrs (_name: guard:
-        lib.mkOption {
-          type = lib.types.bool;
-          inherit (guard) default defaultText description;
-        })
-      guardTable;
+      guards =
+        lib.mapAttrs (_name: guard:
+          lib.mkOption {
+            type = lib.types.bool;
+            inherit (guard) default defaultText description;
+          })
+        guardTable;
 
       checks =
         {

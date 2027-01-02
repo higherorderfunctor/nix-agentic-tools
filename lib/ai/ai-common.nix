@@ -127,7 +127,9 @@
       AGENTS.md is user-global, they name files of whatever project is open.
     '';
   };
-  mkRuleModule = {kiroNative ? false}:
+  mkRuleModule = {
+    kiroNative ? false,
+  }:
     aiTypes.extendSubmodule (contentType true) ({config, ...}: {
       options = {
         description = lib.mkOption {
@@ -395,11 +397,12 @@ in {
   # sub-attrsets left after filtering.
   filterNulls = let
     go = attrs: let
-      mapped = lib.mapAttrs (_: v:
-        if lib.isAttrs v
-        then go v
-        else v)
-      attrs;
+      mapped =
+        lib.mapAttrs (_: v:
+          if lib.isAttrs v
+          then go v
+          else v)
+        attrs;
     in
       lib.filterAttrs (_: v: v != null && v != {}) mapped;
   in
@@ -460,8 +463,8 @@ in {
   # the rows in its own per-tool surface.
   mcpToolPolicy = servers: let
     rows = lib.concatLists (lib.mapAttrsToList (server: srv:
-      lib.mapAttrsToList (tool: mode: {inherit mode server tool;}) (srv.toolPolicy or {}))
-    servers);
+        lib.mapAttrsToList (tool: mode: {inherit mode server tool;}) (srv.toolPolicy or {}))
+      servers);
   in
     lib.genAttrs ["auto" "disabled" "prompt"] (mode: builtins.filter (row: row.mode == mode) rows);
 }

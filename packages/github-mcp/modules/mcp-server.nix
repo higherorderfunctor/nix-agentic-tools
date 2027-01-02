@@ -161,7 +161,7 @@ in {
   settingsToEnv = _cfg: _mode: {};
 
   settingsToArgs = cfg: mode:
-  # transport-specific
+    # transport-specific
     optionals (mode == "http") ["--port" (toString cfg.service.port)]
     # toolsets and tools
     ++ optionals (cfg.settings.toolsets != []) ["--toolsets" (concatStringsSep "," cfg.settings.toolsets)]

@@ -46,16 +46,17 @@
       meta.sourceProvenance = [lib.sourceTypes.binaryNativeCode];
     };
   # Prefetches every asset for each system into the JSON object "$rustyV8".
-  prefetchRustyV8 = lib.concatMapStrings (system:
-    lib.concatMapStrings (key: ''
-      hash=$(
-        ${pkgs.nix}/bin/nix store prefetch-file --json --hash-type sha256 \
-          "${rustyV8.url "\${v8}" (rustyV8.assets.${key} (lib.systems.elaborate system).rust.rustcTarget)}" \
-          | ${pkgs.jq}/bin/jq -r .hash
-      )
-      rustyV8=$(${pkgs.jq}/bin/jq --arg h "$hash" '.${key}."${system}" = $h' <<<"$rustyV8")
-    '') (builtins.attrNames rustyV8.assets))
-  rustyV8.systems;
+  prefetchRustyV8 =
+    lib.concatMapStrings (system:
+      lib.concatMapStrings (key: ''
+        hash=$(
+          ${pkgs.nix}/bin/nix store prefetch-file --json --hash-type sha256 \
+            "${rustyV8.url "\${v8}" (rustyV8.assets.${key} (lib.systems.elaborate system).rust.rustcTarget)}" \
+            | ${pkgs.jq}/bin/jq -r .hash
+        )
+        rustyV8=$(${pkgs.jq}/bin/jq --arg h "$hash" '.${key}."${system}" = $h' <<<"$rustyV8")
+      '') (builtins.attrNames rustyV8.assets))
+    rustyV8.systems;
 in
   (pkgs.codex.override ({inherit rustPlatform;}
     // lib.optionalAttrs (rustyV8.pin != null) {
@@ -85,11 +86,12 @@ in
     # explicitly, while the binary retains upstream's feature default. Until
     # nixpkgs reaches this version, its layout patch's substitutions apply to
     # our copy rebased onto the pinned source.
-    patches = map (patch:
-      if patch.name or null == "nix-package-layout.patch"
-      then patch.overrideAttrs {src = ../../../patches/nix-package-layout.patch;}
-      else patch)
-    (builtins.filter (patch: baseNameOf patch != "no-daemon_auto_start.patch") prev.patches);
+    patches =
+      map (patch:
+        if patch.name or null == "nix-package-layout.patch"
+        then patch.overrideAttrs {src = ../../../patches/nix-package-layout.patch;}
+        else patch)
+      (builtins.filter (patch: baseNameOf patch != "no-daemon_auto_start.patch") prev.patches);
     inherit (packageLib) patchFlags;
 
     postInstall =

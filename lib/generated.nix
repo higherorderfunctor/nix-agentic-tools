@@ -22,10 +22,11 @@ in {
     selected = type: lib.filterAttrs (_: file: file.type == type) files;
     withFiles = type: f: lib.concatStrings (lib.mapAttrsToList f (selected type));
     allFiles = f: lib.concatStrings (lib.mapAttrsToList f files);
-    selectedGuards = lib.filterAttrs (name: guard:
-      (guards.${name} or false)
-      && ((guard.runtime or null) == null || guard.runtime == runtime))
-    guardTable;
+    selectedGuards =
+      lib.filterAttrs (name: guard:
+        (guards.${name} or false)
+        && ((guard.runtime or null) == null || guard.runtime == runtime))
+      guardTable;
     guardsFor = phase: lib.filterAttrs (_name: guard: guard.phase == phase) selectedGuards;
     surfaceFiles = surface: lib.filterAttrs (_: file: (file.surface or null) == surface) files;
     eachSurface = f: lib.concatStrings (map (surface: lib.optionalString (surfaceFiles surface != {}) (f surface)) (builtins.attrNames checks));
@@ -44,10 +45,10 @@ in {
     treefmtPaths = lib.attrNames (lib.filterAttrs (_: file: builtins.elem file.type types) files);
     parseGuard = guard:
       lib.concatStrings (map (type:
-        withFiles type (path: file: ''
-          ${lib.getExe guard.program} ${lib.escapeShellArgs [file.type (sourceOf path file)]} "$out"/${lib.escapeShellArg path}
-        ''))
-      types);
+          withFiles type (path: file: ''
+            ${lib.getExe guard.program} ${lib.escapeShellArgs [file.type (sourceOf path file)]} "$out"/${lib.escapeShellArg path}
+          ''))
+        types);
     installPath = type: source: target:
       if type == "raw"
       then ''

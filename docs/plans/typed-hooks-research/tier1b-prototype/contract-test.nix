@@ -13,7 +13,9 @@
 #
 # Standalone build:  nix-build --max-jobs 1 contract-test.nix
 # As a check:        import ./contract-test.nix { inherit pkgs; }   # from a checks/ aggregator
-{pkgs ? import <nixpkgs> {}}:
+{
+  pkgs ? import <nixpkgs> {},
+}:
 pkgs.runCommandLocal "hook-contract-tests" {
   nativeBuildInputs = [
     pkgs.bash

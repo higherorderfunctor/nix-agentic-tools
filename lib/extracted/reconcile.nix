@@ -46,11 +46,12 @@ in {
         replaceValid = builtins.isList replace && lib.all (field: builtins.isString field && row ? ${field} && builtins.elem field (fields ++ needs)) replace;
         allowed = fields ++ needs ++ ["ignored" "replace"];
         hand = builtins.removeAttrs row ["ignored" "replace"];
-        badFields = lib.filter (field:
-          !(builtins.elem field allowed)
-          || !nonBlank hand.${field}
-          || (fact.${field} or null != null && !(replaceValid && builtins.elem field replace)))
-        (builtins.attrNames hand);
+        badFields =
+          lib.filter (field:
+            !(builtins.elem field allowed)
+            || !nonBlank hand.${field}
+            || (fact.${field} or null != null && !(replaceValid && builtins.elem field replace)))
+          (builtins.attrNames hand);
         ignored = row ? ignored && nonBlank row.ignored;
         entry = fact // lib.filterAttrs (field: _: !(builtins.elem field badFields)) hand;
         missing = lib.filter (field: entry.${field} or null == null) needs;

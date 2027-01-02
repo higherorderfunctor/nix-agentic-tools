@@ -37,12 +37,12 @@
         else listed ++ [row])
       []
       (lib.concatMap (credential:
-        map (model: {
-          description = "${credential.name} through CLIProxyAPI";
-          inherit model;
-        })
-        (credential.models ++ (credential.pickerModels or [])))
-      credentials);
+          map (model: {
+            description = "${credential.name} through CLIProxyAPI";
+            inherit model;
+          })
+          (credential.models ++ (credential.pickerModels or [])))
+        credentials);
     # toFile: the rows hold no store paths, and evaluation can read it back.
     picker = builtins.toFile "claude-inference-model-picker.json" (builtins.toJSON {modelPicker.options = rows;});
   in {

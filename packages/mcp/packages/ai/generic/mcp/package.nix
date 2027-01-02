@@ -68,16 +68,17 @@
           versionCheck.cmd = packageLib.pythonDependencyVersionCmd {
             inherit pkgs;
             dependency = name;
-            parents = map (parent:
-              {sourcesFile = repoPath sourcesFiles.${parent.project};}
-              // (
-                if parent ? pyproject
-                then {
-                  pyprojectUrl = "https://raw.githubusercontent.com/${sourceSpecs.${parent.project}.repo}/v{version}/${parent.pyproject}";
-                }
-                else {inherit (parent) project;}
-              ))
-            spec.parents;
+            parents =
+              map (parent:
+                {sourcesFile = repoPath sourcesFiles.${parent.project};}
+                // (
+                  if parent ? pyproject
+                  then {
+                    pyprojectUrl = "https://raw.githubusercontent.com/${sourceSpecs.${parent.project}.repo}/v{version}/${parent.pyproject}";
+                  }
+                  else {inherit (parent) project;}
+                ))
+              spec.parents;
           };
         })}")
       # Parent pins must be current before their dependency bounds are read.

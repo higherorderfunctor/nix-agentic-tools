@@ -926,8 +926,8 @@
     mergedServers
     ++ serverTables false ["ai" "codex" "native" "settings" "mcp_servers"] (cfg.native.settings.mcp_servers or {})
     ++ lib.concatLists (lib.mapAttrsToList (name: value:
-      serverTables true ["ai" "codex" "native" "agents" name "mcp_servers"] (value.mcp_servers or {}))
-    cfg.native.agents);
+        serverTables true ["ai" "codex" "native" "agents" name "mcp_servers"] (value.mcp_servers or {}))
+      cfg.native.agents);
 
   # A native record renders to TOML; a raw entry is a TOML file already.
   # TOML has no null, so an unset required field is dropped rather than
@@ -953,17 +953,18 @@
   # field, so it lowers as a disabled one.
   renderHooks = hooks:
     sharedHooks.render (lib.mapAttrs (_event:
-      map (block:
-        block
-        // {
-          hooks = map (handler:
-            handler
-            // {
-              statusMessage = aiTypes.enabledTextOrNull (handler.statusMessage or {enable = false;});
-            })
-          block.hooks;
-        }))
-    hooks);
+        map (block:
+          block
+          // {
+            hooks =
+              map (handler:
+                handler
+                // {
+                  statusMessage = aiTypes.enabledTextOrNull (handler.statusMessage or {enable = false;});
+                })
+              block.hooks;
+          }))
+      hooks);
 
   # Codex runs a user or project hook only while `hooks.state."<key>"` in a
   # USER config layer or a `-c` session flag carries its current hash
@@ -1021,24 +1022,24 @@
     ) {additionalContextLimit = contextLimit;};
   hookTrustState = hooksFile: hooks:
     builtins.listToAttrs (lib.concatLists (lib.mapAttrsToList (event: groups:
-      lib.optionals (hookEventLabels ? ${event}) (lib.concatLists (lib.imap0 (groupIndex: group:
-        lib.imap0 (handlerIndex: handler:
-          lib.nameValuePair "${hooksFile}:${hookEventLabels.${event}}:${toString groupIndex}:${toString handlerIndex}" {
-            trusted_hash =
-              "sha256:"
-              + builtins.hashString "sha256" (builtins.toJSON (
-                {
-                  event_name = hookEventLabels.${event};
-                  hooks = [(hookHandlerIdentity event handler)];
-                }
-                // lib.optionalAttrs (group ? matcher && !builtins.elem event ["Interrupt" "Stop" "UserPromptSubmit"]) {
-                  inherit (group) matcher;
-                }
-              ));
-          })
-        group.hooks)
-      groups)))
-    (renderHooks hooks)));
+        lib.optionals (hookEventLabels ? ${event}) (lib.concatLists (lib.imap0 (groupIndex: group:
+            lib.imap0 (handlerIndex: handler:
+              lib.nameValuePair "${hooksFile}:${hookEventLabels.${event}}:${toString groupIndex}:${toString handlerIndex}" {
+                trusted_hash =
+                  "sha256:"
+                  + builtins.hashString "sha256" (builtins.toJSON (
+                    {
+                      event_name = hookEventLabels.${event};
+                      hooks = [(hookHandlerIdentity event handler)];
+                    }
+                    // lib.optionalAttrs (group ? matcher && !builtins.elem event ["Interrupt" "Stop" "UserPromptSubmit"]) {
+                      inherit (group) matcher;
+                    }
+                  ));
+              })
+            group.hooks)
+          groups)))
+      (renderHooks hooks)));
   effectiveHooksOf = cfg: topHooks: sharedHooks.merge topHooks cfg.hooks;
   # The hooks.json Codex discovers for each backend, by the absolute path it
   # keys hook state with: the user layer's Codex home, or the project root's

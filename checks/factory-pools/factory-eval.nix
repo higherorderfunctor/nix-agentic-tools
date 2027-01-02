@@ -76,8 +76,8 @@ in {
     # changed by A.
     checkRows "runtime-local suppression and replacement"
     (lib.mapAttrs' (poolName: {regression, ...} @ row:
-      lib.nameValuePair "${poolName}: ${regression}; or the untouched entry or either sibling entry fails to retain its root value"
-      (poolMergeContract ((removeAttrs row ["regression"]) // {inherit poolName;})))
-    pools)
+        lib.nameValuePair "${poolName}: ${regression}; or the untouched entry or either sibling entry fails to retain its root value"
+        (poolMergeContract ((removeAttrs row ["regression"]) // {inherit poolName;})))
+      pools)
   );
 }

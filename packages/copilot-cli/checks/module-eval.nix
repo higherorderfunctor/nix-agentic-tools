@@ -327,28 +327,29 @@ in {
             };
           };
         };
-        rows = lib.mapAttrs' (pool: sample: let
-          inputs = lib.mapAttrs (_: sample.input) sample.expected;
-          base.ai = {
-            ${pool}.inherited = inputs.inherited;
-            copilot = {
-              enable = true;
-              github.${pool}.local = inputs.local;
+        rows =
+          lib.mapAttrs' (pool: sample: let
+            inputs = lib.mapAttrs (_: sample.input) sample.expected;
+            base.ai = {
+              ${pool}.inherited = inputs.inherited;
+              copilot = {
+                enable = true;
+                github.${pool}.local = inputs.local;
+              };
             };
-          };
-          extension = {inherit (inputs) extra;};
-          result = value: (evalDevenv (lib.recursiveUpdate base {ai.copilot.github.normalized.${pool} = value;})).config;
-          observe = config: lib.mapAttrs (_: sample.observe) config.ai.copilot.github.normalized.${pool};
-          extended = result extension;
-          forced = result (lib.mkForce extension);
-        in
-          lib.nameValuePair "${pool} additions retain inherited and local entries, mkForce retains only the replacement" (
-            observe extended
-            == sample.expected
-            && observe forced == {inherit (sample.expected) extra;}
-            && lib.all (assertion: assertion.assertion) (extended.assertions ++ forced.assertions)
-          ))
-        samples;
+            extension = {inherit (inputs) extra;};
+            result = value: (evalDevenv (lib.recursiveUpdate base {ai.copilot.github.normalized.${pool} = value;})).config;
+            observe = config: lib.mapAttrs (_: sample.observe) config.ai.copilot.github.normalized.${pool};
+            extended = result extension;
+            forced = result (lib.mkForce extension);
+          in
+            lib.nameValuePair "${pool} additions retain inherited and local entries, mkForce retains only the replacement" (
+              observe extended
+              == sample.expected
+              && observe forced == {inherit (sample.expected) extra;}
+              && lib.all (assertion: assertion.assertion) (extended.assertions ++ forced.assertions)
+            ))
+          samples;
       in
         checkRows "Copilot keyed normalized pool overrides in devenv" rows
     );

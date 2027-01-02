@@ -8,13 +8,13 @@
     "---\n"
     + builtins.concatStringsSep "\n"
     (lib.mapAttrsToList (key: value:
-      if builtins.isList value
-      then
-        if value == []
-        then "${key}: []"
-        else "${key}:\n" + lib.concatMapStringsSep "\n" (item: "  - ${scalar key item}") value
-      else "${key}: ${scalar key value}")
-    data)
+        if builtins.isList value
+        then
+          if value == []
+          then "${key}: []"
+          else "${key}:\n" + lib.concatMapStringsSep "\n" (item: "  - ${scalar key item}") value
+        else "${key}: ${scalar key value}")
+      data)
     + "\n---\n";
 in {
   inherit block;

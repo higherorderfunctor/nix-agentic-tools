@@ -177,36 +177,40 @@
     "security"
     "validator"
   ];
-  fieldsComplete = lib.all (definition:
-    definition ? role
-    && definition ? hook
-    && definition ? ci)
-  (builtins.attrValues definitions);
+  fieldsComplete =
+    lib.all (definition:
+      definition ? role
+      && definition ? hook
+      && definition ? ci)
+    (builtins.attrValues definitions);
   rolesValid = lib.all (definition: builtins.elem definition.role validRoles) (builtins.attrValues definitions);
-  ciShapesValid = lib.all (definition:
-    definition.ci
-    == null
-    || (builtins.isAttrs definition.ci
-      && definition.ci ? backend
-      && builtins.elem definition.ci.backend validCiBackends
-      && (definition.ci.backend != "external" || definition.ci ? check)))
-  (builtins.attrValues definitions);
-  ciCoverageComplete = lib.all (definition:
-    builtins.elem definition.role ciRequiredRoles
-    == (definition.ci != null))
-  (builtins.attrValues definitions);
+  ciShapesValid =
+    lib.all (definition:
+      definition.ci
+      == null
+      || (builtins.isAttrs definition.ci
+        && definition.ci ? backend
+        && builtins.elem definition.ci.backend validCiBackends
+        && (definition.ci.backend != "external" || definition.ci ? check)))
+    (builtins.attrValues definitions);
+  ciCoverageComplete =
+    lib.all (definition:
+      builtins.elem definition.role ciRequiredRoles
+      == (definition.ci != null))
+    (builtins.attrValues definitions);
   selectNames = predicate:
     builtins.attrNames (lib.filterAttrs (_: predicate) definitions);
   diagnosticHookIds = selectNames (definition: builtins.elem definition.role ["formatter" "validator"]);
 
   # The devenv diagnostic runs formatters and validators through prek's manual
   # stage. Commit-only lifecycle hooks must not leak into that surface.
-  localHooks = lib.mapAttrs (name: definition:
-    definition.hook
-    // lib.optionalAttrs (builtins.elem name diagnosticHookIds) {
-      stages = lib.unique ((definition.hook.stages or ["pre-commit"]) ++ ["manual"]);
-    })
-  definitions;
+  localHooks =
+    lib.mapAttrs (name: definition:
+      definition.hook
+      // lib.optionalAttrs (builtins.elem name diagnosticHookIds) {
+        stages = lib.unique ((definition.hook.stages or ["pre-commit"]) ++ ["manual"]);
+      })
+    definitions;
 
   gitHooksCiIds = selectNames (definition: (definition.ci or null) != null && definition.ci.backend == "git-hooks");
   shellcheckCorpusIds = selectNames (definition: (definition.ci or null) != null && definition.ci.backend == "shellcheck-corpus");

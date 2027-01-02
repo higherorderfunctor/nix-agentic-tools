@@ -261,11 +261,12 @@
 
     fileHeaders = fileHeadersFor declared;
     headers = mapAttrs (_: r: r.rendered) headerResults;
-    headerSecrets = foldl' (acc: r:
-      if lib.any (var: acc ? ${var} && acc.${var} != r.secrets.${var}) (builtins.attrNames r.secrets)
-      then throw "MCP proxy ${serverName}: headers derive the same variable; rename one header."
-      else acc // r.secrets) {}
-    (builtins.attrValues headerResults);
+    headerSecrets =
+      foldl' (acc: r:
+        if lib.any (var: acc ? ${var} && acc.${var} != r.secrets.${var}) (builtins.attrNames r.secrets)
+        then throw "MCP proxy ${serverName}: headers derive the same variable; rename one header."
+        else acc // r.secrets) {}
+      (builtins.attrValues headerResults);
 
     # Headers the operator set to null: forwarded as deletions so a client
     # header can be dropped before it reaches the upstream.

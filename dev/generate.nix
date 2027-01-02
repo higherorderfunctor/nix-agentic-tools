@@ -120,17 +120,17 @@
     })
     commonFragments
     ++ lib.concatLists (lib.mapAttrsToList (category: record:
-      map (entry: let
-        source = normalizeDevFragmentSource category entry;
-      in {
-        ${source.name} = {
-          text = compose [(mkDevFragment category entry)];
-          matcher = null;
-          references = [source.repoRelative];
-        };
-      })
-      record.sources)
-    alwaysCategories);
+        map (entry: let
+          source = normalizeDevFragmentSource category entry;
+        in {
+          ${source.name} = {
+            text = compose [(mkDevFragment category entry)];
+            matcher = null;
+            references = [source.repoRelative];
+          };
+        })
+        record.sources)
+      alwaysCategories);
   scopedRules =
     lib.mapAttrs (category: record: {
       text = compose ((extraPublishedFragments.${category} or []) ++ map (mkDevFragment category) record.sources);
@@ -140,11 +140,12 @@
     scopedCategories;
   # A shared key is the identity used for suppression and deduplication; two
   # different source declarations must never silently replace each other.
-  rules = lib.zipAttrsWith (name: values:
-    if builtins.length values == 1
-    then builtins.head values
-    else throw "dev/generate.nix: multiple instruction sources use rule key `${name}`")
-  (namedFragments ++ [scopedRules]);
+  rules =
+    lib.zipAttrsWith (name: values:
+      if builtins.length values == 1
+      then builtins.head values
+      else throw "dev/generate.nix: multiple instruction sources use rule key `${name}`")
+    (namedFragments ++ [scopedRules]);
 
   mkInlineCodeList = values:
     lib.concatMapStringsSep ", " (value: "`${value}`") values;
@@ -181,10 +182,11 @@
   gitToolRows = mkDescriptionRows gitToolDescriptions;
 
   mcpServerNames = lib.sort lib.lessThan (builtins.attrNames mcpServerMeta);
-  mcpServerRows = lib.concatMapStringsSep "\n" (name: let
-    meta = mcpServerMeta.${name};
-  in "| `${name}` | ${meta.description} | ${meta.credentials} |")
-  mcpServerNames;
+  mcpServerRows =
+    lib.concatMapStringsSep "\n" (name: let
+      meta = mcpServerMeta.${name};
+    in "| `${name}` | ${meta.description} | ${meta.credentials} |")
+    mcpServerNames;
 
   skillNames = lib.sort lib.lessThan (builtins.attrNames skillDescriptions);
   skillRows =

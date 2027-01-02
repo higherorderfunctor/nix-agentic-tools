@@ -34,9 +34,10 @@
     enabled = lib.filterAttrs (_: entry: entry.enable) entries;
     names = builtins.attrNames enabled;
     selfCycles = builtins.filter (name: builtins.elem name (enabled.${name}.after ++ enabled.${name}.before)) names;
-    result = lib.toposort (a: b:
-      builtins.elem a enabled.${b}.after || builtins.elem b enabled.${a}.before)
-    names;
+    result =
+      lib.toposort (a: b:
+        builtins.elem a enabled.${b}.after || builtins.elem b enabled.${a}.before)
+      names;
   in
     if selfCycles != []
     then throw "${scope}: ordering cycle involving ${lib.concatStringsSep ", " selfCycles}"

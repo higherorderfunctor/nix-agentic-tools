@@ -23,11 +23,12 @@ in {
     extracted
     // {
       codexShellArgCleanup = true;
-      models = map (id: let
-        spellings = [id] ++ (servedModels.${id} or []);
-      in
-        lib.findFirst (name: lib.elem name extracted.models) id spellings)
-      merged.vendors.zhipuai.models;
+      models =
+        map (id: let
+          spellings = [id] ++ (servedModels.${id} or []);
+        in
+          lib.findFirst (name: lib.elem name extracted.models) id spellings)
+        merged.vendors.zhipuai.models;
       toolAliases.ToolSearch = "ToolSearch_";
     };
   # Owner default spellings; consumers extend ai.cliproxyapi.servedModels.zhipuai.

@@ -33,20 +33,17 @@
     settingRow ? null,
   }: let
     entry = value: lib.optionalAttrs (value != null) {"probe.key" = value;};
-    inherit
-      (import ../../lib/git-tool-settings/rules.nix {
-        inherit lib;
-        extracted = {
-          deadKeys = entry deadFact;
-          settings = entry settingFact;
-        };
-        rows = {
-          deadKeys = entry deadRow;
-          settings = entry settingRow;
-        };
-      })
-      results
-      ;
+    inherit (import ../../lib/git-tool-settings/rules.nix {
+      inherit lib;
+      extracted = {
+        deadKeys = entry deadFact;
+        settings = entry settingFact;
+      };
+      rows = {
+        deadKeys = entry deadRow;
+        settings = entry settingRow;
+      };
+    }) results;
   in
     results.deadKeys.entries
     == expectedDead

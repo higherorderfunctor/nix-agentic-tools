@@ -270,9 +270,10 @@
     });
 
     # A raw credential must not become a regular option that writes to the store.
-    secrets-stay-out-of-native-settings = lib.all (key:
-      real.report.excluded.settings ? ${key} && !(real.settingsOptions ? ${key}))
-    ["apiKey" "api_key" "gitTokens"];
+    secrets-stay-out-of-native-settings =
+      lib.all (key:
+        real.report.excluded.settings ? ${key} && !(real.settingsOptions ? ${key}))
+      ["apiKey" "api_key" "gitTokens"];
 
     # The devenv rejection list is the sidecar's per-key scope, including
     # Kimchi's own additions and pi's global-only keys a hand list once

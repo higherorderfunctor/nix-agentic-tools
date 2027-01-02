@@ -21,14 +21,11 @@
     url = "https://github.com/${release.repo}/archive/${release.tagPrefix}${version}.tar.gz";
     hash = sources.srcHash or lib.fakeHash;
   };
-  inherit
-    (packageLib.mkGoToolchain {
-      floor = goFloor;
-      inherit pkgs;
-      pname = "cpamp";
-    })
-    buildGoModule
-    ;
+  inherit (packageLib.mkGoToolchain {
+    floor = goFloor;
+    inherit pkgs;
+    pname = "cpamp";
+  }) buildGoModule;
   # Restores srcHash, then goFloor, then the Manager's vendorHash.
   managerUpdate = packageLib.mkGoUpdateExtract {
     attr = "cpa-manager-plus.passthru.cpamp";

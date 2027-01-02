@@ -23,43 +23,44 @@
         rules = lib.genAttrs (lib.take count ["alpha" "beta"]) (_: rule);
       };
     };
-  fixture = lib.mapAttrs (backend: _:
-    map (step: let
-      evaluated = evaluate backend step.count step.enable;
-      inherit (evaluated) config;
-      plan = lib.filter (item: item.method != "symlink" && lib.hasPrefix ".kiro/steering/" item.path) (files.normalize {
-        inherit backend;
-        files = config.ai.files;
-        namespace = "ai";
-      });
-    in {
-      inherit (config.ai.kiro) legacyLedgers;
-      inherit plan;
-      texts = lib.mapAttrs (_: entry: entry.content.text) config.ai.kiro._generatedFiles;
-      native = lib.filter (lib.hasPrefix ".kiro/steering/") (builtins.attrNames (
-        if backend == "hm"
-        then config.home.file
-        else config.files
-      ));
-    }) [
-      {
-        count = 2;
-        enable = true;
-      }
-      {
-        count = 1;
-        enable = true;
-      }
-      {
-        count = 0;
-        enable = true;
-      }
-      {
-        count = 0;
-        enable = false;
-      }
-    ])
-  backends;
+  fixture =
+    lib.mapAttrs (backend: _:
+      map (step: let
+        evaluated = evaluate backend step.count step.enable;
+        inherit (evaluated) config;
+        plan = lib.filter (item: item.method != "symlink" && lib.hasPrefix ".kiro/steering/" item.path) (files.normalize {
+          inherit backend;
+          files = config.ai.files;
+          namespace = "ai";
+        });
+      in {
+        inherit (config.ai.kiro) legacyLedgers;
+        inherit plan;
+        texts = lib.mapAttrs (_: entry: entry.content.text) config.ai.kiro._generatedFiles;
+        native = lib.filter (lib.hasPrefix ".kiro/steering/") (builtins.attrNames (
+          if backend == "hm"
+          then config.home.file
+          else config.files
+        ));
+      }) [
+        {
+          count = 2;
+          enable = true;
+        }
+        {
+          count = 1;
+          enable = true;
+        }
+        {
+          count = 0;
+          enable = true;
+        }
+        {
+          count = 0;
+          enable = false;
+        }
+      ])
+    backends;
 in {
   checks = {
     ai-module-kiro-normalized-rules = mkTest "ai-module-kiro-normalized-rules" (
