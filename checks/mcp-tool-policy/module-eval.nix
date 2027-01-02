@@ -9,6 +9,14 @@
 }: let
   inherit (harness) checkRows claudeMcpServers claudeSettings evalDevenv evalHm mkTest rejectsChange setEnable;
   inherit (import ../../packages/chatgpt-codex/checks/helpers.nix {inherit lib;}) hmCodexSettings;
+  kimchi = import ../../packages/kimchi/lib/mkKimchi.nix {
+    lib = harness.hmLib;
+    inherit pkgs;
+  };
+  kimchiToolPolicyGap =
+    lib.findFirst (gap: gap.path == ["toolPolicy"])
+    (throw "Kimchi has no declared MCP tool policy gap")
+    kimchi.surfaceSupport.mcpServers.gaps;
   url = "https://example.test/mcp";
   toolPolicy = {
     a = "auto";
@@ -218,7 +226,7 @@ in {
         // lib.optionalAttrs (backend == "hm") {
           "unsupported HTTP policy emits exactly one Kimchi delivery warning" =
             policyWarnings evaluated.config
-            == ["ai.mcpServers.probe.toolPolicy is set but hm does not deliver it to kimchi (reason: Kimchi's permissions.json has allow and deny lists but no ask list, and the pinned source establishes no rule spelling for an MCP tool, so the policy is not rendered and every tool keeps Kimchi's default.)"];
+            == ["ai.mcpServers.probe.toolPolicy is set but hm does not deliver it to kimchi (reason: ${kimchiToolPolicyGap.reason})"];
         }
       )))
   ];
