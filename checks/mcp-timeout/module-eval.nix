@@ -19,7 +19,8 @@
   };
   evaluate = backend: runtime: config:
     backends.${backend} (lib.recursiveUpdate (setEnable runtime true) config);
-  timeoutWarnings = ev: builtins.filter (lib.hasInfix ".timeout is set but") ev.config.warnings;
+  diagnostic = import ../../lib/ai/app/deliveryDiagnostic.nix {inherit lib;};
+  timeoutWarnings = ev: builtins.filter (lib.hasInfix ".timeout${diagnostic.separator}") ev.config.warnings;
 
   # Fixed fixture outputs; don't call the shared renderer to get expected files.
   rawStdio = runtime: command:
@@ -182,7 +183,7 @@
     checkRows "${backend}/${runtime} stdio timeout bounds" (
       {
         "${toString bound.invalid} ms is omitted with the bound warning instead of leaking into the client file" =
-          check bound.invalid {} ["ai.mcpServers.raw.timeout is set but ${backend} does not deliver it to ${runtime} (reason: ${bound.reason})"];
+          check bound.invalid {} [(diagnostic.message backend runtime ["ai" "mcpServers" "raw" "timeout"] bound.reason)];
       }
       # The threshold is shared; check the backend-specific warning on both.
       // lib.optionalAttrs (backend == "hm") {

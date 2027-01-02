@@ -54,7 +54,8 @@
   contextText = "ROOT-CONTEXT\n\nCOPILOT-CONTEXT";
   securityPath = ".github/instructions/security.instructions.md";
   readMarkdown = evaluated: path: (markdownInput evaluated path).text;
-  warningFor = backend: path: lib.hasPrefix "${path} is set but ${backend} does not deliver it to copilot";
+  diagnostic = import ../../../lib/ai/app/deliveryDiagnostic.nix {inherit lib;};
+  warningFor = backend: path: lib.hasPrefix (diagnostic.prefix backend "copilot" path);
   readOnlyCopy = format: target:
     target.method == "ro" && target.format == format && target.mode == null && target.executable == null;
   # The files engine's copies Copilot claims, by path.
@@ -128,8 +129,8 @@ in {
           "cloud content does not become Home Manager file entries" = lib.all (path: !(lib.hasPrefix ".copilot" path) && !(lib.hasPrefix ".github" path)) (builtins.attrNames hmPopulated.config.home.file);
           "cloud content is not staged and no obsolete repository ledgers are imported" = hmPopulated.config.ai.copilot._generatedFiles == {} && hmPopulated.config.ai.copilot.legacyLedgers == [];
           # The generated warning matrix delegates these both-set rows here.
-          "shared and local context warn once under the local pool" = warnsOnlyForLocal "ai.context" "ai.copilot.github.context";
-          "shared and local skills warn once under the local pool" = warnsOnlyForLocal "ai.skills" "ai.copilot.github.skills";
+          "shared and local context warn once under the local pool" = warnsOnlyForLocal ["ai" "context"] ["ai" "copilot" "github" "context"];
+          "shared and local skills warn once under the local pool" = warnsOnlyForLocal ["ai" "skills"] ["ai" "copilot" "github" "skills"];
         }
     );
 
@@ -221,7 +222,7 @@ in {
           };
         });
       in
-        builtins.elem "ai.agents is set but devenv does not deliver it to copilot (reason: ${copilot.surfaceSupport.agents.reason})" result.config.warnings
+        builtins.elem (diagnostic.message "devenv" "copilot" ["ai" "agents"] copilot.surfaceSupport.agents.reason) result.config.warnings
         && !(lib.any (lib.hasPrefix ".github/agents") (builtins.attrNames (deliveredFiles result.config)))
     );
 
