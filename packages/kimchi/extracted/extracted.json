@@ -3205,6 +3205,11 @@
         "readBy": ["kimchi", "pi"],
         "type": "string"
       },
+      "JEST_WORKER_ID": {
+        "consumerOverridable": true,
+        "readBy": ["pi"],
+        "type": "string"
+      },
       "JITI_ALIAS": {
         "consumerOverridable": true,
         "readBy": ["pi"],
@@ -4724,6 +4729,16 @@
         "readBy": ["pi"],
         "type": "string"
       },
+      "UNDICI_NO_WASM_SIMD": {
+        "consumerOverridable": true,
+        "readBy": ["pi"],
+        "type": "string"
+      },
+      "UNDICI_USE_MILO": {
+        "consumerOverridable": true,
+        "readBy": ["pi"],
+        "type": "string"
+      },
       "USER": {
         "consumerOverridable": true,
         "readBy": ["kimchi"],
@@ -4845,6 +4860,11 @@
         "type": "string"
       },
       "_X_AMZN_TRACE_ID": {
+        "consumerOverridable": true,
+        "readBy": ["pi"],
+        "type": "string"
+      },
+      "__MINIMATCH_TESTING_PLATFORM__": {
         "consumerOverridable": true,
         "readBy": ["pi"],
         "type": "string"
@@ -7505,6 +7525,159 @@
         ]
       },
       {
+        "bundledModule": "node_modules/undici/index.js",
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "undici",
+        "line": 136,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "dynamic",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:136",
+            "value": "{...res ... \"GET\")}"
+          },
+          {
+            "host": null,
+            "kind": "property",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:136",
+            "value": "origin"
+          }
+        ]
+      },
+      {
+        "bundledModule": "node_modules/undici/index.js",
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "undici",
+        "line": 139,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "argument",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:139",
+            "value": "init"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "undici",
+        "line": 277,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "argument",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:277",
+            "value": "origin"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "fetch",
+        "line": 535,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "dynamic",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:535",
+            "value": "`${opti ... stream`"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "fetch",
+        "line": 959,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": "radius.pi.dev",
+            "kind": "url",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-P5VHIEWH.js:2",
+            "value": "https://radius.pi.dev"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "fetch",
+        "line": 991,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "dynamic",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:991",
+            "value": "`https: ... ion2)}`"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "fetch",
+        "line": 1129,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "env",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:1137",
+            "value": "LLAMA_BASE_URL"
+          },
+          {
+            "host": "127.0.0.1",
+            "kind": "url",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:1137",
+            "value": "http://127.0.0.1:9931"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "fetch",
+        "line": 1137,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": "huggingface.co",
+            "kind": "url",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:1137",
+            "value": "https://huggingface.co"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "library": "fetch",
+        "line": 1163,
+        "readBy": "pi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "env",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:1164",
+            "value": "PI_INSTALLER_API_BASE"
+          },
+          {
+            "host": "pi.dev",
+            "kind": "url",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:1163",
+            "value": "https://pi.dev/api/installer/releases"
+          }
+        ]
+      },
+      {
         "bundledModule": null,
         "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-LWG2CUTI.js",
         "library": "fetch",
@@ -7577,6 +7750,18 @@
         "line": 26,
         "readBy": "pi",
         "targets": [
+          {
+            "host": "github.com",
+            "kind": "url",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:754",
+            "value": "https://github.com"
+          },
+          {
+            "host": "pi.dev",
+            "kind": "url",
+            "origin": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js:930",
+            "value": "https://pi.dev/api/latest-version"
+          },
           {
             "host": "pi.dev",
             "kind": "url",
@@ -9669,6 +9854,48 @@
         "line": 9,
         "readBy": "pi",
         "value": "https://pi.dev"
+      },
+      {
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "host": "localhost",
+        "line": 43,
+        "readBy": "pi",
+        "value": "http://localhost:9999"
+      },
+      {
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "host": "127.0.0.1",
+        "line": 894,
+        "readBy": "pi",
+        "value": "http://127.0.0.1:.../callback?code=..."
+      },
+      {
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "host": "mariozechner.at",
+        "line": 969,
+        "readBy": "pi",
+        "value": "https://mariozechner.at/posts/2026-04-08-ive-sold-out/"
+      },
+      {
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "host": "pi.dev",
+        "line": 1009,
+        "readBy": "pi",
+        "value": "https://pi.dev/changelog"
+      },
+      {
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "host": "github.com",
+        "line": 1148,
+        "readBy": "pi",
+        "value": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md#extensions-migration"
+      },
+      {
+        "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-KSDI5FD4.js",
+        "host": "github.com",
+        "line": 1148,
+        "readBy": "pi",
+        "value": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md"
       },
       {
         "file": "@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-LWG2CUTI.js",

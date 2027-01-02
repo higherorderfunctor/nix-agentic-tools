@@ -936,6 +936,26 @@ function inertConfigKeys(
 // guarded as its type, and every guarded path under the key is in the shape.
 // So a release that reads a new member, or re-types one, stops the extraction
 // instead of meeting a closed submodule as an unknown option.
+// The reverse direction of a hand shape: every path the reader guards under
+// `name` must resolve in `descriptor`, so a guarded member the release adds
+// stops the extraction instead of passing as an undescribed option.
+function failOnGuardedPathMissing(name, descriptor, kinds, readerName) {
+  const resolve = (node, segments) =>
+    segments.reduce(
+      (current, segment) =>
+        current &&
+        (current.properties?.[segment] ?? current.additionalProperties),
+      node,
+    );
+  for (const path of kinds.keys()) {
+    const [head, ...rest] = path.split(".");
+    if (head === name && !resolve(descriptor, rest))
+      fail(
+        `config.json hand shape changed: ${readerName} reads ${path}, which the ${name} shape lacks`,
+      );
+  }
+}
+
 function validateHandShape(name, descriptor, reader, aliases, ts) {
   const kinds = runtimeValidationKinds(reader, ts, aliases);
   const functionName = reader.name?.text ?? "<anonymous>";
@@ -952,20 +972,7 @@ function validateHandShape(name, descriptor, reader, aliases, ts) {
       leaves(node.additionalProperties, [...path, "*"]);
   }
   leaves(descriptor, [name]);
-  const resolve = (node, segments) =>
-    segments.reduce(
-      (current, segment) =>
-        current &&
-        (current.properties?.[segment] ?? current.additionalProperties),
-      node,
-    );
-  for (const path of kinds.keys()) {
-    const [head, ...rest] = path.split(".");
-    if (head === name && !resolve(descriptor, rest))
-      fail(
-        `config.json hand shape changed: ${functionName} reads ${path}, which the ${name} shape lacks`,
-      );
-  }
+  failOnGuardedPathMissing(name, descriptor, kinds, functionName);
 }
 
 function extractConfig(
@@ -1031,7 +1038,6 @@ function extractConfig(
       properties: interfaceMembers("SurveyConfig"),
     },
   };
-  const booleanType = checker.getBooleanType();
   keys.gitTokens = {
     ...keys.gitTokens,
     optional: true,
@@ -1098,7 +1104,7 @@ function extractConfig(
     typeExpression: "{ allowPrivateNetworks?: boolean }",
     properties: {
       allowPrivateNetworks: {
-        ...descriptorForType(booleanType, sourceFile, checker, ts),
+        ...descriptorForType(checker.getBooleanType(), sourceFile, checker, ts),
         optional: true,
       },
     },
@@ -1186,6 +1192,15 @@ function extractConfig(
     if (name === "migrationState") continue;
     validateRuntimeDescriptor(name, keys[name], extrasValidation);
   }
+  // review's forward pin runs above through extrasValidation (its object
+  // guards); this is its reverse pin, over the same collected paths, so a
+  // member parseReviewConfig starts guarding must be in the hand shape.
+  failOnGuardedPathMissing(
+    "review",
+    keys.review,
+    extrasValidation,
+    "parseReviewConfig",
+  );
   for (const [alias, row] of aliases) {
     const kind = keys[row.aliasFor].type;
     if (!extrasValidation.get(alias)?.has(kind)) {

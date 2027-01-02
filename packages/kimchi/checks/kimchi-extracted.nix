@@ -134,6 +134,12 @@
             '	const webFetch = readConfigObject(configPath)?.webFetch' $'\tconst webFetch = readConfigObject(configPath)?.webFetch\n\tif (typeof webFetch?.delayMs === "number") return undefined'
           mutant "$kimchi" hand-shape-retyped src/config.ts \
             'return typeof seenAt === "string" && seenAt.length > 0' 'return typeof seenAt === "number"'
+          # review is pinned only on its object guards; its lens leaves are
+          # guarded one call further than the extractor follows. A member
+          # parseReviewConfig itself starts guarding must still stop the
+          # extraction rather than become an undescribed option.
+          mutant "$kimchi" hand-shape-review-member src/config.ts \
+            '	if (raw.lenses === null || typeof raw.lenses !== "object" || Array.isArray(raw.lenses)) {' $'\tif (typeof raw.delayMs === "number") return undefined\n\tif (raw.lenses === null || typeof raw.lenses !== "object" || Array.isArray(raw.lenses)) {'
           semantic_reader=src/extensions/work-attribution/semantic.ts
           semantic_key='readConfigSetting("workSemanticMatching"'
           semantic_read="$semantic_key"', (value): value is boolean => typeof value === "boolean")'
@@ -267,6 +273,8 @@
             'readWebFetchAllowPrivateNetworksSetting reads webFetch.delayMs, which the webFetch shape lacks' >> "$TMPDIR/proof"
           expect_rejection hand-shape-retyped "$TMPDIR/hand-shape-retyped-source" \
             'readSurveyConfig no longer guards surveys.*.seenAt as a string' >> "$TMPDIR/proof"
+          expect_rejection hand-shape-review-member "$TMPDIR/hand-shape-review-member-source" \
+            'parseReviewConfig reads review.delayMs, which the review shape lacks' >> "$TMPDIR/proof"
           expect_rejection helper-computed-key "$TMPDIR/helper-computed-key-source" \
             'passes a non-constant key to readConfigSetting' >> "$TMPDIR/proof"
           expect_rejection helper-guard-conflict "$TMPDIR/helper-guard-conflict-source" \

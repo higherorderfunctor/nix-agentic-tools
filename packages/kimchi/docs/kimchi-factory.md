@@ -1,12 +1,8 @@
 # Kimchi factory (mkKimchi)
 
-> **Last verified:** 2027-01-01 — Kimchi 1.72.0 reads saved model thinking
-> levels from user config. The extractor counts the inline property read and the
-> factory leaves the preference under Kimchi's ownership. It also binds a read
-> that is a branch of a conditional, counts `readJson` like `readConfigObject`,
-> and skips the legacy PR-cost consent file, which is runtime state. 1.72.0 adds
-> the `review` custom-lens config, written by hand from its parser's input
-> shape, and removes the `teleport.compactHint.enabled` setting.
+> **Last verified:** 2027-01-01 — Kimchi 1.72.0. The extractor describes the
+> `review` custom-lens config by hand and no longer derives the removed
+> `teleport.compactHint.enabled` setting.
 >
 > **Settled — do not relitigate.** Walking `main()`'s body in place was tried on
 > PR #2747 and rejected: two review rounds found false fixed-variable facts from
@@ -215,19 +211,23 @@ secret name needs a recorded row stating what it controls; ordinary names may
 carry optional `controls` prose. Supplied controls must be non-blank. Grouped
 `environmentIgnored` names expand into `ignored = "<reason>"` rows inside
 `rules.nix`, preserving facts while omitting them from the consumer view. Kimchi
-1.72.0 stops reading ten names whose rows the regenerate reported as stale and
+1.72.0 stops reading seven names whose rows the regenerate reported as stale and
 this release deletes: the ferment subsystem's `KIMCHI_ACTIVE_FERMENT`,
 `KIMCHI_AUTO_GIT_INIT`, `KIMCHI_FERMENTS_DIR`,
 `KIMCHI_FERMENT_DISABLE_PARALLEL`, `KIMCHI_FERMENT_LOCK_DIR` and
-`KIMCHI_FERMENT_LOCK_MAX_AGE_MS`, none of which occurs in `src/`; and the
-bundled-library switches `JEST_WORKER_ID`, `UNDICI_NO_WASM_SIMD` and
-`__MINIMATCH_TESTING_PLATFORM__`, plus `WINDIR`. Reconcile rejects stale hand
-rows or uses, missing required types or secret delivery fields, invalid or
-fact-shadowing rows, and duplicate environment rows or groups. Collision rows
-retain their prose and carry a field naming the collision so `bad-row` explains
-it. Rows fill absent or null facts unless `replace` names a field. Ignored rows
-skip required-field checks. Only strings and string-to-string maps enter the
-shared classifier.
+`KIMCHI_FERMENT_LOCK_MAX_AGE_MS`, none of which occurs in `src/`; and `WINDIR`.
+A library switch the regenerate reports removed is not a removal until its chunk
+is checked: pi's `chunk-KSDI5FD4.js` was dropped whole from the database by a
+BigInt-key parse error until `createDatabase` quoted the keys, and with it
+`JEST_WORKER_ID`, `UNDICI_NO_WASM_SIMD` and `__MINIMATCH_TESTING_PLATFORM__`
+came back. `createDatabase` now fails on any such parse error, so a lost file
+cannot pass as a removed read. Reconcile rejects stale hand rows or uses,
+missing required types or secret delivery fields, invalid or fact-shadowing
+rows, and duplicate environment rows or groups. Collision rows retain their
+prose and carry a field naming the collision so `bad-row` explains it. Rows fill
+absent or null facts unless `replace` names a field. Ignored rows skip
+required-field checks. Only strings and string-to-string maps enter the shared
+classifier.
 
 Regeneration writes the sidecar only; hand annotations are maintained
 separately. Reconciliation failures remain data until `kimchi-extracted` checks
