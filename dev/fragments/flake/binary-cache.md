@@ -1,8 +1,9 @@
 ## Binary Cache Maintenance
 
-> **Last verified:** 2026-10-30 — at most four check bundles share the evaluator
-> manifest version and prefetch every installable before building with
-> `--keep-going`; `checks-eval` fails when it has jobs but no manifest version.
+> **Last verified:** 2026-12-15 — main pins reference each system's public
+> inventory; at most four check bundles share the evaluator manifest version and
+> prefetch every installable before building with `--keep-going`; `checks-eval`
+> fails when it has jobs but no manifest version.
 
 When adding or removing flake inputs, check whether the input has a public
 Cachix cache. If so, add it to:
@@ -40,6 +41,46 @@ the package while selected supported runtimes keep CLI guidance. See
 `dev/fragments/pipeline/generation-architecture.md` for repository runtime
 opt-ins. The flake check above validates the package independently of shell
 opt-ins.
+
+### Main pins in Cachix
+
+Cachix evicts unpinned paths once the account is over its storage limit. On a
+push to main, after `publish-hestia` and `build-packages` have pushed,
+`ci.yml`'s `cachix-main-pins` job (`dev/scripts/cachix-main.py`) pins what main
+ships: one text manifest per system, `main-x86_64-linux` and
+`main-aarch64-darwin`, each with `--keep-revisions 1`. A new revision replaces
+the old one, so paths only the superseded revision held age out.
+
+A manifest's direct references are that system's public package outputs, Linux
+Hestia (`ci-hestia`) and every fixed-output input of their build graphs, which
+includes every `mkSnapshot` document. The packages are the ones `build-packages`
+plans; a path matching the caches' `pushFilter` (Kiro CLI, CodeQL) is dropped,
+because the cache never held it. The job substitutes every path first, so an
+evicted or unpublished path fails the job instead of leaving a pin that retains
+nothing. It writes the manifest with `builtins.toFile` over `builtins.storePath`
+strings, because a plain text store add records no references, and fails unless
+`nix-store --query --references` of the manifest equals the inventory.
+
+Pins advance only while `origin/main` still equals the run's SHA, and the job's
+concurrency group keeps runs from overlapping. `cachix push` skips paths the
+cache or its upstreams already hold, and cache.nixos.org paths stay external, so
+pinning adds no storage: it only stops eviction of what the shards pushed.
+
+Nothing is pushed or pinned unless the repository variable
+`CACHIX_MAIN_PINS_WRITE` is exactly `true`; a preview run prints what it would
+pin. To enable writes:
+
+1. Read one full preview on main. It downloads every pinned closure onto the
+   runner, so check runner disk use and cache headroom (the account was at 51/50
+   GiB).
+2. Prove once that the token can pin: in a trusted manual job, POST
+   `{"name":"pin-permission-probe","storePath":"<cached public path>","artifacts":[],"keep":{"tag":"Days","contents":1}}`
+   to `https://app.cachix.org/api/v1/cache/nix-agentic-tools/pin` with the
+   masked token as Bearer auth, never on a command line, then compare
+   `cachix pins get`. A push or an anonymous read proves nothing about pin
+   rights; on 401 or 403 stay in preview.
+3. Set `CACHIX_MAIN_PINS_WRITE=true`, then confirm both pins and that the next
+   revision replaces the old one.
 
 ### CI-only check cache
 

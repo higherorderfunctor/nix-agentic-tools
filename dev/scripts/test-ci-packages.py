@@ -22,6 +22,10 @@ EXTRACTED_SPEC = importlib.util.spec_from_file_location("ci_extracted_facts", Pa
 extracted = importlib.util.module_from_spec(EXTRACTED_SPEC)
 EXTRACTED_SPEC.loader.exec_module(extracted)
 
+PINS_SPEC = importlib.util.spec_from_file_location("cachix_main", Path(__file__).with_name("cachix-main.py"))
+pins = importlib.util.module_from_spec(PINS_SPEC)
+PINS_SPEC.loader.exec_module(pins)
+
 
 class ExtractedSelectionTest(unittest.TestCase):
     @classmethod
@@ -475,7 +479,7 @@ class CachixPushFilterTest(unittest.TestCase):
                 step = chunk.split("\n      - ", 1)[0]
                 if "CACHIX_AUTH_TOKEN" in step:
                     steps += 1
-                    self.assertIn("pushFilter: kiro-cli|codeql\n", step + "\n", workflow.name)
+                    self.assertIn(f"pushFilter: {pins.UNPUBLISHED.pattern}\n", step + "\n", workflow.name)
         self.assertGreater(steps, 0)
 
     def test_proprietary_kiro_update_lanes_do_not_push(self):
@@ -488,6 +492,46 @@ class CachixPushFilterTest(unittest.TestCase):
             "skipPush: ${{ matrix.name == 'devenv' || matrix.name == 'kiro-model-catalog' }}",
             normalized,
         )
+
+
+class MainPinsTest(unittest.TestCase):
+    def test_fixed_outputs_covers_every_fixed_derivation_only(self):
+        # A snapshot source nested anywhere in the graph must be pinned, while
+        # a floating content-addressed output has no path before it is built.
+        shown = {
+            "aaa0-app.drv": {"name": "app", "outputs": {"out": {"path": "/nix/store/aaa0-app"}}},
+            "bbb0-docs.drv": {"name": "docs", "outputs": {"out": {"method": "nar", "hash": "sha256-bbb="}}},
+            "ccc0-float.drv": {"name": "float", "outputs": {"out": {"method": "nar", "hashAlgo": "sha256"}}},
+        }
+        with mock.patch.object(pins.subprocess, "check_output", return_value="/nix/store/bbb1-docs\n") as output:
+            self.assertEqual(pins.fixed_outputs(shown), ["/nix/store/bbb1-docs"])
+        output.assert_called_once_with(["nix-store", "--query", "--outputs", "/nix/store/bbb0-docs.drv"], text=True)
+
+    def test_publish_pins_only_while_main_is_the_run_sha(self):
+        manifests = {"main-x86_64-linux": "/nix/store/m-linux", "main-aarch64-darwin": "/nix/store/m-darwin"}
+        for head in ("fed", "abc"):
+            with self.subTest(head=head), \
+                    mock.patch.object(pins.subprocess, "check_output", return_value=f"{head}\trefs/heads/main\n"), \
+                    mock.patch.object(pins.subprocess, "run") as run, mock.patch("builtins.print"):
+                if head != "abc":
+                    with self.assertRaises(SystemExit):
+                        pins.publish(manifests, "abc")
+                    run.assert_not_called()
+                    continue
+                pins.publish(manifests, "abc")
+                self.assertEqual(run.call_args_list, [call for pin, path in manifests.items() for call in (
+                    mock.call(["cachix", "push", pins.CACHE, path], check=True),
+                    mock.call(["cachix", "pin", pins.CACHE, pin, path, "--keep-revisions", "1"], check=True))])
+
+    def test_preview_pins_nothing_unless_the_variable_is_exactly_true(self):
+        # The workflow sets the variable to an empty string when it is unset;
+        # any value but `true` must leave the cache alone.
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.dict(os.environ, {"CACHIX_MAIN_PINS_WRITE": "True"}), \
+                mock.patch.object(pins.sys, "argv", ["cachix-main.py", "publish", work]), \
+                mock.patch.object(pins.subprocess, "run") as run, mock.patch("builtins.print"):
+            pins.main()
+        run.assert_not_called()
 
 
 class CacheAssertionTest(unittest.TestCase):
