@@ -140,32 +140,35 @@ telemetry, so a key upstream adds there meets the closed submodule as an unknown
 option with no drift signal. The `modelEffortDefaults` read in
 `src/config.ts:1245` remains visible in the sidecar. Its annotation leaves the
 saved thinking level for each model to Kimchi's ACP writer
-(`src/modes/acp/server.ts:1457`). The config.json census is separate from the
-harness one. It counts a read of one named key into a local
-(`readConfigObject(path)?.webFetch`), counts `readJson` like `readConfigObject`,
-and binds a read in a branch of a conditional; a read used as the conditional's
-condition is refused. It skips the legacy consent mirror at
-`pr-cost-reporting/state.json`, matched when the last two arguments of its
-`join(...)` call are `"pr-cost-reporting"` and `"state.json"`, because that file
-is runtime state and any other `state.json` stays unattributable. The
+(`src/modes/acp/server.ts:1457`).
+
+The config.json census is separate from the harness one. It counts a read of one
+named key into a local (`readConfigObject(path)?.webFetch`), counts `readJson`
+like `readConfigObject`, and binds a read in a branch of a conditional; a read
+used as the conditional's condition is refused. It skips the legacy consent
+mirror at `pr-cost-reporting/state.json`, matched when the last two arguments of
+its `join(...)` call are `"pr-cost-reporting"` and `"state.json"`, because that
+file is runtime state and any other `state.json` stays unattributable. The
 config.json shapes of `gitTokens`, `webFetch`, `review` and the `surveys` record
 have no declared input type, so they are written by hand and pinned to their
 readers' runtime guards (`readGitToken`,
 `readWebFetchAllowPrivateNetworksSetting`, `parseReviewConfig`,
 `readSurveyConfig`): every scalar leaf must be `typeof`-guarded as its type, and
-every guarded path must be in the shape. `review` is pinned only in part:
-`readConfigExtras` hands `parsed.review` to `parseReviewConfig`, whose own
-guards pin `review` and `review.lenses` as objects, but each lens entry's `name`
-and `focus` are guarded one call further, in `parseCustomReviewLensConfigEntry`
-and `validateLensText` (`src/extensions/review-panel/custom-lenses.ts`), which
-the extractor does not follow. The entry shape follows those guard lines from
-source rather than a pin, and `validateRuntimeDescriptor` does not descend into
-a record's entries, so a release that retypes a lens field stops nowhere until
-that second call is followed. The reverse pin sees only guarded members, so a
-field `parseReviewConfig` reads without a `typeof` guard is not caught either.
-That check also runs the generator over a fixture sidecar with a key added, a
-key removed and an enum widened, and requires the option surface to move with
-it.
+every guarded path must be in the shape. The reverse pin sees only guarded
+members, so a field `parseReviewConfig` reads without a `typeof` guard is not
+caught.
+
+`review` is pinned only in part. `readConfigExtras` hands `parsed.review` to
+`parseReviewConfig`, whose own guards pin `review` and `review.lenses` as
+objects. Each lens entry's `name` and `focus` are guarded one call further, in
+`parseCustomReviewLensConfigEntry` and `validateLensText`
+(`src/extensions/review-panel/custom-lenses.ts`), which the extractor does not
+follow. The entry shape follows those guard lines from source rather than a pin,
+and `validateRuntimeDescriptor` does not descend into a record's entries. A
+release that retypes a lens field therefore stops nowhere until that second call
+is followed. The drift check also runs the generator over a fixture sidecar with
+a key added, a key removed and an enum widened, and requires the option surface
+to move with it.
 
 Kimchi 1.72.0 removed the `teleport.compactHint.enabled` setting that earlier
 releases wrote by hand the same way. Its reader `readTeleportCompactHintEnabled`

@@ -1056,17 +1056,8 @@ function extractConfig(
   };
 
   // The user-authored review shape, not the ReviewConfig that
-  // parseReviewConfig returns: that output type carries the parser's own
-  // ok/error union per lens and a derived `errors` list, neither of which a
-  // user writes or a guard reads. parseReviewConfig's own guards pin `review`
-  // and `review.lenses` as objects. The lens entry follows the source, not a
-  // guard: parseCustomReviewLensConfigEntry validates it one call further
-  // than followHelpers reaches, with assertOnlyFields(value, ["name",
-  // "focus"]) and validateLensText's `typeof nameValue !== "string"` /
-  // `typeof focusValue !== "string"`, `name` defaulting to the lens id when
-  // absent (value.name === undefined ? id : value.name). validateRuntimeDescriptor
-  // does not descend into additionalProperties, so those leaf types are
-  // unverified here; following that second call is a resolver change.
+  // parseReviewConfig returns. The lens leaves follow the source and are not
+  // pinned by a guard; docs/kimchi-factory.md says why.
   keys.review = {
     optional: true,
     type: "object",

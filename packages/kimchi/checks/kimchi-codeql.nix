@@ -96,11 +96,14 @@ in {
     # transform with every line of it in the message; a case with
     # `expected-create-failures` must fail database creation itself with every
     # line of it in the message, which is how a file the extractor drops is
-    # caught before any query runs. The shapes are the ones the fact's
+    # caught before any query runs. A case with `oversize-file` names the
+    # source file, relative to `source`, that the check grows past the
+    # extractor's size limit in a copy, so no large file is committed. The shapes are the ones the fact's
     # producer accepted and refused (../docs/kimchi-codeql-environment.md).
     kimchi-codeql-environment-guard = let
       fixtures = ./fixtures/codeql-environment;
       reviewedCases = [
+        "fail-large-file" # Letting a file the extractor skips for size vanish from the database.
         "fail-lost-file" # Letting a file the extractor cannot parse vanish from the database.
         "fail-order" # Treating a late or deferred write as an unconditional launch overwrite.
         "fail-shapes" # Guessing computed names or names from escaped environment objects.
@@ -108,6 +111,8 @@ in {
         "overwrites" # Losing the distinction between fixed launch values and consumer-overridable names.
         "reads" # Dropping supported reads or attributing carried dependency reads to Kimchi.
       ];
+      # The extractor's default limit is 10 MB (its own message states it).
+      oversizeMiB = 11;
       directories = builtins.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir fixtures));
       cases = assert lib.assertMsg (directories == reviewedCases) "kimchi-codeql-environment-guard: fixture inventory differs from the reviewed cases"; reviewedCases;
     in
@@ -140,17 +145,23 @@ in {
         }
         for case in ${lib.escapeShellArgs cases}; do
           fixture=${fixtures}/"$case"
+          tree=$fixture/source
+          if [ -f "$fixture/oversize-file" ]; then
+            tree=$TMPDIR/$case-source
+            cp -R --no-preserve=mode "$fixture/source" "$tree"
+            { printf '// '; head -c ${toString (oversizeMiB * 1024 * 1024)} /dev/zero | tr '\0' a; } >> "$tree/$(cat "$fixture/oversize-file")"
+          fi
           if [ -f "$fixture/expected-create-failures" ]; then
             # The extractor drops a file it cannot parse; the gate in
             # createDatabase turns that into a failed build before any query.
-            if kimchi-codeql-create-database "$TMPDIR/$case" "$fixture/source" > "$TMPDIR/$case.log" 2>&1; then
+            if kimchi-codeql-create-database "$TMPDIR/$case" "$tree" > "$TMPDIR/$case.log" 2>&1; then
               fail "$case: database creation accepted a tree with a file the extractor drops"
             fi
             expect_lines "$case" "$fixture/expected-create-failures" "$(cat "$TMPDIR/$case.log")"
             echo "$case: refused at database creation, saying: $(head -n 1 "$TMPDIR/$case.log")"
             continue
           fi
-          kimchi-codeql-create-database "$TMPDIR/$case" "$fixture/source" > "$TMPDIR/$case.log" 2>&1 || { cat "$TMPDIR/$case.log" >&2; fail "$case: database creation failed"; }
+          kimchi-codeql-create-database "$TMPDIR/$case" "$tree" > "$TMPDIR/$case.log" 2>&1 || { cat "$TMPDIR/$case.log" >&2; fail "$case: database creation failed"; }
           kimchi-codeql-run-queries "$TMPDIR/$case/db" "$TMPDIR/$case/results"
           if [ -f "$fixture/expected.json" ]; then
             kimchi-codeql-environment "$TMPDIR/$case/results" > "$TMPDIR/$case/environment.json"

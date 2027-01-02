@@ -42,7 +42,7 @@
     // {
       kimchi-extracted-harness-guard =
         pkgs.runCommand "kimchi-extracted-harness-guard" {
-          nativeBuildInputs = [pkgs.nodejs pkgs.typescript_5];
+          nativeBuildInputs = [pkgs.nodejs];
         } ''
           set -euETo pipefail
           shopt -s inherit_errexit 2>/dev/null || :

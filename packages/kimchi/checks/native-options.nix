@@ -233,10 +233,11 @@
     };
 
     # Per-key `project` and projectTier.honoredKeys are two readings of one
-    # extraction; the devenv rejection uses the first.
+    # extraction; the devenv rejection uses the first. A key with no option
+    # (`excluded`) cannot be set, so it is not listed.
     project-tier-rejects-user-scope-config =
       sorted real.userScopeConfigKeys
-      == sorted (lib.subtractLists (get aggregate "config.projectTier").honoredKeys (builtins.attrNames real.rules.results.config.entries))
+      == sorted (lib.subtractLists (get aggregate "config.projectTier").honoredKeys (builtins.attrNames (removeAttrs real.rules.results.config.entries (builtins.attrNames real.report.excluded.settings))))
       && lib.any (lib.hasInfix "config.json keys Kimchi reads only from user scope: telemetry") (failedAssertions devenvTelemetry)
       && failedAssertions hmTelemetry == [];
 

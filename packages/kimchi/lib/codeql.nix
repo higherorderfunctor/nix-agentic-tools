@@ -102,15 +102,20 @@
   #
   # pi's minifier emits BigInt literals as object keys (`0n:"NONE"`), which
   # V8 accepts but CodeQL's parser rejects, so the whole chunk is dropped and
-  # every environment read in it goes missing. ./quote-bigint-keys.py rewrites
-  # the keys in the copied tree to the numeric string V8 reads them as.
+  # every environment read in it goes missing. createDatabase rewrites
+  # the keys in the copied tree to the numeric string V8 reads them as,
+  # `0n:"NONE"` to `"0":"NONE"`, which both parsers accept and which names the
+  # same property. A key is a literal after `{` or `,` and before `:`, never a
+  # value (`x:5n`) or a comparison (`0n==y`). Only `*.js` under a
+  # `node_modules` directory is rewritten, and `sed -z` reads each file whole
+  # so a key that starts a line is matched too.
   #
   # The build fails on any extractor diagnostic or size skip, so a file the
   # extractor drops can never pass as a release that stopped reading it.
   createDatabase = pkgs.writeShellApplication {
     name = "kimchi-codeql-create-database";
     bashOptions = ["errexit" "errtrace" "functrace" "nounset" "pipefail"];
-    runtimeInputs = [pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.jq];
+    runtimeInputs = [pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq];
     text = ''
       shopt -s inherit_errexit 2>/dev/null || :
       if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -120,7 +125,7 @@
       mkdir -p "$1" # bare-commands: ok (runtimeInputs PATH)
       rm -rf "$1/source" "$1/db" # bare-commands: ok (runtimeInputs PATH)
       cp -R --no-preserve=mode "''${2:-${source}}" "$1/source" # bare-commands: ok (runtimeInputs PATH)
-      ${pkgs.python3}/bin/python3 ${./quote-bigint-keys.py} "$1/source"
+      find "$1/source" -path '*/node_modules/*' -name '*.js' -exec sed -z -E -i 's/([{,]\s*)([0-9]+)n(\s*:)/\1"\2"\3/g' {} + # bare-commands: ok (runtimeInputs PATH)
       export CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES=true
       export LGTM_INDEX_FILTERS="include:${nodeModules}"
       ${engine}/bin/codeql database create "$1/db" \

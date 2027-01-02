@@ -33,7 +33,6 @@ interprocedural
 intraprocedural
 IPPROTO
 ITIMER
-ksdi
 libxcb
 linalg
 Menlo

@@ -10,7 +10,8 @@
 // Kimchi's.
 //
 // Usage: bridge-closure.mjs <typescript.js> <bridge tree> <out list>
-// Output: one tree-relative path per line, sorted. Caller: the
+// Output: one tree-relative path per line, sorted. Callers: the
+// bridgeClosure build in packages/ai/kimchi/package.nix and the
 // kimchi-bridge-closure check in checks/kimchi-codeql.nix.
 // A relative import that resolves to no file, a dynamic import whose specifier
 // is not a literal, or a worker entry the packager does not name as one
