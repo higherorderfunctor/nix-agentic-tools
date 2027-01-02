@@ -74,20 +74,20 @@ function callSites(network) {
     .sort((left, right) => compare(key(left), key(right)));
 }
 
-// The inverse of network.jq `located`: pi's tree and Kimchi's bridge closure
-// both sit under node_modules, but only the bridge is attributed to kimchi.
-const bridgeFilePrefix = "@getkimchi/kimchi-bridge/";
-const carriedUnderNodeModules = (readBy, file) =>
-  readBy === "pi" || file.startsWith(bridgeFilePrefix);
+// A guard row names its file from the store tree's root (`kimchi/src/...`,
+// `kimchi/node_modules/...`); a call site names it relative to Kimchi's tree
+// or its node_modules, as network.jq `located` writes it. Dropping the guard's
+// prefix joins the two without restating which runtime a path belongs to.
+const relativeToKimchi = (path) =>
+  path.replace(/^kimchi\/(node_modules\/)?/, "");
 
 function requestGuardSites(network, guards) {
   return callSites(network).map(
     ({ readBy, file, line, library, bundledModule }) => {
-      const path = `kimchi/${carriedUnderNodeModules(readBy, file) ? "node_modules/" : ""}${file}`;
       const evidence = guards
         .filter(
           ({ callSite }) =>
-            callSite.file === path &&
+            relativeToKimchi(callSite.file) === file &&
             callSite.line === line &&
             callSite.library === library &&
             callSite.bundledModule === bundledModule,

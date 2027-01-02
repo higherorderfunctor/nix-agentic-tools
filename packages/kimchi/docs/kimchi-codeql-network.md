@@ -37,11 +37,11 @@ producer. The producer needs the engine customization, database, pack compile
 - **`readBy`** is `kimchi` or `pi` (the harness runtime and its carried
   extensions, including pi-mcp-adapter). Kimchi's own `@getkimchi/kimchi-bridge`
   under `node_modules` is `kimchi`, by the same rule as `EnvReads.qll`; the
-  `reads` fixture's `BRIDGE_READ` row pins that one and the bridge row of
-  `network-expected.txt` pins this one. **`file`** and **`origin`** are relative
-  to Kimchi's tree (`src/...`) or to its `node_modules` (`@earendil-works/...`).
-  **`line`** only: a minified chunk puts many call sites on one line, and they
-  share a row per library.
+  bridge row of `network-expected.txt` pins this rule, and the `reads` fixture's
+  `BRIDGE_READ` row pins `EnvReads.qll`'s. **`file`** and **`origin`** are
+  relative to Kimchi's tree (`src/...`) or to its `node_modules`
+  (`@earendil-works/...`). **`line`** only: a minified chunk puts many call
+  sites on one line, and they share a row per library.
 - **`library`**: `fetch`, `node-http`, `websocket`, `axios`, `undici`,
   `sdk:<package>` for another modeled package, or `sdk:<class>` for a
   `new C({baseURL})` matched by option name, because a bundle inlines the SDK

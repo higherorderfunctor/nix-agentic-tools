@@ -46,8 +46,8 @@ const necessary =
   "necessary local conditions at the listed call columns; not sufficient for execution";
 const guardAt = (line) =>
   requestGuards.find(({ callSite }) => callSite.line === line);
-// Pin all joined rows, including the polarity of the two early-return guards.
-// Each negative row isolates one ignored component of the join identity.
+// A bridge call site's guard: real rows name the bridge file under
+// node_modules. Its guard sites stay in src/, which the join ignores.
 const bridgeGuard = {
   ...guardAt(9),
   callSite: {
@@ -55,6 +55,8 @@ const bridgeGuard = {
     file: "kimchi/node_modules/@getkimchi/kimchi-bridge/src/requests.ts",
   },
 };
+// Pin all joined rows, including the polarity of the two early-return guards.
+// Each negative row isolates one ignored component of the join identity.
 const guardRows = [
   [
     "bridge call site under node_modules",
