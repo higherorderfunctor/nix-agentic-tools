@@ -648,7 +648,7 @@ in {
               inherit proxy;
             };
           };
-        warning = "ai.kiro.cli.package is null, so these settings are inert (they need the managed Kiro wrapper; the system binary runs without them): ai.proxy / ai.kiro.proxy. Unset them or set ai.kiro.cli.package.";
+        warning = (import ../../packages/kiro-cli/lib/package-warning.nix {inherit lib;}) ["ai.proxy / ai.kiro.proxy"];
       in
         checkRows "${mode} Kiro proxy without a managed wrapper" {
           "an instance-only request names the ignored proxy option" = builtins.elem warning (warnings {instance = "main";});
