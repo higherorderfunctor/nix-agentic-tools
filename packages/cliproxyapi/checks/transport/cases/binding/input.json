@@ -51,11 +51,16 @@
       200,
       [
         {
+          "base-url": "",
+          "keys": [{ "api-key": "fake-unused", "auth_index": "unused" }]
+        },
+        {
           "base-url": "https://vendor.test/go",
           "keys": [{ "api-key": "private-key", "auth_index": "two" }]
         }
       ]
     ],
+    "invalid-base": [200, [{ "base-url": "not a URL" }]],
     "malformed": [200, { "body": "private", "status_code": "200" }],
     "missing": [404, "private management error"],
     "offline": [503, { "body": "private", "status_code": 200 }],
@@ -79,6 +84,7 @@
     "disabled pin refused": ["kiro", false, "disabled", ["accounts"]],
     "duplicate keys": [null, true, null, ["key", "duplicate", "ok"]],
     "malformed auth files": ["kiro", false, null, ["malformed"]],
+    "invalid collection URL": [null, true, null, ["invalid-base"]],
     "invalid reply": ["kiro", false, "two", ["accounts", "malformed"]],
     "management HTTP failure": ["kiro", false, "two", ["accounts", "offline"]],
     "mixed sources skip I/O": ["kiro", true, null, []],
