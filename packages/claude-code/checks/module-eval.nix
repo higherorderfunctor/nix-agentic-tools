@@ -434,7 +434,7 @@ in {
           ai.gitSshConfigWorkaround = false;
         })
         == {
-          "$schema" = "https://json.schemastore.org/claude-code-settings.json";
+          "$schema" = import ../lib/settings-schema-url.nix;
           env.DISABLE_AUTOUPDATER = "1";
         }
       );

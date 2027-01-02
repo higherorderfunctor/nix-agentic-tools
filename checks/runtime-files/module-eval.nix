@@ -584,6 +584,7 @@ in {
     # An empty runtime tier suppresses the inherited check for one surface,
     # without dropping the generated file or unsetting other root checks.
     module-ai-checks-tier-replacement = let
+      claudeSchemaUrl = import ../../packages/claude-code/lib/settings-schema-url.nix;
       fixture = {
         ai = {
           checks = {
@@ -593,8 +594,8 @@ in {
               test "$AI_RUNTIME" = claude
               test "$#" = 1
               test "$1" = .claude/settings.json
-              ${pkgs.jq}/bin/jq -e '. == {
-                "$schema": "https://json.schemastore.org/claude-code-settings.json",
+              ${pkgs.jq}/bin/jq -e --arg schema ${lib.escapeShellArg claudeSchemaUrl} '. == {
+                "$schema": $schema,
                 "env": {"DISABLE_AUTOUPDATER": "1"}
               }' "$1" >/dev/null
               touch .settings-check-ran
