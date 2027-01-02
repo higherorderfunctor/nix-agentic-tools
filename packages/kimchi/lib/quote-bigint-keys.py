@@ -9,21 +9,20 @@ which both parsers accept and which names the same property.
 Usage: quote-bigint-keys.py <tree>
 
 Only ``*.js`` under a ``node_modules`` directory of <tree> is read; a key
-position is a BigInt literal after ``{`` or ``,``, never a value (``x:5n``)
-or an equality comparison. One line is printed per rewritten file.
+position is a BigInt literal after ``{`` or ``,`` and before ``:``, never a
+value (``x:5n``) or an equality comparison. One line is printed per rewritten file.
 """
 
 import pathlib
 import re
 import sys
 
-# `0n:` as a property key: after an opening brace or a comma. The lookahead
-# keeps `0n==y` out, and a value position never follows a brace or comma.
-BIGINT_KEY = re.compile(r"(?<=[{,])(\s*)(\d+)n(\s*):(?!=)")
+# `0n:` as a property key: after an opening brace or a comma and before a
+# colon. A value (`x:5n`) or a comparison (`0n==y`) has neither.
+BIGINT_KEY = re.compile(r"(?<=[{,])(\s*)(\d+)n(\s*):")
 
 
-def quote_bigint_keys(tree: pathlib.Path) -> int:
-    files = 0
+def quote_bigint_keys(tree: pathlib.Path) -> None:
     for node_modules in tree.rglob("node_modules"):
         for path in node_modules.rglob("*.js"):
             text = path.read_text(encoding="utf-8", errors="surrogateescape")
@@ -31,8 +30,6 @@ def quote_bigint_keys(tree: pathlib.Path) -> int:
             if count:
                 path.write_text(quoted, encoding="utf-8", errors="surrogateescape")
                 print(f"quote-bigint-keys: {count} keys in {path}")
-                files += 1
-    return files
 
 
 def main() -> int:

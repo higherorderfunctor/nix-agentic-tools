@@ -110,7 +110,7 @@
   createDatabase = pkgs.writeShellApplication {
     name = "kimchi-codeql-create-database";
     bashOptions = ["errexit" "errtrace" "functrace" "nounset" "pipefail"];
-    runtimeInputs = [pkgs.coreutils pkgs.jq pkgs.python3];
+    runtimeInputs = [pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.jq];
     text = ''
       shopt -s inherit_errexit 2>/dev/null || :
       if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -130,9 +130,8 @@
         --threads="''${NIX_BUILD_CORES:-0}" \
         > "$1/create.log" 2>&1 || { cat "$1/create.log" >&2; exit 1; }
       # A file the extractor skips for size is lost the same way a parse error
-      # loses one, and this log is the only place it is named (databaseOf
-      # removes db/log). The extractor reports it as a warning, not a
-      # diagnostic, so the line itself is the gate.
+      # loses one, but the extractor reports it only as a warning in its own
+      # output, never as a diagnostic, so that output line is the gate.
       if grep -i 'skipping .*too large' "$1/create.log" >&2; then
         echo "kimchi-codeql-create-database: the extractor skipped a file for size; its reads are missing from the database" >&2
         exit 1
@@ -146,7 +145,7 @@
       while IFS= read -r -d "" log; do
         if ! jq -e -s 'length == 0' "$log" > /dev/null; then
           echo "kimchi-codeql-create-database: extractor diagnostic in $log; its reads may be missing from the database" >&2
-          cat "$log" >&2
+          cat "$log" >&2 # bare-commands: ok (runtimeInputs PATH)
           exit 1
         fi
       done < <(find "$diagnostics" -type f -print0)

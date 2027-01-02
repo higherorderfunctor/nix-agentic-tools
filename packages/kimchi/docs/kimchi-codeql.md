@@ -116,12 +116,13 @@ database: copying the directory took 0.1 s, unzipping its 100 MB
 `codeql database bundle` 1.3 s, and building that bundle 10 s. `$out/db` drops
 the creation `log/`. `createDatabase`
 (`kimchi-codeql-create-database <dir> [<tree>]`) copies `<tree>`, by default
-`source`, to `<dir>/source` and creates `<dir>/db`; the derivation, the devenv
-task and the environment guard all run it. BigInt-literal object keys in a
-`node_modules` file are quoted to their numeric string in the copy before
-extraction, so a chunk pi's minifier emits that way still parses. Any extractor
-diagnostic, or a file the extractor skips for size, fails the build, so a
-dropped file never passes as a release that stopped reading it.
+`source`, to `<dir>/source`, creates `<dir>/db` and writes the extractor's
+output to `<dir>/create.log`; the derivation, the devenv task and the
+environment guard all run it. BigInt-literal object keys in a `node_modules`
+file are quoted to their numeric string in the copy before extraction, so a
+chunk pi's minifier emits that way still parses. Any extractor diagnostic, or a
+file the extractor skips for size, fails the build, so a dropped file never
+passes as a release that stopped reading it.
 
 ### Running a query without Nix
 

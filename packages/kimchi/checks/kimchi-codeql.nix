@@ -126,6 +126,18 @@ in {
           echo "kimchi-codeql-environment-guard: $*" >&2
           exit 1
         }
+        # Every non-blank line of the expectation file $2 must appear in the
+        # failure text $3; an empty file would pass any failure, so it fails.
+        expect_lines() {
+          [ -s "$2" ] || fail "$1: $2 must name the expected failures"
+          while IFS= read -r expected || [ -n "$expected" ]; do
+            [ -n "$expected" ] || fail "$1: expected failure must not be blank"
+            case "$3" in
+              *"$expected"*) ;;
+              *) echo "$3" >&2; fail "$1: the failure does not say: $expected" ;;
+            esac
+          done < "$2"
+        }
         for case in ${lib.escapeShellArgs cases}; do
           fixture=${fixtures}/"$case"
           if [ -f "$fixture/expected-create-failures" ]; then
@@ -134,13 +146,7 @@ in {
             if kimchi-codeql-create-database "$TMPDIR/$case" "$fixture/source" > "$TMPDIR/$case.log" 2>&1; then
               fail "$case: database creation accepted a tree with a file the extractor drops"
             fi
-            while IFS= read -r expected || [ -n "$expected" ]; do
-              [ -n "$expected" ] || fail "$case: expected create failure must not be blank"
-              case "$(cat "$TMPDIR/$case.log")" in
-                *"$expected"*) ;;
-                *) cat "$TMPDIR/$case.log" >&2; fail "$case: the create failure does not say: $expected" ;;
-              esac
-            done < "$fixture/expected-create-failures"
+            expect_lines "$case" "$fixture/expected-create-failures" "$(cat "$TMPDIR/$case.log")"
             echo "$case: refused at database creation, saying: $(head -n 1 "$TMPDIR/$case.log")"
             continue
           fi
@@ -156,17 +162,10 @@ in {
             fi
             echo "$case: $(jq '.variables | length' "$TMPDIR/$case/environment.json") variables, as expected"
           else
-            [ -s "$fixture/expected-failures" ] || fail "$case: negative fixture must name the expected failures"
             if output=$(kimchi-codeql-environment "$TMPDIR/$case/results" 2>&1); then
               fail "$case: the transform accepted the tree"
             fi
-            while IFS= read -r expected || [ -n "$expected" ]; do
-              [ -n "$expected" ] || fail "$case: expected failure must not be blank"
-              case "$output" in
-                *"$expected"*) ;;
-                *) echo "$output" >&2; fail "$case: the failure does not say: $expected" ;;
-              esac
-            done < "$fixture/expected-failures"
+            expect_lines "$case" "$fixture/expected-failures" "$output"
             echo "$case: refused, saying: $output"
           fi
         done > "$out"
