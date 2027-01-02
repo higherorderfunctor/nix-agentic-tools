@@ -74,6 +74,57 @@
     },
     {
       "claim": {
+        "default": "Runs when the org-policy lifecycle resolves a credential that has a token (src/org-policy.ts:225-228), unless a preflight failure or an empty endpoint skips it (org-policy.ts:248-251). Unreviewed: when OrgPolicyLifecycle first resolves and the default endpoint it passes.",
+        "destination": "<endpoint>/ai-optimizer/v1beta (src/api/org-settings.ts:262): POST api-keys:verify for an API-key credential (org-settings.ts:269-270), then GET organizations/<orgId>/settings:resolve (org-settings.ts:280-284), with redirects refused (org-settings.ts:222). Unreviewed: how the endpoint passed by OrgPolicyLifecycle resolves.",
+        "disable": "No credential, or an OAuth credential without an organization, skips it (org-policy.ts:225-228, :244-247; org-settings.ts:276). Unreviewed: any setting that disables org policy fetches.",
+        "trigger": "OrgPolicyLifecycle.refreshTarget schedules resolve (src/auth/org-policy-lifecycle.ts:129-131), which calls initOrgPolicy (org-policy-lifecycle.ts:152-158), which calls fetchOrgPolicy (org-policy.ts:251). Unreviewed: refreshTarget's callers."
+      },
+      "evidenceHash": "sha256:484c917b4a5190c05ba40db119e34b14369dc81c7ad032faf251040a8c751fd4",
+      "id": "request-api-org-settings-request-json-0",
+      "missingEvidence": "default: when OrgPolicyLifecycle first resolves and its default endpoint; destination: endpoint resolution in OrgPolicyLifecycle; disable: any setting that disables org policy fetches; trigger: the callers of refreshTarget. No span is cited for any part.",
+      "rationale": "Predates this release: fetchOrgPolicy's api-keys:verify and settings:resolve requests against resolveEndpoints().platformApiUrl exist in 1.43.4 (src/api/org-settings.ts:207-262 there), sent through fetchWithRetry. New in 1.72.0: a direct call in the local requestJson helper (org-settings.ts:212-238), an endpoint option, OAuth with a selected organization skipping verification (org-settings.ts:263, :275-278), and the OrgPolicyLifecycle driver, absent from 1.43.4. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:options.fetch??globalThis.fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:requestJson", 0]]
+              },
+              "path": "src/api/org-settings.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:e989a11123ea7e4ebad8a92b50475d3c84f4ffa96c17a14a813e8c9317c68f18",
+        "root": "sha256:a8238a4d8d92fa5136e238fe25782a25771c2c3476bf59c98bc8dcb5a5f294f4",
+        "rows": [
+          "sha256:12b072b9d5960034845ce9bceaefd99dd040fed4b31f68d8ff6c9bbb9a7e5836",
+          "sha256:321cd9ed920f1cb7d3d742f0cf955b9f5d291a452dbf644a2c422366e7a9cf46",
+          "sha256:5454ac2319677843052e8b095dfb6d572a5ddb5be8d669daa559ddf79cbd8c4e",
+          "sha256:66954a39aacd56657cd3856fc56612375502f4d09083134535b506ff76e37391",
+          "sha256:6a32fb5b06cf8da891b6301a768c03ea02affbec8aa0f74824386e9bc54c2306",
+          "sha256:97f2140f218ed5c7c1ad24ded273b58189fa8f00baac5162923e10384d0efd6d",
+          "sha256:98b752a89ada55ad0fa8de6d636285f84b4457853389e6e1a8f16de072e78fb1",
+          "sha256:bbc63dfd159c27bce12b8633090735cb655cdbccb1b019d6fad9f11c1fa8573b",
+          "sha256:c376cc3ffe3694c54839182b82f6dcd11f909f52ef055192ec156cda9673b6af",
+          "sha256:cd731d50555e1c32867d4e913b1be96123f16c480aa6fab2fe66c987c4975da1",
+          "sha256:fdb2021677aacb4abc43c197676fd5b7a1cb1e72647a3faf08362be48acac131"
+        ],
+        "statement": "sha256:78ac6a4dfc27199fd6da977ca7f4427bab78dbc686118f9aa30085793ef211d0"
+      }
+    },
+    {
+      "claim": {
         "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
         "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
@@ -226,6 +277,57 @@
     },
     {
       "claim": {
+        "default": "Only on an explicit logout with a stored OAuth refresh token; an empty refresh token returns before any request (src/cli-auth/oauth.ts:791-792).",
+        "destination": "POST to new URL(\"/oauth/revoke\", tokenUrl) from the credential's saved token URL (oauth.ts:796, :803), refused before any fetch unless isTrustedKimchiTokenUrl accepts that URL (oauth.ts:800-802), with redirects refused (oauth.ts:816). Unreviewed: the isTrustedKimchiTokenUrl origin list and its development override.",
+        "disable": "The reviewed spans show no setting that turns it off; an API-key-only logout (oauth.ts:791-792) and an untrusted token URL (oauth.ts:800-802) skip it. Unreviewed: logout options that skip revocation.",
+        "trigger": "performKimchiLogout revokes each distinct stored refresh token after local cleanup (src/auth/logout.ts:159-169); it is called from the TUI logout selector (src/login-command-patch.ts:686-700) and the ACP agent's logout and unstable_logout (src/modes/acp/server.ts:1103-1115, :2050-2051)."
+      },
+      "evidenceHash": "sha256:4adee8465f7d1c29201e304b10e896ddf535784c2224861bb242478e9d3e2b01",
+      "id": "request-cli-auth-oauth-revoke-kimchi-refresh-token-0",
+      "missingEvidence": "default and trigger: cited spans for the logout paths; destination: the isTrustedKimchiTokenUrl origin list and its development override; disable: logout options that skip revocation. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: the 1.43.4 src/cli-auth/oauth.ts has no revocation and src/auth/logout.ts is absent there. Reviewed revokeKimchiRefreshToken (src/cli-auth/oauth.ts:790-830) and performKimchiLogout (src/auth/logout.ts:140-169) in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:revokeKimchiRefreshToken", 0]]
+              },
+              "path": "src/cli-auth/oauth.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:9c730376254fce82bf724b2fa2ea4247671b08fb7a9d970b633dbc7adc192bc7",
+        "root": "sha256:c308fe76c499e9dbadfe47629357741ce1eef5c2496a2890e93117a56c65aef8",
+        "rows": [
+          "sha256:18ccff9db024e78a94b4b8fc24f8aaf253be8ebf17f36828d6345fe4ec98357e",
+          "sha256:2397481547266d6f32a887fa64be68afb66ee43797bac233593a32e57f471ad7",
+          "sha256:541fce8cb52f75c33a5fa31b57dd705f1f0f852b8414ac1b582415c9ab3d1948",
+          "sha256:6ea1be5e3c1ff44bc5f0a663b5c23a2e69476624700030d5654f83b5b3852526",
+          "sha256:7843e16b08d2594b2f57101948578a288f48e4fb5747b785013c49229fac1bbb",
+          "sha256:88db09afdcec3c6eb179b10b5e31874578a59039e8f4b7742402ea7d32a66ee1",
+          "sha256:8ddd892f5be088ddcb6a63d654938c18c294a59b98bdce7fa8b85324880e6b34",
+          "sha256:a78052723f733ce7c89403c5b6571c4ab0b5bb547752266e4501a4bd95aa2f0d",
+          "sha256:ac5e636c37f1ad61814e32dbeaf6c7650552a8acf46d7caf54d8b6dd0b22abf3",
+          "sha256:c422f741af857ba02441f2ee9825b2bf54579bfc8ea7383c9294579313ed1f2c",
+          "sha256:f878077ebebda32c9fe31b7db1680e931fee486a0aa69f466980a01965d5e3a1"
+        ],
+        "statement": "sha256:3474dd6a2c8167cecd4d03477ac8c157484285858831dae02ee1a1a5d352b526"
+      }
+    },
+    {
+      "claim": {
         "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
         "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
@@ -342,6 +444,74 @@
           "sha256:fee110ef79ee993c48f7d1719b847519dd037ea19a4aa61cb92b2ab139098d69"
         ],
         "statement": "sha256:d81ada6f72357c31b4aafb7087ca5da7370cae1ab41896dfcf6391df571a82dd"
+      }
+    },
+    {
+      "claim": {
+        "default": "No request at startup: the call runs only from the /factories panel, which is registered only in terminal-UI mode (src/cli.ts:965-973) and refuses non-TUI contexts (src/extensions/factories/index.ts:12-15). Unreviewed: whether the managed resource extensions.factories is enabled by default.",
+        "destination": "`${platformApiUrl}/application-automation/v1alpha/organizations/<orgId><path>` (src/extensions/factories/client.ts:1116), where platformApiUrl comes from resolveEndpoints (client.ts:1066-1067) and KIMCHI_REMOTE_ENDPOINT overrides it (src/config.ts:1170); isAllowedApiUrl refuses any other base (client.ts:1068). Unreviewed: the isAllowedApiUrl allowlist and the region default chain.",
+        "disable": "Not sent without a token (client.ts:1077-1078), and writes are refused for an API-key credential (client.ts:1072-1073); the extension is registered through policyManagedExtensionFactories (src/cli.ts:970-972). Unreviewed: how org policy and local settings disable that managed extension, and their precedence.",
+        "trigger": "Opening /factories builds the client and calls panel.refresh (src/extensions/factories/index.ts:18-21); the client's list, count, get, step, answer, answerCoordination, listFactories and getRuntimeConfig paths call requestJson (client.ts:1170-1355, 1368-1466). Unreviewed: the panel's refresh and action schedule in src/extensions/factories/panel.ts."
+      },
+      "evidenceHash": "sha256:100ae465532605587b8adfe8612a758ddd007015a2349c7128972e8b4147877e",
+      "id": "request-extensions-factories-client-factory-client-request-json-0",
+      "missingEvidence": "default: whether extensions.factories is enabled by default; destination: the isAllowedApiUrl allowlist and the resolveEndpoints region default chain; disable: the org-policy and settings controls for policy-managed extensions and their precedence; trigger: the FactoriesPanel refresh and action schedule. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/factories/ is absent from the 1.43.4 tree. Reviewed the call at src/extensions/factories/client.ts:1106-1153 and the candidate packet's callers in Kimchi 1.72.0. The claim parts record what those lines show, but no span is cited and the unreviewed parts above remain, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:factoryClient", 0],
+                  ["function:requestJson", 0]
+                ]
+              },
+              "path": "src/extensions/factories/client.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:305e2573c47427ffa65d87b9370bbb55cf5d59945871e9098ff382b8c96a11de",
+        "root": "sha256:8eb31d9b2bfd740d800011cd2d15528098d3731506766096dd83d93eaae2bede",
+        "rows": [
+          "sha256:043a595b5d2d17a8b3b395cd3d47738978f537a9dd90287ba38b98d90e8e970d",
+          "sha256:04a545befc275b78acb65b7bb53997f35fa5f0b2c5c2066bbeef7bb2dc7398c0",
+          "sha256:0a4e92028fd16ed1ac74ab01063e8627c9fee3b8498ae5613e81f6e8fee5da84",
+          "sha256:205c23309288e57589adfe34ed927cd5bd90399a3810adda06904c71f14179b8",
+          "sha256:207d97d5ee477341fb4c14b2ab28c526598c5e65410e60cc9d5dbe0103706da7",
+          "sha256:2a09c10a32b23938964da113c56a770314bf2e1de7f473b193ccf88a17e835c5",
+          "sha256:39f9265ab778e04ab19bcd4487121201b53ff9c531a720c38769095dc04a4c4c",
+          "sha256:3ba5f8c3116a8e0651090d16828adae026b5e5dcda84ca91bb7568ab8e0f4f93",
+          "sha256:43befb6a37668f1fc889cab0f604aeda8b9cbe051ce67e4c29bb49f2a182c36a",
+          "sha256:4dd1f43610651d74f51b67d6d98a98308f44dfd62a04e26e7d59d9d38da2809a",
+          "sha256:6466356a4b9fddac8eff46417064b9491bdd12ce8790ec11de4fbb9f6acc374a",
+          "sha256:69e7b80d2de23bc0b0e02b2d6a3b298e3a89df5263924d0e014148391d1cbb11",
+          "sha256:6a4703d751da66873f2f3cb34c3f518a042ed2636c6b07ba13ebeac25222a7b7",
+          "sha256:6e1cf22c88d1e1447142ff69391997a5a5565aa41b905fd1b1363e3f2d22ad03",
+          "sha256:7457357f8186124c89f6535feb45e561d3325c36a06ee4f4d5d4a9716fc34dae",
+          "sha256:8b195077248a06e17adf93d701d2aa98001f97b09c97e07812ca01c44a182be7",
+          "sha256:8bb8bad907c47f712f2e492b52982ee1b95e28b7601c160f149fc678d708173f",
+          "sha256:a33fa5081284ef9d02aa70e1ed0659ffc00458d3c97f2658a7a0958b84327e1c",
+          "sha256:bab0e6d04e9332615dc8968764f3a6ef47d0c10066f2e7b8fdff41910678fc04",
+          "sha256:c6b5140b35aba530d92b58cf8ecbf8d488a3bea15fae50e96adb21b92cab8762",
+          "sha256:d7ed47a2dd6e1f9d954ddc2a4986f30150d7659e950b7da050c24f2118c4fbb4",
+          "sha256:e3325f372a0ba03a364e082bbfa804a425859957de0160025079661af69e3643",
+          "sha256:e4637482c1cbd68edecf91dceb4e55d06c0a9e603d1df287849aefe5f16953c9",
+          "sha256:f2e4eb5a9af79018834db7fa47bdbb3201c25414e354b4611ceecb4b1f6c8155",
+          "sha256:f397bc1d11265abd6f3fc3f1f23b7433cb5cd7a88c035dc851fcdcf2466a54f3"
+        ],
+        "statement": "sha256:0afc7ad376a4094720f1aa153bce2d078d449eaf4e94742827c59277a689dd7f"
       }
     },
     {
@@ -795,6 +965,56 @@
     },
     {
       "claim": {
+        "default": "No request at startup: it runs only when a review target is a pull-request or merge-request URL (src/extensions/review-targets/resolve.ts:439-440, src/extensions/review-targets/provider.ts:814), and only after the gh or glab CLI is missing or unauthenticated (provider.ts:232-237, :301-306).",
+        "destination": "GitHub: https://api.github.com/repos/<owner>/<repo>/pulls/<number> (provider.ts:238-240). GitLab: https://<host>/api/v4/projects/<project>/merge_requests/<number>, with the host from the parsed target (provider.ts:307-309). At most three redirects, same origin only (provider.ts:168-185); only an Accept header is sent (provider.ts:169-173). Unreviewed: which hosts the review target parser accepts.",
+        "disable": "A working gh or glab CLI answers instead (provider.ts:208-231, :277-300); any other CLI failure throws without the fallback (provider.ts:233-236, :302-305). Unreviewed: any setting that disables provider review targets.",
+        "trigger": "resolveReviewTarget for a pull-request request (resolve.ts:439-440), wired as the review command's resolveTarget (src/extensions/review-command/command.ts:108). Unreviewed: the review command's argument parsing and other callers of resolveReviewTarget."
+      },
+      "evidenceHash": "sha256:dfcb83d2bbabcdc6e4664146ffdba2071aebbe3979d4372f129b636c660daf61",
+      "id": "request-extensions-review-targets-provider-public-json-0",
+      "missingEvidence": "default: how often a review runs without a usable gh or glab CLI; destination: the host set the review target parser accepts; disable: any setting that turns off provider review targets; trigger: review command argument parsing and other resolveReviewTarget callers. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: provider.ts is absent from the 1.43.4 src/extensions/review-targets directory. Reviewed publicJson (src/extensions/review-targets/provider.ts:163-205) and its GitHub and GitLab callers in Kimchi 1.72.0. No span is cited and the unreviewed parts above remain, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:publicJson", 0]]
+              },
+              "path": "src/extensions/review-targets/provider.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:568b679e06286aad5ff5e4ccd67144bd19432979b2555e775225112ecbccbf84",
+        "root": "sha256:29a7bb5e65e078d5331a37a10ed4e5ec6eaf0936f397ff3603c61655298dc753",
+        "rows": [
+          "sha256:116d119207671c39cd07fac4a0d9a8948553577a426cd7526520f379dec3d0a5",
+          "sha256:2284b8eb7c9b7a389c18f2ba48c3e8be615b5786858309d236e115ff11f7ed8b",
+          "sha256:2b5e3ec686f101d30d769297d92e8da1f7025e8e9b3dd929ca31ca161415275f",
+          "sha256:2f864e6cf34fad0652c5749187e31dd038edc09cfe6dcff972d0840231f1dd86",
+          "sha256:44b8e7c852c161dfca259ad499da9ae07547ba64310e29e8b3c834a1297f2e9e",
+          "sha256:5746f0b98da5c4272ec7c3ce921718f34b6721f4c4d1db60632b783034194f70",
+          "sha256:b756258edf6d1381072e956169eb00e611210df8145f96c3a13104aee4539a45",
+          "sha256:c53860ade20129c809ae195bb2023bcff1da389d0cc843b78fe5ac05d2fe85d8",
+          "sha256:d44d1e63f03c885f45241cbba993c35d24790ea695765fb144f5058afbb68c8f",
+          "sha256:de7713f0a50a5bcc55c61a4c4f7c1e6ac72c85090f7d772e7e18d47892b04de8"
+        ],
+        "statement": "sha256:8612473c345dcb8706878dd7d4875289dedce255b0fe472aa13b80263a67ba09"
+      }
+    },
+    {
+      "claim": {
         "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
         "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
@@ -845,6 +1065,69 @@
     },
     {
       "claim": {
+        "default": "Sends only when the telemetry config is enabled with an endpoint and the org policy gate allows it (src/extensions/telemetry/transport.ts:109). Unreviewed: the default telemetry setting and endpoint.",
+        "destination": "POST to config.endpoint with config.headers (transport.ts:135-141) through fetchWithRetry with up to 3 retries (transport.ts:143-144). Unreviewed: how the telemetry endpoint and headers resolve.",
+        "disable": "config.enabled false, no endpoint, or captureTelemetryPolicyGate returning false (org reporting revision changed or usage-reporting policy FORCE_OFF, src/telemetry-policy.ts:39-42) skips the batch (transport.ts:109); every retry attempt re-checks the gate and aborts (transport.ts:146-149). Unreviewed: the precedence between the user setting and the org directive.",
+        "trigger": "sendLog (transport.ts:66-76), TelemetryContext.flushLogBuffer (src/extensions/telemetry/session-context.ts:436) and the perf lane (src/extensions/telemetry/perf/lane.ts:607); pre-session events from startup, setup, config and memory-worker telemetry reach sendLog through sendPreSessionEvent (src/extensions/telemetry/pre-session.ts:130, :162). Unreviewed: callers past the packet's depth bound."
+      },
+      "evidenceHash": "sha256:d80a91451fa950898404e9013ac261b081d83b36a5941edb366081974ef010e9",
+      "id": "request-extensions-telemetry-transport-send-log-batch-fetch-impl-0",
+      "missingEvidence": "default: the default telemetry setting and endpoint; destination: telemetry endpoint and header resolution; disable: precedence between the user telemetry setting and the org directive; trigger: callers past the packet's depth bound. No span is cited for any part.",
+      "rationale": "Predates this release: sendLogBatch and its POST to config.endpoint exist in 1.43.4 (src/extensions/telemetry/transport.ts:102-135 there), where the request ran inside fetchWithRetry's default fetch. New in 1.72.0: the canSend gate (transport.ts:107, :109) and the fetchImpl wrapper that re-checks it on each attempt (transport.ts:146-150), which makes this call a root of its own. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:globalThis.fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:sendLogBatch", 0],
+                  ["function:fetchImpl", 0]
+                ]
+              },
+              "path": "src/extensions/telemetry/transport.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:47b3fdaa8f8a92b90d2b3b4c69df429371808e0643abc51ad53bbdb2b4d6a2cf",
+        "root": "sha256:6541f4dc3b84f75799644f1c271405ec58d85138b6518855e116bc75102b5b14",
+        "rows": [
+          "sha256:1a638182c31b3f035855868b8293fac6501a58124f5bc251681dd73bec3649b2",
+          "sha256:2dc20f4ce0e2e168fbaa81355a630344d0699d65d6e32a45a314e2406afd3c5a",
+          "sha256:485cc0e7d0fbcfe3e877c6e1d2805049de2d132c490b0d7a83da947af0369368",
+          "sha256:4ae02d24b18bd411faee83e475b0d4e3c3f8c441eeddabd579f62d48d2f25141",
+          "sha256:67021a57492f95b4fa87607e3f80ed70d84145400ddbfd273dd7e091d4dd2113",
+          "sha256:6d9227a47e4cb15363022d4b8db0b58872f9bbe00963980830a4e8bac4f9da42",
+          "sha256:70df0ecedf16faf117933fd20e68619ecc95167a1f4890b90d4ee1fba11e7161",
+          "sha256:7994f3dd6b2460c52006ce57f08c5cfd7783be551d1cfcecbafc9d29d838031e",
+          "sha256:aea20273e3b279c4b1ec5da366289a5fd51a38f3002a8880f9c1ea5eb4ae6865",
+          "sha256:b358156e1aca5cbe41fa51cb0939d256334c39edbf3de0c63e429d303f0a97c7",
+          "sha256:b492700c3c4fd89a8d838167285dd694d74147d26652f784fe16769ebdb77800",
+          "sha256:bd5dc9efc33721d07cb09d5fb50a80b63fbb3041125198decd3202714770f3f2",
+          "sha256:c7a00bdc05dd74a618bb7e510377471dc0cbcbc12b00be370a590474cd40acad",
+          "sha256:d4c5a535e932157e71e8a36101fd9282becb07bfb67a16209026c5bb91dee046",
+          "sha256:de16ab56cf8472ff997fb0b56398a55093966514321076e985ec09812ba07fcf",
+          "sha256:dfbb1eb87fe61f4a8ec4acb27a68a275c45f209e711d603754d4160bccbb9ff5",
+          "sha256:e7a54266dc59a2ef931b76e09e3e08647ad537c30af366eb9a8907d7a5b2404d",
+          "sha256:e95031a39780481137cc074fe1f916ffae2b84d612471749e2403089e7d110f4",
+          "sha256:e9b8cd3f2162a94a4d4aeeffeeb99fc026d3903e9c36d9ba7539edf873030d4b",
+          "sha256:f97efb5dcabbcd2ad45994629b903f21800802727506860ed9734e1d9d042ef6"
+        ],
+        "statement": "sha256:d40577b63b48726112d3c5010e34278d0062effa5ed58f4f73ef262c963c1c4c"
+      }
+    },
+    {
+      "claim": {
         "default": "Unknown: whether this request occurs under the default configuration has not been judged.",
         "destination": "Unknown: the effective destination, including configuration and overrides, has not been judged.",
         "disable": "Unknown: the controls and precedence that prevent this request have not been judged.",
@@ -889,6 +1172,190 @@
           "sha256:d1a02d437e2db3356914d4aeda4937d24410b5f61ac13bef1da4c61dca1fbbb5"
         ],
         "statement": "sha256:d40577b63b48726112d3c5010e34278d0062effa5ed58f4f73ef262c963c1c4c"
+      }
+    },
+    {
+      "claim": {
+        "default": "No request at startup: it runs when the usage report is built, and only when a kimchi-provider model has an http or https baseUrl (src/extensions/usage-breakdown/prices.ts:85-101, :108); a cached answer is reused until it expires (prices.ts:111-114).",
+        "destination": "GET <gateway base>/v1/model-prices (prices.ts:122), where the base is the first kimchi or kimchi/* model's baseUrl without a trailing /openai/v1 or /anthropic (prices.ts:85-101, src/extensions/usage-breakdown/load.ts:20). Unreviewed: how model baseUrl values are configured and overridden.",
+        "disable": "No kimchi-provider model with a usable baseUrl skips it (prices.ts:108). Unreviewed: whether a setting or org policy disables the usage extension.",
+        "trigger": "The /usage command handler (src/extensions/usage-breakdown/command.ts:51-59) and the model-callable get_usage_report tool (command.ts:23-32) call loadUsageView, which calls fetchPriceList (load.ts:21). Unreviewed: the extension's registration conditions at src/cli.ts:1052."
+      },
+      "evidenceHash": "sha256:e1af72a33ae84797733697deeb0511a6e000e89d8c2f243fd7d9b19e67a832fc",
+      "id": "request-extensions-usage-breakdown-prices-fetch-price-list-0",
+      "missingEvidence": "default and trigger: the usage extension's registration conditions; destination: how kimchi-provider model baseUrl values are configured and overridden; disable: settings or org policy that disable the usage extension. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/usage-breakdown/ is absent from the 1.43.4 tree. Reviewed fetchPriceList (src/extensions/usage-breakdown/prices.ts:104-145), gatewayBase and the /usage command and tool in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetchImpl",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:fetchPriceList", 0]]
+              },
+              "path": "src/extensions/usage-breakdown/prices.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:4b7585e1e62f9ae727e06bd5984581f85d1bd7d89973c9e81fc258e594a126bb",
+        "root": "sha256:03f95bee449a319577e3159eff5270ed253d8f7ce2b15dc64da9108d1672d338",
+        "rows": [
+          "sha256:2587816bff32528f51284c15e513caa80bc7cf2541927d971133b916ce5ced33",
+          "sha256:2cf5e20d1a56a4bfa0d3412cd4b746e85d716242d3e8519b7f66314648e509fc",
+          "sha256:3641c7f118fde77290fff33e5c0f8b0008c9e9aa89b48feb92e520c6fbc4100f",
+          "sha256:5dc4adeb2f7fa594b47667925101fbb0940c4968ca7cb6fdaedced50c1418d85",
+          "sha256:67d7c0ba8009adc160fe16e428d443ca37b357c0f22bd63ad45d330a3b154b31",
+          "sha256:99e5293f8da04afeef90302cd60be507bf2f70e3d0ed9e211797a56cea047963",
+          "sha256:d6daf82248c63956bbb1541d208247b80af46a904888bd395947b2dce7cd7ea3",
+          "sha256:df764b0e517138e8b13cf144ac8c2d0de45b3a5aeb54e792bd18817bb496b24c",
+          "sha256:eda5af39ce060ee889ddb32340825fbbd94f71d48c28f03f71cae1802a703686"
+        ],
+        "statement": "sha256:cb85f2057c12f3d082af7ed4d7a048f214b993e70eba258f08ac8b9f847cb50c"
+      }
+    },
+    {
+      "claim": {
+        "default": "Runs when the web_fetch page fetcher takes the native HTTP path (src/extensions/web-fetch/page-fetcher.ts:460-468). Unreviewed: when the page fetcher chooses this path over the browser, and whether web_fetch is enabled by default.",
+        "destination": "A GET to the URL being fetched, over a socket from dial() under the caller's egress policy (src/extensions/web-fetch/egress/http-client.ts:175-179, :205-215). httpGet follows redirects, refusing HTTPS to HTTP and dropping authorization and cookie headers across origins (http-client.ts:151-162). Unreviewed: the egress policy rules and upstream proxy routing in the dialer.",
+        "disable": "dial() refuses hosts the egress policy blocks with EgressBlockedError (http-client.ts:179-184). Unreviewed: settings that disable web_fetch or change its policy.",
+        "trigger": "httpGet calls requestOnce once per hop (http-client.ts:137); the packet's caller rows stop at the Promise callback (http-client.ts:196-228) and do not reach httpGet. Unreviewed: the web_fetch tool invocation path."
+      },
+      "evidenceHash": "sha256:911c4408340ddb83ebe9c4eb8a391f149e88dbc0d37bdc165996dacb6b9de197",
+      "id": "request-extensions-web-fetch-egress-http-client-request-once-0",
+      "missingEvidence": "default: when the page fetcher takes the native path and whether web_fetch is on by default; destination: egress policy and upstream proxy routing in the dialer; disable: settings that disable web_fetch or change its policy; trigger: the web_fetch tool invocation path, which the packet's caller rows do not reach. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree, whose page fetcher fell back to native fetch (src/extensions/web-fetch/page-fetcher.ts:2-5 there). Reviewed requestOnce (src/extensions/web-fetch/egress/http-client.ts:168-229) and httpGet's redirect loop in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:http.request",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [["function:requestOnce", 0]]
+              },
+              "path": "src/extensions/web-fetch/egress/http-client.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:d22a8a1510a2965ca2400fc52659db754fce16605348b77d8770aa04a8f48351",
+        "root": "sha256:f126690eaa2ab4221bc101b9e1d1ce649146a6e7f5172b5f93080b99f71c099c",
+        "rows": [
+          "sha256:1aed3a0d979e7d7226c3dd2c4cceb8480f3dcc254768b431fbe59cf3b0230b71",
+          "sha256:65eb22023dedfe1175d044a7ce75e7cabe55e04b538aac0cabe9921e43efd85a",
+          "sha256:bffc3725224ed0ed0295718edcf6a91baa7bb06a52a6c11247a1146342bf1793"
+        ],
+        "statement": "sha256:aa64998cd56aaf5e806bfa5149dd00e5e23dd0382cff4ab1661cec05c272226a"
+      }
+    },
+    {
+      "claim": {
+        "default": "Only while a browser-based web_fetch page runs through the local egress proxy that the browser pool starts (src/extensions/web-fetch/browser-pool.ts:103). Unreviewed: when the browser path is used by default.",
+        "destination": "Forwards the browser's absolute-form plain-HTTP request to its target host and port with hop-by-hop headers removed (src/extensions/web-fetch/egress/proxy.ts:285-293, :329-343), over a socket from dial() under the page's policy (proxy.ts:299). Non-http targets get 400 (proxy.ts:286-291); HTTPS uses the separate CONNECT path (proxy.ts:87-89). Unreviewed: the egress policy rules and upstream proxy routing in the dialer.",
+        "disable": "A request without valid per-page proxy credentials gets 407 (proxy.ts:277-283), and a blocked host gets 403 (proxy.ts:307-309). Unreviewed: the egress policy rules and settings that disable web_fetch.",
+        "trigger": "The proxy server's request handler (proxy.ts:76-80) for each absolute-form request from a registered browser context. Unreviewed: the browser pool lifecycle and page registration."
+      },
+      "evidenceHash": "sha256:22b22484f3d971e2683adebb1c570acb0bca299ae6ea019132c9ce18c585eccf",
+      "id": "request-extensions-web-fetch-egress-proxy-handle-absolute-request-0",
+      "missingEvidence": "default: when the browser path is used by default; destination: egress policy and upstream proxy routing in the dialer; disable: egress policy rules and settings that disable web_fetch; trigger: the browser pool lifecycle and page registration. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree. Reviewed handleAbsoluteRequest (src/extensions/web-fetch/egress/proxy.ts:276-345) and the server setup (proxy.ts:69-89) in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:http.request",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:startEgressProxy", 0],
+                  ["function:handleAbsoluteRequest", 0]
+                ]
+              },
+              "path": "src/extensions/web-fetch/egress/proxy.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:67b8e11c88260a67ec4db1033069117bbe24106d541f3b45b960753bb66328d7",
+        "root": "sha256:06590cb76b24110d76e4c8a06baf10bdd83536a372c7db416923338dc606e1e2",
+        "rows": [
+          "sha256:054400c242a39a38d9577ced0dd93df09bc3c778847d1c1a85afe0d3461426fd",
+          "sha256:5ff92c6178c0b3eb3f0f7857d58e7650a707b22c442dab9774b6188da615ff9d",
+          "sha256:75819ad324cf5281c2699fb4d7cc38b7c07d992035ce369c8bf6e9f7faff1163",
+          "sha256:cbec9ad298fe90be691821c1c038149813a570d827acefdd0d10ae152d1368ae"
+        ],
+        "statement": "sha256:ccaa48312caabcd6d6b0023f1386bcf6773a0499d9c2fd8104273d6b3c297d39"
+      }
+    },
+    {
+      "claim": {
+        "default": "The port itself starts no request; it forwards whatever the kimchi-bridge reconcile code asks for to the global fetch (src/extensions/work-attribution/host-ports.ts:86). The ports are installed at startup (host-ports.ts:98-100) and passed to reconcile passes (src/extensions/work-attribution/reconcile-supervisor.ts:279, :345). Unreviewed: whether any reconcile pass runs under the default configuration.",
+        "destination": "Chosen by the bridge caller: the pull-request status provider API (bridge src/reconcile/pull-request-status/provider-api.ts:369), work-attribution cost sync (bridge src/reconcile/work-attribution/cost-sync.ts:398) and the PR cost-reporting worker (bridge src/reconcile/pr-cost-reporting/worker.ts:442, :707, :785). The platform API base they read comes from the credentials port (host-ports.ts:71-79). Unreviewed: each bridge caller's URL construction.",
+        "disable": "The ports hand the bridge telemetry consent, PR-reporting consent and org resource policy (host-ports.ts:82-84). Unreviewed: which of these each bridge caller checks before it fetches, and their precedence.",
+        "trigger": "The packet's rows stop at the port's own stored-function boundary (host-ports.ts:86); the bridge callers above are outside the scanned caller graph. Unreviewed: the reconcile supervisor's lease and schedule in reconcile-supervisor.ts."
+      },
+      "evidenceHash": "sha256:cd2c0257d4825659dabca332cc12580fece2fa418b310b10d75c5e5b0fb24217",
+      "id": "request-extensions-work-attribution-host-ports-kimchi-host-ports-fetch-0",
+      "missingEvidence": "default: whether a reconcile pass runs by default; destination: URL construction in each kimchi-bridge caller of hostPorts().fetch; disable: which consent and policy ports each bridge caller checks and their precedence; trigger: the reconcile supervisor schedule and the bridge call paths. No span is cited for any part.",
+      "rationale": "New since the 1.43.4 pin: host-ports.ts is absent from the 1.43.4 tree. The in-process pull-request status, cost sync and PR cost-reporting requests predate this release; the previous unit removed their roots because 1.72.0 moved that code into kimchi-bridge, and this port is where the moved code's requests reach Kimchi's global fetch. No span is cited, so the verdict is unknown.",
+      "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
+      "verdict": "unknown",
+      "selector": {
+        "fact": {
+          "kind": "requestCallers",
+          "where": {
+            "request": {
+              "anchor": {
+                "role": {
+                  "callee": "call:fetch",
+                  "kind": "call",
+                  "ordinal": 0
+                },
+                "symbol": [
+                  ["function:kimchiHostPorts", 0],
+                  ["function:fetch", 0]
+                ]
+              },
+              "path": "src/extensions/work-attribution/host-ports.ts"
+            }
+          }
+        },
+        "sources": []
+      },
+      "evidence": {
+        "call": "sha256:0694fbc44c8b06bfccad6db86a27dbb9ee517d72062196c4ab316761dc4ff109",
+        "root": "sha256:043555fffe3bcc91ec13ad1c176e23f833760e741a62e405a1f1e972aa49e340",
+        "rows": [
+          "sha256:05ad54b252f282ae94cef9560664b7be928446f48482eb6e1e24387def25080c",
+          "sha256:43401b8b46461829b1122dc2c7d46a64186dd01c71dacb3c38b99c0bf37781c8"
+        ],
+        "statement": "sha256:253ed6bd32b831d3485366e5aebafcc0b509c6b73d607b9fb27fe49730f33ed6"
       }
     },
     {
