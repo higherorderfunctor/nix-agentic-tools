@@ -2686,7 +2686,7 @@
       "type": "string"
     },
     "config-version": {
-      "template": "Configuration template using the v8 layout.\nCopy this file to config.yaml and replace the client keys and any enabled examples.\nOptional upstream credentials and request rules remain commented until configured.\nExisting legacy configuration files and /v0/management requests remain supported.\nWhen both spellings of a field are present, the v8 value wins (including false,\n0, and empty collections), and the corresponding legacy field is removed on load/save.\nLegacy-only fields still work. GET requests and config-version: 8 alone do not\nmigrate a legacy file; a successful configuration write through /v8/management does.\nThe compatibility notes at the end show old spellings for existing deployments.",
+      "template": "Configuration template using the v8 layout.\nCopy this file to config.yaml and replace the client keys and any enabled examples.\nOptional upstream credentials and request rules remain commented until configured.\nExisting legacy configuration files remain supported. Use /v8/management for built-in operations.\nWhen both spellings of a field are present, the v8 value wins (including false,\n0, and empty collections), and the corresponding legacy field is removed on load/save.\nLegacy-only fields still work. GET requests and config-version: 8 alone do not\nmigrate a legacy file; a successful configuration write through /v8/management does.\nThe compatibility notes at the end show old spellings for existing deployments.",
       "type": "int"
     },
     "credentials": { "type": "object" },
@@ -2748,7 +2748,7 @@
     },
     "management.secret-key": {
       "description": "SecretKey is the management key (plaintext or bcrypt hashed). YAML key intentionally 'secret-key'.",
-      "template": "Management key. If a plaintext value is provided here, it will be hashed on startup.\nAll management requests (even from localhost) require this key.\nLeave empty to disable the Management API entirely (404 for /v0/management and /v8/management routes).",
+      "template": "Management key. If a plaintext value is provided here, it will be hashed on startup.\nAll management requests (even from localhost) require this key.\nWithout a management key, built-in and authenticated plugin management routes return 404.",
       "type": "string"
     },
     "models": {
