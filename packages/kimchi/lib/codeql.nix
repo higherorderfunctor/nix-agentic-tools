@@ -48,12 +48,12 @@
       for tree in ${lib.escapeShellArgs (map toString dependencies)}; do
         dest="$out/${nodeModules}/$(jq -er .name "$tree/package.json")"
         mkdir -p "$dest" # bare-commands: ok (runCommand builder PATH)
-        # kimchi-bridge ships TypeScript sources, not dist.
+        # kimchi-bridge arrives as its import closure of TypeScript sources,
+        # the same files scan.mjs reads, so all of it is copied.
         case "$dest" in
-          */@getkimchi/kimchi-bridge) code="$tree/src" ;;
-          *) code="$tree/dist" ;;
+          */@getkimchi/kimchi-bridge) cp -R --no-preserve=mode "$tree/." "$dest/" ;; # bare-commands: ok (runCommand builder PATH)
+          *) cp -R --no-preserve=mode "$tree/dist" "$tree/package.json" "$dest/" ;; # bare-commands: ok (runCommand builder PATH)
         esac
-        cp -R --no-preserve=mode "$code" "$tree/package.json" "$dest/" # bare-commands: ok (runCommand builder PATH)
         # pi-mcp-adapter exports root TypeScript modules, which import its
         # other root sources; docs, examples and skills are not runtime code.
         find "$tree" -maxdepth 1 -type f \( -name '*.ts' -o -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) \

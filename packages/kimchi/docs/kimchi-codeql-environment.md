@@ -1,8 +1,9 @@
 ## The environment fact from CodeQL
 
-> **Last verified:** 2026-12-31 — literal arrays passed to a local helper
-> resolve their names. Fixed names resolve through CommonJS property assignments
-> and destructured reexports, literal callback arrays and object tables, and
+> **Last verified:** 2027-01-02 — Kimchi 1.72.0; reads in the kimchi-bridge tree
+> are attributed to `kimchi`. Literal arrays passed to a local helper resolve
+> their names. Fixed names resolve through CommonJS property assignments and
+> destructured reexports, literal callback arrays and object tables, and
 > declared, arrow and function-expression key helpers. Guarded literal-table
 > keys resolve through uppercase and literal-text regex replacement. Unresolved
 > computed reads fail extraction unless their site is reviewed; stale site rows

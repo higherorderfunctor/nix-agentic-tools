@@ -1,10 +1,10 @@
 ## Kimchi CodeQL database
 
-> **Last verified:** 2026-12-31 — dependency patches use
+> **Last verified:** 2027-01-02 — Kimchi 1.72.0. Dependency patches use
 > `git apply --ignore-space-change`; the database carries pi-mcp-adapter's root
-> TypeScript and dist, including its patched project-trust environment read;
-> `extract/bridge-closure.mjs` lists the kimchi-bridge import closure of its
-> exports and its reconciliation worker.
+> TypeScript and dist and the whole kimchi-bridge import closure that
+> `extract/bridge-closure.mjs` lists; `createDatabase` quotes BigInt object keys
+> and fails on any extractor diagnostic or size skip.
 
 ### Three layers
 
@@ -70,7 +70,8 @@ kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
   `Bun.build` entrypoint must be `join(import.meta.dir, "<string literal>")`;
   any other shape fails rather than dropping the worker. Files outside the
   closure (its CLI, gateway and updater) are not code Kimchi loads and are left
-  out.
+  out. The database copies the whole closure tree, so every file `scan.mjs`
+  reads is also in the database.
 - **Source maps are dropped:** the extractor never reads them.
 - **The extractor skips `node_modules` by default.**
   `LGTM_INDEX_FILTERS=include:kimchi/node_modules` brings pi back in: without it

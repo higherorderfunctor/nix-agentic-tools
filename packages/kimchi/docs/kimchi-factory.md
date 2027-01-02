@@ -170,14 +170,8 @@ and `validateRuntimeDescriptor` does not descend into a record's entries. A
 release that retypes a lens field therefore stops nowhere until that second call
 is followed.
 
-Kimchi 1.72.0 removed the `teleport.compactHint.enabled` setting that earlier
-releases wrote by hand the same way. Its reader `readTeleportCompactHintEnabled`
-is absent from the release and `teleport` occurs zero times in `src/config.ts`
-(raw v1.72.0 tarball), so no descriptor is derived and no option reaches the
-closed submodule. The `teleport` extension and its `extensions.teleport`
-resource are unrelated and stay. A hand shape whose reader the release drops
-stops the extraction rather than exposing an option the binary ignores; that is
-how this removal surfaced.
+A hand shape whose reader the release drops stops the extraction rather than
+exposing an option the binary ignores.
 
 The sidecar also drives two rejections and one lookup. Devenv rejects
 `native.settings` keys whose `project` flag is false, because Kimchi merges only
@@ -215,12 +209,7 @@ The extractor emits every resolved environment name with `type = "string"`. A
 secret name needs a recorded row stating what it controls; ordinary names may
 carry optional `controls` prose. Supplied controls must be non-blank. Grouped
 `environmentIgnored` names expand into `ignored = "<reason>"` rows inside
-`rules.nix`, preserving facts while omitting them from the consumer view. Kimchi
-1.72.0 stops reading seven names whose rows the regenerate reported as stale and
-this release deletes: the ferment subsystem's `KIMCHI_ACTIVE_FERMENT`,
-`KIMCHI_AUTO_GIT_INIT`, `KIMCHI_FERMENTS_DIR`,
-`KIMCHI_FERMENT_DISABLE_PARALLEL`, `KIMCHI_FERMENT_LOCK_DIR` and
-`KIMCHI_FERMENT_LOCK_MAX_AGE_MS`, none of which occurs in `src/`; and `WINDIR`.
+`rules.nix`, preserving facts while omitting them from the consumer view.
 Reconcile rejects stale hand rows or uses, missing required types or secret
 delivery fields, invalid or fact-shadowing rows, and duplicate environment rows
 or groups. Collision rows retain their prose and carry a field naming the
@@ -549,7 +538,7 @@ The devenv module rejects every `native.harnessSettings` key whose sidecar
 in `lib/extracted.nix`. The extractor derives the flag: a pi key honors the
 project file only if pi reads it through SettingsManager's merged
 `this.settings`, so keys read only through `this.globalSettings` or
-`getGlobalSettings()` (`defaultProjectTrust`, `httpProxy` in pi 1.3.0) are user
+`getGlobalSettings()` (`defaultProjectTrust`, `httpProxy` in pi 1.6.0) are user
 scope, and a key it sees read neither way stops the extraction. Every Kimchi
 addition is user scope, because Kimchi reads them itself from
 `~/.config/kimchi/harness/settings.json`, never through pi's merged manager. The

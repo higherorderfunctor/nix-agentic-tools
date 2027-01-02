@@ -10,8 +10,16 @@ call occurrence is identified by file and its exact start and end positions.
 Thus, at Kimchi 1.26.0, the two calls on `src/extensions/memory/backend.ts:192`
 remain distinct even though `network` groups them. Calls sharing a start also
 remain distinct: `getFetch()(url)` can measure the outer invocation, while
-`fetch(u).then(cb)` measures the inner invocation. Carried dependencies are
-outside this fact.
+`fetch(u).then(cb)` measures the inner invocation.
+
+The kimchi-bridge tree is outside this fact, although the network and
+environment facts attribute it to `kimchi` as Kimchi's own code. Its requests
+get no caller rows and so no judgment root. At Kimchi 1.72.0 that leaves three
+direct fetches in the bridge (`src/reconcile/shared/http.ts:91`,
+`src/worker/fetch.ts:167` and `:193`) unreviewed, and the bridge's
+`hostPorts().fetch` calls reach Kimchi only through the
+`src/extensions/work-attribution/host-ports.ts` root. The other carried
+dependencies are outside this fact too.
 
 Every row contains `callSite` (file, line, column, endLine, endColumn, library),
 `functionSite` (file, line, column), `kind`, `site` (file, line, column),

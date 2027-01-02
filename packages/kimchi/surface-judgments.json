@@ -75,14 +75,14 @@
     {
       "claim": {
         "default": "Runs when the org-policy lifecycle resolves a credential that has a token (src/org-policy.ts:225-228), unless a preflight failure or an empty endpoint skips it (org-policy.ts:248-251). Unreviewed: when OrgPolicyLifecycle first resolves and the default endpoint it passes.",
-        "destination": "<endpoint>/ai-optimizer/v1beta (src/api/org-settings.ts:262): POST api-keys:verify for an API-key credential (org-settings.ts:269-270), then GET organizations/<orgId>/settings:resolve (org-settings.ts:280-284), with redirects refused (org-settings.ts:222). Unreviewed: how the endpoint passed by OrgPolicyLifecycle resolves.",
+        "destination": "<endpoint>/ai-optimizer/v1beta (src/api/org-settings.ts:262): POST api-keys:verify for an API-key credential (org-settings.ts:270), then GET organizations/<orgId>/settings:resolve (org-settings.ts:280-284), with redirects refused in the request statement (org-settings.ts:222). Unreviewed: how the endpoint passed by OrgPolicyLifecycle resolves.",
         "disable": "No credential, or an OAuth credential without an organization, skips it (org-policy.ts:225-228, :244-247; org-settings.ts:276). Unreviewed: any setting that disables org policy fetches.",
-        "trigger": "OrgPolicyLifecycle.refreshTarget schedules resolve (src/auth/org-policy-lifecycle.ts:129-131), which calls initOrgPolicy (org-policy-lifecycle.ts:152-158), which calls fetchOrgPolicy (org-policy.ts:251). Unreviewed: refreshTarget's callers."
+        "trigger": "OrgPolicyLifecycle.refreshTarget schedules resolve (src/auth/org-policy-lifecycle.ts:130-134), which calls initOrgPolicy (org-policy-lifecycle.ts:152-158), which calls fetchOrgPolicy (org-policy.ts:248-251). Unreviewed: refreshTarget's callers."
       },
-      "evidenceHash": "sha256:484c917b4a5190c05ba40db119e34b14369dc81c7ad032faf251040a8c751fd4",
+      "evidenceHash": "sha256:90f27bf5419160c8c729bc9f54ccba5168b44bad493a96534c7017b2870dac78",
       "id": "request-api-org-settings-request-json-0",
-      "missingEvidence": "default: when OrgPolicyLifecycle first resolves and its default endpoint; destination: endpoint resolution in OrgPolicyLifecycle; disable: any setting that disables org policy fetches; trigger: the callers of refreshTarget. No span is cited for any part.",
-      "rationale": "Predates this release: fetchOrgPolicy's api-keys:verify and settings:resolve requests against resolveEndpoints().platformApiUrl exist in 1.43.4 (src/api/org-settings.ts:207-262 there), sent through fetchWithRetry. New in 1.72.0: a direct call in the local requestJson helper (org-settings.ts:212-238), an endpoint option, OAuth with a selected organization skipping verification (org-settings.ts:263, :275-278), and the OrgPolicyLifecycle driver, absent from 1.43.4. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "default: when OrgPolicyLifecycle first resolves and its default endpoint; destination: endpoint resolution in OrgPolicyLifecycle; disable: any setting that disables org policy fetches; trigger: the callers of refreshTarget.",
+      "rationale": "Predates this release: fetchOrgPolicy's api-keys:verify and settings:resolve requests against resolveEndpoints().platformApiUrl exist in 1.43.4, sent through fetchWithRetry. New in 1.72.0: a direct call in the local requestJson helper (org-settings.ts:222), an endpoint option, OAuth with a selected organization skipping verification (org-settings.ts:263, :276), and the OrgPolicyLifecycle driver, absent from 1.43.4. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -102,7 +102,18 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/bindings:base[0]",
+          "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/bindings:reply[0]",
+          "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/bindings:selectedOrg[0]",
+          "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:reply[0]",
+          "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/node[0]/block[1]/list[0]/node[0]",
+          "src/auth/org-policy-lifecycle.ts#class:OrgPolicyLifecycle[0]/method:refreshTarget[0]#block[0]/list[0]/bindings:task[0]",
+          "src/auth/org-policy-lifecycle.ts#class:OrgPolicyLifecycle[0]/method:resolve[0]#block[0]/list[0]/bindings:result[0]",
+          "src/org-policy.ts#function:initOrgPolicy[0]#block[0]/list[0]/bindings:outcome[0]",
+          "src/org-policy.ts#function:initOrgPolicy[0]#block[0]/list[0]/node[1]",
+          "src/org-policy.ts#function:initOrgPolicy[0]#block[0]/list[0]/node[3]"
+        ]
       },
       "evidence": {
         "call": "sha256:e989a11123ea7e4ebad8a92b50475d3c84f4ffa96c17a14a813e8c9317c68f18",
@@ -277,15 +288,15 @@
     },
     {
       "claim": {
-        "default": "Only on an explicit logout with a stored OAuth refresh token; an empty refresh token returns before any request (src/cli-auth/oauth.ts:791-792).",
-        "destination": "POST to new URL(\"/oauth/revoke\", tokenUrl) from the credential's saved token URL (oauth.ts:796, :803), refused before any fetch unless isTrustedKimchiTokenUrl accepts that URL (oauth.ts:800-802), with redirects refused (oauth.ts:816). Unreviewed: the isTrustedKimchiTokenUrl origin list and its development override.",
-        "disable": "The reviewed spans show no setting that turns it off; an API-key-only logout (oauth.ts:791-792) and an untrusted token URL (oauth.ts:800-802) skip it. Unreviewed: logout options that skip revocation.",
-        "trigger": "performKimchiLogout revokes each distinct stored refresh token after local cleanup (src/auth/logout.ts:159-169); it is called from the TUI logout selector (src/login-command-patch.ts:686-700) and the ACP agent's logout and unstable_logout (src/modes/acp/server.ts:1103-1115, :2050-2051)."
+        "default": "Only on an explicit logout with a stored OAuth refresh token; an empty refresh token returns before any request (src/cli-auth/oauth.ts:792).",
+        "destination": "POST to new URL(\"/oauth/revoke\", tokenUrl) from the credential's saved token URL (oauth.ts:796, :803), refused before any fetch unless isTrustedKimchiTokenUrl accepts that URL (oauth.ts:800-802), with redirects refused in the request statement (oauth.ts:816). Unreviewed: the isTrustedKimchiTokenUrl origin list and its development override.",
+        "disable": "The reviewed spans show no setting that turns it off; an API-key-only logout (oauth.ts:792) and an untrusted token URL (oauth.ts:800-802) skip it. Unreviewed: logout options that skip revocation.",
+        "trigger": "performKimchiLogout revokes each distinct stored refresh token after local cleanup (src/auth/logout.ts:163-169); it is called from the TUI logout selector (src/login-command-patch.ts:686-700) and the ACP agent's logout and unstable_logout (src/modes/acp/server.ts:1103-1115, :2051)."
       },
-      "evidenceHash": "sha256:4adee8465f7d1c29201e304b10e896ddf535784c2224861bb242478e9d3e2b01",
+      "evidenceHash": "sha256:6c18c682c2f276e4c8978ea9718085c0093ba0570a2ea0974a422357eb3620ca",
       "id": "request-cli-auth-oauth-revoke-kimchi-refresh-token-0",
-      "missingEvidence": "default and trigger: cited spans for the logout paths; destination: the isTrustedKimchiTokenUrl origin list and its development override; disable: logout options that skip revocation. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: the 1.43.4 src/cli-auth/oauth.ts has no revocation and src/auth/logout.ts is absent there. Reviewed revokeKimchiRefreshToken (src/cli-auth/oauth.ts:790-830) and performKimchiLogout (src/auth/logout.ts:140-169) in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "destination: the isTrustedKimchiTokenUrl origin list and its development override; disable: logout options that skip revocation.",
+      "rationale": "New since the 1.43.4 pin: the 1.43.4 src/cli-auth/oauth.ts has no revocation and src/auth/logout.ts is absent there. Reviewed revokeKimchiRefreshToken and performKimchiLogout in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -305,7 +316,16 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/auth/logout.ts#function:performKimchiLogout[0]#block[0]/list[0]/node[3]",
+          "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/bindings:config[0]",
+          "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/bindings:revokeUrl[0]",
+          "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/node[0]",
+          "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/node[1]",
+          "src/login-command-patch.ts#function:showLogoutSelector[0]#block[0]/list[0]/node[3]/call:modeLike.showSelector[0]/list[0]/node[0]/block[0]/list[0]/bindings:selector[0]/node[0]/list[0]/name:selector[0]/new:OAuthSelectorComponent[0]/list[0]/node[0]/block[0]/list[0]/node[2]/block[0]/list[0]/node[0]/block[0]/list[0]/bindings:loggedOut[0]",
+          "src/modes/acp/server.ts#class:KimchiAcpAgent[0]/method:logout[0]#block[0]/list[0]/bindings:result[0]",
+          "src/modes/acp/server.ts#class:KimchiAcpAgent[0]/method:unstable_logout[0]#block[0]/list[0]/node[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:9c730376254fce82bf724b2fa2ea4247671b08fb7a9d970b633dbc7adc192bc7",
@@ -448,15 +468,15 @@
     },
     {
       "claim": {
-        "default": "No request at startup: the call runs only from the /factories panel, which is registered only in terminal-UI mode (src/cli.ts:965-973) and refuses non-TUI contexts (src/extensions/factories/index.ts:12-15). Unreviewed: whether the managed resource extensions.factories is enabled by default.",
-        "destination": "`${platformApiUrl}/application-automation/v1alpha/organizations/<orgId><path>` (src/extensions/factories/client.ts:1116), where platformApiUrl comes from resolveEndpoints (client.ts:1066-1067) and KIMCHI_REMOTE_ENDPOINT overrides it (src/config.ts:1170); isAllowedApiUrl refuses any other base (client.ts:1068). Unreviewed: the isAllowedApiUrl allowlist and the region default chain.",
+        "default": "No request at startup: the call runs only from the /factories panel, which is registered only in terminal-UI mode (src/cli.ts:965-974) and refuses non-TUI contexts (src/extensions/factories/index.ts:12-15). Unreviewed: whether the managed resource extensions.factories is enabled by default.",
+        "destination": "`${platformApiUrl}/application-automation/v1alpha/organizations/<orgId><path>` (src/extensions/factories/client.ts:1117), where platformApiUrl comes from resolveEndpoints (client.ts:1067) and KIMCHI_REMOTE_ENDPOINT overrides it (src/config.ts:1170); isAllowedApiUrl refuses any other base (client.ts:1069). Unreviewed: the isAllowedApiUrl allowlist and the region default chain.",
         "disable": "Not sent without a token (client.ts:1077-1078), and writes are refused for an API-key credential (client.ts:1072-1073); the extension is registered through policyManagedExtensionFactories (src/cli.ts:970-972). Unreviewed: how org policy and local settings disable that managed extension, and their precedence.",
-        "trigger": "Opening /factories builds the client and calls panel.refresh (src/extensions/factories/index.ts:18-21); the client's list, count, get, step, answer, answerCoordination, listFactories and getRuntimeConfig paths call requestJson (client.ts:1170-1355, 1368-1466). Unreviewed: the panel's refresh and action schedule in src/extensions/factories/panel.ts."
+        "trigger": "Opening /factories builds the client and calls panel.refresh (src/extensions/factories/index.ts:18-22); the client's list, count, get, step, answer, answerCoordination, listFactories and getRuntimeConfig paths call requestJson, as the packet's caller rows show. Unreviewed: the panel's refresh and action schedule in src/extensions/factories/panel.ts."
       },
-      "evidenceHash": "sha256:100ae465532605587b8adfe8612a758ddd007015a2349c7128972e8b4147877e",
+      "evidenceHash": "sha256:40db8bd5e4d26515682afb77f16026d751171eea6b20e43ca9f646204f209022",
       "id": "request-extensions-factories-client-factory-client-request-json-0",
-      "missingEvidence": "default: whether extensions.factories is enabled by default; destination: the isAllowedApiUrl allowlist and the resolveEndpoints region default chain; disable: the org-policy and settings controls for policy-managed extensions and their precedence; trigger: the FactoriesPanel refresh and action schedule. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/factories/ is absent from the 1.43.4 tree. Reviewed the call at src/extensions/factories/client.ts:1106-1153 and the candidate packet's callers in Kimchi 1.72.0. The claim parts record what those lines show, but no span is cited and the unreviewed parts above remain, so the verdict is unknown.",
+      "missingEvidence": "default: whether extensions.factories is enabled by default; destination: the isAllowedApiUrl allowlist and the resolveEndpoints region default chain; disable: the org-policy and settings controls for policy-managed extensions and their precedence; trigger: the FactoriesPanel refresh and action schedule.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/factories/ is absent from the 1.43.4 tree. Reviewed the request and the candidate packet's callers in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -479,7 +499,20 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/cli.ts#function:cliMain[0]#block[0]/list[0]/node[9]/block[0]/list[0]/node[6]/block[1]/list[0]/bindings:terminalUiExtensionFactories[0]/node[0]/list[0]/name:terminalUiExtensionFactories[0]/node[0]",
+          "src/cli.ts#function:cliMain[0]#block[0]/list[0]/node[9]/block[0]/list[0]/node[6]/block[1]/list[0]/bindings:terminalUiExtensionFactories[0]/node[0]/list[0]/name:terminalUiExtensionFactories[0]/node[0]/node[0]/list[0]/node[0]",
+          "src/config.ts#function:endpointsForRegion[0]#block[0]/list[0]/node[1]/node[0]/list[0]/name:platformApiUrl[0]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:requestJson[0]#block[0]/list[0]/bindings:url[0]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/bindings:apiKey[0]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/bindings:token[0]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/bindings:{platformApiUrl}[0]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/node[0]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/node[1]",
+          "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/node[2]",
+          "src/extensions/factories/index.ts#function:factoriesExtension[0]/function:handler[0]#block[0]/list[0]/node[0]",
+          "src/extensions/factories/index.ts#function:factoriesExtension[0]/function:handler[0]#block[0]/list[0]/node[1]/block[0]/list[0]/node[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:305e2573c47427ffa65d87b9370bbb55cf5d59945871e9098ff382b8c96a11de",
@@ -966,14 +999,14 @@
     {
       "claim": {
         "default": "No request at startup: it runs only when a review target is a pull-request or merge-request URL (src/extensions/review-targets/resolve.ts:439-440, src/extensions/review-targets/provider.ts:814), and only after the gh or glab CLI is missing or unauthenticated (provider.ts:232-237, :301-306).",
-        "destination": "GitHub: https://api.github.com/repos/<owner>/<repo>/pulls/<number> (provider.ts:238-240). GitLab: https://<host>/api/v4/projects/<project>/merge_requests/<number>, with the host from the parsed target (provider.ts:307-309). At most three redirects, same origin only (provider.ts:168-185); only an Accept header is sent (provider.ts:169-173). Unreviewed: which hosts the review target parser accepts.",
-        "disable": "A working gh or glab CLI answers instead (provider.ts:208-231, :277-300); any other CLI failure throws without the fallback (provider.ts:233-236, :302-305). Unreviewed: any setting that disables provider review targets.",
+        "destination": "GitHub: https://api.github.com/repos/<owner>/<repo>/pulls/<number> (provider.ts:238-241). GitLab: https://<host>/api/v4/projects/<project>/merge_requests/<number>, with the host from the parsed target (provider.ts:307-310). At most three redirects, same origin only (provider.ts:174-185); only an Accept header is sent, in the request statement (provider.ts:169-173). Unreviewed: which hosts the review target parser accepts.",
+        "disable": "A working gh or glab CLI answers instead (provider.ts:208-237, :277-306); any other CLI failure throws without the fallback (provider.ts:233-236, :302-305). Unreviewed: any setting that disables provider review targets.",
         "trigger": "resolveReviewTarget for a pull-request request (resolve.ts:439-440), wired as the review command's resolveTarget (src/extensions/review-command/command.ts:108). Unreviewed: the review command's argument parsing and other callers of resolveReviewTarget."
       },
-      "evidenceHash": "sha256:dfcb83d2bbabcdc6e4664146ffdba2071aebbe3979d4372f129b636c660daf61",
+      "evidenceHash": "sha256:534698a368a43577776f4a10446ebc4dd395712f486f1faab205df93a5f13be1",
       "id": "request-extensions-review-targets-provider-public-json-0",
-      "missingEvidence": "default: how often a review runs without a usable gh or glab CLI; destination: the host set the review target parser accepts; disable: any setting that turns off provider review targets; trigger: review command argument parsing and other resolveReviewTarget callers. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: provider.ts is absent from the 1.43.4 src/extensions/review-targets directory. Reviewed publicJson (src/extensions/review-targets/provider.ts:163-205) and its GitHub and GitLab callers in Kimchi 1.72.0. No span is cited and the unreviewed parts above remain, so the verdict is unknown.",
+      "missingEvidence": "default: how often a review runs without a usable gh or glab CLI; destination: the host set the review target parser accepts; disable: any setting that turns off provider review targets; trigger: review command argument parsing and other resolveReviewTarget callers.",
+      "rationale": "New since the 1.43.4 pin: provider.ts is absent from the 1.43.4 src/extensions/review-targets directory. Reviewed publicJson and its GitHub and GitLab callers in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -993,7 +1026,21 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/extensions/review-command/command.ts##list[0]/bindings:dependencies[0]/node[0]/list[0]/name:dependencies[0]/node[1]/list[0]/name:resolveTarget[0]",
+          "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/bindings:value[0]",
+          "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/node[0]",
+          "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/node[0]/node[0]",
+          "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[0]",
+          "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/bindings:value[0]",
+          "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/node[0]",
+          "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/node[0]/node[0]",
+          "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[0]",
+          "src/extensions/review-targets/provider.ts#function:prepareProviderReview[0]#block[0]/list[0]/bindings:metadata[0]",
+          "src/extensions/review-targets/provider.ts#function:publicJson[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[0]",
+          "src/extensions/review-targets/resolve.ts#function:resolveReviewTarget[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:prepared[0]",
+          "src/extensions/review-targets/resolve.ts#function:resolveReviewTarget[0]#block[0]/list[0]/node[0]/node[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:568b679e06286aad5ff5e4ccd67144bd19432979b2555e775225112ecbccbf84",
@@ -1066,14 +1113,14 @@
     {
       "claim": {
         "default": "Sends only when the telemetry config is enabled with an endpoint and the org policy gate allows it (src/extensions/telemetry/transport.ts:109). Unreviewed: the default telemetry setting and endpoint.",
-        "destination": "POST to config.endpoint with config.headers (transport.ts:135-141) through fetchWithRetry with up to 3 retries (transport.ts:143-144). Unreviewed: how the telemetry endpoint and headers resolve.",
-        "disable": "config.enabled false, no endpoint, or captureTelemetryPolicyGate returning false (org reporting revision changed or usage-reporting policy FORCE_OFF, src/telemetry-policy.ts:39-42) skips the batch (transport.ts:109); every retry attempt re-checks the gate and aborts (transport.ts:146-149). Unreviewed: the precedence between the user setting and the org directive.",
-        "trigger": "sendLog (transport.ts:66-76), TelemetryContext.flushLogBuffer (src/extensions/telemetry/session-context.ts:436) and the perf lane (src/extensions/telemetry/perf/lane.ts:607); pre-session events from startup, setup, config and memory-worker telemetry reach sendLog through sendPreSessionEvent (src/extensions/telemetry/pre-session.ts:130, :162). Unreviewed: callers past the packet's depth bound."
+        "destination": "POST to config.endpoint with config.headers through fetchWithRetry with up to 3 retries (transport.ts:135-152). Unreviewed: how the telemetry endpoint and headers resolve.",
+        "disable": "config.enabled false, no endpoint, or captureTelemetryPolicyGate returning false (org reporting revision changed or usage-reporting policy FORCE_OFF, src/telemetry-policy.ts:41) skips the batch (transport.ts:109); every retry attempt re-checks the gate and aborts (transport.ts:135-152). Unreviewed: the precedence between the user setting and the org directive.",
+        "trigger": "sendLog (transport.ts:75), TelemetryContext.flushLogBuffer (src/extensions/telemetry/session-context.ts:436) and the perf lane (src/extensions/telemetry/perf/lane.ts:607); pre-session events from startup, setup, config and memory-worker telemetry reach sendLog through sendPreSessionEvent (src/extensions/telemetry/pre-session.ts:130, :162). Unreviewed: callers past the packet's depth bound."
       },
-      "evidenceHash": "sha256:d80a91451fa950898404e9013ac261b081d83b36a5941edb366081974ef010e9",
+      "evidenceHash": "sha256:57947e6ca6b1ce8422a5a49139d9dc6f73f413fafed14fdca0d36bc2d33509a3",
       "id": "request-extensions-telemetry-transport-send-log-batch-fetch-impl-0",
-      "missingEvidence": "default: the default telemetry setting and endpoint; destination: telemetry endpoint and header resolution; disable: precedence between the user telemetry setting and the org directive; trigger: callers past the packet's depth bound. No span is cited for any part.",
-      "rationale": "Predates this release: sendLogBatch and its POST to config.endpoint exist in 1.43.4 (src/extensions/telemetry/transport.ts:102-135 there), where the request ran inside fetchWithRetry's default fetch. New in 1.72.0: the canSend gate (transport.ts:107, :109) and the fetchImpl wrapper that re-checks it on each attempt (transport.ts:146-150), which makes this call a root of its own. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "default: the default telemetry setting and endpoint; destination: telemetry endpoint and header resolution; disable: precedence between the user telemetry setting and the org directive; trigger: callers past the packet's depth bound.",
+      "rationale": "Predates this release: sendLogBatch and its POST to config.endpoint exist in 1.43.4, where the request ran inside fetchWithRetry's default fetch. New in 1.72.0: the canSend gate (transport.ts:107, :109) and the fetchImpl wrapper that re-checks it on each attempt (transport.ts:135-152), which makes this call a root of its own. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1096,7 +1143,17 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/extensions/telemetry/perf/lane.ts#function:cheapDefaults[0]/function:send[0]#call:sendLogBatch[0]",
+          "src/extensions/telemetry/pre-session.ts#function:doSend[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[5]",
+          "src/extensions/telemetry/pre-session.ts#function:sendPreSessionEvent[0]#block[0]/list[0]/bindings:p[0]",
+          "src/extensions/telemetry/session-context.ts#class:TelemetryContext[0]/method:flushLogBuffer[0]#block[0]/list[0]/node[3]",
+          "src/extensions/telemetry/transport.ts#function:sendLogBatch[0]#block[0]/list[0]/node[0]",
+          "src/extensions/telemetry/transport.ts#function:sendLogBatch[0]#block[0]/list[0]/node[3]/block[0]/list[0]/bindings:response[0]",
+          "src/extensions/telemetry/transport.ts#function:sendLogBatch[0]#list[1]/name:canSend[0]",
+          "src/extensions/telemetry/transport.ts#function:sendLog[0]#block[0]/list[0]/node[0]",
+          "src/telemetry-policy.ts#function:captureTelemetryPolicyGate[0]#block[0]/list[0]/node[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:47b3fdaa8f8a92b90d2b3b4c69df429371808e0643abc51ad53bbdb2b4d6a2cf",
@@ -1176,15 +1233,15 @@
     },
     {
       "claim": {
-        "default": "No request at startup: it runs when the usage report is built, and only when a kimchi-provider model has an http or https baseUrl (src/extensions/usage-breakdown/prices.ts:85-101, :108); a cached answer is reused until it expires (prices.ts:111-114).",
-        "destination": "GET <gateway base>/v1/model-prices (prices.ts:122), where the base is the first kimchi or kimchi/* model's baseUrl without a trailing /openai/v1 or /anthropic (prices.ts:85-101, src/extensions/usage-breakdown/load.ts:20). Unreviewed: how model baseUrl values are configured and overridden.",
+        "default": "No request at startup: it runs when the usage report is built, and only when a kimchi-provider model has an http or https baseUrl (src/extensions/usage-breakdown/prices.ts:88-100, :108); a cached answer is reused until it expires (prices.ts:111-112).",
+        "destination": "GET <gateway base>/v1/model-prices (prices.ts:122, the request statement), where the base is the first kimchi or kimchi/* model's baseUrl without a trailing /openai/v1 or /anthropic (prices.ts:88-100, src/extensions/usage-breakdown/load.ts:20). Unreviewed: how model baseUrl values are configured and overridden.",
         "disable": "No kimchi-provider model with a usable baseUrl skips it (prices.ts:108). Unreviewed: whether a setting or org policy disables the usage extension.",
-        "trigger": "The /usage command handler (src/extensions/usage-breakdown/command.ts:51-59) and the model-callable get_usage_report tool (command.ts:23-32) call loadUsageView, which calls fetchPriceList (load.ts:21). Unreviewed: the extension's registration conditions at src/cli.ts:1052."
+        "trigger": "The /usage command handler (src/extensions/usage-breakdown/command.ts:59) and the model-callable get_usage_report tool (command.ts:32) call loadUsageView, which calls fetchPriceList (load.ts:21). Unreviewed: the extension's registration conditions at src/cli.ts:1052."
       },
-      "evidenceHash": "sha256:e1af72a33ae84797733697deeb0511a6e000e89d8c2f243fd7d9b19e67a832fc",
+      "evidenceHash": "sha256:67642427e84d8ce2cb2034e425056f9d3b03037712b0084552993cea93a8ee21",
       "id": "request-extensions-usage-breakdown-prices-fetch-price-list-0",
-      "missingEvidence": "default and trigger: the usage extension's registration conditions; destination: how kimchi-provider model baseUrl values are configured and overridden; disable: settings or org policy that disable the usage extension. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/usage-breakdown/ is absent from the 1.43.4 tree. Reviewed fetchPriceList (src/extensions/usage-breakdown/prices.ts:104-145), gatewayBase and the /usage command and tool in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "default and trigger: the usage extension's registration conditions; destination: how kimchi-provider model baseUrl values are configured and overridden; disable: settings or org policy that disable the usage extension.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/usage-breakdown/ is absent from the 1.43.4 tree. Reviewed fetchPriceList, gatewayBase and the /usage command and tool in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1204,7 +1261,17 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/cli.ts#function:cliMain[0]/function:extensionFactories[0]#node[0]/list[0]/token[33]",
+          "src/extensions/usage-breakdown/command.ts#function:usageCommandExtension[0]/function:handler[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:view[0]",
+          "src/extensions/usage-breakdown/command.ts#function:usageCommandExtension[0]/method:execute[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:view[0]",
+          "src/extensions/usage-breakdown/load.ts#function:loadUsageView[0]#block[0]/list[0]/bindings:base[0]",
+          "src/extensions/usage-breakdown/load.ts#function:loadUsageView[0]#block[0]/list[0]/bindings:prices[0]",
+          "src/extensions/usage-breakdown/prices.ts#function:fetchPriceList[0]#block[0]/list[0]/bindings:cached[0]",
+          "src/extensions/usage-breakdown/prices.ts#function:fetchPriceList[0]#block[0]/list[0]/node[0]",
+          "src/extensions/usage-breakdown/prices.ts#function:fetchPriceList[0]#block[0]/list[0]/node[1]",
+          "src/extensions/usage-breakdown/prices.ts#function:gatewayBase[0]#block[0]/list[0]/node[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:4b7585e1e62f9ae727e06bd5984581f85d1bd7d89973c9e81fc258e594a126bb",
@@ -1225,15 +1292,15 @@
     },
     {
       "claim": {
-        "default": "Runs when the web_fetch page fetcher takes the native HTTP path (src/extensions/web-fetch/page-fetcher.ts:460-468). Unreviewed: when the page fetcher chooses this path over the browser, and whether web_fetch is enabled by default.",
-        "destination": "A GET to the URL being fetched, over a socket from dial() under the caller's egress policy (src/extensions/web-fetch/egress/http-client.ts:175-179, :205-215). httpGet follows redirects, refusing HTTPS to HTTP and dropping authorization and cookie headers across origins (http-client.ts:151-162). Unreviewed: the egress policy rules and upstream proxy routing in the dialer.",
-        "disable": "dial() refuses hosts the egress policy blocks with EgressBlockedError (http-client.ts:179-184). Unreviewed: settings that disable web_fetch or change its policy.",
-        "trigger": "httpGet calls requestOnce once per hop (http-client.ts:137); the packet's caller rows stop at the Promise callback (http-client.ts:196-228) and do not reach httpGet. Unreviewed: the web_fetch tool invocation path."
+        "default": "Runs when the web_fetch page fetcher takes the native HTTP path (src/extensions/web-fetch/page-fetcher.ts:460-474). Unreviewed: when the page fetcher chooses this path over the browser, and whether web_fetch is enabled by default.",
+        "destination": "A GET to the URL being fetched, over a socket from dial() under the caller's egress policy (src/extensions/web-fetch/egress/http-client.ts:175-176, :178-185, and the request statement at :205-215). httpGet retries through executeAttempt (http-client.ts:75), which calls fetchFollowingRedirects (http-client.ts:106); that loop follows redirects, refusing HTTPS to HTTP (http-client.ts:152-154) and dropping authorization and cookie headers across origins (http-client.ts:155-162). Unreviewed: the egress policy rules and upstream proxy routing in the dialer.",
+        "disable": "dial() refuses hosts the egress policy blocks with EgressBlockedError (http-client.ts:178-185). Unreviewed: settings that disable web_fetch or change its policy.",
+        "trigger": "fetchFollowingRedirects calls requestOnce once per hop (http-client.ts:137); the packet's caller rows stop at the Promise callback (http-client.ts:196-228) and do not reach httpGet. Unreviewed: the web_fetch tool invocation path."
       },
-      "evidenceHash": "sha256:911c4408340ddb83ebe9c4eb8a391f149e88dbc0d37bdc165996dacb6b9de197",
+      "evidenceHash": "sha256:268092543d0f77bbeef6f9771ba71fccef8824399cea6d17c70e7274dbda360d",
       "id": "request-extensions-web-fetch-egress-http-client-request-once-0",
-      "missingEvidence": "default: when the page fetcher takes the native path and whether web_fetch is on by default; destination: egress policy and upstream proxy routing in the dialer; disable: settings that disable web_fetch or change its policy; trigger: the web_fetch tool invocation path, which the packet's caller rows do not reach. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree, whose page fetcher fell back to native fetch (src/extensions/web-fetch/page-fetcher.ts:2-5 there). Reviewed requestOnce (src/extensions/web-fetch/egress/http-client.ts:168-229) and httpGet's redirect loop in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "default: when the page fetcher takes the native path and whether web_fetch is on by default; destination: egress policy and upstream proxy routing in the dialer; disable: settings that disable web_fetch or change its policy; trigger: the web_fetch tool invocation path, which the packet's caller rows do not reach.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree, whose page fetcher fell back to native fetch. Reviewed requestOnce and the redirect loop in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1253,7 +1320,18 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/extensions/web-fetch/egress/http-client.ts#function:executeAttempt[0]#block[0]/list[0]/node[2]/block[0]/list[0]/bindings:{response,finalURL}[0]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:fetchFollowingRedirects[0]#block[0]/list[0]/node[2]/block[0]/list[0]/bindings:response[0]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:fetchFollowingRedirects[0]#block[0]/list[0]/node[2]/block[0]/list[0]/node[5]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:fetchFollowingRedirects[0]#block[0]/list[0]/node[2]/block[0]/list[0]/node[6]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:httpGet[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[0]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/bindings:secure[0]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/bindings:{host,port}[0]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/node[0]",
+          "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/node[2]",
+          "src/extensions/web-fetch/page-fetcher.ts#function:fetchWithNative[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:d22a8a1510a2965ca2400fc52659db754fce16605348b77d8770aa04a8f48351",
@@ -1269,14 +1347,14 @@
     {
       "claim": {
         "default": "Only while a browser-based web_fetch page runs through the local egress proxy that the browser pool starts (src/extensions/web-fetch/browser-pool.ts:103). Unreviewed: when the browser path is used by default.",
-        "destination": "Forwards the browser's absolute-form plain-HTTP request to its target host and port with hop-by-hop headers removed (src/extensions/web-fetch/egress/proxy.ts:285-293, :329-343), over a socket from dial() under the page's policy (proxy.ts:299). Non-http targets get 400 (proxy.ts:286-291); HTTPS uses the separate CONNECT path (proxy.ts:87-89). Unreviewed: the egress policy rules and upstream proxy routing in the dialer.",
-        "disable": "A request without valid per-page proxy credentials gets 407 (proxy.ts:277-283), and a blocked host gets 403 (proxy.ts:307-309). Unreviewed: the egress policy rules and settings that disable web_fetch.",
+        "destination": "Forwards the browser's absolute-form plain-HTTP request to its target host and port (src/extensions/web-fetch/egress/proxy.ts:285, :293, :329), with hop-by-hop headers removed in the request statement (proxy.ts:331), over a socket from dial() under the page's policy (proxy.ts:298-315). Non-http targets get 400 (proxy.ts:286-291); HTTPS uses the separate CONNECT path (proxy.ts:87-89). Unreviewed: the egress policy rules and upstream proxy routing in the dialer.",
+        "disable": "A request without valid per-page proxy credentials gets 407 (proxy.ts:277-283), and a blocked host gets 403 (proxy.ts:307-313). Unreviewed: the egress policy rules and settings that disable web_fetch.",
         "trigger": "The proxy server's request handler (proxy.ts:76-80) for each absolute-form request from a registered browser context. Unreviewed: the browser pool lifecycle and page registration."
       },
-      "evidenceHash": "sha256:22b22484f3d971e2683adebb1c570acb0bca299ae6ea019132c9ce18c585eccf",
+      "evidenceHash": "sha256:a312c50d9d923c5606f52f14bdb7c1df24f05dc017a8c356ddf4ef8c04afdfe9",
       "id": "request-extensions-web-fetch-egress-proxy-handle-absolute-request-0",
-      "missingEvidence": "default: when the browser path is used by default; destination: egress policy and upstream proxy routing in the dialer; disable: egress policy rules and settings that disable web_fetch; trigger: the browser pool lifecycle and page registration. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree. Reviewed handleAbsoluteRequest (src/extensions/web-fetch/egress/proxy.ts:276-345) and the server setup (proxy.ts:69-89) in Kimchi 1.72.0. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "default: when the browser path is used by default; destination: egress policy and upstream proxy routing in the dialer; disable: egress policy rules and settings that disable web_fetch; trigger: the browser pool lifecycle and page registration.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree. Reviewed handleAbsoluteRequest and the server setup in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1299,7 +1377,19 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/extensions/web-fetch/browser-pool.ts#class:BrowserPool[0]/constructor:constructor[0]#block[0]/list[0]/node[1]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]#block[0]/list[0]/bindings:server[0]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]#block[0]/list[0]/node[1]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:forwardTarget[0]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:registration[0]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:target[0]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:{host,port}[0]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[0]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[1]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[3]",
+          "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[3]/node[0]/block[0]/list[0]/node[3]"
+        ]
       },
       "evidence": {
         "call": "sha256:67b8e11c88260a67ec4db1033069117bbe24106d541f3b45b960753bb66328d7",
@@ -1315,15 +1405,15 @@
     },
     {
       "claim": {
-        "default": "The port itself starts no request; it forwards whatever the kimchi-bridge reconcile code asks for to the global fetch (src/extensions/work-attribution/host-ports.ts:86). The ports are installed at startup (host-ports.ts:98-100) and passed to reconcile passes (src/extensions/work-attribution/reconcile-supervisor.ts:279, :345). Unreviewed: whether any reconcile pass runs under the default configuration.",
-        "destination": "Chosen by the bridge caller: the pull-request status provider API (bridge src/reconcile/pull-request-status/provider-api.ts:369), work-attribution cost sync (bridge src/reconcile/work-attribution/cost-sync.ts:398) and the PR cost-reporting worker (bridge src/reconcile/pr-cost-reporting/worker.ts:442, :707, :785). The platform API base they read comes from the credentials port (host-ports.ts:71-79). Unreviewed: each bridge caller's URL construction.",
+        "default": "The port itself starts no request; it forwards whatever the kimchi-bridge reconcile code asks for to the global fetch (src/extensions/work-attribution/host-ports.ts:86, the request statement). The ports are installed at startup (host-ports.ts:99) and passed to reconcile passes (src/extensions/work-attribution/reconcile-supervisor.ts:279, :345). Unreviewed: whether any reconcile pass runs under the default configuration.",
+        "destination": "Chosen by the bridge caller of hostPorts().fetch: the pull-request status provider API (bridge src/reconcile/pull-request-status/provider-api.ts), work-attribution cost sync (bridge src/reconcile/work-attribution/cost-sync.ts) and the PR cost-reporting worker (bridge src/reconcile/pr-cost-reporting/worker.ts). The platform API base they read comes from the credentials port (host-ports.ts:77). Unreviewed: each bridge caller's URL construction.",
         "disable": "The ports hand the bridge telemetry consent, PR-reporting consent and org resource policy (host-ports.ts:82-84). Unreviewed: which of these each bridge caller checks before it fetches, and their precedence.",
         "trigger": "The packet's rows stop at the port's own stored-function boundary (host-ports.ts:86); the bridge callers above are outside the scanned caller graph. Unreviewed: the reconcile supervisor's lease and schedule in reconcile-supervisor.ts."
       },
-      "evidenceHash": "sha256:cd2c0257d4825659dabca332cc12580fece2fa418b310b10d75c5e5b0fb24217",
+      "evidenceHash": "sha256:b342cf15971a7f28c2c5280311a613076d9c336e46a41e68ff1ce2f97dac8ace",
       "id": "request-extensions-work-attribution-host-ports-kimchi-host-ports-fetch-0",
-      "missingEvidence": "default: whether a reconcile pass runs by default; destination: URL construction in each kimchi-bridge caller of hostPorts().fetch; disable: which consent and policy ports each bridge caller checks and their precedence; trigger: the reconcile supervisor schedule and the bridge call paths. No span is cited for any part.",
-      "rationale": "New since the 1.43.4 pin: host-ports.ts is absent from the 1.43.4 tree. The in-process pull-request status, cost sync and PR cost-reporting requests predate this release; the previous unit removed their roots because 1.72.0 moved that code into kimchi-bridge, and this port is where the moved code's requests reach Kimchi's global fetch. No span is cited, so the verdict is unknown.",
+      "missingEvidence": "default: whether a reconcile pass runs by default; destination: URL construction in each kimchi-bridge caller of hostPorts().fetch; disable: which consent and policy ports each bridge caller checks and their precedence; trigger: the reconcile supervisor schedule and the bridge call paths. Also unreviewed: the bridge's three direct fetches outside this port (bridge src/reconcile/shared/http.ts:91, src/worker/fetch.ts:167 and :193), which the caller graph does not reach.",
+      "rationale": "New since the 1.43.4 pin: host-ports.ts is absent from the 1.43.4 tree. The in-process pull-request status, cost sync and PR cost-reporting requests predate this release. 1.72.0 moved that code into kimchi-bridge, so their five request roots left src/, and this port is where the moved code's requests reach Kimchi's global fetch. The bridge also makes three direct fetches that bypass this port and get no request root, because request roots are scoped to src/: bridge src/reconcile/shared/http.ts:91, src/worker/fetch.ts:167 and :193, all unreviewed. The cited spans pin the Kimchi lines above; the unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1346,7 +1436,15 @@
             }
           }
         },
-        "sources": []
+        "sources": [
+          "src/extensions/work-attribution/host-ports.ts#function:installKimchiHostPorts[0]#block[0]/list[0]/node[0]",
+          "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:orgPolicy[0]",
+          "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:reportingConsent[0]",
+          "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:telemetryConsent[0]",
+          "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]/method:credentials[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:apiUrl[0]",
+          "src/extensions/work-attribution/reconcile-supervisor.ts#function:scan[0]#block[0]/list[0]/node[2]/block[0]/list[0]/node[6]/node[1]/block[1]/list[0]/node[1]/node[1]/node[0]/new:ReconcileWorker[0]/list[0]/node[0]/list[0]/name:host[0]",
+          "src/extensions/work-attribution/reconcile-supervisor.ts#function:scan[0]/function:runInProcess[0]#block[0]/list[0]/bindings:pass[0]"
+        ]
       },
       "evidence": {
         "call": "sha256:0694fbc44c8b06bfccad6db86a27dbb9ee517d72062196c4ab316761dc4ff109",
@@ -2320,6 +2418,22 @@
   ],
   "schemaVersion": 1,
   "spans": {
+    "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/bindings:base[0]": "sha256:8526f87620e5a5ab0c994653018d8eb04c90676740009bc2bff6ba080f1f801a",
+    "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/bindings:reply[0]": "sha256:cd80ab6556af04621d9db955a8cfd7b405504f713221faec06e4187a36bd91d3",
+    "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/bindings:selectedOrg[0]": "sha256:e38b578837064ca56c6395b61ed0d684bc13832b7e0a96767047186e9c8af157",
+    "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:reply[0]": "sha256:0d4367f97122ca4915a4dc3b7ecb9f7ba901823e58c11cb64fb026b42b0439fd",
+    "src/api/org-settings.ts#function:fetchOrgPolicy[0]#block[0]/list[0]/node[0]/block[1]/list[0]/node[0]": "sha256:ec3a85d83ae96697cd154558de7961f8ff69c8c18fe7a7a54e686d4438b9f8f0",
+    "src/auth/logout.ts#function:performKimchiLogout[0]#block[0]/list[0]/node[3]": "sha256:91ea833ab714e969419e17a05889533ed20243ad8393e4e60221a0a16b33c67b",
+    "src/auth/org-policy-lifecycle.ts#class:OrgPolicyLifecycle[0]/method:refreshTarget[0]#block[0]/list[0]/bindings:task[0]": "sha256:76c4be9903af97784b8f652818c47e32a781e922fb78b5c602f9c56b58271709",
+    "src/auth/org-policy-lifecycle.ts#class:OrgPolicyLifecycle[0]/method:resolve[0]#block[0]/list[0]/bindings:result[0]": "sha256:aa58cfbe0c3181dc95dd709b9874a561d0217cd6a7dc19e788d7367ed50d677b",
+    "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/bindings:config[0]": "sha256:810a150d7345a1f96f5ecbbdd2451dd3ca1b1310965cf2e116c47a86d640169e",
+    "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/bindings:revokeUrl[0]": "sha256:a64f5ed24e577a27767ed77ba5aea3846b59fded5e229e65b3e2e7ecf3397d73",
+    "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/node[0]": "sha256:1b16fa4f86e9ec4b540b3d3b2943323adadfbf2dc2ef8bebf6d4d0b1a3f54005",
+    "src/cli-auth/oauth.ts#function:revokeKimchiRefreshToken[0]#block[0]/list[0]/node[1]": "sha256:260a287502a97744dcf66ecae52e5c3160e9ebba6f49dd2be1b0e71aa2c1652d",
+    "src/cli.ts#function:cliMain[0]#block[0]/list[0]/node[9]/block[0]/list[0]/node[6]/block[1]/list[0]/bindings:terminalUiExtensionFactories[0]/node[0]/list[0]/name:terminalUiExtensionFactories[0]/node[0]": "sha256:314ebfac4f63d0776c6a82d172e30c72afb67078227ed8ec521f132f0a03c40d",
+    "src/cli.ts#function:cliMain[0]#block[0]/list[0]/node[9]/block[0]/list[0]/node[6]/block[1]/list[0]/bindings:terminalUiExtensionFactories[0]/node[0]/list[0]/name:terminalUiExtensionFactories[0]/node[0]/node[0]/list[0]/node[0]": "sha256:8b5d68c567eddcf696a12bc829e8428d1d85ab5ec04b7af6f61f2f9bed66ff24",
+    "src/cli.ts#function:cliMain[0]/function:extensionFactories[0]#node[0]/list[0]/token[33]": "sha256:1b1a6001f5de3562b544ec7a8bcb2e098a6ffb6c74dc4c3e6cd934c423245386",
+    "src/config.ts#function:endpointsForRegion[0]#block[0]/list[0]/node[1]/node[0]/list[0]/name:platformApiUrl[0]": "sha256:41baa2ca4ed4e5037973112166725ca78cae1716be97d1060a244ee270746f53",
     "src/config.ts#function:environmentLlmBaseUrl[0]#block[0]/list[0]/bindings:raw[0]": "sha256:15cd3d159f50c0b258425d312828b60b4003b3f85b0c9604402bedbf370f1d40",
     "src/config.ts#function:environmentLlmBaseUrl[0]#block[0]/list[0]/node[1]": "sha256:a83a28d4422fb98fa4e95de5724139c95d78b7d2a3a5ee5fb30878285d281ee2",
     "src/config.ts#function:loadConfig[0]#block[0]/list[0]/bindings:envLlmBaseUrl[0]": "sha256:ba5db6f00c6cb643076e69522b8e9bd259a9f689c2ab000b5c0c790f18638098",
@@ -2328,6 +2442,15 @@
     "src/config.ts#function:loadConfig[0]#block[0]/list[0]/bindings:projectExtras[0]": "sha256:d3691a14c24603d8bd615437e49b40877da28684654a23702e6bfeea496bced1",
     "src/config.ts#function:loadConfig[0]#block[0]/list[0]/bindings:region[0]": "sha256:f85d5fcda53233838955bcf518359b1e5b0fbd5450f6c795d9355a224a3f54cb",
     "src/config.ts#function:loadConfig[0]#block[0]/list[0]/node[1]/node[0]/list[0]/name:llmEndpoint[0]": "sha256:d6d09081be5be014777dab7004be7092bbce5633e41061a0581f09632949cfd1",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:requestJson[0]#block[0]/list[0]/bindings:url[0]": "sha256:d8abcc51fcc81080be9851482ae17514119b32f0ee535c8ca8b4505fcec30ce5",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/bindings:apiKey[0]": "sha256:a7e7024cb05dfb57afa3462f398f8ccd873bebc1c6b6b4816d4db41096ecc532",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/bindings:token[0]": "sha256:df31e60a4f196ffaf0b2a03f9c662870becf03f827d24a79c23593b711279c31",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/bindings:{platformApiUrl}[0]": "sha256:8a27ba044f9ecf88215862fce9d7af32bba3918b70ace18968eb4f4d637e2b63",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/node[0]": "sha256:f21021d58aee1500b016a9e6e2b68fe5c614b44d6dff0504c7e13c4603d35658",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/node[1]": "sha256:5f3242e2d15c8ef22e3eea890315108bb7d24c0b6679f108a78540b142c4413d",
+    "src/extensions/factories/client.ts#function:factoryClient[0]/function:resolveAuth[0]#block[0]/list[0]/node[2]": "sha256:e653fb5b0fb917da5e3f3f0b21fa1bc1d5e5f24d797aadcda044a083f563a8bd",
+    "src/extensions/factories/index.ts#function:factoriesExtension[0]/function:handler[0]#block[0]/list[0]/node[0]": "sha256:fe2b2f1e23e194031efbf1409a2cbe984faf315b239ed81d974fc5e6c1753244",
+    "src/extensions/factories/index.ts#function:factoriesExtension[0]/function:handler[0]#block[0]/list[0]/node[1]/block[0]/list[0]/node[0]": "sha256:c75598064a0e4b280e350645d93f34fe15421532eca54e25ee92125269d640b5",
     "src/extensions/memory/backend.ts##list[0]/bindings:MEMORY_EMBEDDING_TAG[0]": "sha256:d9a4a0928d45cfad1bde2586cd7839f6999ef09130fc7d239c3e1a3cb7d5ab54",
     "src/extensions/memory/backend.ts#function:createMemoryBackend[0]#block[0]/list[0]/node[2]": "sha256:c43c3a966305eb99dfa4dd55fa8f17882264ea7258686807111b9959d5dc1ef9",
     "src/extensions/memory/backend.ts#function:tagEmbeddingRequests[0]#block[0]/list[0]/node[0]": "sha256:7869dd9d424c77d7f4c8e14345e01e5b7cb1f7561029c66b6f07c8706b2b02b8",
@@ -2352,7 +2475,71 @@
     "src/extensions/memory/decision-gate.ts#function:batchChoice[0]#block[0]/list[0]/bindings:perChunk[0]/node[0]/list[0]/name:perChunk[0]/node[0]/call:mapWithConcurrency[0]/list[0]/node[0]/block[0]/list[0]/bindings:response[0]": "sha256:5770f536a9ba12c6e221198a8244afa0e4c7a3217ce4625eccabf8c992abb622",
     "src/extensions/memory/embedder.ts#function:createSharedEmbedder[0]#block[0]/list[0]/node[2]": "sha256:c43c3a966305eb99dfa4dd55fa8f17882264ea7258686807111b9959d5dc1ef9",
     "src/extensions/memory/index.ts#function:createMemoryExtension[0]/function:memoryExtension[0]/function:makeRecallGate[0]#block[0]/list[0]/node[1]/node[0]/block[0]/list[0]/node[1]/block[0]/list[0]/bindings:scopedGate[0]/node[0]/list[0]/name:scopedGate[0]/node[0]/list[0]/name:abortSignal[0]": "sha256:7619c6a903cfef2f6451782fbd501c3ac359d80521adbcace60d2e3df62b4b20",
+    "src/extensions/review-command/command.ts##list[0]/bindings:dependencies[0]/node[0]/list[0]/name:dependencies[0]/node[1]/list[0]/name:resolveTarget[0]": "sha256:c1bb77c4669087a4ce62c9214ed8143d506e96b695e5da0ed5d031eb1cefbe27",
+    "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/bindings:value[0]": "sha256:0b4ce96103d8b4064049f39d2469cbac2c3585bbd130649220468d1b24b41519",
+    "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/node[0]": "sha256:8b0d0a02eb8c7a45dc278bb424103bf3844e3b8e33d5b2b46622154b2c144b23",
+    "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/node[0]/node[0]": "sha256:48f8b364a7ad215e8034b9ae5556635e27f7e9c0ebc71d9d747f5ad0a34c565f",
+    "src/extensions/review-targets/provider.ts#function:githubMetadata[0]#block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[0]": "sha256:72009e24a2335d9ab429241a177ecc250d5bfd9c5e105309f6ab9f1f3fc2f9bc",
+    "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/bindings:value[0]": "sha256:7542d7f15ce4d8ae6b94551debf0e8c63dc4b7e940eca2d989aaaf11d2b27b58",
+    "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/node[0]": "sha256:b5acc9fee1c49667f02efd213b68038316de66986ae08327270a6bc1add3871d",
+    "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/node[0]/node[0]": "sha256:cacc23cebee2b7d809f3cfca671e5e374e28b13517d70ac396bfc0f9da908238",
+    "src/extensions/review-targets/provider.ts#function:gitlabMetadata[0]#block[0]/list[0]/node[0]/node[0]/block[0]/list[0]/node[0]": "sha256:d14184df15b38039ea346efc7dc8bd83309086e1a893930c32cfaeb4be68aac3",
+    "src/extensions/review-targets/provider.ts#function:prepareProviderReview[0]#block[0]/list[0]/bindings:metadata[0]": "sha256:bb221db17c1a031cea3aec63a4e56437e71c5a82a69923ee5870ca4bffd47c0c",
+    "src/extensions/review-targets/provider.ts#function:publicJson[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[0]": "sha256:7a536f8630600260c68d92ccf1e762934bf60742d44540d929873f03b15681e3",
+    "src/extensions/review-targets/resolve.ts#function:resolveReviewTarget[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:prepared[0]": "sha256:81490b1e0eb048c3a578f397afd8f16a34724d367fd0f9156976146b2079ce4d",
+    "src/extensions/review-targets/resolve.ts#function:resolveReviewTarget[0]#block[0]/list[0]/node[0]/node[0]": "sha256:3d791cdf7a5de9ec96f1b817ee87e05786a9028d1a54035dd48ef2d19b361308",
+    "src/extensions/telemetry/perf/lane.ts#function:cheapDefaults[0]/function:send[0]#call:sendLogBatch[0]": "sha256:cf8c9cf981ffb1ae3eb0313761e0f4c9f4f1ce93b06c98534d52f5d007d450f4",
+    "src/extensions/telemetry/pre-session.ts#function:doSend[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[5]": "sha256:6ae2412028381319b9be0be0085188fb3818ef6028867291cab27c4cc8c3a180",
+    "src/extensions/telemetry/pre-session.ts#function:sendPreSessionEvent[0]#block[0]/list[0]/bindings:p[0]": "sha256:9900406e568280fa649be7359df1132aa12d07b099cfe607f77fb48cb31ebce8",
+    "src/extensions/telemetry/session-context.ts#class:TelemetryContext[0]/method:flushLogBuffer[0]#block[0]/list[0]/node[3]": "sha256:d98b9901fd2aecf23754005682136b2b25062857475f59b720da44fdeeb47aa8",
+    "src/extensions/telemetry/transport.ts#function:sendLogBatch[0]#block[0]/list[0]/node[0]": "sha256:de8d64d14cafb81f5b5c1c866c3ba73294e9bc92aa94a8d0dfa8a220f87d3644",
+    "src/extensions/telemetry/transport.ts#function:sendLogBatch[0]#block[0]/list[0]/node[3]/block[0]/list[0]/bindings:response[0]": "sha256:19e383f7f6ab92fb0cc23659cdec2184b3f1f259acdac5edfe1796f4930dc88b",
+    "src/extensions/telemetry/transport.ts#function:sendLogBatch[0]#list[1]/name:canSend[0]": "sha256:0a31641e214d484d053e49215c5f22f1ad435e270cb82b2af2eb0e307671ddf4",
+    "src/extensions/telemetry/transport.ts#function:sendLog[0]#block[0]/list[0]/node[0]": "sha256:4113b2af11a9e3f7efed5d053e80aed4605983623db9e14d14e4e756f99c0def",
+    "src/extensions/usage-breakdown/command.ts#function:usageCommandExtension[0]/function:handler[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:view[0]": "sha256:e601e9eb738965d3dbeb61d5d9058e49ac586fb94e0eb563628899efaaf2f166",
+    "src/extensions/usage-breakdown/command.ts#function:usageCommandExtension[0]/method:execute[0]#block[0]/list[0]/node[0]/block[0]/list[0]/bindings:view[0]": "sha256:6e5c39b3ea8423423a30ef7093d94d48fcd0f2c77d35fce04c19d2c689a9e052",
+    "src/extensions/usage-breakdown/load.ts#function:loadUsageView[0]#block[0]/list[0]/bindings:base[0]": "sha256:f128bbe526ec21edefc95c1eff588d7c7242377e3dc50dd4e02242a9a6dae3b8",
+    "src/extensions/usage-breakdown/load.ts#function:loadUsageView[0]#block[0]/list[0]/bindings:prices[0]": "sha256:daf2943cc86358a3f88d4c624ba69f00220e365075367b4a5c1fd96fe07b611c",
+    "src/extensions/usage-breakdown/prices.ts#function:fetchPriceList[0]#block[0]/list[0]/bindings:cached[0]": "sha256:01ce6df1d94004423fb3cff50f3eda7b6571fb800102fbdc6d0674c43d0c0f94",
+    "src/extensions/usage-breakdown/prices.ts#function:fetchPriceList[0]#block[0]/list[0]/node[0]": "sha256:fd850c25ef22d0a963bef12131f06278388328c5c01177d02544667aac85d743",
+    "src/extensions/usage-breakdown/prices.ts#function:fetchPriceList[0]#block[0]/list[0]/node[1]": "sha256:cca3a5cb9e0911f9f10b945d3147e2726382f3e71319b1f515d6df680f3de3fb",
+    "src/extensions/usage-breakdown/prices.ts#function:gatewayBase[0]#block[0]/list[0]/node[0]": "sha256:afc209ff00d954bcac94390b3a88c2888cad65b438bdf9225e0cd9e2d974bd00",
+    "src/extensions/web-fetch/browser-pool.ts#class:BrowserPool[0]/constructor:constructor[0]#block[0]/list[0]/node[1]": "sha256:db90e193a3fec4b9dde933b5f3fe508b73838eae87aa354c392637c38ec04795",
+    "src/extensions/web-fetch/egress/http-client.ts#function:executeAttempt[0]#block[0]/list[0]/node[2]/block[0]/list[0]/bindings:{response,finalURL}[0]": "sha256:002150cf1e5200f552ed828f799aec1f9b7d68c7655f5acf43308261e2f3042b",
+    "src/extensions/web-fetch/egress/http-client.ts#function:fetchFollowingRedirects[0]#block[0]/list[0]/node[2]/block[0]/list[0]/bindings:response[0]": "sha256:28bbeb24a0bcb930acf5e2e976ab4f93ef25108fc5b5df14134959ef0b8ee498",
+    "src/extensions/web-fetch/egress/http-client.ts#function:fetchFollowingRedirects[0]#block[0]/list[0]/node[2]/block[0]/list[0]/node[5]": "sha256:d8547e11520ec65eca9a42692b8e49ad2c683bcf8f1ed6fb40a340091be4ec54",
+    "src/extensions/web-fetch/egress/http-client.ts#function:fetchFollowingRedirects[0]#block[0]/list[0]/node[2]/block[0]/list[0]/node[6]": "sha256:57235fb7474f3aae850e4734a5335571c85d5328d90036f3e0131ecccbfa7b4d",
+    "src/extensions/web-fetch/egress/http-client.ts#function:httpGet[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]/block[0]/list[0]/node[0]": "sha256:05182d029270358513194c36e88f0fd46e09f3762dea62374cf5735b95306905",
+    "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/bindings:secure[0]": "sha256:b4de5927e3ea35503b11c0062378a4f6539785f152688afba29180768fae3669",
+    "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/bindings:{host,port}[0]": "sha256:c5dacb270d2bca7b6496ebf2d0fd101dbc930c8c922f155b0df1e639dd514a57",
+    "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/node[0]": "sha256:a1f0a65374a82d1824ebad98f9fa51a01d9a5f36c63e4cf9cdfa0364cb510c92",
+    "src/extensions/web-fetch/egress/http-client.ts#function:requestOnce[0]#block[0]/list[0]/node[2]": "sha256:37334e17e14ab09db1e0d8cc880905a408d0192a69210230ccd9fa7145ae869a",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]#block[0]/list[0]/bindings:server[0]": "sha256:a65cd552b33741f3b38e45ad996fa7a5c3f2c80f58a68cf9bdbd4be912a646a1",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]#block[0]/list[0]/node[1]": "sha256:b112b6fe5b3e14c6019635e36de0842cd15b35d50913623688692b61ad978d1c",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:forwardTarget[0]": "sha256:b58d39c1270a6d15e7cd90c1ec468e2dcd50b42c5a1b19f9414742aaaaed2bee",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:registration[0]": "sha256:5635e3886a417da4f428d335947c177885715aa5d67bd1758c3d0a4f86a6a351",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:target[0]": "sha256:11cb6dd6c01701371cd2db39494c786e4538d7df1406672843bdfb098bc6d1b1",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/bindings:{host,port}[0]": "sha256:ee0a608877bb0b5ba81bd9e368809c43a4f483aec39b1d9d971692a4167fb71f",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[0]": "sha256:00ef37bd37d568574d168b1d1347f5698e961f03fcbd7015c45879a0cfdee54b",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[1]": "sha256:43863058b17c7732d0e4e1123ce107f55590b9064fa3426affdcb803f1126057",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[3]": "sha256:76d5380d17eb3601368ef405492bac92a5c40917ef3fd4258b2c2d5dbeb7dc77",
+    "src/extensions/web-fetch/egress/proxy.ts#function:startEgressProxy[0]/function:handleAbsoluteRequest[0]#block[0]/list[0]/node[3]/node[0]/block[0]/list[0]/node[3]": "sha256:6205939bef94110ff01f5caeb8db15bd9739253b9fcac0813b6cd0cf245855a8",
+    "src/extensions/web-fetch/page-fetcher.ts#function:fetchWithNative[0]#block[0]/list[0]/node[0]/block[0]/list[0]/node[0]": "sha256:0944cc1640dd83f1f151c69554ea01e682a0f325f794f87dcbc86190763e19d6",
+    "src/extensions/work-attribution/host-ports.ts#function:installKimchiHostPorts[0]#block[0]/list[0]/node[0]": "sha256:b9f64ac2cf1325792722cef7eb525423e3f89f66f66556a1471a47c7c1d842db",
+    "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:orgPolicy[0]": "sha256:15526abd1617d89f450c45ef1a85d5107ab6acd56ba2a8c1443f7089e4733e89",
+    "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:reportingConsent[0]": "sha256:95a29970fff4feb4d75fb04cb230dc833f6168cb4e7bd6832d2244560c271428",
+    "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:telemetryConsent[0]": "sha256:f29b0824fd5819c2809c6fb3feac1c29fb8ef6eaf651f991691e79452ce20140",
+    "src/extensions/work-attribution/host-ports.ts#function:kimchiHostPorts[0]/method:credentials[0]#block[0]/list[0]/node[0]/node[0]/list[0]/name:apiUrl[0]": "sha256:83c332140185b1625d3b3cdbe17c02d1bba593b3848f8b517b5e43b48896ab89",
+    "src/extensions/work-attribution/reconcile-supervisor.ts#function:scan[0]#block[0]/list[0]/node[2]/block[0]/list[0]/node[6]/node[1]/block[1]/list[0]/node[1]/node[1]/node[0]/new:ReconcileWorker[0]/list[0]/node[0]/list[0]/name:host[0]": "sha256:fdc2a8e7ec8fa0e245d557a65942f310182f207614c35ccca66f48b3f0d89a52",
+    "src/extensions/work-attribution/reconcile-supervisor.ts#function:scan[0]/function:runInProcess[0]#block[0]/list[0]/bindings:pass[0]": "sha256:0e23b971e40f382b33dd3ed4c9b09d55506e29a381f994aa3a9148da659acf28",
+    "src/login-command-patch.ts#function:showLogoutSelector[0]#block[0]/list[0]/node[3]/call:modeLike.showSelector[0]/list[0]/node[0]/block[0]/list[0]/bindings:selector[0]/node[0]/list[0]/name:selector[0]/new:OAuthSelectorComponent[0]/list[0]/node[0]/block[0]/list[0]/node[2]/block[0]/list[0]/node[0]/block[0]/list[0]/bindings:loggedOut[0]": "sha256:cd1b2d45c181ac17c5f9d6ad6e194bfe122c274db3f1e3d00f47bbcde4151444",
+    "src/modes/acp/server.ts#class:KimchiAcpAgent[0]/method:logout[0]#block[0]/list[0]/bindings:result[0]": "sha256:4918823af80fd7820c3628fd6b27e6a84ef5ad3bc7b4e0c578e2eef252fbfcb4",
+    "src/modes/acp/server.ts#class:KimchiAcpAgent[0]/method:unstable_logout[0]#block[0]/list[0]/node[0]": "sha256:5d79af71ffba3d3c612797c828e2f9a86b58a8f12962d57326ec09aa27ca883b",
+    "src/org-policy.ts#function:initOrgPolicy[0]#block[0]/list[0]/bindings:outcome[0]": "sha256:5c99efa612a3406c8fe0bbcea7bbc7bd2352ccd74d9bea9b2d42cc4114fdd586",
+    "src/org-policy.ts#function:initOrgPolicy[0]#block[0]/list[0]/node[1]": "sha256:c038e8a9f86541ec98e22b05f0ad40a68c9f94f1167ad0166131a3dbbd0372dd",
+    "src/org-policy.ts#function:initOrgPolicy[0]#block[0]/list[0]/node[3]": "sha256:babdaa436dd3e4be19a348e08abb75b415f19754fdba6cdfdaeea7b6835344ad",
     "src/resources/definitions.ts##list[0]/bindings:STATIC_RESOURCE_DEFINITIONS[0]/node[0]/list[0]/name:STATIC_RESOURCE_DEFINITIONS[0]/node[1]/list[0]/entry:id:MEMORY_RESOURCE_ID[0]/list[0]/name:defaultEnabled[0]": "sha256:8e2ea158e2467709d9dff895ac761e871d6a139dc606fe1cfea48e74eab7c41a",
+    "src/telemetry-policy.ts#function:captureTelemetryPolicyGate[0]#block[0]/list[0]/node[0]": "sha256:f69cee8281eb0059593444483b8eda2f9f9f600e7c3421f48ccfbe6ee0e0badf",
     "src/utils/http.ts##list[0]/bindings:DEFAULT_MAX_RETRIES[0]": "sha256:7d355f66d64f119182424810dc7494895a7903723b8084a37b701f04812820fd",
     "src/utils/http.ts#function:abortableDelay[0]#block[0]/list[0]/node[0]": "sha256:a58f3f55b624cde7d64d36a6a9452bdc3945ff6cd889281316d103598addd43e",
     "src/utils/http.ts#function:fetchWithRetry[0]#block[0]/list[0]/bindings:fetchFn[0]": "sha256:387010e8c3e534f165ee7c1cd08a06d21b01ac5731fdb4dca09cfaa451db214b",

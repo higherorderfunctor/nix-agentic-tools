@@ -63,7 +63,8 @@ pin's. `header.scan` is the release `scan.mjs` read in that same extraction. The
 scanner verifies the Kimchi, kimchi-bridge and pi NAR hashes, pi's version,
 Kimchi's direct pi dependency and the bridge rev Kimchi's dependency names
 against `sources.json` before producing `egressScan`. It refuses a
-`kimchiBridgeSource.url` that names no rev.
+`kimchiBridgeSource.url` that names no rev. `checks.kimchi-egress-scan-pins`
+runs the bridge pins, a valid row and one failing row each, over a small tree.
 
 ### Refreshing the report
 

@@ -270,7 +270,7 @@
           expect_rejection duplicate-live-schema "$TMPDIR/duplicate-live-schema-source" \
             'TypeScript declaration FermentV2Settings is declared 2 times' >> "$TMPDIR/proof"
           expect_rejection hand-shape-new-member "$TMPDIR/hand-shape-new-member-source" \
-            'readWebFetchAllowPrivateNetworksSetting reads webFetch.delayMs, which the webFetch shape lacks' >> "$TMPDIR/proof"
+            'webFetch.delayMs is guarded but absent from the webFetch shape' >> "$TMPDIR/proof"
           expect_rejection hand-shape-retyped "$TMPDIR/hand-shape-retyped-source" \
             'readSurveyConfig no longer guards surveys.*.seenAt as a string' >> "$TMPDIR/proof"
           expect_rejection hand-shape-review-member "$TMPDIR/hand-shape-review-member-source" \

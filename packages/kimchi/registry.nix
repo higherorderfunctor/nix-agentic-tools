@@ -84,6 +84,7 @@
     kimchi-egress-report = {
       scopes = [
         "checks/references/kimchi-egress-report.nix"
+        "packages/${facetOwner}/checks/kimchi-egress-scan-pins.nix"
         "packages/${facetOwner}/egress-report.json"
         "packages/${facetOwner}/extract/egress/**"
       ];

@@ -58,7 +58,6 @@ qll
 setitimer
 setsid
 socketpair
-surrogateescape
 SYSTEMONE
 TERMUX
 TIOCSCTTY
@@ -451,8 +450,8 @@ qlpacks
 qwen
 rawfile
 rcodesign
-reauthor
 readjson
+reauthor
 recognised
 recproxy
 reflog

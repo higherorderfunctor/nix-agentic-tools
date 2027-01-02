@@ -933,10 +933,8 @@ function inertConfigKeys(
 
 // The reverse direction of a hand shape: every path the reader guards under
 // `name` must resolve in `descriptor`, so a guarded member the release adds
-// stops the extraction instead of passing as an undescribed option. A caller
-// that knows the reader's name passes it; one that only holds the collected
-// guards names the path alone.
-function failOnGuardedPathMissing(name, descriptor, kinds, readerName) {
+// stops the extraction instead of passing as an undescribed option.
+function failOnGuardedPathMissing(name, descriptor, kinds) {
   const resolve = (node, segments) =>
     segments.reduce(
       (current, segment) =>
@@ -948,9 +946,7 @@ function failOnGuardedPathMissing(name, descriptor, kinds, readerName) {
     const [head, ...rest] = path.split(".");
     if (head === name && !resolve(descriptor, rest))
       fail(
-        readerName
-          ? `config.json hand shape changed: ${readerName} reads ${path}, which the ${name} shape lacks`
-          : `config.json hand shape changed: ${path} is guarded but absent from the ${name} shape`,
+        `config.json hand shape changed: ${path} is guarded but absent from the ${name} shape`,
       );
   }
 }
@@ -976,7 +972,7 @@ function validateHandShape(name, descriptor, reader, aliases, ts) {
       leaves(node.additionalProperties, [...path, "*"]);
   }
   leaves(descriptor, [name]);
-  failOnGuardedPathMissing(name, descriptor, kinds, functionName);
+  failOnGuardedPathMissing(name, descriptor, kinds);
 }
 
 function extractConfig(

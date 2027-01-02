@@ -258,10 +258,10 @@
 
     extraction_tmp=$(${pkgs.coreutils}/bin/mktemp)
     ${pkgs.jq}/bin/jq \
-      --arg kh "$kimchi_source_hash" \
-      --arg ku "$kimchi_source_url" \
       --arg kbh "$kimchi_bridge_hash" \
       --arg kbu "$kimchi_bridge_url" \
+      --arg kh "$kimchi_source_hash" \
+      --arg ku "$kimchi_source_url" \
       --arg pi_agent_core_hash "$pi_agent_core_hash" \
       --arg pi_agent_core_url "$pi_agent_core_url" \
       --arg pi_agent_core_version "$pi_agent_core_version" \
