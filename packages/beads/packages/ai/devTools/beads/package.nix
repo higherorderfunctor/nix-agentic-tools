@@ -157,12 +157,33 @@ in
     # This test installs `#!/usr/bin/env sh` hooks and then asks git to execute
     # them while creating a worktree. The Nix build sandbox intentionally has
     # no `/usr/bin/env`, so the hook fails before exercising Beads' worktree
-    # path assertion. Preserve nixpkgs' existing skip regex and extend it at
-    # the one anchored seam; fail evaluation if that upstream shape moves.
-    # Newer nixpkgs also skips this test, so do not add it twice.
+    # path assertion. Newer nixpkgs also skips this test, so do not add it twice.
+    #
+    # On Linux the build sandbox's `/` belongs to host root, which the build's
+    # one-uid user namespace does not map, so it shows as the overflow uid.
+    # Beads' CA ancestor check correctly refuses every CA path below such an
+    # owner, and nothing inside the sandbox can change it, so the positive CA
+    # login assertions below cannot pass there. Skip exactly those on Linux;
+    # Darwin has no chroot and still runs them. The binary is unchanged.
+    #
+    # Preserve nixpkgs' existing skip regex and extend it at the one anchored
+    # seam; fail evaluation if that upstream shape moves. A subtest cannot go
+    # inside the group, where `/` is literal, so it follows as a top-level
+    # alternative. `checkFlags` is word-split unquoted, so `.` stands for the
+    # apostrophe in the subtest name.
     checkFlags = let
       inherited = prev.checkFlags or [];
-      skippedTest = "TestInstallHooksBeads_WorktreeAccess";
+      isLinux = pkgs.stdenv.hostPlatform.isLinux;
+      skippedTests =
+        ["TestInstallHooksBeads_WorktreeAccess"]
+        ++ lib.optionals isLinux [
+          "TestAuthStatusURLForTheWorkspaceServerKeepsItsCA"
+          "TestNamedRemoteLoginRefusesAConflictingCAEnv"
+          "TestRemoteLoginRefusesASidecarCAInsideTheWorkspace"
+        ];
+      skippedSubtestPatterns = lib.optionals isLinux [
+        "^TestLogoutLeavesTheURLSignedOut$/^the_advised_login_trusts_no_sidecar.s_CA$"
+      ];
       # Count every Go spelling, including a flag whose regex is the next arg.
       isSkipFlag = flag:
         lib.elem flag ["-skip" "--skip" "-test.skip" "--test.skip"]
@@ -170,10 +191,11 @@ in
       skipFlags = builtins.filter isSkipFlag inherited;
       extendSkip = flag:
         if lib.hasPrefix "-skip=^(" flag
-        then
-          if lib.elem skippedTest (lib.splitString "|" (lib.removeSuffix ")$" (lib.removePrefix "-skip=^(" flag)))
-          then flag
-          else "${lib.removeSuffix ")$" flag}|${skippedTest})$"
+        then let
+          names = lib.splitString "|" (lib.removeSuffix ")$" (lib.removePrefix "-skip=^(" flag));
+          added = builtins.filter (name: !lib.elem name names) skippedTests;
+        in
+          lib.concatStringsSep "|" (["-skip=^(${lib.concatStringsSep "|" (names ++ added)})$"] ++ skippedSubtestPatterns)
         else flag;
     in
       if

@@ -66,18 +66,21 @@ design-doc corpus than an issue tracker (see `dolt-git-remotes.md`).
 
 ## Versions and packaging state
 
-- **Upstream**: the pinned stable release is **v1.3.1**, published 2026-09-30.
-  `[upstream release @1.3.1]`
-- **nixpkgs**: `beads` **1.2.2** at the repository's nixpkgs pin
+- **Upstream**: the pinned stable release is **v1.5.1**, published 2026-12-30.
+  `[upstream release @1.5.1]`
+- **nixpkgs**: `beads` **1.3.4** at the repository's nixpkgs pin
   (`pkgs/by-name/be/beads/`). It carried 1.0.3 until 2026-09, then temporarily
-  matched the repository pin before this update to 1.3.0. `buildGoModule`,
+  matched the repository pin at 1.2.2. `buildGoModule`,
   `subPackages = ["cmd/bd"]`, `buildInputs = [icu]`, MIT, `mainProgram = "bd"`,
   and a `postInstall` that wraps `dolt` onto `bd`'s PATH. Two tests are skipped
   everywhere (`TestCheckMetadataVersionTracking` and
-  `TestInstallHooksBeads_WorktreeAccess`), a third on Darwin
-  (`TestCleanupMergeArtifacts_CommandInjectionPrevention`), and the recipe sets
-  `__darwinAllowLocalNetworking`. `[upstream]`
-- **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.4.1** from a
+  `TestInstallHooksBeads_WorktreeAccess`), four additional tests on Darwin
+  (`TestCleanupMergeArtifacts_CommandInjectionPrevention`,
+  `TestRunTestsAndSweepReapsOrphanedServer`,
+  `TestMigrateToProxiedServer_AlreadyProxiedRejectsBadSidecar` and
+  `TestMigrateToProxiedServer_AlreadyProxiedRefusalsAreTyped`), and the recipe
+  sets `__darwinAllowLocalNetworking`. `[nixpkgs @a349d4b3]`
+- **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.5.1** from a
   source sidecar and thinly overrides the nixpkgs recipe from this flake's own
   nixpkgs (a consumer's only under `follows`), with its Go compiler from the
   locked go-overlay (`mkGoToolchain`) matching the derived `go.mod` floor (the
@@ -88,8 +91,12 @@ design-doc corpus than an issue tracker (see `dolt-git-remotes.md`).
   independent child updaters run behind the one Beads update target, so either
   release moves on the same branch and PR. Check inputs supply `ps` on both
   platforms (Linux `procps`, Darwin `ps`) for upstream's server-ownership tests,
-  plus `lsof` on Darwin for its orphan-server cleanup test.
-  `[measured package @1.4.0]`
+  plus `lsof` on Darwin for its orphan-server cleanup test. On Linux the checks
+  skip the four positive CA login assertions (three tests and one subtest): the
+  build sandbox's `/` belongs to a uid unmapped in the build's user namespace,
+  so Beads' CA ancestor-ownership check correctly refuses every CA path there.
+  Darwin has no chroot and still runs them; the binary is unchanged.
+  `[package recipe and upstream @1.5.1]`
 - **Upstream flake (1.2.2 observation)**: pins `nixos-25.11`, requires
   `buildGo126Module`, exposes `beads-unwrapped` via `overlays.default` with a
   documented `vendorHash` override recipe. Its wrapper adds shell completions
@@ -194,21 +201,33 @@ already current, so that pair exercised no destructive migration or
 post-migration bootstrap.
 
 The cross-version assertions were removed when both pins converged on 1.2.2. The
-repository now pins 1.4.1 while nixpkgs is at 1.3.4, but the check does not
+repository now pins 1.5.1 while nixpkgs is at 1.3.4, but the check does not
 exercise that pair. The older results remain dated observations about
 1.0.3/1.2.2. On a database the packaged client created itself, the check reads
 both migrate commands as JSON. `migrate --inspect --json` must report an
 existing database whose recorded schema label is the packaged release, with no
 warnings. `migrate schema --json` must report `status` `current`, zero applied
-migrations, and latest version 74, so a schema bump or a migration that runs on
+migrations, and latest version 75, so a schema bump or a migration that runs on
 a fresh database fails the check.
+
+The 1.5 line introduces main migration 0075 and clone-local migration 0032,
+which recompute incorrect `is_blocked` flags left by migration 0059 on older
+Dolt engines. The upgrade from 1.4.x is one-way, requires a backup made with the
+previous client and explicit schema migration consent, and must be coordinated
+among all clients of a shared store. 1.5.1 adds no migration over 1.5.0 but
+fixes a concurrent root-password binding race; every participant opening a
+shared store must be on 1.5.1. See the
+[upstream release notes](https://github.com/gastownhall/beads/blob/v1.5.1/CHANGELOG.md)
+for the designated-migrator and shared-server procedure. The unattended package
+update does not perform this migration.
 
 The operational conclusion is unchanged and does not depend on the skew: one
 pinned `bd` package is authoritative, and rollback requires a pre-upgrade
 `bd backup` or recoverable remote ref plus the previous binary. Supporting an
 unattended upgrade or rollback remains gated by #995.
-`[measured contract @1.4.0/2.8.2]` for the self-created assertions;
-`[historical @1.0.3/1.2.2]` for the skew observations.
+`[upstream migration and contract source @1.5.1]` for the new schema
+expectation; `[historical measured contract @1.4.0/2.8.2]` for the earlier
+self-created assertions; `[historical @1.0.3/1.2.2]` for the skew observations.
 
 ## Config surface
 
