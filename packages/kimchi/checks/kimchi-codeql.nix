@@ -21,7 +21,8 @@ in {
     # closure of the worker entry its packager names, listing the file both
     # closures reach once and leaving out the CLI the packager also builds and
     # the packager's own import.
-    # Each `fail-*` tree must fail with the line of its `expected-failures`.
+    # Each `fail-*` tree must fail with the line of its `expected-failures`;
+    # `fail-control-name` gets its newline-named file at build time.
     # So must `fail-worker-entry` with no packager, and with each packager in
     # ./fixtures/bridge-closure/worker-entry-shapes in place of its own.
     kimchi-bridge-closure = let
@@ -47,9 +48,14 @@ in {
           closure ${fixtures}/$case
           cmp ${fixtures}/$case/expected-files "$TMPDIR/$case.files"
         done
-        for case in fail-dynamic fail-require fail-subpath-import fail-unresolved fail-worker-entry; do
+        for case in fail-directory-package fail-dynamic fail-require fail-subpath-import fail-unresolved fail-worker-entry; do
           expect_failure "$case" ${fixtures}/$case ${fixtures}/$case/expected-failures
         done
+        # Git cannot carry the newline-named file cleanly, so the row makes it.
+        tree=$TMPDIR/fail-control-name
+        cp -R --no-preserve=mode ${fixtures}/fail-control-name "$tree"
+        echo 'export const name = 1;' > "$tree/src/reconcile/a"$'\nb.ts'
+        expect_failure fail-control-name "$tree" "$tree/expected-failures"
         for shape in missing ${fixtures}/worker-entry-shapes/*.ts; do
           tree=$TMPDIR/worker-entry-shape
           rm -rf "$tree"

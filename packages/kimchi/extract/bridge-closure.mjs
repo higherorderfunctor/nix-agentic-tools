@@ -40,16 +40,41 @@ async function isFile(path) {
   return (await stat(path).catch(() => null))?.isFile() ?? false;
 }
 
-// Specifiers write `.js` for the `.ts` file beside them.
+// Every file Bun could load for a specifier; a `package.json` counts because
+// Bun follows its `main` in an imported directory.
+const LOADABLE = [
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".json",
+];
+
+// Specifiers write `.js` for the `.ts` file beside them. Refuses a specifier
+// that could load more than one file: Bun's order and this resolver's may
+// differ, so the closure could list a decoy while Bun loads the other file.
 async function resolveRelative(from, specifier) {
   const base = resolve(dirname(from), specifier);
-  const stem = base.replace(/\.js$/, "");
-  const candidates = [base, `${stem}.ts`, `${base}.ts`, join(base, "index.ts")];
-  for (const candidate of candidates)
-    if (await isFile(candidate)) return candidate;
-  throw new Error(
-    `${relative(treeRoot, from)}: cannot resolve ${specifier} to a file`,
+  if (await isFile(base)) return base;
+  const stems = new Set([base.replace(/\.js$/, ""), base, join(base, "index")]);
+  const loadable = [...stems].flatMap((stem) =>
+    LOADABLE.map((ext) => stem + ext),
   );
+  loadable.push(join(base, "package.json"));
+  const found = [];
+  for (const candidate of new Set(loadable))
+    if (await isFile(candidate)) found.push(candidate);
+  const where = relative(treeRoot, from);
+  if (found.length === 1 && found[0].endsWith(".ts")) return found[0];
+  if (found.length > 1)
+    throw new Error(
+      `${where}: ${specifier} could load ${found.map((file) => relative(treeRoot, file)).join(", ")}`,
+    );
+  throw new Error(`${where}: cannot resolve ${specifier} to a file`);
 }
 
 function importSpecifiers(path, text) {
@@ -187,4 +212,13 @@ await walk(await Promise.all(exportRoots));
 await walk([await workerEntry()]);
 
 const files = [...closure].map((path) => relative(treeRoot, path)).sort();
+// The list is one path per line, so a control character would split a path
+// into decoy records that the copy and scan.mjs then read.
+const framed = files.find((file) =>
+  [...file].some((char) => char.charCodeAt(0) < 0x20),
+);
+if (framed !== undefined)
+  throw new Error(
+    `${JSON.stringify(framed)}: a file name holds a control character`,
+  );
 await writeFile(outPath, files.map((file) => `${file}\n`).join(""));
