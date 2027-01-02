@@ -338,8 +338,13 @@ async function extractCommands(treeRoot, piRoot, files, bridgeFiles, ts) {
     parsed.set(path, source);
     collectStringConstants(source, ts, constants);
   }
+  // Bridge constants only fill names Kimchi's own files leave unset, so a
+  // bridge name that shadows a Kimchi one never blanks Kimchi's value.
+  const bridgeConstants = new Map();
   for (const path of bridgeFiles)
-    collectStringConstants(await parse(path), ts, constants);
+    collectStringConstants(await parse(path), ts, bridgeConstants);
+  for (const [name, value] of bridgeConstants)
+    if (!constants.has(name)) constants.set(name, value);
 
   const kimchiRegistered = [];
   for (const source of parsed.values())
@@ -406,6 +411,10 @@ async function main() {
           `@getkimchi/kimchi-bridge@${bridgeLockVersion.replace(/\(.*$/, "")}`
         ]?.resolution?.tarball
       : undefined;
+  if (typeof bridgeLockTarball !== "string")
+    fail(
+      "Kimchi's pnpm-lock.yaml names no tarball for its kimchi-bridge dependency",
+    );
   if (bridgeLockTarball !== sources.extraction.kimchiBridgeSource.url)
     fail(
       "kimchiBridgeSource.url in packages/kimchi/sources.json is not the kimchi-bridge tarball Kimchi's pnpm-lock.yaml resolves",

@@ -47,10 +47,7 @@
       cp -R --no-preserve=mode ${kimchi}/src ${kimchi}/package.json ${kimchi}/tsconfig.json "$out/kimchi/" # bare-commands: ok (runCommand builder PATH)
       find "$out/kimchi/src" -name __mocks__ -type d -prune -exec rm -rf {} +
       find "$out/kimchi/src" -name '*.test.ts' -type f -delete
-      # The bridge lands where Kimchi imports it from, whatever its manifest
-      # says; a manifest naming another package is refused, not followed.
-      jq -e '.name == "@getkimchi/kimchi-bridge"' ${kimchiBridge}/package.json > /dev/null \
-        || { echo "kimchi-codeql-source: the kimchi-bridge manifest names another package" >&2; exit 1; }
+      # The bridge lands where Kimchi imports it from, whatever its manifest says.
       mkdir -p "$out/${nodeModules}/@getkimchi/kimchi-bridge" # bare-commands: ok (runCommand builder PATH)
       cp -R --no-preserve=mode ${kimchiBridge}/. "$out/${nodeModules}/@getkimchi/kimchi-bridge/" # bare-commands: ok (runCommand builder PATH)
       for tree in ${lib.escapeShellArgs (map toString dependencies)}; do

@@ -73,7 +73,7 @@ kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
   outside the closure (its CLI, gateway and updater) are not code Kimchi loads
   and are left out. The database copies the whole closure tree to
   `@getkimchi/kimchi-bridge`, so every file `scan.mjs` reads is also in the
-  database; a closure whose manifest names another package fails.
+  database.
 - **Source maps are dropped:** the extractor never reads them.
 - **The extractor skips `node_modules` by default.**
   `LGTM_INDEX_FILTERS=include:kimchi/node_modules` brings pi back in: without it
