@@ -16,7 +16,8 @@ export const FACT_FIELDS = {
 };
 
 export const SCAN_FIELDS = {
-  commands: "scan.mjs: TypeScript AST over the Kimchi and pi trees",
+  commands:
+    "scan.mjs: TypeScript AST over the Kimchi and pi trees, constants also from the bridge closure",
   dependencies: "scan.mjs: Kimchi package.json and sources.json",
   goCallSites: "scan.mjs: regex over tools/proxy-helper Go source",
   goHosts: "scan.mjs: regex over tools/proxy-helper Go source",

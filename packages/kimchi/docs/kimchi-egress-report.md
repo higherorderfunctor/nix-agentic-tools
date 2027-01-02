@@ -1,9 +1,9 @@
 ## Kimchi egress report
 
-> **Last verified:** 2027-01-01 — scripts in `packages/kimchi/extract/egress/`
+> **Last verified:** 2027-01-02 — scripts in `packages/kimchi/extract/egress/`
 > consume `egressScan`, `environment`, `network`, `regionRegistry`,
 > `requestGuards` and `resourceDefinitions` through `lib.extracted`. The
-> extraction runs `scan.mjs` 2.1.0 on the original pinned Kimchi and pi trees
+> extraction runs `scan.mjs` 2.2.0 on the original pinned Kimchi and pi trees
 > and on the kimchi-bridge files Kimchi can load. The network fact attributes
 > the bridge's call sites to Kimchi. QL compilation, fixture results and
 > complete release regeneration remain CI checks; PR CI regenerates the facts
@@ -26,7 +26,7 @@ scripts live in `packages/kimchi/extract/egress/` and share `report.mjs`, whose
 | `regionRegistry`      | `generate.mjs` | `regionRegistry` exported fields and default, with locations                             |
 | `requestGuards`       | `generate.mjs` | `requestGuards` joined to each `network.callSites` row                                   |
 | `resourceDefinitions` | `generate.mjs` | `resourceDefinitions` static ids, defaults and restart declarations                      |
-| `commands`            | `scan.mjs`     | TypeScript AST over the Kimchi and pi trees                                              |
+| `commands`            | `scan.mjs`     | TypeScript AST over the Kimchi and pi trees, constants also from the bridge closure      |
 | `dependencies`        | `scan.mjs`     | Kimchi's `package.json` and `sources.json`                                               |
 | `goCallSites`         | `scan.mjs`     | regex over `tools/proxy-helper`                                                          |
 | `goHosts`             | `scan.mjs`     | regex over `tools/proxy-helper`                                                          |
@@ -63,8 +63,10 @@ pin's. `header.scan` is the release `scan.mjs` read in that same extraction. The
 scanner verifies the Kimchi, kimchi-bridge and pi NAR hashes, pi's version,
 Kimchi's direct pi dependency and the bridge rev Kimchi's dependency names
 against `sources.json` before producing `egressScan`. It refuses a
-`kimchiBridgeSource.url` that names no rev. `checks.kimchi-egress-scan-pins`
-runs the bridge pins, a valid row and one failing row each, over a small tree.
+`kimchiBridgeSource.url` that names no rev, and one that is not the bridge
+tarball Kimchi's `pnpm-lock.yaml` resolves, which is what pnpm installs.
+`checks.kimchi-egress-scan-pins` runs the bridge pins, a valid row and one
+failing row each, over a small tree.
 
 ### Refreshing the report
 
@@ -120,10 +122,11 @@ report. The Kimchi extraction runs the scanner with pinned Node and TypeScript
 on `extractionSources.kimchi` and `extractionSources.pi`, the original trees
 before build or CodeQL patches. `--bridge` names the kimchi-bridge tree and
 `--bridge-files` the files of it that `extract/bridge-closure.mjs` lists as
-loadable; the scanner reads only those. `kimchi.src` and the assembled CodeQL
-tree contain patches and cannot replace those scanner inputs. The CodeQL engine
-runs on x86_64-linux. The extraction sandbox supplies Nix with `nix-command`
-enabled for `nix hash path`.
+loadable; the scanner reads only those. `--kimchi-lock` is Kimchi's
+`pnpm-lock.yaml` as JSON, read for the bridge tarball. `kimchi.src` and the
+assembled CodeQL tree contain patches and cannot replace those scanner inputs.
+The CodeQL engine runs on x86_64-linux. The extraction sandbox supplies Nix with
+`nix-command` enabled for `nix hash path`.
 
 CI keeps scanner fields fresh through `egressScan`: commands, dependencies,
 spawned executables, Go sites and hosts, path literals and `header.scan` are

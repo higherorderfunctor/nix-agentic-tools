@@ -68,10 +68,12 @@ kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
   which Kimchi's build bundles although no export names it. The worker entry is
   read from `buildWorkerBundle` in the bridge's `scripts/package.ts`, whose one
   `Bun.build` entrypoint must be `join(import.meta.dir, "<string literal>")`;
-  any other shape fails rather than dropping the worker. Files outside the
-  closure (its CLI, gateway and updater) are not code Kimchi loads and are left
-  out. The database copies the whole closure tree, so every file `scan.mjs`
-  reads is also in the database.
+  any other shape fails rather than dropping the worker. A `#` subpath import
+  also fails, because the walk does not read `package.json` `imports`. Files
+  outside the closure (its CLI, gateway and updater) are not code Kimchi loads
+  and are left out. The database copies the whole closure tree to
+  `@getkimchi/kimchi-bridge`, so every file `scan.mjs` reads is also in the
+  database; a closure whose manifest names another package fails.
 - **Source maps are dropped:** the extractor never reads them.
 - **The extractor skips `node_modules` by default.**
   `LGTM_INDEX_FILTERS=include:kimchi/node_modules` brings pi back in: without it

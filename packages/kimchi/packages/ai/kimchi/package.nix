@@ -82,7 +82,8 @@
         ${typescriptModule} \
         ${kimchiBridgePackage} "$out/files"
       cd ${kimchiBridgePackage}
-      xargs -a "$out/files" cp --parents --no-preserve=mode -t "$out/tree" package.json
+      # Default xargs splits a path at spaces and quotes, copying the wrong files.
+      xargs -d '\n' -a "$out/files" cp --parents --no-preserve=mode -t "$out/tree" package.json
     '';
   externalizeExtensions = import ../../../lib/externalizeExtensions.nix {inherit externalizedExtensions lib;};
 
@@ -118,7 +119,8 @@
     engine = pkgs.ai.devTools.codeql.codeql-javascript;
     inherit (extractionSources) kimchi;
     # TypeBox 1.3.27 supplies pi declarations to extract.mjs; Kimchi runs 1.3.7.
-    dependencies = ["${bridgeClosure}/tree"] ++ builtins.attrValues (builtins.removeAttrs extractionSources ["kimchi" "kimchiBridge" "typebox"]);
+    dependencies = builtins.attrValues (builtins.removeAttrs extractionSources ["kimchi" "kimchiBridge" "typebox"]);
+    kimchiBridge = "${bridgeClosure}/tree";
     inherit patchedDependencies pkgs;
     inherit (sources) version;
   };
@@ -163,15 +165,16 @@
       # scan.mjs verifies the three tree pins with `nix hash path`, which needs
       # no store or daemon but is an experimental command.
       export NIX_CONFIG="experimental-features = nix-command"
+      ${pkgs.yq-go}/bin/yq -o=json '.' ${kimchiSource}/pnpm-lock.yaml > kimchi-lock.json
       ${pkgs.nodejs}/bin/node ${egressScanner}/scan.mjs \
         --bridge ${kimchiBridgePackage} \
         --bridge-files ${bridgeClosure}/files \
+        --kimchi-lock kimchi-lock.json \
         --tree ${extractionSources.kimchi} \
         --pi ${extractionSources.pi} \
         --sources ${scannerPins} \
         --typescript ${typescriptModule} \
         --out egress-scan.json
-      ${pkgs.yq-go}/bin/yq -o=json '.' ${kimchiSource}/pnpm-lock.yaml > kimchi-lock.json
       ${pkgs.nodejs}/bin/node ${../../../extract/extract.mjs} \
         --annotations ${../../../extract/annotations.json} \
         --kimchi-lock kimchi-lock.json \

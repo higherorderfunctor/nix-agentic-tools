@@ -13,9 +13,10 @@
 // Output: one tree-relative path per line, sorted. Callers: the
 // bridgeClosure build in packages/ai/kimchi/package.nix and the
 // kimchi-bridge-closure check in checks/kimchi-codeql.nix.
-// A relative import that resolves to no file, a dynamic import whose specifier
-// is not a literal, or a worker entry the packager does not name as one
-// literal path fails: each would leave the closure unknown.
+// A relative import that resolves to no file, a `#` subpath import (resolved
+// through package.json `imports`, which this walk does not read), a dynamic
+// import whose specifier is not a literal, or a worker entry the packager does
+// not name as one literal path fails: each would leave the closure unknown.
 
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -88,7 +89,8 @@ function importSpecifiers(path, text) {
 
 // The worker entry, read from the packager's syntax tree: running the packager
 // would execute bridge code. The packager's own imports are build-time code
-// and are not roots.
+// and are not roots. This trusts the pinned packager to build the entry it
+// declares; one whose executed code writes a different worker goes unseen.
 async function workerEntry() {
   const packager = join(treeRoot, "scripts", "package.ts");
   const shapeError = new Error(
@@ -166,9 +168,14 @@ async function walk(roots) {
     closure.add(path);
     if (!MODULE_SOURCE.test(path)) continue;
     const text = await readFile(path, "utf8");
-    for (const specifier of importSpecifiers(path, text))
+    for (const specifier of importSpecifiers(path, text)) {
+      if (specifier.startsWith("#"))
+        throw new Error(
+          `${relative(treeRoot, path)}: subpath import ${specifier} is not followed`,
+        );
       if (specifier.startsWith("."))
         pending.push(await resolveRelative(path, specifier));
+    }
   }
 }
 

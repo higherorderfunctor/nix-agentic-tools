@@ -14,7 +14,7 @@ import {
 
 // Writes the fields the network fact does not cover;
 // generate.mjs adds the fact's fields after it.
-const SCANNER_VERSION = "2.1.0";
+const SCANNER_VERSION = "2.2.0";
 const execFileAsync = promisify(execFile);
 const fail = (message) => failWith("scan.mjs", message);
 
@@ -320,19 +320,26 @@ async function narHash(path) {
   return stdout.trim();
 }
 
-async function extractCommands(treeRoot, piRoot, files, ts) {
-  const parsed = new Map();
-  const constants = new Map();
-  for (const path of files) {
-    const source = ts.createSourceFile(
+// Commands and resource ids come from Kimchi's own files. Their string
+// constants also come from the bridge closure, because Kimchi imports some ids
+// from the bridge (extensions.cost-per-pr).
+async function extractCommands(treeRoot, piRoot, files, bridgeFiles, ts) {
+  const parse = async (path) =>
+    ts.createSourceFile(
       path,
       await readFile(path, "utf8"),
       ts.ScriptTarget.Latest,
       true,
     );
+  const parsed = new Map();
+  const constants = new Map();
+  for (const path of files) {
+    const source = await parse(path);
     parsed.set(path, source);
     collectStringConstants(source, ts, constants);
   }
+  for (const path of bridgeFiles)
+    collectStringConstants(await parse(path), ts, constants);
 
   const kimchiRegistered = [];
   for (const source of parsed.values())
@@ -346,12 +353,7 @@ async function extractCommands(treeRoot, piRoot, files, ts) {
     fail("missing Kimchi command or resource definition source");
 
   const slashPath = join(piRoot, "dist/core/slash-commands.js");
-  const slashSource = ts.createSourceFile(
-    slashPath,
-    await readFile(slashPath, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const slashSource = await parse(slashPath);
   return {
     cliSubcommands: sortedUnique(
       objectPropertyStrings(registrySource, "name", constants, ts),
@@ -370,6 +372,7 @@ async function main() {
   const args = parseArgs("scan.mjs", process.argv.slice(2), {
     bridge: null,
     "bridge-files": null,
+    "kimchi-lock": null,
     out: null,
     pi: null,
     sources: null,
@@ -391,6 +394,22 @@ async function main() {
   )?.[1];
   if (!bridgeRev)
     fail("kimchiBridgeSource.url in packages/kimchi/sources.json names no rev");
+  // pnpm installs the bridge from the lock's tarball; the scanned tree must be
+  // that tarball. The lock's version key carries peer suffixes in parentheses.
+  const kimchiLock = JSON.parse(await readFile(args["kimchi-lock"], "utf8"));
+  const bridgeLockVersion =
+    kimchiLock.importers?.["."]?.dependencies?.["@getkimchi/kimchi-bridge"]
+      ?.version;
+  const bridgeLockTarball =
+    typeof bridgeLockVersion === "string"
+      ? kimchiLock.packages?.[
+          `@getkimchi/kimchi-bridge@${bridgeLockVersion.replace(/\(.*$/, "")}`
+        ]?.resolution?.tarball
+      : undefined;
+  if (bridgeLockTarball !== sources.extraction.kimchiBridgeSource.url)
+    fail(
+      "kimchiBridgeSource.url in packages/kimchi/sources.json is not the kimchi-bridge tarball Kimchi's pnpm-lock.yaml resolves",
+    );
   if ((await narHash(args.tree)) !== sources.extraction.kimchiSource.hash)
     fail("Kimchi tree hash does not match packages/kimchi/sources.json");
   if (
@@ -463,7 +482,13 @@ async function main() {
   for (const path of piFiles)
     scanBundledJs(path, args.pi, await readFile(path, "utf8"), paths);
 
-  const commands = await extractCommands(args.tree, args.pi, sourceFiles, ts);
+  const commands = await extractCommands(
+    args.tree,
+    args.pi,
+    sourceFiles,
+    bridgeFiles.map((file) => join(args.bridge, file)),
+    ts,
+  );
   const report = {
     commands,
     dependencies: {

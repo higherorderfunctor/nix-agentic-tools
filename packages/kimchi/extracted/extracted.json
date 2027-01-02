@@ -467,6 +467,7 @@
         "extensions.claude-code-instructions",
         "extensions.claude-code-skills",
         "extensions.codemode",
+        "extensions.cost-per-pr",
         "extensions.daemon",
         "extensions.dap",
         "extensions.exploration-guard",
@@ -580,7 +581,7 @@
         "kimchiSourceHash": "sha256-aFmjtiq2m9lZ9MyPthN/3ZGtlRswbfN7Sf6C+7pLi7k=",
         "kimchiVersion": "1.72.0",
         "piVersion": "1.6.0",
-        "scannerVersion": "2.1.0"
+        "scannerVersion": "2.2.0"
       }
     },
     "spawnCallSites": [

@@ -14,9 +14,11 @@
   engine,
   # Kimchi's GitHub release source, as fetched for extraction.
   kimchi,
-  # The packages carried for extraction: pi, its MCP adapter and the
-  # kimchi-bridge import closure.
+  # The npm packages carried for extraction: pi and its MCP adapter.
   dependencies,
+  # The kimchi-bridge import closure of TypeScript sources, the same files
+  # scan.mjs reads.
+  kimchiBridge,
   # Validated JSON from Kimchi's pnpm-workspace.yaml, shared with install-runtime.mjs.
   patchedDependencies,
   pkgs,
@@ -45,15 +47,16 @@
       cp -R --no-preserve=mode ${kimchi}/src ${kimchi}/package.json ${kimchi}/tsconfig.json "$out/kimchi/" # bare-commands: ok (runCommand builder PATH)
       find "$out/kimchi/src" -name __mocks__ -type d -prune -exec rm -rf {} +
       find "$out/kimchi/src" -name '*.test.ts' -type f -delete
+      # The bridge lands where Kimchi imports it from, whatever its manifest
+      # says; a manifest naming another package is refused, not followed.
+      jq -e '.name == "@getkimchi/kimchi-bridge"' ${kimchiBridge}/package.json > /dev/null \
+        || { echo "kimchi-codeql-source: the kimchi-bridge manifest names another package" >&2; exit 1; }
+      mkdir -p "$out/${nodeModules}/@getkimchi/kimchi-bridge" # bare-commands: ok (runCommand builder PATH)
+      cp -R --no-preserve=mode ${kimchiBridge}/. "$out/${nodeModules}/@getkimchi/kimchi-bridge/" # bare-commands: ok (runCommand builder PATH)
       for tree in ${lib.escapeShellArgs (map toString dependencies)}; do
         dest="$out/${nodeModules}/$(jq -er .name "$tree/package.json")"
         mkdir -p "$dest" # bare-commands: ok (runCommand builder PATH)
-        # kimchi-bridge arrives as its import closure of TypeScript sources,
-        # the same files scan.mjs reads, so all of it is copied.
-        case "$dest" in
-          */@getkimchi/kimchi-bridge) cp -R --no-preserve=mode "$tree/." "$dest/" ;; # bare-commands: ok (runCommand builder PATH)
-          *) cp -R --no-preserve=mode "$tree/dist" "$tree/package.json" "$dest/" ;; # bare-commands: ok (runCommand builder PATH)
-        esac
+        cp -R --no-preserve=mode "$tree/dist" "$tree/package.json" "$dest/" # bare-commands: ok (runCommand builder PATH)
         # pi-mcp-adapter exports root TypeScript modules, which import its
         # other root sources; docs, examples and skills are not runtime code.
         find "$tree" -maxdepth 1 -type f \( -name '*.ts' -o -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) \
