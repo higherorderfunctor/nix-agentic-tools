@@ -221,7 +221,9 @@ in {
         hm = settings: failedAssertions (evalHm (test settings));
         devenv = settings: evalDevenv (test settings);
         repoFails = settings: failedAssertions (devenv settings);
-        repoWarns = settings: lib.any (lib.hasInfix "test.strategy unset") (devenv settings).config.warnings;
+        messages = import ../../packages/git-branchless/lib/devenv-test-jobs-messages.nix;
+        repoWarnings = settings: (devenv settings).config.warnings;
+        baselineWarnings = repoWarnings {};
         reports = reason: lib.any (lib.hasInfix reason);
       in
         checkRows "branchless test jobs and strategy" {
@@ -239,15 +241,16 @@ in {
             strategy = "working-copy";
           });
           "devenv accepts but warns about parallel jobs with implicit strategy" =
-            repoFails {jobs = 2;} == [] && repoWarns {jobs = 2;};
-          "devenv does not warn for one job with implicit strategy" = !(repoWarns {jobs = 1;});
+            repoFails {jobs = 2;} == [] && builtins.elem (messages.inheritedStrategyWarning 2) (repoWarnings {jobs = 2;});
+          "devenv does not warn for one job with implicit strategy" = repoWarnings {jobs = 1;} == baselineWarnings;
           "devenv does not warn for parallel jobs with worktree strategy" =
-            !(repoWarns {
+            repoWarnings {
               jobs = 2;
               strategy = "worktree";
-            });
+            }
+            == baselineWarnings;
           "devenv rejects parallel jobs with explicit working-copy strategy" =
-            reports ''test.jobs = 2 contradicts git.branchless.settings.test.strategy = "working-copy"''
+            builtins.elem (messages.workingCopyConflict 2)
             (repoFails {
               jobs = 2;
               strategy = "working-copy";
