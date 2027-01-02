@@ -20,14 +20,19 @@
         ++ lib.optional (lib.versionAtLeast final.mcp.version "1.30" && lib.versionOlder old.version "3.4.18")
         "test_storage_data_structure";
     });
-    # This scope rebuilds the OTLP exporter from source, and on macOS CI
-    # runners its test_shutdown_interrupts_retry_backoff times a retry backoff
-    # and fails under load (PR #4682, twice). Skip that one timing test there.
+    # This scope rebuilds the OTLP exporter from source. On macOS CI runners
+    # its tests that assert wall-clock retry backoff times fail under load
+    # (PR #4682). Skip those timing tests there.
     opentelemetry-exporter-otlp-proto-http =
       if pkgs.stdenv.hostPlatform.isDarwin
       then
         prev.opentelemetry-exporter-otlp-proto-http.overridePythonAttrs (old: {
-          disabledTests = (old.disabledTests or []) ++ ["test_shutdown_interrupts_retry_backoff"];
+          disabledTests =
+            (old.disabledTests or [])
+            ++ [
+              "test_retry_timeout"
+              "test_shutdown_interrupts_retry_backoff"
+            ];
         })
       else prev.opentelemetry-exporter-otlp-proto-http;
   });
