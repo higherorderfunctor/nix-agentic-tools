@@ -515,7 +515,7 @@ in {
         };
         withSettings = support: base // {surfaceSupport.settings = base.surfaceSupport.settings // support;};
         gap = {
-          path = ["reasoningEffort"];
+          path = [(builtins.head settingsFields)];
           reason = "specific gap";
         };
         withGap = withSettings {gaps = [gap];};
