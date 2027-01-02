@@ -78,8 +78,8 @@ design-doc corpus than an issue tracker (see `dolt-git-remotes.md`).
   (`TestCleanupMergeArtifacts_CommandInjectionPrevention`,
   `TestRunTestsAndSweepReapsOrphanedServer`,
   `TestMigrateToProxiedServer_AlreadyProxiedRejectsBadSidecar` and
-  `TestMigrateToProxiedServer_AlreadyProxiedRefusalsAreTyped`), and the recipe sets
-  `__darwinAllowLocalNetworking`. `[nixpkgs @a349d4b3]`
+  `TestMigrateToProxiedServer_AlreadyProxiedRefusalsAreTyped`), and the recipe
+  sets `__darwinAllowLocalNetworking`. `[nixpkgs @a349d4b3]`
 - **This repository**: `pkgs.ai.devTools.beads` pins stable **v1.5.1** from a
   source sidecar and thinly overrides the nixpkgs recipe from this flake's own
   nixpkgs (a consumer's only under `follows`), with its Go compiler from the
@@ -91,9 +91,11 @@ design-doc corpus than an issue tracker (see `dolt-git-remotes.md`).
   independent child updaters run behind the one Beads update target, so either
   release moves on the same branch and PR. Check inputs supply `ps` on both
   platforms (Linux `procps`, Darwin `ps`) for upstream's server-ownership tests,
-  plus `lsof` on Darwin for its orphan-server cleanup test. Linux checks in a
-  Nix sandbox with an overflow-UID root run in a fresh user-owned root so the
-  new CA login fixtures exercise the unchanged ownership and permission checks.
+  plus `lsof` on Darwin for its orphan-server cleanup test. On Linux the checks
+  skip the four positive CA login assertions (three tests and one subtest): the
+  build sandbox's `/` belongs to a uid unmapped in the build's user namespace,
+  so Beads' CA ancestor-ownership check correctly refuses every CA path there.
+  Darwin has no chroot and still runs them; the binary is unchanged.
   `[package recipe and upstream @1.5.1]`
 - **Upstream flake (1.2.2 observation)**: pins `nixos-25.11`, requires
   `buildGo126Module`, exposes `beads-unwrapped` via `overlays.default` with a
@@ -210,11 +212,11 @@ a fresh database fails the check.
 
 The 1.5 line introduces main migration 0075 and clone-local migration 0032,
 which recompute incorrect `is_blocked` flags left by migration 0059 on older
-Dolt engines. The upgrade from 1.4.x is one-way, requires a backup made with
-the previous client and explicit schema migration consent, and must be
-coordinated among all clients of a shared store. 1.5.1 adds no migration over
-1.5.0 but fixes a concurrent root-password binding race; every participant
-opening a shared store must be on 1.5.1. See the
+Dolt engines. The upgrade from 1.4.x is one-way, requires a backup made with the
+previous client and explicit schema migration consent, and must be coordinated
+among all clients of a shared store. 1.5.1 adds no migration over 1.5.0 but
+fixes a concurrent root-password binding race; every participant opening a
+shared store must be on 1.5.1. See the
 [upstream release notes](https://github.com/gastownhall/beads/blob/v1.5.1/CHANGELOG.md)
 for the designated-migrator and shared-server procedure. The unattended package
 update does not perform this migration.
@@ -223,9 +225,9 @@ The operational conclusion is unchanged and does not depend on the skew: one
 pinned `bd` package is authoritative, and rollback requires a pre-upgrade
 `bd backup` or recoverable remote ref plus the previous binary. Supporting an
 unattended upgrade or rollback remains gated by #995.
-`[upstream migration and contract source @1.5.1]` for the new schema expectation;
-`[historical measured contract @1.4.0/2.8.2]` for the earlier self-created assertions;
-`[historical @1.0.3/1.2.2]` for the skew observations.
+`[upstream migration and contract source @1.5.1]` for the new schema
+expectation; `[historical measured contract @1.4.0/2.8.2]` for the earlier
+self-created assertions; `[historical @1.0.3/1.2.2]` for the skew observations.
 
 ## Config surface
 
