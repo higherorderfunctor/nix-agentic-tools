@@ -82,8 +82,9 @@
         ${typescriptModule} \
         ${kimchiBridgePackage} "$out/files"
       cd ${kimchiBridgePackage}
-      # Default xargs splits a path at spaces and quotes, copying the wrong files.
-      xargs -d '\n' -a "$out/files" cp --parents --no-preserve=mode -t "$out/tree" package.json
+      # Default xargs splits a path at spaces and quotes, copying the wrong files;
+      # `--` keeps a file named like an option (`--help`) from being read as one.
+      xargs -d '\n' -a "$out/files" cp --parents --no-preserve=mode -t "$out/tree" -- package.json
     '';
   externalizeExtensions = import ../../../lib/externalizeExtensions.nix {inherit externalizedExtensions lib;};
 
