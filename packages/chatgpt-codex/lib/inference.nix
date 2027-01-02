@@ -89,4 +89,6 @@ in {
   in
     lib.mapAttrsRecursive (_: lib.mkDefault) (lib.recursiveUpdate (lowered.settings or {})
       (lib.optionalAttrs isHm (lowered.hmSettings or {})));
+
+  missingLauncherWarning = "ai.codex.settings.inference is selected but ai.codex.package is null; devenv passes the proxy provider only through the managed launcher, so an unmanaged Codex ignores it.";
 }

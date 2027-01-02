@@ -1025,6 +1025,10 @@ in {
             settings.inference = second;
           };
         };
+        codexInference = import ../../packages/chatgpt-codex/lib/inference.nix {
+          inherit lib pkgs;
+          inlineToml = import ../../packages/chatgpt-codex/lib/inlineToml.nix {inherit lib;};
+        };
         unsupported = runtime: "ai.${runtime}.settings.inference selects a `relay` proxy instance, which ${runtime} cannot use; it supports cliproxyapi.";
       in
         checkRows "${backend}: inference instance registry" {
@@ -1037,7 +1041,7 @@ in {
           "Codex does not apply CLIProxyAPI settings for an unsupported owner" =
             !(runtimes.config.ai.codex.native.settings.tui or {} ? model_availability_nux);
           "Codex does not warn about a missing launcher when it has no lowering" =
-            backend != "devenv" || !(builtins.any (lib.hasPrefix "ai.codex.settings.inference is selected but ai.codex.package is null") runtimes.config.warnings);
+            backend != "devenv" || !(builtins.elem codexInference.missingLauncherWarning runtimes.config.warnings);
           "a clientless instance uses its own backend and needs no key" =
             resolvedInference == expectedEndpoint && failedMessages clientless == [];
           "adding a client key to a clientless instance is refused and leaves no endpoint" =

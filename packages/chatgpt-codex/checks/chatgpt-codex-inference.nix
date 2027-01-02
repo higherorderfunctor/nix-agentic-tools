@@ -8,6 +8,10 @@
 }: let
   inherit (harness) checkRows evalDevenv evalHm mkTest;
   redact = import ../../../lib/redact {inherit lib;};
+  codexInference = import ../lib/inference.nix {
+    inherit lib pkgs;
+    inlineToml = import ../lib/inlineToml.nix {inherit lib;};
+  };
   keyFile = "/tmp/codex-proxy $(touch injected) ' key";
   command = lib.getExe (import ../../../lib/strict-shell-application.nix pkgs {
     name = "codex-proxy-test-command";
@@ -121,7 +125,9 @@ in {
         in
           checkRows "devenv Codex inference" {
             "a no-package launcher silently drops the selected provider" =
-              builtins.any (lib.hasPrefix "ai.codex.settings.inference is selected but ai.codex.package is null") unmanaged.config.warnings;
+              builtins.filter (message: message == codexInference.missingLauncherWarning) unmanaged.config.warnings == [codexInference.missingLauncherWarning];
+            "a managed launcher warns that the selected provider cannot be delivered" =
+              !(builtins.elem codexInference.missingLauncherWarning url.config.warnings);
             "a selected provider causes a module assertion" = failedMessages url == [];
           }
       );

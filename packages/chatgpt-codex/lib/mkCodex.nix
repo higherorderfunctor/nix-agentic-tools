@@ -1448,7 +1448,7 @@ in
             )
             # devenv carries the provider only as launcher flags.
             ++ lib.optional (!isHm && cfg.package == null && codexInference.launcherFlags resolvedSettings.inference != [])
-            "ai.codex.settings.inference is selected but ai.codex.package is null; devenv passes the proxy provider only through the managed launcher, so an unmanaged Codex ignores it."
+            codexInference.missingLauncherWarning
             ++ lib.optional (cfg.package == null && launcherEnvironmentDefaults != {})
             "ai.proxy is set but ai.codex.package is null; the proxy is delivered only through the managed launcher.");
           assertions =
