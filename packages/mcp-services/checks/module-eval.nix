@@ -249,6 +249,7 @@ in {
     // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
       module-mcp-services-owner-forwarding = mkTest "mcp-services-owner-forwarding" (let
         secretPath = "/run/secrets/gh-token";
+        port = toString (import ../../github-mcp/modules/mcp-server.nix {inherit lib;}).meta.defaultPort;
         result = evalHm {
           services.mcp-servers.servers.github-mcp = {
             enable = true;
@@ -262,7 +263,7 @@ in {
         checkRows "managed GitHub MCP service forwarding" {
           "credential remains a launcher reference under the upstream variable" = service.environment == {GITHUB_PERSONAL_ACCESS_TOKEN = redact.file secretPath;};
           "forwarding does not drop owner service fields" = service == config.ai.mcp-services.services.mcp-github-mcp;
-          "port claims keep the daemon and named port attribution" = config.ai.claims.port."19751" == ["mcp-services:mcp-github-mcp.ports.main"];
+          "port claims keep the daemon and named port attribution" = config.ai.claims.port.${port} == ["mcp-services:mcp-github-mcp.ports.main"];
           "systemd launches via the secret-resolving launcher" = lib.hasSuffix "/bin/ai-service-mcp-github-mcp" unit.Service.ExecStart;
         });
     }
