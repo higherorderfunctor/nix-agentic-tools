@@ -6,6 +6,7 @@
     ./checks/kimchi-codeql-request-callers.nix
     ./checks/kimchi-codeql-request-evidence.nix
     ./checks/kimchi-codeql.nix
+    ./checks/kimchi-egress-scan-pins.nix
     ./checks/kimchi-extracted.nix
     ./checks/kimchi-surface-judgments.nix
     ./checks/module-eval.nix

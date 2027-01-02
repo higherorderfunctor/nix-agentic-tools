@@ -5,7 +5,7 @@ them from the selected extension paths. Preserve other preloaded warnings.
 diff --git a/dist/core/resource-loader.js b/dist/core/resource-loader.js
 --- a/dist/core/resource-loader.js
 +++ b/dist/core/resource-loader.js
-@@ -503,13 +503,7 @@
+@@ -520,14 +520,9 @@
          // Built-in extensions wait for the final pass: project settings can disable them, and a loaded
          // extension cannot be unloaded.
          const extensionPaths = (this.noExtensions ? cliEnabledExtensions : this.mergePaths(cliEnabledExtensions, enabledExtensions)).filter((path) => !path.startsWith(BUILTIN_PATH_PREFIX));
@@ -14,8 +14,10 @@ diff --git a/dist/core/resource-loader.js b/dist/core/resource-loader.js
 -            resource.metadata,
 -        ]));
 -        const packageWarnings = collectExtensionPackageWarnings(extensionPaths, metadataByPath);
+         const installWarnings = collectPackageInstallWarnings(resolvedPaths.installFailures, cliExtensionPaths.installFailures);
          const extensionsResult = await loadExtensionsCached(extensionPaths, this.cwd, this.eventBus);
--        mergeExtensionWarnings(extensionsResult, packageWarnings);
+-        mergeExtensionWarnings(extensionsResult, [...installWarnings, ...packageWarnings]);
++        mergeExtensionWarnings(extensionsResult, installWarnings);
          if (!options.includeInlineFactories) {
              return extensionsResult;
          }

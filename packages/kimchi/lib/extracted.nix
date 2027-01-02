@@ -162,6 +162,9 @@
     options = lib.mapAttrs (_: w: w.option) walked;
     excluded = lib.mapAttrs (key: _: excludedReason key) (lib.filterAttrs (key: _: excludedReason key != null) keys);
     untyped = lib.concatMap (w: w.untyped) (builtins.attrValues walked);
+    # Only keys that got an option: a key with none cannot be set, so it
+    # cannot be rejected either.
+    userScopeKeys = builtins.attrNames (lib.filterAttrs (_: node: !(node.project or false)) kept);
   };
 
   generated = lib.mapAttrs surfaceOf surfaces;
@@ -180,7 +183,6 @@
     && lib.foldl' step {properties = surface.keys;} (builtins.tail segments) != null;
 
   variables = rules.results.environment.entries;
-  userScopeKeys = keys: builtins.attrNames (lib.filterAttrs (_: node: !(node.project or false)) keys);
 in {
   inherit rules;
 
@@ -192,8 +194,8 @@ in {
   # `config.projectTier.honoredKeys` from `.kimchi/config.json`. Harness
   # settings.json: pi merges the project file only for keys it reads through
   # its merged settings, and Kimchi reads its own additions from the user file.
-  userScopeConfigKeys = userScopeKeys rules.results.config.entries;
-  userScopeHarnessKeys = userScopeKeys rules.results.harness.entries;
+  userScopeConfigKeys = generated.settings.userScopeKeys;
+  userScopeHarnessKeys = generated.harnessSettings.userScopeKeys;
 
   # Variables Kimchi's entry point overwrites before anything reads them,
   # with the sidecar's reason. A value set for one of these is never read.

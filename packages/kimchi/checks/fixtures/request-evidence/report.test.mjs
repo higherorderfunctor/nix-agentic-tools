@@ -46,9 +46,24 @@ const necessary =
   "necessary local conditions at the listed call columns; not sufficient for execution";
 const guardAt = (line) =>
   requestGuards.find(({ callSite }) => callSite.line === line);
+// A bridge call site's guard: real rows name the bridge file under
+// node_modules. Its guard sites stay in src/, which the join ignores.
+const bridgeGuard = {
+  ...guardAt(9),
+  callSite: {
+    ...guardAt(9).callSite,
+    file: "kimchi/node_modules/@getkimchi/kimchi-bridge/src/requests.ts",
+  },
+};
 // Pin all joined rows, including the polarity of the two early-return guards.
 // Each negative row isolates one ignored component of the join identity.
 const guardRows = [
+  [
+    "bridge call site under node_modules",
+    callSite(9, { file: "@getkimchi/kimchi-bridge/src/requests.ts" }),
+    [bridgeGuard],
+    necessary,
+  ],
   ["negated return", callSite(9), [guardAt(9)], necessary],
   [
     "different bundle",
@@ -67,7 +82,7 @@ const facts = {
   environment: { variables: {} },
   network: { callSites, unattributed: [] },
   regionRegistry,
-  requestGuards,
+  requestGuards: [...requestGuards, bridgeGuard],
   resourceDefinitions,
 };
 const dir = mkdtempSync(resolve(tmpdir(), "kimchi-request-evidence-"));
@@ -117,8 +132,8 @@ try {
   }
   // Move and reverse the non-tied rows, preserving the two bundles' tie order.
   // Without call-site sorting the published report would now be different.
-  const [first, second, ...otherSites] = callSites;
-  facts.network.callSites = [...otherSites.reverse(), first, second];
+  const [bridge, first, second, ...otherSites] = callSites;
+  facts.network.callSites = [...otherSites.reverse(), bridge, first, second];
   assert.deepEqual(generate(), report);
 } finally {
   rmSync(dir, { force: true, recursive: true });

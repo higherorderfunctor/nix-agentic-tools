@@ -1,13 +1,13 @@
 ## Kimchi egress report
 
-> **Last verified:** 2026-11-05 — the producer-boundary fixture checks guard
-> joins, explicit absence and preservation of legacy report fields. Scripts in
-> `packages/kimchi/extract/egress/` consume `egressScan`, `environment`,
-> `network`, `regionRegistry`, `requestGuards` and `resourceDefinitions` through
-> `lib.extracted`. The extraction runs `scan.mjs` 2.0.0 on the original pinned
-> Kimchi and pi trees. QL compilation, fixture results and complete release
-> regeneration remain CI checks; PR CI regenerates the facts and report
-> together.
+> **Last verified:** 2027-01-02 — scripts in `packages/kimchi/extract/egress/`
+> consume `egressScan`, `environment`, `network`, `regionRegistry`,
+> `requestGuards` and `resourceDefinitions` through `lib.extracted`. The
+> extraction runs `scan.mjs` 2.2.0 on the original pinned Kimchi and pi trees
+> and on the kimchi-bridge files Kimchi can load. The network fact attributes
+> the bridge's call sites to Kimchi. QL compilation, fixture results and
+> complete release regeneration remain CI checks; PR CI regenerates the facts
+> and report together.
 
 `packages/kimchi/egress-report.json` is the review artifact for the pinned
 release's network surface. `generate.mjs` writes the complete report from facts.
@@ -18,25 +18,26 @@ scripts live in `packages/kimchi/extract/egress/` and share `report.mjs`, whose
 
 ### Field provenance
 
-| Field                 | Producer       | Source                                                              |
-| --------------------- | -------------- | ------------------------------------------------------------------- |
-| `endpointVariables`   | `generate.mjs` | `network` env targets, each joined with its `environment` row       |
-| `hosts`               | `generate.mjs` | `network` target hosts and `unattributed` URL literals              |
-| `networkCallSites`    | `generate.mjs` | `network.callSites`, sorted                                         |
-| `regionRegistry`      | `generate.mjs` | `regionRegistry` exported fields and default, with locations        |
-| `requestGuards`       | `generate.mjs` | `requestGuards` joined to each `network.callSites` row              |
-| `resourceDefinitions` | `generate.mjs` | `resourceDefinitions` static ids, defaults and restart declarations |
-| `commands`            | `scan.mjs`     | TypeScript AST over the Kimchi and pi trees                         |
-| `dependencies`        | `scan.mjs`     | Kimchi's `package.json` and `sources.json`                          |
-| `goCallSites`         | `scan.mjs`     | regex over `tools/proxy-helper`                                     |
-| `goHosts`             | `scan.mjs`     | regex over `tools/proxy-helper`                                     |
-| `spawnCallSites`      | `scan.mjs`     | TypeScript AST over Kimchi's tree, callee names                     |
-| `urlPathLiterals`     | `scan.mjs`     | AST over Kimchi's tree, regex over pi's `dist` and the Go tree      |
+| Field                 | Producer       | Source                                                                                   |
+| --------------------- | -------------- | ---------------------------------------------------------------------------------------- |
+| `endpointVariables`   | `generate.mjs` | `network` env targets, each joined with its `environment` row                            |
+| `hosts`               | `generate.mjs` | `network` target hosts and `unattributed` URL literals                                   |
+| `networkCallSites`    | `generate.mjs` | `network.callSites`, sorted                                                              |
+| `regionRegistry`      | `generate.mjs` | `regionRegistry` exported fields and default, with locations                             |
+| `requestGuards`       | `generate.mjs` | `requestGuards` joined to each `network.callSites` row                                   |
+| `resourceDefinitions` | `generate.mjs` | `resourceDefinitions` static ids, defaults and restart declarations                      |
+| `commands`            | `scan.mjs`     | TypeScript AST over the Kimchi and pi trees, constants also from the bridge closure      |
+| `dependencies`        | `scan.mjs`     | Kimchi's `package.json` and `sources.json`                                               |
+| `goCallSites`         | `scan.mjs`     | regex over `tools/proxy-helper`                                                          |
+| `goHosts`             | `scan.mjs`     | regex over `tools/proxy-helper`                                                          |
+| `spawnCallSites`      | `scan.mjs`     | TypeScript AST over Kimchi's and the bridge closure's trees, callee names                |
+| `urlPathLiterals`     | `scan.mjs`     | AST over Kimchi's and the bridge closure's trees, regex over pi's `dist` and the Go tree |
 
 A host's `files` are where its literal sits; its `callSites` are the call sites
 it reaches, empty for a literal no call site reads. File labels are the fact's
-own: `src/...` for Kimchi, and `@earendil-works/...` or `pi-mcp-adapter/...` for
-pi and its adapter. The scanner's fields keep its `kimchi/` and `pi/` labels.
+own: `src/...` and `@getkimchi/kimchi-bridge/...` for Kimchi, and
+`@earendil-works/...` or `pi-mcp-adapter/...` for pi and its adapter. The
+scanner's fields keep its `kimchi/`, `kimchi-bridge/` and `pi/` labels.
 
 The declaration and guard CodeQL fields come through `lib.extracted` in the same
 fact input. `resourceDefinitions` preserves declared defaults and restart
@@ -59,8 +60,13 @@ the committed facts and report together after compiling and running the queries.
 `header.facts` is the release in `sources.json`. It names the facts' release
 because `checks.kimchi-extracted` fails when the committed facts are not the
 pin's. `header.scan` is the release `scan.mjs` read in that same extraction. The
-scanner verifies the Kimchi and pi NAR hashes, pi's version and Kimchi's direct
-pi dependency against `sources.json` before producing `egressScan`.
+scanner verifies the Kimchi, kimchi-bridge and pi NAR hashes, pi's version,
+Kimchi's direct pi dependency and the bridge rev Kimchi's dependency names
+against `sources.json` before producing `egressScan`. It refuses a
+`kimchiBridgeSource.url` that names no rev, and one that is not the bridge
+tarball Kimchi's `pnpm-lock.yaml` resolves, which is what pnpm installs.
+`checks.kimchi-egress-scan-pins` runs the bridge pins, a valid row and one
+failing row each, over a small tree.
 
 ### Refreshing the report
 
@@ -114,10 +120,13 @@ The generator refuses a missing `egressScan`, missing scanner fields and env
 targets without an `environment` row. It reads no fields from the committed
 report. The Kimchi extraction runs the scanner with pinned Node and TypeScript
 on `extractionSources.kimchi` and `extractionSources.pi`, the original trees
-before build or CodeQL patches. `kimchi.src` and the assembled CodeQL tree
-contain patches and cannot replace those scanner inputs. The CodeQL engine runs
-on x86_64-linux. The extraction sandbox supplies Nix with `nix-command` enabled
-for `nix hash path`.
+before build or CodeQL patches. `--bridge` names the kimchi-bridge tree and
+`--bridge-files` the files of it that `extract/bridge-closure.mjs` lists as
+loadable; the scanner reads only those. `--kimchi-lock` is Kimchi's
+`pnpm-lock.yaml` as JSON, read for the bridge tarball. `kimchi.src` and the
+assembled CodeQL tree contain patches and cannot replace those scanner inputs.
+The CodeQL engine runs on x86_64-linux. The extraction sandbox supplies Nix with
+`nix-command` enabled for `nix hash path`.
 
 CI keeps scanner fields fresh through `egressScan`: commands, dependencies,
 spawned executables, Go sites and hosts, path literals and `header.scan` are

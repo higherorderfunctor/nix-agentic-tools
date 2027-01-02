@@ -66,6 +66,7 @@ toon
 TYPESAFE
 ufeff
 uncarried
+undescribed
 userconfig
 webauthn
 webmcp
@@ -245,6 +246,7 @@ globalthis
 gluetun
 gnugrep
 gnumake
+gnupatch
 gnused
 gnutar
 gocache
@@ -448,6 +450,7 @@ qlpacks
 qwen
 rawfile
 rcodesign
+readjson
 reauthor
 recognised
 recproxy
@@ -629,4 +632,3 @@ zereight
 zeroblob
 zhipuai
 zstd
-gnupatch

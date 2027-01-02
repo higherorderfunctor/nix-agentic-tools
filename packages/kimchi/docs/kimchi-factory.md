@@ -1,8 +1,8 @@
 # Kimchi factory (mkKimchi)
 
-> **Last verified:** 2026-11-30 — Kimchi 1.43.1 reads saved model thinking
-> levels from user config. The extractor counts the inline property read and the
-> factory leaves the preference under Kimchi's ownership.
+> **Last verified:** 2027-01-01 — Kimchi 1.72.0. The extractor describes the
+> `review` custom-lens config by hand and no longer derives the removed
+> `teleport.compactHint.enabled` setting.
 >
 > **Settled — do not relitigate.** Walking `main()`'s body in place was tried on
 > PR #2747 and rejected: two review rounds found false fixed-variable facts from
@@ -25,7 +25,7 @@ The factory consumes Kimchi-shaped JSON from `ai.kimchi.native.settings` and
 `ai.kimchi.native.harnessSettings`. The closed `ai.kimchi.settings` submodule is
 the shared normalized surface. Its `reasoningEffort` field lowers losslessly to
 `native.harnessSettings.defaultThinkingLevel` at `mkDefault` priority, so an
-explicit native harness value wins: pi 1.3.0's `ThinkingLevel` is a superset of
+explicit native harness value wins: pi 1.6.0's `ThinkingLevel` is a superset of
 the normalized enum, and pi reads the key from the merged user and project
 harness settings. Locked by `module-kimchi-normalized-reasoning-effort`. On
 devenv the key lands in the project harness `settings.json`, so a root effort
@@ -138,16 +138,40 @@ of the harness file are outside that census. For example,
 `src/extensions/telemetry/config-snapshot.ts` reads harness settings for launch
 telemetry, so a key upstream adds there meets the closed submodule as an unknown
 option with no drift signal. The `modelEffortDefaults` read in
-`src/config.ts:1106-1121` remains visible in the sidecar. Its annotation leaves
-the saved thinking level for each model to Kimchi's ACP writer
-(`src/modes/acp/server.ts:1246`). The config.json shapes of `teleport`,
-`gitTokens` and the `surveys` record have no declared type, so they are written
-by hand and pinned both ways to their readers' runtime guards
-(`readTeleportCompactHintEnabled`, `readGitToken`, `readSurveyConfig`): every
-scalar leaf must be `typeof`-guarded as its type, and every guarded path must be
-in the shape. That check also runs the generator over a fixture sidecar with a
+`src/config.ts:1245` remains visible in the sidecar. Its annotation leaves the
+saved thinking level for each model to Kimchi's ACP writer
+(`src/modes/acp/server.ts:1457`).
+
+The config.json census is separate from the harness one. It counts a read of one
+named key into a local (`readConfigObject(path)?.webFetch`), counts `readJson`
+like `readConfigObject`, and binds a read in a branch of a conditional; a read
+used as the conditional's condition is refused. It skips the legacy consent
+mirror at `pr-cost-reporting/state.json`, matched when the last two arguments of
+its `join(...)` call are `"pr-cost-reporting"` and `"state.json"`, because that
+file is runtime state and any other `state.json` stays unattributable. The
+config.json shapes of `gitTokens`, `webFetch`, `review` and the `surveys` record
+have no declared input type, so they are written by hand and pinned to their
+readers' runtime guards (`readGitToken`,
+`readWebFetchAllowPrivateNetworksSetting`, `parseReviewConfig`,
+`readSurveyConfig`): every scalar leaf must be `typeof`-guarded as its type, and
+every guarded path must be in the shape. The reverse pin sees only guarded
+members, so a field `parseReviewConfig` reads without a `typeof` guard is not
+caught. The drift check also runs the generator over a fixture sidecar with a
 key added, a key removed and an enum widened, and requires the option surface to
 move with it.
+
+`review` is pinned only in part. `readConfigExtras` hands `parsed.review` to
+`parseReviewConfig`, whose own guards pin `review` and `review.lenses` as
+objects. Each lens entry's `name` and `focus` are guarded one call further, in
+`parseCustomReviewLensConfigEntry` and `validateLensText`
+(`src/extensions/review-panel/custom-lenses.ts`), which the extractor does not
+follow. The entry shape follows those guard lines from source rather than a pin,
+and `validateRuntimeDescriptor` does not descend into a record's entries. A
+release that retypes a lens field therefore stops nowhere until that second call
+is followed.
+
+A hand shape whose reader the release drops stops the extraction rather than
+exposing an option the binary ignores.
 
 The sidecar also drives two rejections and one lookup. Devenv rejects
 `native.settings` keys whose `project` flag is false, because Kimchi merges only
@@ -510,18 +534,19 @@ project; without Home Manager the file is Kimchi's own. Locked by
 the renderer and engine against a symlinked fixture.
 
 The devenv module rejects every `native.harnessSettings` key whose sidecar
-`project` flag is false, the list `userScopeHarnessKeys` in `lib/extracted.nix`.
-The extractor derives the flag: a pi key honors the project file only if pi
-reads it through SettingsManager's merged `this.settings`, so keys read only
-through `this.globalSettings` or `getGlobalSettings()` (`defaultProjectTrust`,
-`httpProxy` in pi 1.3.0) are user scope, and a key it sees read neither way
-stops the extraction. Every Kimchi addition is user scope, because Kimchi reads
-them itself from `~/.config/kimchi/harness/settings.json`, never through pi's
-merged manager. The one exception is `resources`, which devenv passes as
-`KIMCHI_ENABLE_RESOURCES` (enable-only, above). It likewise rejects every
-`native.settings` key whose sidecar `project` flag is false, except `region` and
-`telemetry.enabled`, which it passes through the launcher environment instead.
-Set the rest with Home Manager; without it, the user files are Kimchi's own.
+`project` flag is false and that has an option, the list `userScopeHarnessKeys`
+in `lib/extracted.nix`. The extractor derives the flag: a pi key honors the
+project file only if pi reads it through SettingsManager's merged
+`this.settings`, so keys read only through `this.globalSettings` or
+`getGlobalSettings()` (`defaultProjectTrust`, `httpProxy` in pi 1.6.0) are user
+scope, and a key it sees read neither way stops the extraction. Every Kimchi
+addition is user scope, because Kimchi reads them itself from
+`~/.config/kimchi/harness/settings.json`, never through pi's merged manager. The
+one exception is `resources`, which devenv passes as `KIMCHI_ENABLE_RESOURCES`
+(enable-only, above). It likewise rejects every `native.settings` key whose
+sidecar `project` flag is false, except `region` and `telemetry.enabled`, which
+it passes through the launcher environment instead. Set the rest with Home
+Manager; without it, the user files are Kimchi's own.
 
 ## Agents: read-only copies
 
@@ -749,7 +774,7 @@ standalone dependency fixers also participate in input-bump repairs. The source
 checkout reports version `0.0.0`, so upstream's `set-version.js` runs before
 compiling and staging the resources.
 
-The build rewrites pi 1.3.0's shared `getToolPath()` choke point after pnpm
+The build rewrites pi 1.6.0's shared `getToolPath()` choke point after pnpm
 materializes `node_modules` and before Bun compiles the module graph. `fd` and
 `rg` then resolve directly to the package inputs, ahead of pi's managed-bin,
 `PATH`, offline, and download branches. The build keeps Kimchi's typecheck:

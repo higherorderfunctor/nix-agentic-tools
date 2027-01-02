@@ -571,7 +571,7 @@
           cfg.extensions;
       }
 
-      # Pi v1.3.0's ThinkingLevel covers the normalized enum
+      # Pi v1.6.0's ThinkingLevel covers the normalized enum
       # (earendil-works/pi packages/agent/src/types.ts:349). Pi reads `defaultThinkingLevel` from
       # the merged user and project harness settings, so the mapping is
       # lossless on both backends. An explicit native harness value wins.

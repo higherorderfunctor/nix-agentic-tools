@@ -10,11 +10,17 @@
 // Kimchi's.
 //
 // Usage: bridge-closure.mjs <typescript.js> <bridge tree> <out list>
-// Output: one tree-relative path per line, sorted. Caller: the
+// Output: one tree-relative path per line, sorted. Callers: the
+// bridgeClosure build in packages/ai/kimchi/package.nix and the
 // kimchi-bridge-closure check in checks/kimchi-codeql.nix.
-// A relative import that resolves to no file, a dynamic import whose specifier
-// is not a literal, or a worker entry the packager does not name as one
-// literal path fails: each would leave the closure unknown.
+// A relative import that resolves to no file, a `#` subpath import (resolved
+// through package.json `imports`, which this walk does not read), a dynamic
+// import whose specifier is not a literal, a `require` that is not a direct
+// call, a reached file that is not JavaScript, TypeScript or JSON, or a worker
+// entry the packager does not name as one literal path fails: each would leave
+// the closure unknown. The walk reads syntax, so code a module builds at run
+// time (`eval`, `new Function`) is outside it; the pin in sources.json, checked
+// against Kimchi's lockfile, is what the bridge's contents are trusted on.
 
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -38,16 +44,41 @@ async function isFile(path) {
   return (await stat(path).catch(() => null))?.isFile() ?? false;
 }
 
-// Specifiers write `.js` for the `.ts` file beside them.
+// Every file Bun could load for a specifier; a `package.json` counts because
+// Bun follows its `main` in an imported directory.
+const LOADABLE = [
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+  ".json",
+];
+
+// Specifiers write `.js` for the `.ts` file beside them. Refuses a specifier
+// that could load more than one file: Bun's order and this resolver's may
+// differ, so the closure could list a decoy while Bun loads the other file.
 async function resolveRelative(from, specifier) {
   const base = resolve(dirname(from), specifier);
-  const stem = base.replace(/\.js$/, "");
-  const candidates = [base, `${stem}.ts`, `${base}.ts`, join(base, "index.ts")];
-  for (const candidate of candidates)
-    if (await isFile(candidate)) return candidate;
-  throw new Error(
-    `${relative(treeRoot, from)}: cannot resolve ${specifier} to a file`,
+  if (await isFile(base)) return base;
+  const stems = new Set([base.replace(/\.js$/, ""), base, join(base, "index")]);
+  const loadable = [...stems].flatMap((stem) =>
+    LOADABLE.map((ext) => stem + ext),
   );
+  loadable.push(join(base, "package.json"));
+  const found = [];
+  for (const candidate of new Set(loadable))
+    if (await isFile(candidate)) found.push(candidate);
+  const where = relative(treeRoot, from);
+  if (found.length === 1 && found[0].endsWith(".ts")) return found[0];
+  if (found.length > 1)
+    throw new Error(
+      `${where}: ${specifier} could load ${found.map((file) => relative(treeRoot, file)).join(", ")}`,
+    );
+  throw new Error(`${where}: cannot resolve ${specifier} to a file`);
 }
 
 function importSpecifiers(path, text) {
@@ -79,6 +110,16 @@ function importSpecifiers(path, text) {
         );
       specifiers.push(argument.text);
     }
+    // A loader reached any other way, `(require)("./x")` or `module.require`,
+    // would hide its file from the closure, so only a direct call passes.
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "require" &&
+      !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+    )
+      throw new Error(
+        `${relative(treeRoot, path)}: require used other than as a direct call`,
+      );
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
@@ -87,7 +128,8 @@ function importSpecifiers(path, text) {
 
 // The worker entry, read from the packager's syntax tree: running the packager
 // would execute bridge code. The packager's own imports are build-time code
-// and are not roots.
+// and are not roots. This trusts the pinned packager to build the entry it
+// declares; one whose executed code writes a different worker goes unseen.
 async function workerEntry() {
   const packager = join(treeRoot, "scripts", "package.ts");
   const shapeError = new Error(
@@ -163,11 +205,21 @@ async function walk(roots) {
     const path = pending.pop();
     if (closure.has(path)) continue;
     closure.add(path);
-    if (!MODULE_SOURCE.test(path)) continue;
+    if (path.endsWith(".json")) continue;
+    // A native addon or other binary runs code neither scanner reads.
+    if (!MODULE_SOURCE.test(path))
+      throw new Error(
+        `${relative(treeRoot, path)}: not a JavaScript, TypeScript or JSON module`,
+      );
     const text = await readFile(path, "utf8");
-    for (const specifier of importSpecifiers(path, text))
+    for (const specifier of importSpecifiers(path, text)) {
+      if (specifier.startsWith("#"))
+        throw new Error(
+          `${relative(treeRoot, path)}: subpath import ${specifier} is not followed`,
+        );
       if (specifier.startsWith("."))
         pending.push(await resolveRelative(path, specifier));
+    }
   }
 }
 
@@ -179,4 +231,13 @@ await walk(await Promise.all(exportRoots));
 await walk([await workerEntry()]);
 
 const files = [...closure].map((path) => relative(treeRoot, path)).sort();
+// The list is one path per line, so a control character would split a path
+// into decoy records that the copy and scan.mjs then read.
+const framed = files.find((file) =>
+  [...file].some((char) => char.charCodeAt(0) < 0x20),
+);
+if (framed !== undefined)
+  throw new Error(
+    `${JSON.stringify(framed)}: a file name holds a control character`,
+  );
 await writeFile(outPath, files.map((file) => `${file}\n`).join(""));

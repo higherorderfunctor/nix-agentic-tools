@@ -1,3 +1,4 @@
+kimchi @getkimchi/kimchi-bridge/src/request.ts:3 fetch - url https://b09-bridge-fetch.test/v1 b09-bridge-fetch.test @getkimchi/kimchi-bridge/src/request.ts:3
 kimchi src/mechanisms.ts:4 fetch - env E01_URL - src/mechanisms.ts:4
 kimchi src/mechanisms.ts:4 fetch - url https://e01-env-default.test/v1 e01-env-default.test src/mechanisms.ts:4
 kimchi src/mechanisms.ts:10 fetch - url https://f04-fetch-param.test/v1 f04-fetch-param.test src/mechanisms.ts:13

@@ -14,8 +14,11 @@
   engine,
   # Kimchi's GitHub release source, as fetched for extraction.
   kimchi,
-  # The npm packages carried for extraction (pi and its MCP adapter).
+  # The npm packages carried for extraction: pi and its MCP adapter.
   dependencies,
+  # The kimchi-bridge import closure of TypeScript sources, the same files
+  # scan.mjs reads.
+  kimchiBridge,
   # Validated JSON from Kimchi's pnpm-workspace.yaml, shared with install-runtime.mjs.
   patchedDependencies,
   pkgs,
@@ -44,6 +47,9 @@
       cp -R --no-preserve=mode ${kimchi}/src ${kimchi}/package.json ${kimchi}/tsconfig.json "$out/kimchi/" # bare-commands: ok (runCommand builder PATH)
       find "$out/kimchi/src" -name __mocks__ -type d -prune -exec rm -rf {} +
       find "$out/kimchi/src" -name '*.test.ts' -type f -delete
+      # The bridge lands where Kimchi imports it from, whatever its manifest says.
+      mkdir -p "$out/${nodeModules}/@getkimchi/kimchi-bridge" # bare-commands: ok (runCommand builder PATH)
+      cp -R --no-preserve=mode ${kimchiBridge}/. "$out/${nodeModules}/@getkimchi/kimchi-bridge/" # bare-commands: ok (runCommand builder PATH)
       for tree in ${lib.escapeShellArgs (map toString dependencies)}; do
         dest="$out/${nodeModules}/$(jq -er .name "$tree/package.json")"
         mkdir -p "$dest" # bare-commands: ok (runCommand builder PATH)
@@ -73,7 +79,8 @@
         carried="$(jq -er .version "$dest/package.json")"
         [ "$carried" = "''${key##*@}" ] || { echo "kimchi-codeql-source: $key is patched, but $carried is carried" >&2; exit 1; }
         # pnpm accepts missing EOF markers and unequal leading/trailing
-        # context counts. GNU patch --fuzz=0 rejects those pi 1.3.0 hunks.
+        # context counts, which GNU patch --fuzz=0 rejects in upstream's pi
+        # patch hunks.
         # Match every context line with Git, allowing whitespace changes.
         git -C "$dest" apply --ignore-space-change ${kimchi}/"$file"
       done < patches
@@ -92,10 +99,23 @@
   # carried for the env reads of pi's bundled third-party dependencies at
   # pi's build-time versions, and it holds unpatched copies of patched pi-ai,
   # pi-tui and pi-coding-agent code, so a query scopes or labels its rows.
+  #
+  # pi's minifier emits BigInt literals as object keys (`0n:"NONE"`), which
+  # V8 accepts but CodeQL's parser rejects, so the whole chunk is dropped and
+  # every environment read in it goes missing. createDatabase rewrites
+  # the keys in the copied tree to the numeric string V8 reads them as,
+  # `0n:"NONE"` to `"0":"NONE"`, which both parsers accept and which names the
+  # same property. A key is a literal after `{` or `,` and before `:`, never a
+  # value (`x:5n`) or a comparison (`0n==y`). Only `*.js` under a
+  # `node_modules` directory is rewritten, and `sed -z` reads each file whole
+  # so a key that starts a line is matched too.
+  #
+  # The build fails on any extractor diagnostic or size skip, so a file the
+  # extractor drops can never pass as a release that stopped reading it.
   createDatabase = pkgs.writeShellApplication {
     name = "kimchi-codeql-create-database";
     bashOptions = ["errexit" "errtrace" "functrace" "nounset" "pipefail"];
-    runtimeInputs = [pkgs.coreutils];
+    runtimeInputs = [pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq];
     text = ''
       shopt -s inherit_errexit 2>/dev/null || :
       if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -105,13 +125,35 @@
       mkdir -p "$1" # bare-commands: ok (runtimeInputs PATH)
       rm -rf "$1/source" "$1/db" # bare-commands: ok (runtimeInputs PATH)
       cp -R --no-preserve=mode "''${2:-${source}}" "$1/source" # bare-commands: ok (runtimeInputs PATH)
+      find "$1/source" -path "$1/source/*/node_modules/*" -name '*.js' -exec sed -z -E -i 's/([{,]\s*)([0-9]+)n(\s*:)/\1"\2"\3/g' {} + # bare-commands: ok (runtimeInputs PATH)
       export CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES=true
       export LGTM_INDEX_FILTERS="include:${nodeModules}"
-      exec ${engine}/bin/codeql database create "$1/db" \
+      ${engine}/bin/codeql database create "$1/db" \
         --language=javascript \
         --build-mode=none \
         --source-root="$1/source" \
-        --threads="''${NIX_BUILD_CORES:-0}"
+        --threads="''${NIX_BUILD_CORES:-0}" \
+        > "$1/create.log" 2>&1 || { cat "$1/create.log" >&2; exit 1; }
+      # A file the extractor skips for size is lost the same way a parse error
+      # loses one, but the extractor reports it only as a warning in its own
+      # output, never as a diagnostic, so that output line is the gate.
+      if grep -i 'skipping .*too large' "$1/create.log" >&2; then
+        echo "kimchi-codeql-create-database: the extractor skipped a file for size; its reads are missing from the database" >&2
+        exit 1
+      fi
+      # Every extractor diagnostic is a file the database does not fully hold.
+      # The directory must exist; any record in any file under it fails the
+      # build whatever its id, and jq refuses a line it cannot parse, so an
+      # unreadable record is a failure, never a pass.
+      diagnostics=$1/db/diagnostic/extractors
+      [ -d "$diagnostics" ] || { echo "kimchi-codeql-create-database: $diagnostics is missing; the database is incomplete" >&2; exit 1; }
+      while IFS= read -r -d "" log; do
+        if ! jq -e -s 'length == 0' "$log" > /dev/null; then
+          echo "kimchi-codeql-create-database: extractor diagnostic in $log; its reads may be missing from the database" >&2
+          cat "$log" >&2 # bare-commands: ok (runtimeInputs PATH)
+          exit 1
+        fi
+      done < <(find "$diagnostics" -type f -print0)
     '';
   };
 

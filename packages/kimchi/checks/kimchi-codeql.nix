@@ -21,7 +21,8 @@ in {
     # closure of the worker entry its packager names, listing the file both
     # closures reach once and leaving out the CLI the packager also builds and
     # the packager's own import.
-    # Each `fail-*` tree must fail with the line of its `expected-failures`.
+    # Each `fail-*` tree must fail with the line of its `expected-failures`;
+    # `fail-control-name` gets its newline-named file at build time.
     # So must `fail-worker-entry` with no packager, and with each packager in
     # ./fixtures/bridge-closure/worker-entry-shapes in place of its own.
     kimchi-bridge-closure = let
@@ -47,9 +48,14 @@ in {
           closure ${fixtures}/$case
           cmp ${fixtures}/$case/expected-files "$TMPDIR/$case.files"
         done
-        for case in fail-dynamic fail-require fail-unresolved fail-worker-entry; do
+        for case in fail-directory-package fail-dynamic fail-indirect-require fail-native-addon fail-require fail-subpath-import fail-unresolved fail-worker-entry; do
           expect_failure "$case" ${fixtures}/$case ${fixtures}/$case/expected-failures
         done
+        # Git cannot carry the newline-named file cleanly, so the row makes it.
+        tree=$TMPDIR/fail-control-name
+        cp -R --no-preserve=mode ${fixtures}/fail-control-name "$tree"
+        echo 'export const name = 1;' > "$tree/src/reconcile/a"$'\nb.ts'
+        expect_failure fail-control-name "$tree" "$tree/expected-failures"
         for shape in missing ${fixtures}/worker-entry-shapes/*.ts; do
           tree=$TMPDIR/worker-entry-shape
           rm -rf "$tree"
@@ -93,17 +99,26 @@ in {
     # ./fixtures/codeql-environment, laid out like the real source root and
     # extracted by the same script. A case with `expected.json` must transform
     # to exactly that surface; a case with `expected-failures` must fail the
-    # transform with every line of it in the message. The shapes are the ones
-    # the fact's producer accepted and refused (../docs/kimchi-codeql-environment.md).
+    # transform with every line of it in the message; a case with
+    # `expected-create-failures` must fail database creation itself with every
+    # line of it in the message, which is how a file the extractor drops is
+    # caught before any query runs. A case with `oversize-file` names the
+    # source file, relative to `source`, that the check grows past the
+    # extractor's size limit in a copy, so no large file is committed.
+    # The shapes are the ones the fact's producer accepted and refused (../docs/kimchi-codeql-environment.md).
     kimchi-codeql-environment-guard = let
       fixtures = ./fixtures/codeql-environment;
       reviewedCases = [
+        "fail-large-file" # Letting a file the extractor skips for size vanish from the database.
+        "fail-lost-file" # Letting a file the extractor cannot parse vanish from the database.
         "fail-order" # Treating a late or deferred write as an unconditional launch overwrite.
         "fail-shapes" # Guessing computed names or names from escaped environment objects.
         "fail-sources" # Picking an ambiguous constant or ignoring a read in an imported module.
         "overwrites" # Losing the distinction between fixed launch values and consumer-overridable names.
-        "reads" # Dropping supported reads or attributing carried dependency reads to Kimchi.
+        "reads" # Dropping supported reads, attributing carried dependency reads to Kimchi, or the bridge's reads to pi.
       ];
+      # The extractor's default limit is 10 MB (its own message states it).
+      oversizeMiB = 11;
       directories = builtins.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir fixtures));
       cases = assert lib.assertMsg (directories == reviewedCases) "kimchi-codeql-environment-guard: fixture inventory differs from the reviewed cases"; reviewedCases;
     in
@@ -122,9 +137,37 @@ in {
           echo "kimchi-codeql-environment-guard: $*" >&2
           exit 1
         }
+        # Every non-blank line of the expectation file $2 must appear in the
+        # failure text $3; an empty file would pass any failure, so it fails.
+        expect_lines() {
+          [ -s "$2" ] || fail "$1: $2 must name the expected failures"
+          while IFS= read -r expected || [ -n "$expected" ]; do
+            [ -n "$expected" ] || fail "$1: expected failure must not be blank"
+            case "$3" in
+              *"$expected"*) ;;
+              *) echo "$3" >&2; fail "$1: the failure does not say: $expected" ;;
+            esac
+          done < "$2"
+        }
         for case in ${lib.escapeShellArgs cases}; do
           fixture=${fixtures}/"$case"
-          kimchi-codeql-create-database "$TMPDIR/$case" "$fixture/source" > "$TMPDIR/$case.log" 2>&1 || { cat "$TMPDIR/$case.log" >&2; fail "$case: database creation failed"; }
+          tree=$fixture/source
+          if [ -f "$fixture/oversize-file" ]; then
+            tree=$TMPDIR/$case-source
+            cp -R --no-preserve=mode "$fixture/source" "$tree"
+            { printf '// '; head -c ${toString (oversizeMiB * 1024 * 1024)} /dev/zero | tr '\0' a; } >> "$tree/$(cat "$fixture/oversize-file")"
+          fi
+          if [ -f "$fixture/expected-create-failures" ]; then
+            # The extractor drops a file it cannot parse or skips for size; the gate in
+            # createDatabase turns that into a failed build before any query.
+            if kimchi-codeql-create-database "$TMPDIR/$case" "$tree" > "$TMPDIR/$case.log" 2>&1; then
+              fail "$case: database creation accepted a tree with a file the extractor drops"
+            fi
+            expect_lines "$case" "$fixture/expected-create-failures" "$(cat "$TMPDIR/$case.log")"
+            echo "$case: refused at database creation, saying: $(head -n 1 "$TMPDIR/$case.log")"
+            continue
+          fi
+          kimchi-codeql-create-database "$TMPDIR/$case" "$tree" > "$TMPDIR/$case.log" 2>&1 || { cat "$TMPDIR/$case.log" >&2; fail "$case: database creation failed"; }
           kimchi-codeql-run-queries "$TMPDIR/$case/db" "$TMPDIR/$case/results"
           if [ -f "$fixture/expected.json" ]; then
             kimchi-codeql-environment "$TMPDIR/$case/results" > "$TMPDIR/$case/environment.json"
@@ -136,17 +179,10 @@ in {
             fi
             echo "$case: $(jq '.variables | length' "$TMPDIR/$case/environment.json") variables, as expected"
           else
-            [ -s "$fixture/expected-failures" ] || fail "$case: negative fixture must name the expected failures"
             if output=$(kimchi-codeql-environment "$TMPDIR/$case/results" 2>&1); then
               fail "$case: the transform accepted the tree"
             fi
-            while IFS= read -r expected || [ -n "$expected" ]; do
-              [ -n "$expected" ] || fail "$case: expected failure must not be blank"
-              case "$output" in
-                *"$expected"*) ;;
-                *) echo "$output" >&2; fail "$case: the failure does not say: $expected" ;;
-              esac
-            done < "$fixture/expected-failures"
+            expect_lines "$case" "$fixture/expected-failures" "$output"
             echo "$case: refused, saying: $output"
           fi
         done > "$out"

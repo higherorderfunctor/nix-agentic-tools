@@ -1,10 +1,10 @@
 ## Kimchi CodeQL database
 
-> **Last verified:** 2026-12-31 — dependency patches use
+> **Last verified:** 2027-01-02 — Kimchi 1.72.0. Dependency patches use
 > `git apply --ignore-space-change`; the database carries pi-mcp-adapter's root
-> TypeScript and dist, including its patched project-trust environment read;
-> `extract/bridge-closure.mjs` lists the kimchi-bridge import closure of its
-> exports and its reconciliation worker.
+> TypeScript and dist and the whole kimchi-bridge import closure that
+> `extract/bridge-closure.mjs` lists; `createDatabase` quotes BigInt object keys
+> and fails on any extractor diagnostic or size skip.
 
 ### Three layers
 
@@ -68,9 +68,12 @@ kimchi/node_modules/pi-mcp-adapter/{package.json,dist/,<root JS/TS modules>}
   which Kimchi's build bundles although no export names it. The worker entry is
   read from `buildWorkerBundle` in the bridge's `scripts/package.ts`, whose one
   `Bun.build` entrypoint must be `join(import.meta.dir, "<string literal>")`;
-  any other shape fails rather than dropping the worker. Files outside the
-  closure (its CLI, gateway and updater) are not code Kimchi loads and are left
-  out.
+  any other shape fails rather than dropping the worker. A `#` subpath import
+  also fails, because the walk does not read `package.json` `imports`. Files
+  outside the closure (its CLI, gateway and updater) are not code Kimchi loads
+  and are left out. The database copies the whole closure tree to
+  `@getkimchi/kimchi-bridge`, so every file `scan.mjs` reads is also in the
+  database.
 - **Source maps are dropped:** the extractor never reads them.
 - **The extractor skips `node_modules` by default.**
   `LGTM_INDEX_FILTERS=include:kimchi/node_modules` brings pi back in: without it
@@ -116,8 +119,13 @@ database: copying the directory took 0.1 s, unzipping its 100 MB
 `codeql database bundle` 1.3 s, and building that bundle 10 s. `$out/db` drops
 the creation `log/`. `createDatabase`
 (`kimchi-codeql-create-database <dir> [<tree>]`) copies `<tree>`, by default
-`source`, to `<dir>/source` and creates `<dir>/db`; the derivation, the devenv
-task and the environment guard all run it.
+`source`, to `<dir>/source`, creates `<dir>/db` and writes the extractor's
+output to `<dir>/create.log`; the derivation, the devenv task and the
+environment guard all run it. BigInt-literal object keys in a `node_modules`
+file are quoted to their numeric string in the copy before extraction, so a
+chunk pi's minifier emits that way still parses. Any extractor diagnostic, or a
+file the extractor skips for size, fails the build, so a dropped file never
+passes as a release that stopped reading it.
 
 ### Running a query without Nix
 

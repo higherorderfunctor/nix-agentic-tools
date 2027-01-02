@@ -1,6 +1,6 @@
 ## Kimchi network fact
 
-> **Last verified:** 2026-10-29 — Kimchi 1.19.1 with pi-mcp-adapter carried;
+> **Last verified:** 2027-01-01 — Kimchi 1.72.0 with pi-mcp-adapter carried;
 > `network` is measured on x86_64-linux by `ql/network` with the
 > `ql/models/{sdk,undici}` packs through `runQueries`; a modeled request is an
 > invocation of its row's own callee and takes its library from that row; a host
@@ -35,7 +35,10 @@ producer. The producer needs the engine customization, database, pack compile
 ```
 
 - **`readBy`** is `kimchi` or `pi` (the harness runtime and its carried
-  extensions, including pi-mcp-adapter). **`file`** and **`origin`** are
+  extensions, including pi-mcp-adapter). Kimchi's own `@getkimchi/kimchi-bridge`
+  under `node_modules` is `kimchi`, by the same rule as `EnvReads.qll`; the
+  bridge row of `network-expected.txt` pins this rule, and the `reads` fixture's
+  `BRIDGE_READ` row pins `EnvReads.qll`'s. **`file`** and **`origin`** are
   relative to Kimchi's tree (`src/...`) or to its `node_modules`
   (`@earendil-works/...`). **`line`** only: a minified chunk puts many call
   sites on one line, and they share a row per library.

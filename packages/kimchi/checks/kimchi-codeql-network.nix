@@ -1,6 +1,7 @@
 # The `network` fact's query, model packs and transform (lib/network.nix) on
 # the fixture tree under ./fixtures/network, laid out as the release database
-# is: Kimchi's src/ and a pi package with esbuild bundle chunks, one of them
+# is: Kimchi's src/, a kimchi-bridge file under node_modules (attributed to
+# kimchi, not pi) and a pi package with esbuild bundle chunks, one of them
 # minified enough that the extractor skips it without the minified flag. Every
 # row of the fact must equal ./fixtures/network-expected.txt, one line per
 # call-site target, then one per URL literal no call site reads. The negative

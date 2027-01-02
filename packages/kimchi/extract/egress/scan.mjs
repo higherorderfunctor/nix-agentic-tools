@@ -14,7 +14,7 @@ import {
 
 // Writes the fields the network fact does not cover;
 // generate.mjs adds the fact's fields after it.
-const SCANNER_VERSION = "2.0.0";
+const SCANNER_VERSION = "2.2.0";
 const execFileAsync = promisify(execFile);
 const fail = (message) => failWith("scan.mjs", message);
 
@@ -134,7 +134,7 @@ function calleeText(expression, ts) {
   return expression.getText();
 }
 
-function scanTsFile(path, root, text, ts, sites, paths) {
+function scanTsFile(path, root, text, ts, sites, paths, prefix = "kimchi") {
   const scriptKind = path.endsWith(".tsx")
     ? ts.ScriptKind.TSX
     : path.endsWith(".jsx")
@@ -149,7 +149,7 @@ function scanTsFile(path, root, text, ts, sites, paths) {
     true,
     scriptKind,
   );
-  const file = sourceLabel(path, root);
+  const file = sourceLabel(path, root, prefix);
 
   function visit(node) {
     if (ts.isStringLiteralLike(node)) addLiteral(node.text, file, { paths });
@@ -320,19 +320,31 @@ async function narHash(path) {
   return stdout.trim();
 }
 
-async function extractCommands(treeRoot, piRoot, files, ts) {
-  const parsed = new Map();
-  const constants = new Map();
-  for (const path of files) {
-    const source = ts.createSourceFile(
+// Commands and resource ids come from Kimchi's own files. Their string
+// constants also come from the bridge closure, because Kimchi imports some ids
+// from the bridge (extensions.cost-per-pr).
+async function extractCommands(treeRoot, piRoot, files, bridgeFiles, ts) {
+  const parse = async (path) =>
+    ts.createSourceFile(
       path,
       await readFile(path, "utf8"),
       ts.ScriptTarget.Latest,
       true,
     );
+  const parsed = new Map();
+  const constants = new Map();
+  for (const path of files) {
+    const source = await parse(path);
     parsed.set(path, source);
     collectStringConstants(source, ts, constants);
   }
+  // Bridge constants only fill names Kimchi's own files leave unset, so a
+  // bridge name that shadows a Kimchi one never blanks Kimchi's value.
+  const bridgeConstants = new Map();
+  for (const path of bridgeFiles)
+    collectStringConstants(await parse(path), ts, bridgeConstants);
+  for (const [name, value] of bridgeConstants)
+    if (!constants.has(name)) constants.set(name, value);
 
   const kimchiRegistered = [];
   for (const source of parsed.values())
@@ -346,12 +358,7 @@ async function extractCommands(treeRoot, piRoot, files, ts) {
     fail("missing Kimchi command or resource definition source");
 
   const slashPath = join(piRoot, "dist/core/slash-commands.js");
-  const slashSource = ts.createSourceFile(
-    slashPath,
-    await readFile(slashPath, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const slashSource = await parse(slashPath);
   return {
     cliSubcommands: sortedUnique(
       objectPropertyStrings(registrySource, "name", constants, ts),
@@ -368,6 +375,9 @@ async function extractCommands(treeRoot, piRoot, files, ts) {
 
 async function main() {
   const args = parseArgs("scan.mjs", process.argv.slice(2), {
+    bridge: null,
+    "bridge-files": null,
+    "kimchi-lock": null,
     out: null,
     pi: null,
     sources: null,
@@ -384,8 +394,37 @@ async function main() {
     await readFile(join(args.pi, "package.json"), "utf8"),
   );
   const pinnedPiVersion = sources.extraction.piPackage.version;
+  const bridgeRev = sources.extraction.kimchiBridgeSource.url.match(
+    /\/tar\.gz\/([0-9a-f]{40})$/,
+  )?.[1];
+  if (!bridgeRev)
+    fail("kimchiBridgeSource.url in packages/kimchi/sources.json names no rev");
+  // pnpm installs the bridge from the lock's tarball; the scanned tree must be
+  // that tarball. The lock's version key carries peer suffixes in parentheses.
+  const kimchiLock = JSON.parse(await readFile(args["kimchi-lock"], "utf8"));
+  const bridgeLockVersion =
+    kimchiLock.importers?.["."]?.dependencies?.["@getkimchi/kimchi-bridge"]
+      ?.version;
+  const bridgeLockTarball =
+    typeof bridgeLockVersion === "string"
+      ? kimchiLock.packages?.[
+          `@getkimchi/kimchi-bridge@${bridgeLockVersion.replace(/\(.*$/, "")}`
+        ]?.resolution?.tarball
+      : undefined;
+  if (typeof bridgeLockTarball !== "string")
+    fail(
+      "Kimchi's pnpm-lock.yaml names no tarball for its kimchi-bridge dependency",
+    );
+  if (bridgeLockTarball !== sources.extraction.kimchiBridgeSource.url)
+    fail(
+      "kimchiBridgeSource.url in packages/kimchi/sources.json is not the kimchi-bridge tarball Kimchi's pnpm-lock.yaml resolves",
+    );
   if ((await narHash(args.tree)) !== sources.extraction.kimchiSource.hash)
     fail("Kimchi tree hash does not match packages/kimchi/sources.json");
+  if (
+    (await narHash(args.bridge)) !== sources.extraction.kimchiBridgeSource.hash
+  )
+    fail("kimchi-bridge tree hash does not match packages/kimchi/sources.json");
   if ((await narHash(args.pi)) !== sources.extraction.piPackage.hash)
     fail("pi tree hash does not match packages/kimchi/sources.json");
   if (piPackage.version !== pinnedPiVersion)
@@ -396,6 +435,14 @@ async function main() {
   )
     fail(
       "Kimchi's direct pi dependency does not match packages/kimchi/sources.json",
+    );
+  if (
+    !kimchiPackage.dependencies?.["@getkimchi/kimchi-bridge"]?.endsWith(
+      `#${bridgeRev}`,
+    )
+  )
+    fail(
+      "Kimchi's kimchi-bridge dependency does not name the rev in packages/kimchi/sources.json",
     );
   const paths = [];
   const spawnSites = [];
@@ -415,6 +462,20 @@ async function main() {
       paths,
     );
   }
+  // Only the files Kimchi can import: extract/bridge-closure.mjs.
+  const bridgeFiles = (await readFile(args["bridge-files"], "utf8"))
+    .split("\n")
+    .filter(Boolean);
+  for (const file of bridgeFiles)
+    scanTsFile(
+      join(args.bridge, file),
+      args.bridge,
+      await readFile(join(args.bridge, file), "utf8"),
+      ts,
+      spawnSites,
+      paths,
+      "kimchi-bridge",
+    );
   const goFiles = await filesUnder(
     args.tree,
     (path) => path.endsWith(".go") && !path.endsWith("_test.go"),
@@ -430,7 +491,13 @@ async function main() {
   for (const path of piFiles)
     scanBundledJs(path, args.pi, await readFile(path, "utf8"), paths);
 
-  const commands = await extractCommands(args.tree, args.pi, sourceFiles, ts);
+  const commands = await extractCommands(
+    args.tree,
+    args.pi,
+    sourceFiles,
+    bridgeFiles.map((file) => join(args.bridge, file)),
+    ts,
+  );
   const report = {
     commands,
     dependencies: {

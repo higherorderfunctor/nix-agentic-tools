@@ -26,7 +26,7 @@ const registry = {
   snapshotSince: () => ({}),
   snapshotTail: () => ({ text: "" }),
   spawn: (operations) => {
-    calls.push(operations.shellPath);
+    calls.push(operations);
     return "handle";
   },
 };
@@ -36,6 +36,7 @@ const dependencies = {
   "../../settings-watcher.js": {
     getSettingsManager: () => ({ getShellPath: () => shellPath }),
   },
+  "../../shared/background-work.js": { registerBackgroundWorkProvider() {} },
   "../../shared/bash-background-settle.js": {
     BASH_BACKGROUND_SETTLE_MESSAGE_TYPE: "bash-background-settle",
   },
@@ -49,9 +50,12 @@ const dependencies = {
   "./bash-display.js": { createBashRenderers: () => ({}) },
   "./commands-panel.js": { CommandsPanel: class {} },
   "./process-registry.js": {
+    ABORTED_REASON: "aborted",
     createProcessRegistry: () => registry,
     DEFAULT_BASH_PROCESS_LIMIT_SECONDS: 3600,
     elapsedSecondsSince: () => 0,
+    TIMEOUT_REASON: "timeout",
+    USER_STOP_REASON: "user-stop",
   },
   "./review-coordinator.js": {
     createReviewCoordinator: () => ({
@@ -76,7 +80,7 @@ const dependencies = {
   },
   typebox: {
     Type: Object.fromEntries(
-      ["Number", "Object", "Optional", "String"].map((key) => [
+      ["Intersect", "Number", "Object", "Optional", "String"].map((key) => [
         key,
         () => ({}),
       ]),
@@ -105,19 +109,48 @@ function load(name) {
 const entry = load("entry");
 await entry.link(load);
 await entry.evaluate();
-entry.namespace.bashBackgroundExtension({
-  // Keep the registered tool on its real background execution path.
-  getActiveTools: () => [
-    dependencies["./bash-control-tool.js"].BASH_CONTROL_TOOL_NAME,
-  ],
-  on: (event, callback) => {
-    if (event === "session_start") sessionStart = callback;
-  },
-  registerCommand() {},
-  registerTool: (tool) => {
-    registered = tool;
-  },
-});
+// Registers the extension once and returns a function that runs one background
+// bash call in a fresh session on that registration and returns the one spawn.
+function register(options) {
+  entry.namespace.bashBackgroundExtension(
+    {
+      // Keep the registered tool on its real background execution path.
+      getActiveTools: () => [
+        dependencies["./bash-control-tool.js"].BASH_CONTROL_TOOL_NAME,
+      ],
+      on: (event, callback) => {
+        if (event === "session_start") sessionStart = callback;
+      },
+      registerCommand() {},
+      registerTool: (tool) => {
+        registered = tool;
+      },
+    },
+    options,
+  );
+  return async () => {
+    sessionStart(
+      {},
+      {
+        cwd: "/project",
+        sessionManager: { getEntries: () => [], getSessionId: () => "session" },
+        ui: { setStatus() {} },
+      },
+    );
+    await registered.execute(
+      "call",
+      { command: "true" },
+      undefined,
+      undefined,
+      {},
+    );
+    assert.equal(calls.length, 1, "exactly one spawn per call");
+    return calls.splice(0)[0];
+  };
+}
+// One registration serves both sessions: the second must read the setting
+// again instead of reusing the shell the first session saw.
+const spawn = register();
 for (const { name, setting, expected } of [
   {
     name: "configured shell reaches spawned operations",
@@ -131,23 +164,17 @@ for (const { name, setting, expected } of [
   },
 ]) {
   shellPath = setting;
-  sessionStart(
-    {},
-    {
-      cwd: "/project",
-      sessionManager: { getEntries: () => [], getSessionId: () => "session" },
-      ui: { setStatus() {} },
-    },
-  );
-  await registered.execute(
-    "call",
-    { command: "true" },
-    undefined,
-    undefined,
-    {},
-  );
-  assert.deepEqual(calls.splice(0), [expected], name);
+  assert.deepEqual((await spawn()).shellPath, expected, name);
 }
+// Host-injected operations (for example a sandbox) must not be replaced.
+shellPath = "/configured/shell";
+const injected = { exec() {} };
+const spawnInjected = register({ operations: injected });
+assert.equal(
+  await spawnInjected(),
+  injected,
+  "injected operations win over the shell setting",
+);
 console.log(
-  "PASS: configured and absent shellPath reach the spawned operations",
+  "PASS: configured and absent shellPath reach the spawned operations; injected operations win",
 );
