@@ -8,8 +8,8 @@
 # readBy is kimchi or pi, from the path under the database's source root:
 # Kimchi's own tree and the kimchi-bridge closure it carries under
 # node_modules are kimchi, the rest of node_modules is pi. EnvReads.qll
-# decides the same in QL; kimchi-codeql-environment-guard fails when the two
-# disagree. file and origin are relative to Kimchi's tree or to its
+# decides the same in QL; the `reads` fixture's BRIDGE_READ row pins that one
+# and the bridge row of fixtures/network-expected.txt pins this one. file and origin are relative to Kimchi's tree or to its
 # node_modules. A target's kind is url (a literal with a scheme), host (a
 # scheme-less host literal), env (value is the variable's name), argument or
 # property (no literal or variable reaches the target; value is the

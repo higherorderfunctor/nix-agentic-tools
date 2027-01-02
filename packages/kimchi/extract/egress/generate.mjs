@@ -74,10 +74,16 @@ function callSites(network) {
     .sort((left, right) => compare(key(left), key(right)));
 }
 
+// The inverse of network.jq `located`: pi's tree and Kimchi's bridge closure
+// both sit under node_modules, but only the bridge is attributed to kimchi.
+const bridgeFilePrefix = "@getkimchi/kimchi-bridge/";
+const carriedUnderNodeModules = (readBy, file) =>
+  readBy === "pi" || file.startsWith(bridgeFilePrefix);
+
 function requestGuardSites(network, guards) {
   return callSites(network).map(
     ({ readBy, file, line, library, bundledModule }) => {
-      const path = `kimchi/${readBy === "pi" ? "node_modules/" : ""}${file}`;
+      const path = `kimchi/${carriedUnderNodeModules(readBy, file) ? "node_modules/" : ""}${file}`;
       const evidence = guards
         .filter(
           ({ callSite }) =>

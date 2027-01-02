@@ -20,31 +20,32 @@ declares, so `passthru.extracted` exists on that system alone and
 ### What the queries answer
 
 `EnvironmentReads.ql` lists every named read of `process.env` with the runtime
-that reads it: `kimchi/src/**` is `kimchi`, carried dependencies under
-`kimchi/node_modules/` are `pi`. Here `pi` names the harness runtime and its
-extensions, including pi-mcp-adapter, rather than only the @earendil-works
-packages. The process object is `NodeJSLib::process()`, so the global under any
-name, `globalThis.process`, and a default or namespace import of `process` all
-count, and local flow follows aliases, `??` and `||` fallbacks, parameter
-defaults and `const { env } = process`. Named reads also follow the environment
-through known callees at the corresponding argument index, including aliases and
-multiple helper calls; unrelated object arguments are not environment sources. A
-computed name is evaluated by a QL copy of the extractor's `stringConstant`:
-literals, templates, `.toUpperCase()`, identifiers followed through their
-declarators, assignments to uninitialized bindings, and ES imports (minified
-`export{a as K}` included), and a by-name fallback for a constant with no
-reachable initializer, two strata deep, that fails when same-named constants
-disagree. pi's `APP_NAME` takes `kimchi/package.json`'s `piConfig.name`, as at
-runtime. `+` is not folded, a `delete` operand is not a read, `+=` and `??=`
-are. For-of bindings never use the global by-name fallback: their names come
-from dense literal arrays, including a destructured tuple column and nested
-iteration. All table uses must belong to the traced definitions and loop
-domains; escaping or mutated tables, sparse arrays, spreads and unresolved
-elements fail. A `typeof key === "string"` conditional permits function
-alternatives only when they are function literals or direct declared helpers
-returning function literals. A literal array passed to a declared local helper's
-parameter resolves each element when the helper is not exported, does not use
-its `arguments` object, the parameter is not a rest parameter, and every
+that reads it: `kimchi/src/**` and the kimchi-bridge tree under
+`kimchi/node_modules/@getkimchi/kimchi-bridge/` are `kimchi`, the other carried
+dependencies under `kimchi/node_modules/` are `pi`. Here `pi` names the harness
+runtime and its extensions, including pi-mcp-adapter, rather than only the
+@earendil-works packages. The process object is `NodeJSLib::process()`, so the
+global under any name, `globalThis.process`, and a default or namespace import
+of `process` all count, and local flow follows aliases, `??` and `||` fallbacks,
+parameter defaults and `const { env } = process`. Named reads also follow the
+environment through known callees at the corresponding argument index, including
+aliases and multiple helper calls; unrelated object arguments are not
+environment sources. A computed name is evaluated by a QL copy of the
+extractor's `stringConstant`: literals, templates, `.toUpperCase()`, identifiers
+followed through their declarators, assignments to uninitialized bindings, and
+ES imports (minified `export{a as K}` included), and a by-name fallback for a
+constant with no reachable initializer, two strata deep, that fails when
+same-named constants disagree. pi's `APP_NAME` takes `kimchi/package.json`'s
+`piConfig.name`, as at runtime. `+` is not folded, a `delete` operand is not a
+read, `+=` and `??=` are. For-of bindings never use the global by-name fallback:
+their names come from dense literal arrays, including a destructured tuple
+column and nested iteration. All table uses must belong to the traced
+definitions and loop domains; escaping or mutated tables, sparse arrays, spreads
+and unresolved elements fail. A `typeof key === "string"` conditional permits
+function alternatives only when they are function literals or direct declared
+helpers returning function literals. A literal array passed to a declared local
+helper's parameter resolves each element when the helper is not exported, does
+not use its `arguments` object, the parameter is not a rest parameter, and every
 reference is a direct call with no spread argument and a fixed, non-spread array
 at that parameter's index. Arrow and function-expression bindings do not take
 this rule. Kimchi 1.59.0's `firstSet(env, ["KIMCHI_PROXY", ...])` in
@@ -194,28 +195,31 @@ an asserted environment, a process alias, bracket `globalThis.process`, literal
 remains unevaluated and is refused in `fail-shapes`. The release query covers
 its actual read shapes, including pi's APP_NAME and bundled imports. The reads
 fixture also holds the adapter's `KIMCHI_MANAGES_MCP_PROJECT_TRUST` read outside
-the @earendil-works scope, attributed to `pi`. `overwrites` holds the
-launch-order mix; `fail-shapes`, `fail-order` and `fail-sources` exercise the
-retained refusal classes, with helper declarations merged into their case. The
-reads fixture also checks a nested literal table with string/function
-alternatives and an aliased environment passed through two helpers, alongside
-unrelated objects that must add no names; fail-shapes refuses an unresolved
-iteration key and rest copies passed to unknown functions. These query-tree
-fixtures use an empty annotation map so that the release's site reviews cannot
-exempt their reads or appear stale. The positive reads fixture uses two rows
-from std-env's provider table: `["GITHUB_ACTIONS"]` and
-`["CIRCLE", "CIRCLECI"]`, checking two environment keys. It also checks literal
-and constant helper arguments and a binding assigned a string literal before its
-computed read. A guarded region table with a hyphenated key checks multiple
-values through uppercase, replacement and a helper's template argument. The
-overwrites fixture checks reads through helper forwarding, aliases, rest copies
-and a synchronous imported call chain before writes. The fail-sources fixture
-checks deferred calls and reads, async functions and generators, indirect and
-ambiguous targets, aliases, and reads following possible writes. It also checks
-parameter-controlled branches with literal, locally bound and defaulted flags,
-an early-return guard, and handoffs where another call or `new` expression takes
-the live environment. A new shape goes into one of these trees, not into a
-mutant of the real source: a real-tree mutant costs a database build each.
+the @earendil-works scope, attributed to `pi`, and a `BRIDGE_READ` in the bridge
+tree, attributed to `kimchi`. The network fixture's bridge request
+(`checks/fixtures/network-expected.txt`) pins the same attribution in
+`network.jq`. `overwrites` holds the launch-order mix; `fail-shapes`,
+`fail-order` and `fail-sources` exercise the retained refusal classes, with
+helper declarations merged into their case. The reads fixture also checks a
+nested literal table with string/function alternatives and an aliased
+environment passed through two helpers, alongside unrelated objects that must
+add no names; fail-shapes refuses an unresolved iteration key and rest copies
+passed to unknown functions. These query-tree fixtures use an empty annotation
+map so that the release's site reviews cannot exempt their reads or appear
+stale. The positive reads fixture uses two rows from std-env's provider table:
+`["GITHUB_ACTIONS"]` and `["CIRCLE", "CIRCLECI"]`, checking two environment
+keys. It also checks literal and constant helper arguments and a binding
+assigned a string literal before its computed read. A guarded region table with
+a hyphenated key checks multiple values through uppercase, replacement and a
+helper's template argument. The overwrites fixture checks reads through helper
+forwarding, aliases, rest copies and a synchronous imported call chain before
+writes. The fail-sources fixture checks deferred calls and reads, async
+functions and generators, indirect and ambiguous targets, aliases, and reads
+following possible writes. It also checks parameter-controlled branches with
+literal, locally bound and defaulted flags, an early-return guard, and handoffs
+where another call or `new` expression takes the live environment. A new shape
+goes into one of these trees, not into a mutant of the real source: a real-tree
+mutant costs a database build each.
 
 `kimchi-codeql-environment-review-guard` feeds decoded query rows directly to
 the same transform, with one annotated site. It checks that the reviewed site

@@ -10,7 +10,8 @@ predicate inBridge(File f) {
 /**
  * The runtime that reads from `f`: Kimchi's own source and bridge, or pi and
  * its extensions. ../../lib/network.jq `located` decides the same for the
- * network fact; kimchi-codeql-environment-guard fails when the two disagree.
+ * network fact; the `reads` fixture's BRIDGE_READ row pins this one and the
+ * bridge row of fixtures/network-expected.txt pins that one.
  */
 string runtimeOf(File f) {
   (f.getRelativePath().matches("kimchi/src/%") or inBridge(f)) and result = "kimchi"
