@@ -75,14 +75,14 @@
     {
       "claim": {
         "default": "Runs when the org-policy lifecycle resolves a credential that has a token (src/org-policy.ts:225-228), unless a preflight failure or an empty endpoint skips it (org-policy.ts:248-251). Unreviewed: when OrgPolicyLifecycle first resolves and the default endpoint it passes.",
-        "destination": "<endpoint>/ai-optimizer/v1beta (src/api/org-settings.ts:262): POST api-keys:verify for an API-key credential (org-settings.ts:270), then GET organizations/<orgId>/settings:resolve (org-settings.ts:280-284), with redirects refused in the request statement (org-settings.ts:222). Unreviewed: how the endpoint passed by OrgPolicyLifecycle resolves.",
+        "destination": "<endpoint>/ai-optimizer/v1beta (src/api/org-settings.ts:262): POST api-keys:verify for an API-key credential (org-settings.ts:270), then, on successful verification, GET organizations/<orgId>/settings:resolve (org-settings.ts:280-284), with redirects refused in the request statement (org-settings.ts:222). Unreviewed: how the endpoint passed by OrgPolicyLifecycle resolves.",
         "disable": "No credential, or an OAuth credential without an organization, skips it (org-policy.ts:225-228, :244-247; org-settings.ts:276). Unreviewed: any setting that disables org policy fetches.",
         "trigger": "OrgPolicyLifecycle.refreshTarget schedules resolve (src/auth/org-policy-lifecycle.ts:130-134), which calls initOrgPolicy (org-policy-lifecycle.ts:152-158), which calls fetchOrgPolicy (org-policy.ts:248-251). Unreviewed: refreshTarget's callers."
       },
       "evidenceHash": "sha256:90f27bf5419160c8c729bc9f54ccba5168b44bad493a96534c7017b2870dac78",
       "id": "request-api-org-settings-request-json-0",
       "missingEvidence": "default: when OrgPolicyLifecycle first resolves and its default endpoint; destination: endpoint resolution in OrgPolicyLifecycle; disable: any setting that disables org policy fetches; trigger: the callers of refreshTarget.",
-      "rationale": "Predates this release: fetchOrgPolicy's api-keys:verify and settings:resolve requests against resolveEndpoints().platformApiUrl exist in 1.43.4, sent through fetchWithRetry. New in 1.72.0: a direct call in the local requestJson helper (org-settings.ts:222), an endpoint option, OAuth with a selected organization skipping verification (org-settings.ts:263, :276), and the OrgPolicyLifecycle driver, absent from 1.43.4. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "Predates this release: fetchOrgPolicy's api-keys:verify and settings:resolve requests against resolveEndpoints().platformApiUrl exist in 1.43.4, sent through fetchWithRetry. New in 1.72.0: a direct call in the local requestJson helper (org-settings.ts:222), an endpoint option, OAuth with a selected organization skipping verification (org-settings.ts:263, :276), and the OrgPolicyLifecycle driver, absent from 1.43.4. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -290,13 +290,13 @@
       "claim": {
         "default": "Only on an explicit logout with a stored OAuth refresh token; an empty refresh token returns before any request (src/cli-auth/oauth.ts:792).",
         "destination": "POST to new URL(\"/oauth/revoke\", tokenUrl) from the credential's saved token URL (oauth.ts:796, :803), refused before any fetch unless isTrustedKimchiTokenUrl accepts that URL (oauth.ts:800-802), with redirects refused in the request statement (oauth.ts:816). Unreviewed: the isTrustedKimchiTokenUrl origin list and its development override.",
-        "disable": "The reviewed spans show no setting that turns it off; an API-key-only logout (oauth.ts:792) and an untrusted token URL (oauth.ts:800-802) skip it. Unreviewed: logout options that skip revocation.",
-        "trigger": "performKimchiLogout revokes each distinct stored refresh token after local cleanup (src/auth/logout.ts:163-169); it is called from the TUI logout selector (src/login-command-patch.ts:686-700) and the ACP agent's logout and unstable_logout (src/modes/acp/server.ts:1103-1115, :2051)."
+        "disable": "The reviewed spans show no setting that turns it off; an empty refresh token (oauth.ts:792) and an untrusted token URL (oauth.ts:800-802) skip it. Unreviewed: logout options that skip revocation.",
+        "trigger": "performKimchiLogout attempts revocation for each collected refresh token after local cleanup (src/auth/logout.ts:163-169); it is called from the TUI logout selector (src/login-command-patch.ts:686-700) and the ACP agent's logout and unstable_logout (src/modes/acp/server.ts:1103-1115, :2051)."
       },
       "evidenceHash": "sha256:6c18c682c2f276e4c8978ea9718085c0093ba0570a2ea0974a422357eb3620ca",
       "id": "request-cli-auth-oauth-revoke-kimchi-refresh-token-0",
       "missingEvidence": "destination: the isTrustedKimchiTokenUrl origin list and its development override; disable: logout options that skip revocation.",
-      "rationale": "New since the 1.43.4 pin: the 1.43.4 src/cli-auth/oauth.ts has no revocation and src/auth/logout.ts is absent there. Reviewed revokeKimchiRefreshToken and performKimchiLogout in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: the 1.43.4 src/cli-auth/oauth.ts has no revocation and src/auth/logout.ts is absent there. Reviewed revokeKimchiRefreshToken and performKimchiLogout in Kimchi 1.72.0. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -476,7 +476,7 @@
       "evidenceHash": "sha256:40db8bd5e4d26515682afb77f16026d751171eea6b20e43ca9f646204f209022",
       "id": "request-extensions-factories-client-factory-client-request-json-0",
       "missingEvidence": "default: whether extensions.factories is enabled by default; destination: the isAllowedApiUrl allowlist and the resolveEndpoints region default chain; disable: the org-policy and settings controls for policy-managed extensions and their precedence; trigger: the FactoriesPanel refresh and action schedule.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/factories/ is absent from the 1.43.4 tree. Reviewed the request and the candidate packet's callers in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/factories/ is absent from the 1.43.4 tree. Reviewed the request and the candidate packet's callers in Kimchi 1.72.0. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1006,7 +1006,7 @@
       "evidenceHash": "sha256:534698a368a43577776f4a10446ebc4dd395712f486f1faab205df93a5f13be1",
       "id": "request-extensions-review-targets-provider-public-json-0",
       "missingEvidence": "default: how often a review runs without a usable gh or glab CLI; destination: the host set the review target parser accepts; disable: any setting that turns off provider review targets; trigger: review command argument parsing and other resolveReviewTarget callers.",
-      "rationale": "New since the 1.43.4 pin: provider.ts is absent from the 1.43.4 src/extensions/review-targets directory. Reviewed publicJson and its GitHub and GitLab callers in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: provider.ts is absent from the 1.43.4 src/extensions/review-targets directory. Reviewed publicJson and its GitHub and GitLab callers in Kimchi 1.72.0. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1120,7 +1120,7 @@
       "evidenceHash": "sha256:57947e6ca6b1ce8422a5a49139d9dc6f73f413fafed14fdca0d36bc2d33509a3",
       "id": "request-extensions-telemetry-transport-send-log-batch-fetch-impl-0",
       "missingEvidence": "default: the default telemetry setting and endpoint; destination: telemetry endpoint and header resolution; disable: precedence between the user telemetry setting and the org directive; trigger: callers past the packet's depth bound.",
-      "rationale": "Predates this release: sendLogBatch and its POST to config.endpoint exist in 1.43.4, where the request ran inside fetchWithRetry's default fetch. New in 1.72.0: the canSend gate (transport.ts:107, :109) and the fetchImpl wrapper that re-checks it on each attempt (transport.ts:135-152), which makes this call a root of its own. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "Predates this release: sendLogBatch and its POST to config.endpoint exist in 1.43.4, where the request ran inside fetchWithRetry's default fetch. New in 1.72.0: the canSend gate (transport.ts:107, :109) and the fetchImpl wrapper that re-checks it on each attempt (transport.ts:135-152), which makes this call a root of its own. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1234,14 +1234,14 @@
     {
       "claim": {
         "default": "No request at startup: it runs when the usage report is built, and only when a kimchi-provider model has an http or https baseUrl (src/extensions/usage-breakdown/prices.ts:88-100, :108); a cached answer is reused until it expires (prices.ts:111-112).",
-        "destination": "GET <gateway base>/v1/model-prices (prices.ts:122, the request statement), where the base is the first kimchi or kimchi/* model's baseUrl without a trailing /openai/v1 or /anthropic (prices.ts:88-100, src/extensions/usage-breakdown/load.ts:20). Unreviewed: how model baseUrl values are configured and overridden.",
+        "destination": "GET <gateway base>/v1/model-prices (prices.ts:122, the request statement), where the base is the first usable baseUrl among exact kimchi provider models, then kimchi/* models, without a trailing /openai/v1 or /anthropic (prices.ts:88-100, src/extensions/usage-breakdown/load.ts:20). Unreviewed: how model baseUrl values are configured and overridden.",
         "disable": "No kimchi-provider model with a usable baseUrl skips it (prices.ts:108). Unreviewed: whether a setting or org policy disables the usage extension.",
         "trigger": "The /usage command handler (src/extensions/usage-breakdown/command.ts:59) and the model-callable get_usage_report tool (command.ts:32) call loadUsageView, which calls fetchPriceList (load.ts:21). Unreviewed: the extension's registration conditions at src/cli.ts:1052."
       },
       "evidenceHash": "sha256:67642427e84d8ce2cb2034e425056f9d3b03037712b0084552993cea93a8ee21",
       "id": "request-extensions-usage-breakdown-prices-fetch-price-list-0",
       "missingEvidence": "default and trigger: the usage extension's registration conditions; destination: how kimchi-provider model baseUrl values are configured and overridden; disable: settings or org policy that disable the usage extension.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/usage-breakdown/ is absent from the 1.43.4 tree. Reviewed fetchPriceList, gatewayBase and the /usage command and tool in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/usage-breakdown/ is absent from the 1.43.4 tree. Reviewed fetchPriceList, gatewayBase and the /usage command and tool in Kimchi 1.72.0. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1300,7 +1300,7 @@
       "evidenceHash": "sha256:268092543d0f77bbeef6f9771ba71fccef8824399cea6d17c70e7274dbda360d",
       "id": "request-extensions-web-fetch-egress-http-client-request-once-0",
       "missingEvidence": "default: when the page fetcher takes the native path and whether web_fetch is on by default; destination: egress policy and upstream proxy routing in the dialer; disable: settings that disable web_fetch or change its policy; trigger: the web_fetch tool invocation path, which the packet's caller rows do not reach.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree, whose page fetcher fell back to native fetch. Reviewed requestOnce and the redirect loop in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree, whose page fetcher fell back to native fetch. Reviewed requestOnce and the redirect loop in Kimchi 1.72.0. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1354,7 +1354,7 @@
       "evidenceHash": "sha256:a312c50d9d923c5606f52f14bdb7c1df24f05dc017a8c356ddf4ef8c04afdfe9",
       "id": "request-extensions-web-fetch-egress-proxy-handle-absolute-request-0",
       "missingEvidence": "default: when the browser path is used by default; destination: egress policy and upstream proxy routing in the dialer; disable: egress policy rules and settings that disable web_fetch; trigger: the browser pool lifecycle and page registration.",
-      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree. Reviewed handleAbsoluteRequest and the server setup in Kimchi 1.72.0. The cited spans pin the lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: src/extensions/web-fetch/egress/ is absent from the 1.43.4 tree. Reviewed handleAbsoluteRequest and the server setup in Kimchi 1.72.0. Line numbers are at 1.72.0; the cited spans pin the source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
@@ -1406,14 +1406,14 @@
     {
       "claim": {
         "default": "The port itself starts no request; it forwards whatever the kimchi-bridge reconcile code asks for to the global fetch (src/extensions/work-attribution/host-ports.ts:86, the request statement). The ports are installed at startup (host-ports.ts:99) and passed to reconcile passes (src/extensions/work-attribution/reconcile-supervisor.ts:279, :345). Unreviewed: whether any reconcile pass runs under the default configuration.",
-        "destination": "Chosen by the bridge caller of hostPorts().fetch: the pull-request status provider API (bridge src/reconcile/pull-request-status/provider-api.ts), work-attribution cost sync (bridge src/reconcile/work-attribution/cost-sync.ts) and the PR cost-reporting worker (bridge src/reconcile/pr-cost-reporting/worker.ts). The platform API base they read comes from the credentials port (host-ports.ts:77). Unreviewed: each bridge caller's URL construction.",
+        "destination": "Chosen by the bridge caller of hostPorts().fetch: the pull-request status provider API (bridge src/reconcile/pull-request-status/provider-api.ts), work-attribution cost sync (bridge src/reconcile/work-attribution/cost-sync.ts) and the PR cost-reporting worker (bridge src/reconcile/pr-cost-reporting/worker.ts). Unreviewed: each bridge caller's URL construction.",
         "disable": "The ports hand the bridge telemetry consent, PR-reporting consent and org resource policy (host-ports.ts:82-84). Unreviewed: which of these each bridge caller checks before it fetches, and their precedence.",
         "trigger": "The packet's rows stop at the port's own stored-function boundary (host-ports.ts:86); the bridge callers above are outside the scanned caller graph. Unreviewed: the reconcile supervisor's lease and schedule in reconcile-supervisor.ts."
       },
       "evidenceHash": "sha256:b342cf15971a7f28c2c5280311a613076d9c336e46a41e68ff1ce2f97dac8ace",
       "id": "request-extensions-work-attribution-host-ports-kimchi-host-ports-fetch-0",
       "missingEvidence": "default: whether a reconcile pass runs by default; destination: URL construction in each kimchi-bridge caller of hostPorts().fetch; disable: which consent and policy ports each bridge caller checks and their precedence; trigger: the reconcile supervisor schedule and the bridge call paths. Also unreviewed: the bridge's three direct fetches outside this port (bridge src/reconcile/shared/http.ts:91, src/worker/fetch.ts:167 and :193), which the caller graph does not reach.",
-      "rationale": "New since the 1.43.4 pin: host-ports.ts is absent from the 1.43.4 tree. The in-process pull-request status, cost sync and PR cost-reporting requests predate this release. 1.72.0 moved that code into kimchi-bridge, so their five request roots left src/, and this port is where the moved code's requests reach Kimchi's global fetch. The bridge also makes three direct fetches that bypass this port and get no request root, because request roots are scoped to src/: bridge src/reconcile/shared/http.ts:91, src/worker/fetch.ts:167 and :193, all unreviewed. The cited spans pin the Kimchi lines above; the unreviewed parts keep the verdict unknown.",
+      "rationale": "New since the 1.43.4 pin: host-ports.ts is absent from the 1.43.4 tree. The in-process pull-request status, cost sync and PR cost-reporting requests predate this release. 1.72.0 moved that code into kimchi-bridge, so their five request roots left src/, and this port is where the moved code's requests reach Kimchi's global fetch. The bridge also makes three direct fetches that bypass this port and get no request root, because request roots are scoped to src/: bridge src/reconcile/shared/http.ts:91, src/worker/fetch.ts:167 and :193, all unreviewed. Line numbers are at 1.72.0; the cited spans pin the Kimchi source they name, not its position. The unreviewed parts keep the verdict unknown.",
       "scope": "One Kimchi-owned request occurrence in the original pinned client source. Static statement and reachability evidence only; no assertion of runtime execution or service availability.",
       "verdict": "unknown",
       "selector": {
