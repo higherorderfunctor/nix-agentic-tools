@@ -237,7 +237,7 @@
     # (`excluded`) cannot be set, so it is not listed.
     project-tier-rejects-user-scope-config =
       sorted real.userScopeConfigKeys
-      == sorted (lib.subtractLists (get aggregate "config.projectTier").honoredKeys (builtins.attrNames (removeAttrs real.rules.results.config.entries (builtins.attrNames real.report.excluded.settings))))
+      == sorted (lib.subtractLists (get aggregate "config.projectTier").honoredKeys (builtins.attrNames real.settingsOptions))
       && lib.any (lib.hasInfix "config.json keys Kimchi reads only from user scope: telemetry") (failedAssertions devenvTelemetry)
       && failedAssertions hmTelemetry == [];
 

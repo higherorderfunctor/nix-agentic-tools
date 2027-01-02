@@ -98,8 +98,8 @@ in {
     # line of it in the message, which is how a file the extractor drops is
     # caught before any query runs. A case with `oversize-file` names the
     # source file, relative to `source`, that the check grows past the
-    # extractor's size limit in a copy, so no large file is committed. The shapes are the ones the fact's
-    # producer accepted and refused (../docs/kimchi-codeql-environment.md).
+    # extractor's size limit in a copy, so no large file is committed.
+    # The shapes are the ones the fact's producer accepted and refused (../docs/kimchi-codeql-environment.md).
     kimchi-codeql-environment-guard = let
       fixtures = ./fixtures/codeql-environment;
       reviewedCases = [
@@ -152,7 +152,7 @@ in {
             { printf '// '; head -c ${toString (oversizeMiB * 1024 * 1024)} /dev/zero | tr '\0' a; } >> "$tree/$(cat "$fixture/oversize-file")"
           fi
           if [ -f "$fixture/expected-create-failures" ]; then
-            # The extractor drops a file it cannot parse; the gate in
+            # The extractor drops a file it cannot parse or skips for size; the gate in
             # createDatabase turns that into a failed build before any query.
             if kimchi-codeql-create-database "$TMPDIR/$case" "$tree" > "$TMPDIR/$case.log" 2>&1; then
               fail "$case: database creation accepted a tree with a file the extractor drops"

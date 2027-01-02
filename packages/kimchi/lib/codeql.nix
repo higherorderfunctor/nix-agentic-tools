@@ -125,7 +125,7 @@
       mkdir -p "$1" # bare-commands: ok (runtimeInputs PATH)
       rm -rf "$1/source" "$1/db" # bare-commands: ok (runtimeInputs PATH)
       cp -R --no-preserve=mode "''${2:-${source}}" "$1/source" # bare-commands: ok (runtimeInputs PATH)
-      find "$1/source" -path '*/node_modules/*' -name '*.js' -exec sed -z -E -i 's/([{,]\s*)([0-9]+)n(\s*:)/\1"\2"\3/g' {} + # bare-commands: ok (runtimeInputs PATH)
+      find "$1/source" -path "$1/source/*/node_modules/*" -name '*.js' -exec sed -z -E -i 's/([{,]\s*)([0-9]+)n(\s*:)/\1"\2"\3/g' {} + # bare-commands: ok (runtimeInputs PATH)
       export CODEQL_EXTRACTOR_JAVASCRIPT_ALLOW_MINIFIED_FILES=true
       export LGTM_INDEX_FILTERS="include:${nodeModules}"
       ${engine}/bin/codeql database create "$1/db" \

@@ -1056,7 +1056,8 @@ function extractConfig(
   };
 
   // The user-authored review shape, not the ReviewConfig that
-  // parseReviewConfig returns. The lens leaves follow the source and are not
+  // parseReviewConfig returns: its ok/error union and `errors` list are
+  // parser output, not user input. The lens leaves follow the source and are not
   // pinned by a guard; docs/kimchi-factory.md says why.
   keys.review = {
     optional: true,

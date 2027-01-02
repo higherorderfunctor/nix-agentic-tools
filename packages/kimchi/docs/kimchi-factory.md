@@ -156,7 +156,9 @@ readers' runtime guards (`readGitToken`,
 `readSurveyConfig`): every scalar leaf must be `typeof`-guarded as its type, and
 every guarded path must be in the shape. The reverse pin sees only guarded
 members, so a field `parseReviewConfig` reads without a `typeof` guard is not
-caught.
+caught. The drift check also runs the generator over a fixture sidecar with a
+key added, a key removed and an enum widened, and requires the option surface to
+move with it.
 
 `review` is pinned only in part. `readConfigExtras` hands `parsed.review` to
 `parseReviewConfig`, whose own guards pin `review` and `review.lenses` as
@@ -166,9 +168,7 @@ objects. Each lens entry's `name` and `focus` are guarded one call further, in
 follow. The entry shape follows those guard lines from source rather than a pin,
 and `validateRuntimeDescriptor` does not descend into a record's entries. A
 release that retypes a lens field therefore stops nowhere until that second call
-is followed. The drift check also runs the generator over a fixture sidecar with
-a key added, a key removed and an enum widened, and requires the option surface
-to move with it.
+is followed.
 
 Kimchi 1.72.0 removed the `teleport.compactHint.enabled` setting that earlier
 releases wrote by hand the same way. Its reader `readTeleportCompactHintEnabled`
@@ -545,18 +545,19 @@ project; without Home Manager the file is Kimchi's own. Locked by
 the renderer and engine against a symlinked fixture.
 
 The devenv module rejects every `native.harnessSettings` key whose sidecar
-`project` flag is false, the list `userScopeHarnessKeys` in `lib/extracted.nix`.
-The extractor derives the flag: a pi key honors the project file only if pi
-reads it through SettingsManager's merged `this.settings`, so keys read only
-through `this.globalSettings` or `getGlobalSettings()` (`defaultProjectTrust`,
-`httpProxy` in pi 1.3.0) are user scope, and a key it sees read neither way
-stops the extraction. Every Kimchi addition is user scope, because Kimchi reads
-them itself from `~/.config/kimchi/harness/settings.json`, never through pi's
-merged manager. The one exception is `resources`, which devenv passes as
-`KIMCHI_ENABLE_RESOURCES` (enable-only, above). It likewise rejects every
-`native.settings` key whose sidecar `project` flag is false, except `region` and
-`telemetry.enabled`, which it passes through the launcher environment instead.
-Set the rest with Home Manager; without it, the user files are Kimchi's own.
+`project` flag is false and that has an option, the list `userScopeHarnessKeys`
+in `lib/extracted.nix`. The extractor derives the flag: a pi key honors the
+project file only if pi reads it through SettingsManager's merged
+`this.settings`, so keys read only through `this.globalSettings` or
+`getGlobalSettings()` (`defaultProjectTrust`, `httpProxy` in pi 1.3.0) are user
+scope, and a key it sees read neither way stops the extraction. Every Kimchi
+addition is user scope, because Kimchi reads them itself from
+`~/.config/kimchi/harness/settings.json`, never through pi's merged manager. The
+one exception is `resources`, which devenv passes as `KIMCHI_ENABLE_RESOURCES`
+(enable-only, above). It likewise rejects every `native.settings` key whose
+sidecar `project` flag is false, except `region` and `telemetry.enabled`, which
+it passes through the launcher environment instead. Set the rest with Home
+Manager; without it, the user files are Kimchi's own.
 
 ## Agents: read-only copies
 
