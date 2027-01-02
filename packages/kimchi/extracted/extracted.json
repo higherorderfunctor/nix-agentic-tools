@@ -5789,6 +5789,51 @@
     "callSites": [
       {
         "bundledModule": null,
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/http.ts",
+        "library": "fetch",
+        "line": 91,
+        "readBy": "kimchi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "argument",
+            "origin": "@getkimchi/kimchi-bridge/src/reconcile/shared/http.ts:91",
+            "value": "url"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@getkimchi/kimchi-bridge/src/worker/fetch.ts",
+        "library": "fetch",
+        "line": 167,
+        "readBy": "kimchi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "argument",
+            "origin": "@getkimchi/kimchi-bridge/src/worker/fetch.ts:167",
+            "value": "input"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
+        "file": "@getkimchi/kimchi-bridge/src/worker/fetch.ts",
+        "library": "fetch",
+        "line": 193,
+        "readBy": "kimchi",
+        "targets": [
+          {
+            "host": null,
+            "kind": "argument",
+            "origin": "@getkimchi/kimchi-bridge/src/worker/fetch.ts:193",
+            "value": "input"
+          }
+        ]
+      },
+      {
+        "bundledModule": null,
         "file": "src/api/org-settings.ts",
         "library": "fetch",
         "line": 222,
@@ -8204,51 +8249,6 @@
       },
       {
         "bundledModule": null,
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/http.ts",
-        "library": "fetch",
-        "line": 91,
-        "readBy": "pi",
-        "targets": [
-          {
-            "host": null,
-            "kind": "argument",
-            "origin": "@getkimchi/kimchi-bridge/src/reconcile/shared/http.ts:91",
-            "value": "url"
-          }
-        ]
-      },
-      {
-        "bundledModule": null,
-        "file": "@getkimchi/kimchi-bridge/src/worker/fetch.ts",
-        "library": "fetch",
-        "line": 167,
-        "readBy": "pi",
-        "targets": [
-          {
-            "host": null,
-            "kind": "argument",
-            "origin": "@getkimchi/kimchi-bridge/src/worker/fetch.ts:167",
-            "value": "input"
-          }
-        ]
-      },
-      {
-        "bundledModule": null,
-        "file": "@getkimchi/kimchi-bridge/src/worker/fetch.ts",
-        "library": "fetch",
-        "line": 193,
-        "readBy": "pi",
-        "targets": [
-          {
-            "host": null,
-            "kind": "argument",
-            "origin": "@getkimchi/kimchi-bridge/src/worker/fetch.ts:193",
-            "value": "input"
-          }
-        ]
-      },
-      {
-        "bundledModule": null,
         "file": "pi-mcp-adapter/dist/http-ca.js",
         "library": "fetch",
         "line": 44,
@@ -8609,6 +8609,48 @@
       }
     ],
     "unattributed": [
+      {
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/pull-request-status/provider-api.ts",
+        "host": "api.github.com",
+        "line": 288,
+        "readBy": "kimchi",
+        "value": "https://api.github.com"
+      },
+      {
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/pull-request-status/provider-api.ts",
+        "host": "api.github.com",
+        "line": 294,
+        "readBy": "kimchi",
+        "value": "https://api.github.com/graphql"
+      },
+      {
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
+        "host": "api.cast.ai",
+        "line": 16,
+        "readBy": "kimchi",
+        "value": "https://api.cast.ai"
+      },
+      {
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
+        "host": "app.kimchi.dev",
+        "line": 16,
+        "readBy": "kimchi",
+        "value": "https://app.kimchi.dev"
+      },
+      {
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
+        "host": "api.eu.cast.ai",
+        "line": 17,
+        "readBy": "kimchi",
+        "value": "https://api.eu.cast.ai"
+      },
+      {
+        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
+        "host": "app.eu.kimchi.dev",
+        "line": 17,
+        "readBy": "kimchi",
+        "value": "https://app.eu.kimchi.dev"
+      },
       {
         "file": "src/auth/oauth-legacy-test-utils.ts",
         "host": "issuer.invalid",
@@ -10568,48 +10610,6 @@
         "line": 4173,
         "readBy": "pi",
         "value": "https://pi.dev/changelog"
-      },
-      {
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/pull-request-status/provider-api.ts",
-        "host": "api.github.com",
-        "line": 288,
-        "readBy": "pi",
-        "value": "https://api.github.com"
-      },
-      {
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/pull-request-status/provider-api.ts",
-        "host": "api.github.com",
-        "line": 294,
-        "readBy": "pi",
-        "value": "https://api.github.com/graphql"
-      },
-      {
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
-        "host": "api.cast.ai",
-        "line": 16,
-        "readBy": "pi",
-        "value": "https://api.cast.ai"
-      },
-      {
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
-        "host": "app.kimchi.dev",
-        "line": 16,
-        "readBy": "pi",
-        "value": "https://app.kimchi.dev"
-      },
-      {
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
-        "host": "api.eu.cast.ai",
-        "line": 17,
-        "readBy": "pi",
-        "value": "https://api.eu.cast.ai"
-      },
-      {
-        "file": "@getkimchi/kimchi-bridge/src/reconcile/shared/platform-url.ts",
-        "host": "app.eu.kimchi.dev",
-        "line": 17,
-        "readBy": "pi",
-        "value": "https://app.eu.kimchi.dev"
       },
       {
         "file": "pi-mcp-adapter/agent-plugin-loader.ts",

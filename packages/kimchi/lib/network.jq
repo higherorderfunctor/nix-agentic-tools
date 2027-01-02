@@ -5,15 +5,20 @@
 #                 targets: [{kind, value, host, origin}]}],
 #    unattributed: [{readBy, file, line, value, host}]}
 #
-# readBy is kimchi or pi, from the path under the database's source root;
-# file and origin are relative to Kimchi's tree or to its node_modules. A
-# target's kind is url (a literal with a scheme), host (a scheme-less host
-# literal), env (value is the variable's name), argument or property (no
-# literal or variable reaches the target; value is the parameter's or the
-# property's name) or dynamic (value is the target's text). Every array is
-# sorted, so the output is a function of the result sets alone.
+# readBy is kimchi or pi, from the path under the database's source root:
+# Kimchi's own tree and the kimchi-bridge closure it carries under
+# node_modules are kimchi, the rest of node_modules is pi. EnvReads.qll
+# decides the same in QL; kimchi-codeql-environment-guard fails when the two
+# disagree. file and origin are relative to Kimchi's tree or to its
+# node_modules. A target's kind is url (a literal with a scheme), host (a
+# scheme-less host literal), env (value is the variable's name), argument or
+# property (no literal or variable reaches the target; value is the
+# parameter's or the property's name) or dynamic (value is the target's
+# text). Every array is sorted, so the output is a function of the result
+# sets alone.
 def located:
-  if startswith("kimchi/node_modules/") then {readBy: "pi", file: ltrimstr("kimchi/node_modules/")}
+  if startswith("kimchi/node_modules/@getkimchi/kimchi-bridge/") then {readBy: "kimchi", file: ltrimstr("kimchi/node_modules/")}
+  elif startswith("kimchi/node_modules/") then {readBy: "pi", file: ltrimstr("kimchi/node_modules/")}
   elif startswith("kimchi/") then {readBy: "kimchi", file: ltrimstr("kimchi/")}
   else error("network: \(.) is outside the kimchi source root")
   end;

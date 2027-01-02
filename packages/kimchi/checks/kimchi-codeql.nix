@@ -109,7 +109,7 @@ in {
         "fail-shapes" # Guessing computed names or names from escaped environment objects.
         "fail-sources" # Picking an ambiguous constant or ignoring a read in an imported module.
         "overwrites" # Losing the distinction between fixed launch values and consumer-overridable names.
-        "reads" # Dropping supported reads or attributing carried dependency reads to Kimchi.
+        "reads" # Dropping supported reads, attributing carried dependency reads to Kimchi, or the bridge's reads to pi.
       ];
       # The extractor's default limit is 10 MB (its own message states it).
       oversizeMiB = 11;
@@ -180,6 +180,26 @@ in {
             echo "$case: refused, saying: $output"
           fi
         done > "$out"
+        # The network fact attributes a path to a runtime in ../lib/network.jq,
+        # the environment fact in ../ql/environment/EnvReads.qll. jq and QL
+        # share no source, so every `reads` read site goes through network.jq
+        # as a call site and must get the runtime EnvReads gave it. Its
+        # target's value carries the site, so nothing here re-derives a path.
+        jq -n --slurpfile reads "$TMPDIR/reads/results/EnvironmentReads.json" '{
+          "#select": {tuples: [$reads[0]["#select"].tuples[] | select(.[0] == "read")
+            | (.[3] | capture(":(?<line>[0-9]+)$").line | tonumber) as $line
+            | (.[3] | sub(":[0-9]+$"; "")) as $file
+            | [$file, $line, "fixture", "url", .[3], $file, $line, ""]]},
+          unattributed: {tuples: []}
+        }' > "$TMPDIR/reads-as-network.json"
+        jq -f ${../lib/network.jq} "$TMPDIR/reads-as-network.json" > "$TMPDIR/reads-network.json"
+        jq -n --slurpfile reads "$TMPDIR/reads/results/EnvironmentReads.json" --slurpfile network "$TMPDIR/reads-network.json" '
+          ([$reads[0]["#select"].tuples[] | select(.[0] == "read") | {(.[3]): .[2]}] | add) as $environment
+          | ([$network[0].callSites[] | .readBy as $readBy | .targets[] | {(.value): $readBy}] | add) as $network
+          | if ($environment | keys | any(test("/kimchi-bridge/")) | not) then error("reads: no kimchi-bridge read site to compare")
+            elif $environment != $network then error("reads: network.jq and EnvReads.qll attribute these sites differently: \([$environment | keys[] | select($environment[.] != $network[.]) | "\(.) (EnvReads \($environment[.]), network.jq \($network[.] // "none"))"] | join("; "))")
+            else "reads: network.jq and EnvReads.qll attribute \($environment | length) read sites alike" end
+        ' -r >> "$out" || fail "the runtime attribution rules disagree"
       '';
 
     # Feed decoded query results directly to the release transform. A reviewed

@@ -35,7 +35,9 @@ producer. The producer needs the engine customization, database, pack compile
 ```
 
 - **`readBy`** is `kimchi` or `pi` (the harness runtime and its carried
-  extensions, including pi-mcp-adapter). **`file`** and **`origin`** are
+  extensions, including pi-mcp-adapter). Kimchi's own `@getkimchi/kimchi-bridge`
+  under `node_modules` is `kimchi`, by the same rule as `EnvReads.qll`; the
+  environment guard fails when the two disagree. **`file`** and **`origin`** are
   relative to Kimchi's tree (`src/...`) or to its `node_modules`
   (`@earendil-works/...`). **`line`** only: a minified chunk puts many call
   sites on one line, and they share a row per library.

@@ -21,6 +21,13 @@
       ],
       "type": "string"
     },
+    "BRIDGE_READ": {
+      "consumerOverridable": true,
+      "readBy": [
+        "kimchi"
+      ],
+      "type": "string"
+    },
     "CI": {
       "consumerOverridable": true,
       "readBy": [
